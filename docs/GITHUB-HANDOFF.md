@@ -2,7 +2,7 @@
 
 Repo đích: https://github.com/linhhoang3105-boop/RAY-PHOTO
 
-**Bản hiện hành: v121.** Toàn bộ Makeup V5.90, gồm mắt/mi/mày/lens và các lớp da/môi/má/finish/AI, có trong mục Makeup; chỉ giữ riêng công cụ nhuộm tóc RAY hiện tại. [Hướng dẫn sửa tiếp Makeup](MAKEUP-LAB-HANDOFF.md) · [Hướng dẫn sửa tiếp AI Composer](AI-COMPOSER-HANDOFF.md).
+**Bản hiện hành: v122.** Nhuộm tóc, AI tự make, Các look và Chỉnh tay có lối vào rõ trong RAY và luôn hiện ngay dưới header Lab. Mở Makeup mặc định tới AI; giữ toàn bộ V5.90, nhuộm tóc và công thức đang chỉnh. [Hướng dẫn Makeup](MAKEUP-LAB-HANDOFF.md) · [Hướng dẫn AI Composer](AI-COMPOSER-HANDOFF.md).
 
 Lần nhập nguồn v115 ban đầu bổ sung dự án đầy đủ từ nguồn RAY v115 đã phát hành, gồm 598 file nguồn/tài nguyên: editor, các engine chức năng, backend, mô hình AI, font, kiểm thử, cấu hình build và wrapper Android/iOS. Nguồn được đối chiếu với ZIP đã kiểm chứng SHA-256 `a49f66acd5a105088be27fdd99c3acb1416d28b6f04495a471432b8100113a3b`; commit nguồn RAY là `9c186b9f9d93356b10fbf7f3e3ec48f633766fbe`.
 
@@ -30,6 +30,14 @@ Hai file `index.html` và `RAY-PHOTO-v48.html` từng được tải lên gốc 
 Repo GitHub không tự triển khai lên website RAY đang chạy. Các quy trình GitHub Pages hoặc hosting khác cần được cấu hình riêng. API chia sẻ cần database riêng; ảnh/nháp trên thiết bị và dữ liệu database của website hiện hành không nằm trong mã nguồn.
 
 ## Kiểm chứng bản hiện hành
+
+Bản v122: **104 kiểm tra liên quan đạt, 0 lỗi**, gồm adapter 23/23 và native Lab 14/14. Handler AI và applyLook gốc thực sự chạy; đổi đúng người, giữ nguồn, mặt nạ, công thức và tóc. Thanh bốn nút luôn thấy; AI thiếu mặt có hướng dẫn/nhận diện. Không đổi thuật toán mỹ phẩm/AI/look hay nhuộm tóc.
+
+208 tài nguyên khớp hosting/portable, 90 script ngoài và Lab nhúng hợp lệ; 14 kiểm tra native chạy trên chính module giải mã từ HTML standalone đều đạt. 134 file được bảo vệ cùng lõi makeup/codec/lab.js giữ nguyên. [Báo cáo v122](qa/makeup-navigation-v122.md). Commit nguồn Sites: `769b34f75cc251a2c2e10d2c3e898a1529a64346`. Tag riêng: `v122`.
+
+Trong Makeup: **Nhuộm tóc / AI tự make / Các look / Chỉnh tay**. Chuyển màn không tự áp công thức; chọn nút AI gốc hoặc một look sau khi nhận diện mặt để áp dụng. Chỉnh tay nhớ công cụ cuối.
+
+## Kiểm chứng v121 trước đó
 
 Bản v121: **880 bài, 878 đạt, 0 lỗi, 2 bỏ qua** (mô hình tùy chọn). Adapter 21/21 và native Lab 11/11; toàn bộ mắt/mi/mày/lens/gloss thực sự dựng được và giữ thông số. Không chồng mày cũ lên scope full; nháp v120 vẫn giữ pixel mày cũ đến khi người dùng áp dụng Lab đầy đủ. Nhuộm tóc nhận đúng giá trị, không bị thay engine.
 

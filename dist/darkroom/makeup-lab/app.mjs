@@ -8277,6 +8277,39 @@ if(rayDocumentMode){
  for(const n of document.querySelectorAll('label[for="upload"],label[for="rayProjectFile"]'))n.hidden=true;
  if($('btnDownloadProject'))$('btnDownloadProject').textContent='Tải dự án Makeup riêng (.ray)';
 }
+// These routes stay visible while the original controls scroll or collapse.
+let rayAccessSection='ai';
+const rayAccessButtons=new Map();
+if(rayDocumentMode){
+ const originalAdvice=renderFaceAdvice;
+ renderFaceAdvice=function(){const result=originalAdvice();if(!selectedFace()){
+  const area=$('faceAdvice');area.hidden=false;area.replaceChildren();const note=document.createElement('p');note.className='mini-note';note.textContent=state.busy||state.loading?'Đang nhận diện mặt để AI tự make…':'AI tự make cần một khuôn mặt đã nhận diện. Mở Nhận diện để kiểm tra hoặc quét lại.';
+  const scan=document.createElement('button');scan.id='rayAIRecognition';scan.type='button';scan.className='outline small';scan.textContent='Mở nhận diện';scan.addEventListener('click',()=>showPanel('scan',{reset:true}));area.append(note,scan);
+ }return result;};
+}
+function raySyncAccess(){
+ for(const [key,button]of rayAccessButtons){const active=key===rayAccessSection;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));}
+}
+function rayShowSection(section){
+ if(!['hair','ai','looks','makeup'].includes(section))return false;
+ if(section==='hair')return raySendDocument(undefined,'hair');
+ rayAccessSection=section;
+ if(section==='makeup')selectTool(TABS[lastMakeupTool]?lastMakeupTool:state.tab);
+ else{
+  showPanel('layout',{reset:true});renderFaceAdvice();
+  requestAnimationFrame(()=>{if(rayAccessSection!==section)return;const box=$('panelScroll'),anchor=$(section==='ai'?'faceAdvice':'lookList');if(!anchor)return;const offset=anchor.getBoundingClientRect().top-box.getBoundingClientRect().top;box.scrollTop=Math.max(0,box.scrollTop+offset-8);});
+ }
+ raySyncAccess();return true;
+}
+if(rayDocumentMode){
+ const navigation=document.createElement('nav');navigation.id='rayMakeupAccess';navigation.className='ray-makeup-access';navigation.setAttribute('aria-label','Nhuộm tóc, AI và look trang điểm');
+ for(const [key,id,label]of [['hair','rayAccessHair','Nhuộm tóc'],['ai','rayAccessAI','AI tự make'],['looks','rayAccessLooks','Các look'],['makeup','rayAccessManual','Chỉnh tay']]){
+  const button=document.createElement('button');button.type='button';button.id=id;button.textContent=label;button.addEventListener('click',()=>{void rayShowSection(key);});rayAccessButtons.set(key,button);navigation.append(button);
+ }
+ document.querySelector('.topbar').after(navigation);
+ const originalShowPanel=showPanel;
+ showPanel=function(name,options){const result=originalShowPanel(name,options);if(name==='makeup')rayAccessSection='makeup';else if(name==='layout'){if(!['ai','looks'].includes(rayAccessSection))rayAccessSection='looks';}else rayAccessSection='';raySyncAccess();return result;};
+}
 function rayCapture(){
  if(!state.img)return null;
  if(rayDocumentMode&&rayEditingImage&&state.img!==rayEditingImage)throw new Error('Ảnh trong RAY đã đổi. Đóng Makeup rồi mở lại từ ảnh đang chỉnh.');
@@ -8310,9 +8343,10 @@ async function rayOpenForRay(image,input=null,options={}){
  const loaded=state.img;rayEditingImage=loaded;rayRestore(input,loaded,false);
  if(options.tab&&TABS[options.tab]&&!HIDDEN_TOOLS.has(options.tab))state.tab=options.tab;
  hideRecognitionOverlays();renderFaces();renderControls();renderLooks();updateActions();selectTool(state.tab);scheduleRender();
+ if(rayDocumentMode)rayShowSection(['ai','looks','makeup'].includes(options.section)?options.section:'ai');
  if(!input&&options.autoDetect!==false)await detectFaces();return epoch===rayOpenEpoch;
 }
-Object.assign(window.RayMakeup,{documentVersion:1,capture:rayCapture,validate:rayLabCodec.validate,validateDocument:rayLabCodec.validate,cloneDocument:rayLabCodec.clone,restore:rayRestore,renderInto:rayRenderInto,openForRay:rayOpenForRay,remapDocument:rayLabCodec.remap,selectTab(tab){if(!TABS[tab]||HIDDEN_TOOLS.has(tab))return false;selectTool(tab);return true;},afterPreview:null,cancelEditing(){++rayOpenEpoch;++imageLoadGeneration;++detectScanToken;rayOpenSource=null;rayEditingImage=null;state.img=null;state.busy=false;state.loading=false;state.segPromise=null;updateActions();return true;},reset(){this.cancelEditing();rayRestore(null,null);}});
+Object.assign(window.RayMakeup,{documentVersion:1,capture:rayCapture,validate:rayLabCodec.validate,validateDocument:rayLabCodec.validate,cloneDocument:rayLabCodec.clone,restore:rayRestore,renderInto:rayRenderInto,openForRay:rayOpenForRay,showSection:rayShowSection,remapDocument:rayLabCodec.remap,selectTab(tab){if(!TABS[tab]||HIDDEN_TOOLS.has(tab))return false;selectTool(tab);return true;},afterPreview:null,cancelEditing(){++rayOpenEpoch;++imageLoadGeneration;++detectScanToken;rayOpenSource=null;rayEditingImage=null;state.img=null;state.busy=false;state.loading=false;state.segPromise=null;updateActions();return true;},reset(){this.cancelEditing();rayRestore(null,null);}});
 window.addEventListener('message',event=>{if(event.source!==window.parent||event.data?.type!=='ray-makeup:open-document')return;rayOpenForRay(event.data.image,event.data.document,event.data.options).catch(error=>setStatus(error.message,true));});
 if(rayDocumentMode){selectTool('finish');rayPost({type:'ray-makeup:document-ready',version:'5.90',documentVersion:1});}
 

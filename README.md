@@ -1,10 +1,16 @@
 # RAY PHOTO — xưởng ảnh phim
 
-**Bản nguồn đầy đủ v121 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
+**Bản nguồn đầy đủ v122 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
 
 Website hiện tại: [RAY PHOTO](https://pho-cang-photobooth.linhhoang3105.chatgpt.site). Việc cập nhật website cần phát hành qua Sites như mô tả trong hướng dẫn GitHub.
 
 Bản tích hợp trình chỉnh ảnh RAY PHOTO và photobooth Linh Linh – Phố Cảng. Giao diện film tối/ấm, bốn khu Khám phá / Buồng ảnh / Photobooth / Album.
+
+## Nhuộm tóc, AI tự make và các look dễ thấy — v122
+
+Trong mục **Makeup**, luôn có bốn lối vào **Nhuộm tóc · AI tự make · Các look · Chỉnh tay**, cả trong RAY lẫn ngay dưới thanh trên của Lab. Chúng giữ nguyên khi cuộn hoặc thu gọn bảng. Mở Makeup mặc định tới phần AI; Các look đưa tới danh sách 30 kiểu sẵn có; Chỉnh tay nhớ công cụ cuối. Chuyển màn không tự áp AI hoặc đổi công thức.
+
+AI vẫn dùng nút áp dụng theo gương mặt của V5.90, các look dùng bộ phối hiện có. Nếu chưa nhận ra mặt, mục AI có hướng dẫn và nút Mở nhận diện. Chuyển sang Nhuộm tóc giữ tài liệu makeup, màu tóc và người đang chỉnh. [Hướng dẫn](docs/MAKEUP-LAB-HANDOFF.md) · [Kiểm chứng v122](docs/qa/makeup-navigation-v122.md).
 
 ## Toàn bộ Makeup V5.90 — v121
 

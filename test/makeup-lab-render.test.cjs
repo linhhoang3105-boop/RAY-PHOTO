@@ -110,3 +110,33 @@ test('full-makeup ownership is explicit while older v120 documents keep their le
  assert.equal(h.api.cloneDocument(accepted).scope,'full');assert.equal(h.api.remapDocument(accepted,320,240,{width:240,height:320,matrix:[0,1,-1,0,240,0]}).scope,'full');assert.equal(Object.hasOwn(old,'scope'),false,'acceptance must not mutate the old draft');
  for(const scope of['skin-lip-blush','all',null,1])assert.throws(()=>h.api.validateDocument({...old,scope}));
 });
+
+test('the original AI makeup action and look application remain available and keep other people and saved input untouched',async()=>{
+ const h=harness(),source=image(h),doc=documentFor(h,'lip'),second=clean(doc.faces[0]);second.id='person-2';second.settings.lip.color='#213f7c';second.settings.lip.intensity=35;doc.faces.push(second);doc.nextFaceId=3;
+ const input=clean(doc),originalPixels=bytes(source).slice();h.api.restore(doc,source,false);const other=clean(h.lab.state.faces[1]),before=clean(h.lab.state.faces[0].settings);
+ h.lab.renderFaceAdvice();const action=h.nodes.get('btnApplyAdvice');assert.equal(typeof action.onclick,'function','the real AI button must have its original action');await h.click('btnApplyAdvice');
+ const ai=h.api.capture();assert.equal(ai.faces[0].look.id,'__advice');assert.notDeepEqual(clean(ai.faces[0].settings),before);assert.ok(ai.faces[0].settings.lip.intensity>0);assert.deepEqual(clean(ai.faces[1]),other);assert.deepEqual(clean(doc),input);assert.deepEqual(bytes(source),originalPixels);
+ h.lab.applyLook('stage_glam',80);const look=h.api.capture();assert.equal(look.faces[0].look.id,'stage_glam');assert.equal(look.faces[0].look.strength,80);assert.notDeepEqual(clean(look.faces[0].settings),clean(ai.faces[0].settings));assert.deepEqual(clean(look.faces[1]),other);assert.equal(look.scope,'full');
+ h.api.restore(look,source,false);assert.deepEqual(clean(h.api.capture().faces[0].settings),clean(look.faces[0].settings));assert.deepEqual(bytes(source),originalPixels);assert.deepEqual(h.errors,[]);
+});
+
+test('persistent Hair, AI, Looks and Manual access stays outside the scrolling controls and routes without resetting makeup',async()=>{
+ const h=harness(),source=image(h),doc=documentFor(h,'lip');h.api.restore(doc,source,false);
+ const nav=h.nodes.get('rayMakeupAccess'),header=h.nodes.get('fixtureTopbar');assert.ok(nav,'navigation must actually be created, not a fixture-autocreated ID');assert.ok(header.afterNodes.includes(nav),'access must be directly after the fixed header');
+ const ids=['rayAccessHair','rayAccessAI','rayAccessLooks','rayAccessManual'];assert.deepEqual(nav.children.map(n=>n.id),ids);assert.deepEqual(nav.children.map(n=>n.textContent),['Nhuộm tóc','AI tự make','Các look','Chỉnh tay']);
+ const before=h.api.capture(),faces=clean(before.faces),selected=before.selectedId,frames=[],box=h.nodes.get('panelScroll');
+ h.context.requestAnimationFrame=callback=>{frames.push(callback);return frames.length;};box.getBoundingClientRect=()=>({top:100});h.nodes.get('faceAdvice').getBoundingClientRect=()=>({top:560});h.nodes.get('lookList').getBoundingClientRect=()=>({top:1000});
+ await h.click('rayAccessAI');frames.at(-1)();assert.equal(box.scrollTop,452,'AI route must reveal the original advice action, not leave the user at the top of the looks panel');assert.equal(h.nodes.get('panelScroll').dataset.active,'layout');assert.equal(h.nodes.get('faceAdvice').hidden,false);assert.equal(typeof h.nodes.get('btnApplyAdvice').onclick,'function');assert.equal(h.nodes.get('rayAccessAI').getAttribute('aria-pressed'),'true');
+ await h.click('rayAccessLooks');frames.at(-1)();assert.equal(box.scrollTop,892,'Looks route must reveal the real existing look list');assert.equal(h.nodes.get('panelScroll').dataset.active,'layout');assert.equal(h.nodes.get('rayAccessLooks').getAttribute('aria-pressed'),'true');assert.equal(h.nodes.get('rayAccessAI').getAttribute('aria-pressed'),'false');
+ assert.equal(h.api.selectTab('lashes'),true);assert.equal(h.nodes.get('panelScroll').dataset.active,'makeup');assert.equal(h.nodes.get('rayAccessManual').getAttribute('aria-pressed'),'true');
+ await h.click('rayAccessLooks');await h.click('rayAccessManual');assert.equal(h.lab.state.tab,'lashes','manual route remembers the selected tool');assert.equal(h.nodes.get('panelScroll').dataset.active,'makeup');
+ const after=h.api.capture();assert.deepEqual(clean(after.faces),faces);assert.equal(after.selectedId,selected);assert.equal(after.width,before.width);assert.equal(after.height,before.height);assert.equal(nav.hidden,false);assert.ok(header.afterNodes.includes(nav));assert.deepEqual(h.errors,[]);
+ const messages=h.messages.length;await h.click('rayAccessHair');assert.equal(h.messages.length,messages+1);const message=h.messages.at(-1);assert.equal(message.action,'hair');assert.equal(message.type,'ray-makeup:document');assert.equal(message.blob,undefined);assert.deepEqual(clean(message.document.faces),faces);assert.equal(message.document.selectedId,selected);
+});
+
+test('AI access remains visible before a face is found and links to original recognition without clearing the image',async()=>{
+ const h=harness(),source=image(h),doc=documentFor(h,'skin');doc.faces=[];doc.selectedId=null;doc.nextFaceId=1;h.api.restore(doc,source,false);const before=h.api.capture(),original=bytes(source).slice();
+ assert.equal(h.api.showSection('ai'),true);const advice=h.nodes.get('faceAdvice'),scan=h.nodes.get('rayAIRecognition');assert.equal(advice.hidden,false);assert.ok(scan,'recognition link must actually be created');assert.equal(scan.textContent,'Mở nhận diện');assert.match(advice.children[0].textContent,/cần một khuôn mặt/);
+ await h.click('rayAIRecognition');assert.equal(h.nodes.get('panelScroll').dataset.active,'scan');assert.deepEqual(clean(h.api.capture().faces),clean(before.faces));assert.equal(h.lab.state.img,source);assert.deepEqual(bytes(source),original);
+ h.lab.state.busy=true;assert.equal(h.api.showSection('ai'),true);assert.equal(h.nodes.get('faceAdvice').hidden,false);assert.match(h.nodes.get('faceAdvice').children[0].textContent,/Đang nhận diện/);assert.ok(h.nodes.get('rayMakeupAccess'));assert.equal(h.nodes.get('rayMakeupAccess').hidden,false);h.lab.state.busy=false;assert.deepEqual(h.errors,[]);
+});

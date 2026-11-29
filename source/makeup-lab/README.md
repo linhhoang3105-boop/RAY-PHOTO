@@ -11,7 +11,7 @@ Chạy `node scripts/build-makeup-lab.mjs`, hoặc `node scripts/build-makeup-la
 `window.RayMakeup` bổ sung:
 
 - `capture()` / `validateDocument(document)` / `cloneDocument(document)`: tạo hoặc kiểm tra bản sao độc lập.
-- `openForRay(image, document?, {tab,name,autoDetect})`: mở giao diện với ảnh của RAY; lần đầu có thể tự nhận diện.
+- `openForRay(image, document?, {tab,name,autoDetect,section})`: mở giao diện với ảnh của RAY; lần đầu có thể tự nhận diện.
 - `restore(document, image, refresh=true)`: khôi phục đồng bộ; `refresh=false` dùng khi chưa cần vẽ UI.
 - `renderInto(ctx,W,H,image,document)`: dựng đồng bộ trên canvas của RAY, trước nhuộm tóc/chỉnh dáng/màu phim. Hàm chụp pixel đang có trong ctx làm nền tham chiếu để các bước hòa trộn/giữ vân không khôi phục phần vừa xóa/vá. 0% giữ nguyên từng byte; ảnh gốc của RAY không bị thay thế.
 - `remapDocument(document,W,H,operation)`: đi cùng phép xoay/lật/cắt của RAY. Mốc mặt, nét mặt nạ và vector viền đi cùng ảnh; nét mỹ phẩm trong hệ trục giải phẫu s/t giữ nguyên. Khuôn mặt nằm hoàn toàn ngoài vùng cắt được bỏ khỏi bản đang cắt, có thể hoàn tác qua snapshot cũ. Điểm của mặt còn nhìn thấy giữ tọa độ chính xác dù ra ngoài ảnh, không ép lên mép.
@@ -27,3 +27,7 @@ Trong chế độ RAY, Xong phát `ray-makeup:document` với `document`. Lưu �
 Menu ⋯ của Lab có **Nhuộm tóc RAY**: gửi tài liệu makeup hiện tại với `action:hair`, sau đó parent giữ makeup và chuyển về công cụ nhuộm tóc cũ. Không đưa màu tóc vào tài liệu Lab hoặc tạo ảnh nguồn đã làm phẳng.
 
 Tài liệu từ v120 chưa có `scope` giữ nguyên trạng thái đó khi validate/clone/cắt/xoay, nên parent vẫn dựng mày RAY cũ như trước. Chỉ khi người dùng bấm Xong/Lưu hoặc chuyển về nhuộm tóc từ Lab mới, capture đánh dấu `scope:full`; parent nhường toàn bộ makeup, gồm mày, cho V5.90. Marker không tự bật các công cụ đang tắt trong công thức cũ. Phạm vi lạ bị từ chối.
+
+## Lối vào AI, look và tóc — v122
+
+Thanh `rayMakeupAccess` nằm ngay sau header, ngoài vùng cuộn và vùng có thể thu gọn: Nhuộm tóc / AI tự make / Các look / Chỉnh tay. `RayMakeup.showSection(section)` nhận `hair`, `ai`, `looks`, `makeup`. AI/Look mở panel layout và cuộn tới `faceAdvice`/`lookList`, không tự áp công thức; AI dùng nút `btnApplyAdvice` gốc, các look dùng `applyLook` gốc. Mở Lab mặc định tới AI. Nếu chưa có mặt, AI vẫn hiện hướng dẫn và nút mở nhận diện. Tab thủ công cuối và dữ liệu người/ảnh giữ nguyên khi đổi màn. Tóc gửi tài liệu đầy đủ về parent bằng luồng đã có.

@@ -148,8 +148,8 @@ test('full Lab suppresses the separate global manual-brow settings as well as de
 
 test('the Makeup navigation opens the full Lab and keeps the existing dye screen and its values separate',async()=>{
  const t=harness();await t.load();const nav=t.h.document.getElementById('rayMakeupNavigation'),makeup=t.h.document.getElementById('rayFullMakeup'),hair=t.h.document.getElementById('rayKeepHair');
- assert.ok(nav);assert.deepEqual(nav.children.map(el=>el.dataset.makeupCategory),['makeup','hair']);assert.equal(t.nodes.beautySkin.hidden,false);assert.equal(t.nodes.beautyHair.hidden,true);assert.equal(t.nodes.beautyBrow.hidden,true);assert.equal(t.buttons('beautyLip').length,0);assert.equal(t.buttons('beautyBlush').length,0);
- const before={...t.values};await makeup.emit('click');await t.flush();assert.equal(t.dialog.open,true);assert.equal(t.calls.opens.at(-1)[2].tab,'finish');
+ assert.ok(nav);assert.deepEqual(nav.children.map(el=>el.dataset.makeupCategory).sort(),['ai','hair','looks','makeup']);assert.equal(t.nodes.beautySkin.hidden,false);assert.equal(t.nodes.beautyHair.hidden,true);assert.equal(t.nodes.beautyBrow.hidden,true);assert.equal(t.buttons('beautyLip').length,0);assert.equal(t.buttons('beautyBlush').length,0);
+ const before={...t.values};await makeup.emit('click');await t.flush();assert.equal(t.dialog.open,true);assert.equal(t.calls.opens.at(-1)[2].tab,null);assert.equal(t.calls.opens.at(-1)[2].section,'makeup');
  const full=sample();Object.assign(full.faces[0].settings,{brow:{enabled:true,left:{shape:'hair',intensity:75}},lashes:{enabled:true,left:{intensity:64}},shadow:{enabled:true,left:{intensity:42}},gloss:{glossyEyes:55}});
  await t.send({type:'ray-makeup:document',document:full,action:'hair'});assert.equal(t.dialog.open,false);assert.equal(t.nodes.beautySkin.hidden,true);assert.equal(t.nodes.beautyHair.hidden,false);assert.equal(hair.attrs['aria-pressed'],'true');assert.deepEqual(t.api.capture(),full);assert.deepEqual(t.values,before);assert.equal(t.calls.opens.length,1,'switching to dye must not launch a second Lab');
  await makeup.emit('click');await t.flush();assert.equal(t.dialog.open,true);assert.equal(t.nodes.beautySkin.hidden,false);assert.equal(t.nodes.beautyHair.hidden,true);assert.deepEqual(t.calls.opens.at(-1)[1],full);assert.equal(t.calls.opens.at(-1)[1].faces[0].settings.gloss.glossyEyes,55);assert.deepEqual(t.values,before);await t.send({type:'ray-makeup:cancel'});
@@ -157,7 +157,7 @@ test('the Makeup navigation opens the full Lab and keeps the existing dye screen
 });
 
 test('the outer Makeup toolbar enters full V5.90 once, while returning to an already selected dye screen stays on dye',async()=>{
- const t=harness();await t.load();await t.beautyTool.emit('click');await t.flush();assert.equal(t.dialog.open,true);assert.equal(t.calls.opens.length,1);assert.equal(t.calls.opens[0][2].tab,'finish');await t.send({type:'ray-makeup:cancel'});
+ const t=harness();await t.load();await t.beautyTool.emit('click');await t.flush();assert.equal(t.dialog.open,true);assert.equal(t.calls.opens.length,1);assert.equal(t.calls.opens[0][2].tab,null);assert.equal(t.calls.opens[0][2].section,'ai');await t.send({type:'ray-makeup:cancel'});
  t.api.openHair();assert.equal(t.nodes.beautyHair.hidden,false);await t.beautyTool.emit('click');await t.flush();assert.equal(t.calls.opens.length,1);assert.equal(t.dialog.open,false);assert.equal(t.nodes.beautyHair.hidden,false);assert.equal(t.values.hair,.72);
 });
 
@@ -180,4 +180,20 @@ test('reopening an old partial document does not change its native brow until an
  const t=harness(),old=sample();delete old.scope;await t.load();t.api.restore(old);t.h.beautyApply({},320,240);assert.equal(t.calls.legacy.at(-1).values.brow,.48);assert.equal(t.calls.legacy.at(-1).values.skin,0);assert.equal(t.calls.legacy.at(-1).values.hair,.72);
  await t.api.open('brow');assert.equal(t.calls.opens.at(-1)[1],old);await t.send({type:'ray-makeup:cancel'});assert.equal(t.api.capture(),old);assert.equal(Object.hasOwn(old,'scope'),false);t.h.beautyApply({},320,240);assert.equal(t.calls.legacy.at(-1).values.brow,.48);
  await t.api.open('brow');const full={...copy(old),scope:'full'};await t.send({type:'ray-makeup:document',document:full});assert.equal(t.api.capture().scope,'full');t.h.beautyApply({},320,240);assert.equal(t.calls.legacy.at(-1).values.brow,0);assert.equal(t.calls.legacy.at(-1).values.hair,.72);assert.equal(t.values.brow,.48);assert.equal(t.values.hair,.72);assert.equal(Object.hasOwn(old,'scope'),false);
+});
+
+
+test('visible AI, look and manual entries route to the existing Lab without resetting selected people, their formula or hair',async()=>{
+ const t=harness();await t.load();const saved=sample();saved.selectedId=2;saved.tab='brow';saved.faces.push({id:2,settings:{lip:{intensity:71,color:'#b54e70'},brow:{enabled:true,left:{intensity:54}},shadow:{enabled:true,right:{intensity:48}}}});t.h.BEAUTY.selected=1;t.api.restore(saved);const previous=copy(saved),values={...t.values};
+ for(const[id,section]of[['rayAccessAIParent','ai'],['rayAccessLooksParent','looks'],['rayFullMakeup','makeup']]){
+  const button=t.h.document.getElementById(id);assert.ok(button,id+' must be an actual visible entry');assert.equal(button.hidden,false);assert.equal(button.disabled,false);const count=t.calls.opens.length;
+  await button.emit('click');await t.flush();assert.equal(t.calls.opens.length,count+1);assert.equal(t.calls.opens.at(-1)[2].section,section);assert.equal(t.calls.opens.at(-1)[1],saved);assert.equal(t.calls.opens.at(-1)[0],t.initialSource);assert.equal(t.calls.opens.at(-1)[1].selectedId,2);assert.equal(t.calls.opens.at(-1)[2].tab,null);assert.equal(saved.tab,'brow');assert.deepEqual(saved,previous);assert.deepEqual(t.values,values);assert.equal(t.h.BEAUTY.selected,1);await t.send({type:'ray-makeup:cancel'});assert.equal(t.api.capture(),saved);
+ }
+ const count=t.calls.opens.length;await t.h.document.getElementById('rayKeepHair').emit('click');assert.equal(t.calls.opens.length,count);assert.equal(t.nodes.beautyHair.hidden,false);assert.equal(t.api.capture(),saved);assert.equal(t.h.BEAUTY.selected,1);assert.deepEqual(saved,previous);assert.deepEqual(t.values,values);assert.equal(t.h.source,t.initialSource);
+});
+
+test('AI and look shortcuts open their named sections after returning from dye without applying a new formula',async()=>{
+ const t=harness();await t.load();const saved=sample();t.api.restore(saved);t.api.openHair();const before=copy(saved),values={...t.values};
+ for(const[method,section]of[['openAI','ai'],['openLooks','looks']]){assert.equal(typeof t.api[method],'function');assert.equal(await t.api[method](),true);assert.equal(t.dialog.open,true);assert.equal(t.nodes.beautyHair.hidden,true);assert.equal(t.calls.opens.at(-1)[2].section,section);assert.equal(t.calls.opens.at(-1)[1],saved);assert.deepEqual(t.api.capture(),before);assert.deepEqual(t.values,values);await t.send({type:'ray-makeup:cancel'});}
+ assert.equal(t.calls.render.length,0,'navigation may not apply or flatten a different look');assert.equal(t.h.source,t.initialSource);
 });

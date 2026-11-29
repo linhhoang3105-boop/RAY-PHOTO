@@ -1,10 +1,10 @@
-# Toàn bộ Makeup V5.90 trong RAY PHOTO — v121
+# Toàn bộ Makeup V5.90 trong RAY PHOTO — v122
 
 ## Phạm vi
 
 Đưa toàn bộ Makeup trong `RAY-PHOTO-Makeup-Lab-V5.90.html` do người dùng cung cấp vào RAY: da/nền/finish skin, mắt, mi, mày, lens, môi, má hồng, looks/AI, công thức và các bước. File đó không có công cụ nhuộm tóc. `hair-core.js`, `hair-editor.js`, `beauty-runtime.js`, `brow-core.js` và `brows.js` giữ nguyên nguồn; mày cũ chỉ còn phục vụ nháp cũ. Không thêm bộ lọc hoặc sửa AI Composer, Photobooth hay các thuật toán gốc.
 
-Mục Makeup mở giao diện Lab có sẵn. Thanh điều hướng RAY có hai lựa chọn Makeup V5.90 và Nhuộm tóc; chọn tóc giữ giao diện/công cụ nhuộm cũ. Menu ⋯ của Lab có Nhuộm tóc RAY: chấp nhận tài liệu makeup đang chỉnh rồi quay về tóc. Không còn giới hạn nhóm mắt/mày hoặc eye gloss như v120; chỉ giữ các công cụ vốn ẩn trong bản V5.90 gốc.
+Mục Makeup mở phần AI của giao diện Lab. RAY và thanh ngay dưới header Lab đều có bốn lựa chọn Nhuộm tóc / AI tự make / Các look / Chỉnh tay; thanh Lab nằm ngoài vùng cuộn và thu gọn. AI/Look chỉ mở đúng vùng, không tự áp công thức. Chỉnh tay nhớ công cụ đã chọn; chọn tóc giữ giao diện/công cụ nhuộm cũ và tài liệu makeup đang chỉnh. Menu ⋯ vẫn có Nhuộm tóc RAY. Không còn giới hạn nhóm mắt/mày hoặc eye gloss như v120; chỉ giữ các công cụ vốn ẩn trong bản V5.90 gốc.
 
 ## Nguồn và bản dựng
 
@@ -31,4 +31,4 @@ Tài liệu chứa các mặt/mốc, settings, nét sửa, cường độ và m�
 
 ## Kiểm tra trước khi phát hành
 
-Chạy `npm run source:build`, `npm run source:check`, các kiểm tra `test/makeup-lab-*.test.cjs`, sau đó `npm test`. Kiểm tra ba dạng build, API local/standalone, tài nguyên đủ, engine nhuộm tóc và catalog Bộ lọc không thay đổi. Hậu kiểm và giới hạn nằm trong [báo cáo v121](qa/makeup-lab-v121.md); phạm vi hẹp trước đó được lưu ở [báo cáo v120](qa/makeup-lab-v120.md).
+Chạy `npm run source:build`, `npm run source:check`, các kiểm tra `test/makeup-lab-*.test.cjs`, sau đó `npm test`. Kiểm tra ba dạng build, API local/standalone, tài nguyên đủ, engine nhuộm tóc và catalog Bộ lọc không thay đổi. Kiểm tra điều hướng mới ở [báo cáo v122](qa/makeup-navigation-v122.md); hậu kiểm đầy đủ trước đó ở [báo cáo v121](qa/makeup-lab-v121.md); phạm vi hẹp trước đó được lưu ở [báo cáo v120](qa/makeup-lab-v120.md).
