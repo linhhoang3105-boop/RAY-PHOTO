@@ -15,3 +15,5 @@ Photo data is passed to the local runtime, never to a remote inference endpoint.
 Bundled additions: pose_landmarker_lite.task and selfie_multiclass_256x256.tflite, official Google MediaPipe model assets. Provenance and SHA-256 values are recorded in assets.json.
 
 MagicTouch interactive object segmenter: official float32 version 1, Apache 2.0. Model provenance and SHA-256 are pinned in assets.json. Used only on the device for tap-selected object/person masks.
+
+BlazeFace Short Range detector: official float16 version 1, Apache 2.0. Used by Makeup Lab V5.90 for face proposals before the existing tile/crop landmark scan. Provenance and SHA-256 are pinned in assets.json.

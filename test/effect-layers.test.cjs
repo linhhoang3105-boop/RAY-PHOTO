@@ -63,3 +63,16 @@ test('changing saved values updates the same layer pixels and undo restores the 
  assert.notDeepEqual(pixels(before),pixels(after));assert.equal(next[0].id,a.id);assert.equal(next[1],b);assert.deepEqual([after.width,after.height],[h.source.width,h.source.height]);
  t.reset({key:'before',layers:all});t.push({key:'after',layers:next});const undone=Layers.renderApplied(h.source,t.undo().layers,h.pass,()=>createCanvas(1,1));assert.deepEqual(pixels(undone),pixels(before));const restored=Layers.renderApplied(h.source,t.redo().layers,h.pass,()=>createCanvas(1,1));assert.deepEqual(pixels(restored),pixels(after));
 });
+
+
+test('changing Lab makeup invalidates kept-film preview pixels without affecting the source or export',()=>{
+ const h=harness(),element=()=>({hidden:false,textContent:'',className:'',classList:{toggle(){}},setAttribute(){},replaceChildren(){},append(){},before(){}});
+ h.context.document={createElement:tag=>tag==='canvas'?createCanvas(1,1):element(),querySelector:()=>element(),querySelectorAll:()=>[],getElementById:()=>element()};
+ h.context.BODY={parts:[],peek:false};h.context.BEAUTY={peek:false,maps:null,faces:[],values:{},people:[],ready:{}};h.context.syncControls=()=>{};h.context.queue=()=>{};
+ let makeup='first',passes=0;h.context.RayMakeupLab={signature:()=>makeup};const original=h.context.render;h.context.render=(...args)=>{passes++;return original(...args);};
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'../dist/darkroom/effect-layers.js'),'utf8'),h.context);const api=h.context.RayLayers;api.restore([h.state({temp:.12})]);Object.assign(h.context.engine.P,api.cleared(h.state().p));const src=pixels(h.source),out=createCanvas(1,1);
+ api.preview(()=>h.context.render(out,h.source));assert.equal(passes,2);api.preview(()=>h.context.render(out,h.source));assert.equal(passes,3,'unchanged document reuses the film preview');
+ makeup='edited lip';api.preview(()=>h.context.render(out,h.source));assert.equal(passes,5,'new makeup redraws the first pass below kept film');
+ makeup='first';api.preview(()=>h.context.render(out,h.source));assert.equal(passes,7,'undoing makeup redraws the previous document');assert.deepEqual(pixels(h.source),src);
+ const expected=pixels(out),exported=createCanvas(1,1);h.context.render(exported,h.source);assert.equal(passes,9);assert.deepEqual(pixels(exported),expected);
+});

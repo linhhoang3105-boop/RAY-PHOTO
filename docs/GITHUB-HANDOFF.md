@@ -2,7 +2,7 @@
 
 Repo đích: https://github.com/linhhoang3105-boop/RAY-PHOTO
 
-**Bản hiện hành: v119.** AI Composer bù sáng riêng da mặt, cổ/tay và trang phục; thích ứng ảnh tối đều lẫn hoàng hôn tối sâu, giữ áo đen và màu trời. Giữ nguyên 90 màu Bộ lọc, các engine và kết quả cứu sáng hỗn hợp v117. [Hướng dẫn sửa tiếp AI](AI-COMPOSER-HANDOFF.md).
+**Bản hiện hành: v120.** Da, môi và má hồng dùng Makeup Lab V5.90 được tách thành module nguồn độc lập; giữ nguyên nhuộm tóc, mày và các chức năng khác của RAY. [Hướng dẫn sửa tiếp Makeup](MAKEUP-LAB-HANDOFF.md) · [Hướng dẫn sửa tiếp AI Composer](AI-COMPOSER-HANDOFF.md).
 
 Lần nhập nguồn v115 ban đầu bổ sung dự án đầy đủ từ nguồn RAY v115 đã phát hành, gồm 598 file nguồn/tài nguyên: editor, các engine chức năng, backend, mô hình AI, font, kiểm thử, cấu hình build và wrapper Android/iOS. Nguồn được đối chiếu với ZIP đã kiểm chứng SHA-256 `a49f66acd5a105088be27fdd99c3acb1416d28b6f04495a471432b8100113a3b`; commit nguồn RAY là `9c186b9f9d93356b10fbf7f3e3ec48f633766fbe`.
 
@@ -30,6 +30,12 @@ Hai file `index.html` và `RAY-PHOTO-v48.html` từng được tải lên gốc 
 Repo GitHub không tự triển khai lên website RAY đang chạy. Các quy trình GitHub Pages hoặc hosting khác cần được cấu hình riêng. API chia sẻ cần database riêng; ảnh/nháp trên thiết bị và dữ liệu database của website hiện hành không nằm trong mã nguồn.
 
 ## Kiểm chứng bản hiện hành
+
+Bản v120: **868 bài, 866 đạt, 0 lỗi, 2 bỏ qua** (mô hình tùy chọn). Có kiểm tra pixel thật bằng toàn bộ module V5.90; da/môi/má độc lập, không lỗi lớp, giữ alpha, bản vá, cường độ 0%, lưu/mở và hình học. Build hosting/standalone/portable đã đối chiếu **208 tài nguyên public**, 90 script ngoài và các script Lab nhúng; 6 kiểm tra native chạy trên chính module giải mã từ HTML standalone đều đạt. **134 file** engine/preset được bảo vệ giữ nguyên, gồm tóc, mày, AI Composer, Body và Photobooth. [Báo cáo v120](qa/makeup-lab-v120.md). Commit nguồn Sites: `65bfc59f18c11724fc139942d023e530eef98f1e`. Tag nguồn riêng: `v120`.
+
+Mở **Makeup → Da / Môi / Má hồng → Mở Makeup V5.90**. Các tab RAY giữ vị trí hiện tại; Lab dùng giao diện có sẵn trong tệp cung cấp. ✓ Xong giữ tài liệu chỉnh, không thay nguồn bằng PNG; mở lại để sửa/bỏ riêng. Mã mới ở `source/makeup-lab/` và adapter `dist/darkroom/makeup-lab-*.js`. Tóc vẫn nằm ở `hair-core.js`, `hair-editor.js`. Hai HTML cũ tại gốc repo được giữ nguyên.
+
+## Kiểm chứng v119 trước đó
 
 Bản v119: **839 bài, 837 đạt, 0 lỗi, 2 bỏ qua** (mô hình tùy chọn). Kiểm tra trên ảnh núi và hoàng hôn bằng các engine RAY: da sáng riêng, áo đen giữ đậm, trời hoàng hôn gần nguyên; hạt và phần chi tiết yếu của ảnh gốc vẫn còn. Ảnh, landmark và mask không nằm trong repo. Build hosting/standalone/portable đã kiểm tra: 200 tài nguyên public, 87 script standalone và 40 nhóm module; 41 file engine/preset/editor được bảo vệ giữ nguyên. [Báo cáo v119](qa/ai-composer-regional-v119.md). Commit nguồn Sites: `38700d3e46307e76fbdd22fa91e9ab149ffcb1b2`. Tag nguồn riêng: `v119`.
 

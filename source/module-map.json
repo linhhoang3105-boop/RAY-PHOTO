@@ -9,7 +9,8 @@
     "sharingAPI": "server/preset-api.mjs",
     "hostedWorker": "api-server/worker/index.ts",
     "portableWorker": "server/portable-worker.mjs",
-    "localServer": "scripts/serve-local.mjs"
+    "localServer": "scripts/serve-local.mjs",
+    "makeupLab": "dist/darkroom/makeup-lab/index.html"
   },
   "notes": [
     "sourceFiles are the authoritative editable paths. Trailing slash means the directory and its children. Existing independent UMD/ESM modules stay in their current dist paths to avoid duplicate authorities.",
@@ -129,6 +130,14 @@
     },
     {
       "path": "dist/darkroom/hair-editor.js",
+      "type": "classic"
+    },
+    {
+      "path": "dist/darkroom/makeup-lab-core.js",
+      "type": "classic"
+    },
+    {
+      "path": "dist/darkroom/makeup-lab-editor.js",
       "type": "classic"
     },
     {
@@ -992,6 +1001,37 @@
         "api",
         "assets",
         "developer-tools"
+      ]
+    },
+    {
+      "id": "makeup-lab",
+      "name": "Makeup Lab V5.90",
+      "description": "Da, nền, finish skin, môi và má hồng V5.90; giữ riêng engine nhuộm tóc và mày hiện có.",
+      "sourceFiles": [
+        "source/makeup-lab/manifest.json",
+        "source/makeup-lab/reference-V5.90.html",
+        "source/makeup-lab/index.template.html",
+        "source/makeup-lab/lab.css",
+        "source/makeup-lab/startup.js",
+        "source/makeup-lab/lab.js",
+        "source/makeup-lab/document-codec.js",
+        "source/makeup-lab/integration.js",
+        "scripts/build-makeup-lab.mjs",
+        "dist/darkroom/makeup-lab-core.js",
+        "dist/darkroom/makeup-lab-editor.js",
+        "dist/darkroom/makeup-lab-editor.css",
+        "source/makeup-lab/README.md"
+      ],
+      "generatedOutputs": [
+        "dist/darkroom/makeup-lab/"
+      ],
+      "dependencies": [
+        "makeup",
+        "hair",
+        "brows",
+        "layers",
+        "photo-edit",
+        "assets"
       ]
     }
   ]

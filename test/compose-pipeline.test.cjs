@@ -39,3 +39,12 @@ test('portrait placement exposes its controls without cropping the complete land
 test('manual and collapsed background tray sizes survive tool changes instead of being replaced by the new default',()=>{
  const styles={},attrs={},ctx={sizes:new Map(),height:null,frame:1,measure:()=>Layout.limits(844,'background',390),tool:()=>ctx.active,active:'background',app:{style:{setProperty(k,v){styles[k]=v;}}},grip:{setAttribute(k,v){attrs[k]=v;}},label:{},source:{},scroll:{scrollTop:20},RayControls:{onToolChange(next){ctx.active=next;}}};vm.createContext(ctx);const text=fs.readFileSync(require.resolve('../dist/darkroom/workspace-layout.js'),'utf8');vm.runInContext(text.slice(text.indexOf('  function update(value'),text.indexOf('  function toggle(){')),ctx);vm.runInContext(text.slice(text.indexOf('  const change=RayControls.onToolChange;'),text.indexOf('  const before=draw;')),ctx);ctx.update(178,true);assert.equal(styles['--editor-controls-height'],'178px');ctx.RayControls.onToolChange('text');ctx.RayControls.onToolChange('background');assert.equal(styles['--editor-controls-height'],'178px');assert.equal(ctx.scroll.scrollTop,0);const min=Layout.limits(844,'background',390).min;ctx.update(min,true);ctx.RayControls.onToolChange('text');ctx.RayControls.onToolChange('background');assert.equal(styles['--editor-controls-height'],min+'px');assert.equal(attrs['aria-expanded'],'false');
 });
+
+
+test('Lab document edits and undo invalidate a composed subject while imported people and backgrounds stay intact',()=>{
+ const {h,settings}=harness();settings[0].hair=0;let color='#d88a99';h.RayMakeupLab={signature:()=>color};h.beautyApply=(c,W,H)=>{if(h.BEAUTY.peek)return;h.retouchCount++;c.fillStyle=color;c.fillRect(40,0,40,H);};
+ h.assets.set('p',{canvas:image('#66bb44',20,20)});h.state={...h.state,people:[{id:'p',asset:{id:'p'},x:.5,y:.5,size:.2,opacity:1}]};
+ const first=h.draw();assert.deepEqual(pixel(first,60,5),[216,138,153,255]);h.draw();assert.equal(h.retouchCount,1);
+ color='#b34264';const changed=h.draw();assert.equal(h.retouchCount,2);assert.deepEqual(pixel(changed,60,5),[179,66,100,255]);assert.deepEqual(pixel(changed,10,40),[236,156,181,255]);assert.deepEqual(pixel(changed,60,40),[102,187,68,255]);
+ color='#d88a99';const undone=h.draw();assert.equal(h.retouchCount,3);assert.deepEqual(pixels(undone),pixels(first));assert.deepEqual(pixel(h.source,60,5),[85,69,53,255]);
+});

@@ -4,6 +4,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {Script} from 'node:vm';
+import {buildMakeupLab} from './build-makeup-lab.mjs';
 
 const projectRoot=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const hash=value=>createHash('sha256').update(value).digest('hex');
@@ -32,6 +33,7 @@ function once(text,token,label){
 /** Build the native editor from its canonical source, or check drift without writing. */
 export function assembleSource({root=projectRoot,check=false}={}){
  root=fs.realpathSync(root);
+ if(fs.existsSync(path.join(root,'source/makeup-lab/manifest.json')))buildMakeupLab({root,check});
  const manifestFile=existingPath(root,'source/editor/manifest.json','manifest'),manifest=JSON.parse(fs.readFileSync(manifestFile,'utf8'));
  keys(manifest,['version','output','template','styleToken','scriptToken','styles','scripts'],'source manifest');
  if(manifest.version!==1||!Array.isArray(manifest.styles)||!manifest.styles.length||!Array.isArray(manifest.scripts)||!manifest.scripts.length||manifest.styles.length+manifest.scripts.length>512)throw new Error('Unsupported or incomplete source manifest.');

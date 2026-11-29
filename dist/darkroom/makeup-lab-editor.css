@@ -1,0 +1,3 @@
+.ray-makeup-v590 #beautySkin>:not(.ray-makeup-lab-entry):not(.ray-makeup-lab-status),.ray-makeup-v590 #beautyLip>:not(.ray-makeup-lab-entry),.ray-makeup-v590 #beautyBlush>:not(.ray-makeup-lab-entry),.ray-makeup-v590 #beautySmooth{display:none!important}
+.ray-makeup-lab-entry{display:flex;flex-wrap:wrap;gap:.5rem;padding:.5rem 0}.ray-makeup-lab-entry .btn{font-size:1rem;min-height:44px}.ray-makeup-lab-status{font-size:.9rem;line-height:1.5}.ray-makeup-lab-status.error{color:#f0a5a0}
+.ray-makeup-lab-dialog{padding:0;border:0;margin:0;width:100vw;max-width:none;height:100dvh;max-height:none;background:#101113;overflow:hidden}.ray-makeup-lab-dialog::backdrop{background:#101113}.ray-makeup-lab-dialog iframe{width:100%;height:100%;border:0;display:block}

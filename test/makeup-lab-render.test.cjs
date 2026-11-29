@@ -1,0 +1,57 @@
+const{test}=require('node:test'),assert=require('node:assert/strict');
+const{harness}=require('./fixtures/makeup-lab-dom.cjs');
+const clean=value=>JSON.parse(JSON.stringify(value));
+const OVAL=[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109];
+const LIP_OUT=[61,146,91,181,84,17,314,405,321,375,291,409,270,269,267,0,37,39,40,185],LIP_IN=[78,95,88,178,87,14,317,402,318,324,308,415,310,311,312,13,82,81,80,191];
+const EYE_L=[33,7,163,144,145,153,154,155,133,173,157,158,159,160,161,246],EYE_R=[263,249,390,373,374,380,381,382,362,398,384,385,386,387,388,466];
+function mesh(){
+ const m=Array.from({length:478},()=>({x:.5,y:.5,z:0})),set=(id,x,y)=>m[id]={x,y,z:0};
+ OVAL.forEach((id,i)=>{const a=-Math.PI/2+2*Math.PI*i/OVAL.length;set(id,.5+.25*Math.cos(a),.50+.32*Math.sin(a));});
+ function ring(ids,cx,cy,rx,ry,from,dir){ids.forEach((id,i)=>{const a=from+dir*2*Math.PI*i/ids.length;set(id,cx+rx*Math.cos(a),cy+ry*Math.sin(a));});}
+ ring(EYE_L,.4,.42,.067,.024,Math.PI,-1);ring(EYE_R,.6,.42,.067,.024,0,1);ring(LIP_OUT,.5,.65,.10,.035,Math.PI,-1);ring(LIP_IN,.5,.65,.077,.011,Math.PI,-1);
+ for(const [ids,cx]of [[[[70,63,105,66,107],[46,53,52,65,55]],.4],[[[336,296,334,293,300],[285,295,282,283,276]],.6]])for(let row=0;row<ids.length;row++)ids[row].forEach((id,i)=>set(id,cx-.07+i*.035,.365+row*.012-Math.sin(i/4*Math.PI)*.012));
+ for(const[id,x,y]of[[1,.5,.52],[4,.5,.56],[5,.5,.54],[6,.5,.48],[9,.5,.35],[151,.5,.28],[50,.35,.56],[280,.65,.56],[117,.34,.51],[118,.36,.53],[346,.66,.51],[347,.64,.53],[168,.5,.43],[2,.5,.60],[94,.5,.57],[129,.47,.55],[358,.53,.55],[172,.33,.73],[397,.67,.73],[54,.33,.26],[284,.67,.26],[468,.4,.42],[473,.6,.42]])set(id,x,y);
+ for(const[cx,ids]of[[.4,[469,470,471,472]],[.6,[474,475,476,477]]])ring(ids,cx,.42,.012,.012,0,1);
+ return m;
+}
+function image(h,W=320,H=240){const c=h.canvas(W,H),ctx=c.getContext('2d'),d=ctx.createImageData(W,H);for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*4,n=(x+y)%3-1;d.data[i]=174+n*5;d.data[i+1]=125+n*4;d.data[i+2]=104+n*3;d.data[i+3]=255;}ctx.putImageData(d,0,0);ctx.fillStyle='#24a45a';ctx.fillRect(2,2,20,20);ctx.clearRect(W-8,H-8,8,8);return c;}
+function documentFor(h,tool,{master=100,segmentation=null}={}){
+ const settings=clean(h.lab.makeDefaults());if(tool==='skin'){settings.skin.brighten=65;settings.skin.smooth=25;}
+ if(tool==='lip')Object.assign(settings.lip,{enabled:true,intensity:82,shapeOnly:false,color:'#b7374d'});
+ if(tool==='blush')for(const side of['left','right'])Object.assign(settings.blush[side],{enabled:true,intensity:75,color:'#dc7b88'});
+ const raw=mesh();return h.api.validateDocument({kind:'ray-makeup-lab',version:1,engine:'5.90',width:320,height:240,faces:[{id:'person-1',raw,landmarks:raw,settings,layerList:tool?[tool]:[],skinEdits:[],regionEdits:{},geometry:{forehead:100,temples:100,aiAssist:true}}],selectedId:'person-1',nextFaceId:2,master,tab:tool||'skin',side:'both',finishRegion:'face',segmentation});
+}
+function bytes(c){return c.getContext('2d').getImageData(0,0,c.width,c.height).data;}
+function faultFree(h){assert.deepEqual(h.errors,[]);assert.equal(h.nodes.get('renderFault').hidden,true,h.nodes.get('renderFault').textContent);}
+test('the supplied V5.90 skin, lip and blush render independently with no layer faults or background/alpha edits',()=>{
+ const h=harness(),source=image(h),results=[];
+ for(const tool of['skin','lip','blush']){const c=image(h),before=bytes(c).slice(),doc=documentFor(h,tool),saved=clean(doc);h.api.renderInto(c.getContext('2d'),320,240,source,doc);const after=bytes(c);let changed=0;for(let y=0;y<240;y++)for(let x=0;x<320;x++){const i=(y*320+x)*4;assert.equal(after[i+3],before[i+3]);if(after[i]!==before[i]||after[i+1]!==before[i+1]||after[i+2]!==before[i+2])changed++;if(x<30||x>290||y<15||y>225)assert.deepEqual(after.slice(i,i+4),before.slice(i,i+4));}assert.ok(changed>50,tool+' must visibly change its region');assert.deepEqual(clean(doc),saved,'render may not mutate a saved document');results.push(after.slice());faultFree(h);}
+ assert.notDeepEqual(results[0],results[1]);assert.notDeepEqual(results[1],results[2]);
+});
+test('makeup zero is byte exact and restoration/blending uses already patched canvas pixels',()=>{
+ const h=harness(),source=image(h),c=image(h),ctx=c.getContext('2d');ctx.fillStyle='#8921d3';ctx.fillRect(0,0,30,30);const before=bytes(c).slice();h.api.renderInto(ctx,320,240,source,documentFor(h,'skin',{master:0}));assert.deepEqual(bytes(c),before);
+ for(const master of[50,100]){const result=image(h),rc=result.getContext('2d');rc.fillStyle='#8921d3';rc.fillRect(0,0,30,30);const prior=bytes(result).slice();h.api.renderInto(rc,320,240,source,documentFor(h,'skin',{master}));const after=bytes(result);for(let y=0;y<30;y++)for(let x=0;x<30;x++){const i=(y*320+x)*4;assert.deepEqual(after.slice(i,i+4),prior.slice(i,i+4),'raw source must not resurrect a removed/patched area');}assert.notDeepEqual(after,prior);faultFree(h);}
+});
+test('capturing and reopening copies all seven semantic masks and cosmetic settings independently',()=>{
+ const h=harness(),segmentation={width:3,height:2};for(const key of['face','body','all','protection','hair','hairSoft','cover'])segmentation[key]=new Uint8Array([0,30,90,255,180,10]);
+ const doc=documentFor(h,'skin',{segmentation}),source=image(h);h.api.restore(doc,source,false);const captured=h.api.capture(),saved=clean(captured);h.lab.state.faces[0].settings.skin.brighten=0;h.lab.state.skinSeg.face.getContext('2d').clearRect(0,0,3,2);assert.deepEqual(clean(captured),saved);assert.equal(doc.faces[0].settings.skin.brighten,65);for(const key of Object.keys(segmentation).slice(2))assert.deepEqual(Array.from(captured.segmentation[key]),Array.from(segmentation[key]));
+ const copy=h.api.cloneDocument(doc);copy.faces[0].settings.skin.brighten=0;copy.segmentation.face[0]=255;assert.equal(doc.faces[0].settings.skin.brighten,65);assert.equal(doc.segmentation.face[0],0);
+});
+test('quarter turns, reflections and tiny crops keep editable geometry without clamping points onto edges',()=>{
+ const h=harness(),doc=documentFor(h,'skin'),saved=clean(doc);doc.faces[0].regionEdits={0:{x:.4,y:.2}};doc.faces[0].skinEdits=[{x:.5,y:.5,size:8,mode:'add'}];
+ const rot=h.api.remapDocument(doc,320,240,{width:240,height:320,matrix:[0,1,-1,0,240,0]});assert.equal(rot.width,240);assert.ok(Math.abs(rot.faces[0].raw[1].x-(1-doc.faces[0].raw[1].y))<1e-9);
+ const flip=h.api.remapDocument(doc,320,240,{width:320,height:240,matrix:[-1,0,0,1,320,0]});assert.ok(Math.abs(flip.faces[0].raw[1].x-(1-doc.faces[0].raw[1].x))<1e-9);assert.equal(flip.faces[0].regionEdits[0].x,-.4);
+ const partial=h.api.remapDocument(doc,320,240,{width:16,height:12,matrix:[1,0,0,1,-152,-114]});assert.equal(partial.faces.length,1);assert.ok(partial.faces[0].raw.some(p=>p.x>5||p.x<-4));assert.ok(partial.faces[0].regionEdits[0].x>.8);h.api.restore(partial,image(h,16,12),false);assert.deepEqual(clean(h.api.capture().faces[0].raw),clean(partial.faces[0].raw));
+ const outside=h.api.remapDocument(doc,320,240,{width:16,height:12,matrix:[1,0,0,1,0,0]});assert.equal(outside.faces.length,0);assert.deepEqual(clean(doc.faces[0].raw),saved.faces[0].raw);
+});
+test('semantic masks follow an exact quarter turn and malformed/oversized documents fail validation',()=>{
+ const h=harness(),segmentation={width:3,height:2};for(const key of['face','body','all','protection'])segmentation[key]=new Uint8Array([0,30,90,255,180,10]);const doc=documentFor(h,'skin',{segmentation});
+ const rot=h.api.remapDocument(doc,320,240,{width:240,height:320,matrix:[0,1,-1,0,240,0]});assert.deepEqual(Array.from(rot.segmentation.face),[255,0,180,30,10,90]);assert.equal(rot.segmentation.width,2);assert.equal(rot.segmentation.height,3);
+ assert.throws(()=>h.api.validateDocument({...doc,segmentation:{...segmentation,face:new Uint8Array(5)}}));assert.throws(()=>h.api.validateDocument({...doc,segmentation:{width:2048,height:2048,face:new Uint8Array(1)}}));assert.throws(()=>h.api.validateDocument({...doc,faces:[{...doc.faces[0],raw:doc.faces[0].raw.map((p,i)=>i?p:{...p,x:Infinity})}]}));assert.throws(()=>h.api.validateDocument({...doc,faces:[{...doc.faces[0],settings:{skin:{brighten:1000}}}]}));
+});
+test('integrated image saves, draft saves and Done return editable documents rather than a flattened PNG',async()=>{
+ const h=harness(),source=image(h),doc=documentFor(h,'skin');
+ for(const[id,save]of[['btnExport','image'],['btnDownloadNow','image'],['btnConfirmSaveImage','image'],['btnKeepInRay','draft'],['btnSaveSession','draft']]){h.api.restore(doc,source,false);const before=h.messages.length;await h.click(id);assert.equal(h.messages.length,before+1);assert.equal(h.messages.at(-1).type,'ray-makeup:document');assert.equal(h.messages.at(-1).save,save);assert.equal(h.messages.at(-1).blob,undefined);assert.ok(h.messages.at(-1).document.faces.length);}
+ h.api.restore(doc,source,false);await h.click('btnEmbedDone');assert.equal(h.messages.at(-1).type,'ray-makeup:document');assert.ok(!h.messages.some(m=>m.type==='ray-makeup:done'));
+ h.api.cancelEditing();assert.equal(h.lab.state.img,null);assert.equal(h.lab.state.busy,false);assert.equal(h.lab.state.loading,false);assert.equal(h.lab.state.segPromise,null);
+});

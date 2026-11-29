@@ -57,7 +57,7 @@
   api.inspect=id=>{if(window.RayLayerInspector)return window.RayLayerInspector.open(id);const message='Bảng thông số chưa tải được. Lưu nháp rồi tải lại trang để mở.',host=window.parent!==window?window.parent.BuongToiHost:null;if(host?.toast)host.toast(message,true);else{const notice=document.createElement('div');notice.className='my-creative-notice error';notice.setAttribute('role','status');notice.textContent=message;document.body.append(notice);setTimeout(()=>notice.remove(),7000);}};
   api.remove=id=>edit(id,(all,i)=>all.filter((_,k)=>k!==i),'Bỏ một lớp màu');
   api.setValues=(id,values)=>{const next=withValues(layers,id,values);return next===layers?false:edit(id,()=>next,'Sửa thông số lớp màu');};
-  function retouchKey(){return JSON.stringify({body:BODY.parts,bodyProfiles:window.RayBodyPeople?.capture(),bodyContour:window.RayBodyContour?.capture(),bodyLines:window.RayBodyLines?.capture(),bodyPeek:BODY.peek,beautyPeek:BEAUTY.peek,values:BEAUTY.values,people:BEAUTY.people.map(p=>({id:p.id,values:p.values})),ready:BEAUTY.ready,brows:window.RayBrows?.capture()});}
+  function retouchKey(){return JSON.stringify({body:BODY.parts,bodyProfiles:window.RayBodyPeople?.capture(),bodyContour:window.RayBodyContour?.capture(),bodyLines:window.RayBodyLines?.capture(),bodyPeek:BODY.peek,beautyPeek:BEAUTY.peek,values:BEAUTY.values,people:BEAUTY.people.map(p=>({id:p.id,values:p.values})),ready:BEAUTY.ready,brows:window.RayBrows?.capture(),makeupLab:window.RayMakeupLab?.signature?.()});}
   render=function(target,src){
    if(!layers.some(s=>s.enabled!==false))return originalRender(target,src);
    const state=capture();let base,temporary=false;

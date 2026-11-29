@@ -8,11 +8,11 @@
  const album=window.RayAlbumStore?.create(indexedDB);let createdAt=Date.now(),restoringFile=false;
  const names={film:'Màu phim',adjust:'Điều chỉnh',sun:'Nắng',beauty:'Trang điểm',body:'Chỉnh dáng',background:'Thay nền',text:'Chữ trên ảnh',people:'Ghép người',remove:'Xóa người và vá nền',all:'Điều chỉnh'};
  const clone=o=>JSON.parse(JSON.stringify(o));
- function keyOf(snap){const beauty=snap.beauty,p={...snap.p};delete p.adjustRegionShow;delete p.adjustRegionPlaced;delete p.adjustRegionTargets;delete p.adjustRegionDrawing;delete p.adjustRegionPaintMode;delete p.adjustRegionBrushSize;if(p.adjustRegion!=='in'&&p.adjustRegion!=='out')for(const key of Object.keys(p))if(key.startsWith('adjustRegion')&&!(key==='adjustRegionStack'&&p[key]?.some(s=>s.adjustRegion==='in'||s.adjustRegion==='out')))delete p[key];return JSON.stringify({p,focus:snap.focus,sun:snap.sun,leak:snap.leak,layers:snap.layers,body:snap.bodyProfiles?undefined:snap.body,bodyProfiles:snap.bodyProfiles?.profiles,bodyContour:snap.bodyContour||undefined,bodyLines:snap.bodyLines||undefined,doodle:snap.doodle||undefined,brows:snap.brows,values:beauty.values,people:beauty.people.map(p=>({id:p.id,values:p.values})),faces:beauty.faces.map(f=>[f.length,f[1]?.x,f[1]?.y]),ready:beauty.ready,exportLong:snap.exportLong,photo:snap.photo,removal:window.RayRemove?.signature(snap.removal),compose:window.RayCompose?.signature(snap.compose)});}
+ function keyOf(snap){const beauty=snap.beauty,p={...snap.p};delete p.adjustRegionShow;delete p.adjustRegionPlaced;delete p.adjustRegionTargets;delete p.adjustRegionDrawing;delete p.adjustRegionPaintMode;delete p.adjustRegionBrushSize;if(p.adjustRegion!=='in'&&p.adjustRegion!=='out')for(const key of Object.keys(p))if(key.startsWith('adjustRegion')&&!(key==='adjustRegionStack'&&p[key]?.some(s=>s.adjustRegion==='in'||s.adjustRegion==='out')))delete p[key];return JSON.stringify({p,focus:snap.focus,sun:snap.sun,leak:snap.leak,layers:snap.layers,body:snap.bodyProfiles?undefined:snap.body,bodyProfiles:snap.bodyProfiles?.profiles,bodyContour:snap.bodyContour||undefined,bodyLines:snap.bodyLines||undefined,doodle:snap.doodle||undefined,brows:snap.brows,values:beauty.values,people:beauty.people.map(p=>({id:p.id,values:p.values})),faces:beauty.faces.map(f=>[f.length,f[1]?.x,f[1]?.y]),ready:beauty.ready,exportLong:snap.exportLong,photo:snap.photo,removal:window.RayRemove?.signature(snap.removal),compose:window.RayCompose?.signature(snap.compose),makeupLab:snap.makeupLab?(window.RayMakeupLab?.signature?.(snap.makeupLab)||JSON.stringify(snap.makeupLab)):undefined});}
  function capture(){
   const beauty={maps:BEAUTY.maps,faces:BEAUTY.faces,instances:BEAUTY.instances,ready:{...BEAUTY.ready},selected:BEAUTY.selected,nextPerson:BEAUTY.nextPerson,values:{...BEAUTY.values},
    people:BEAUTY.people.map(p=>({...p,ready:{...p.ready},values:{...p.values}}))};
-  const snap={p:{...P},focus:{...F},sun:{...NK},leak:{...LK},layers:window.RayLayers?.capture()||[],body:BODY.parts.map(p=>({...p})),bodyProfiles:window.RayBodyPeople?.capture()||null,bodySelected:BODY.sel,beauty,brows:window.RayBrows?.capture(),exportLong,
+  const snap={makeupLab:window.RayMakeupLab?.capture?.()||null,p:{...P},focus:{...F},sun:{...NK},leak:{...LK},layers:window.RayLayers?.capture()||[],body:BODY.parts.map(p=>({...p})),bodyProfiles:window.RayBodyPeople?.capture()||null,bodySelected:BODY.sel,beauty,brows:window.RayBrows?.capture(),exportLong,
    doodle:window.RayDoodle?.capture()||null,bodyLines:window.RayBodyLines?.capture()||null,bodyContour:window.RayBodyContour?.capture()||null,removal:window.RayRemove?.capture(),photo:window.RayPhotoEdit?.capture(),compose:window.RayCompose?.capture(),preset:document.querySelector('.roll.on')?.dataset.preset||null,presetTitle:document.querySelector('.roll.on')?.title||'Điều chỉnh'};
   snap.key=keyOf(snap);
   return snap;
@@ -30,6 +30,7 @@
    window.RayBodyContour?.restore(snap.bodyContour);window.RayBodyLines?.restore(snap.bodyLines);window.RayDoodle?.restore(snap.doodle);
    const b=snap.beauty;Object.assign(BEAUTY,{maps:b.maps,faces:b.faces,instances:b.instances,ready:{...b.ready},selected:b.selected,nextPerson:b.nextPerson,faceCache:null,source});
    BEAUTY.people=b.people.map(p=>({...p,ready:{...p.ready},values:{...p.values}}));BEAUTY.values=BEAUTY.people[BEAUTY.selected]?.values||{...b.values};
+   window.RayMakeupLab?.restore?.(snap.makeupLab||null);
    document.querySelectorAll('.roll').forEach(el=>el.classList.toggle('on',el.dataset.preset===snap.preset));syncControls();
    document.getElementById('dateTxt').value=P.dateText;document.getElementById('stampBtn').classList.toggle('on',P.stamp);document.getElementById('stampBtn').setAttribute('aria-pressed',String(P.stamp));drawReadout();
    const segs={rgAtmosSeg:P.rgAtmos,sparkModeSeg:P.sparkMode,nangModeSeg:P.nangManual?'manual':'auto',leakModeSeg:P.leakManual?'manual':'auto',leakShapeSeg:P.leakShape,sizeSeg:exportLong===null?'full':String(exportLong)};
@@ -126,7 +127,7 @@
   await(host?.saveDraft?host.saveDraft(payload):localSave(payload));return id;
  }
 
- function reset(file,options={}){restoringFile=!!options.restoring;createdAt=options.draftCreated||Date.now();lastPoster=null;P.brushStrokes=[];P.lightGuide=false;window.RayFilterStrength?.onSourceReset();clearTimeout(timer);clearTimeout(saveTimer);app.classList.remove('is-result-preview');cancel.hidden=apply.hidden=false;resume.hidden=true;recovery?.remove();recovery=null;window.RayBrows?.restore(null);window.RayLayers?.restore([]);window.RayPhotoEdit?.reset();window.RayRemove?.reset();window.RayCompose?.reset();window.RayBodyContour?.clear();window.RayBodyLines?.clear();window.RayDoodle?.clear();Object.assign(P,window.RayAdjustScope?.defaults);originalFile=file;documentKey=options.draftId||globalThis.crypto?.randomUUID?.()||'draft-'+Date.now().toString(36)+Math.random().toString(36).slice(2);revision++;activeTool=document.body.dataset.editorTool||'film';stageBase=capture();history.reset(stageBase);appliedKey=stageBase.key;update();scheduleSave();queue();}
+ function reset(file,options={}){restoringFile=!!options.restoring;createdAt=options.draftCreated||Date.now();lastPoster=null;P.brushStrokes=[];P.lightGuide=false;window.RayFilterStrength?.onSourceReset();clearTimeout(timer);clearTimeout(saveTimer);app.classList.remove('is-result-preview');cancel.hidden=apply.hidden=false;resume.hidden=true;recovery?.remove();recovery=null;window.RayBrows?.restore(null);window.RayLayers?.restore([]);window.RayPhotoEdit?.reset();window.RayMakeupLab?.reset?.();window.RayRemove?.reset();window.RayCompose?.reset();window.RayBodyContour?.clear();window.RayBodyLines?.clear();window.RayDoodle?.clear();Object.assign(P,window.RayAdjustScope?.defaults);originalFile=file;documentKey=options.draftId||globalThis.crypto?.randomUUID?.()||'draft-'+Date.now().toString(36)+Math.random().toString(36).slice(2);revision++;activeTool=document.body.dataset.editorTool||'film';stageBase=capture();history.reset(stageBase);appliedKey=stageBase.key;update();scheduleSave();queue();}
  function beforeReplace(){
   if(window.RayCompose?.busy)window.RayCompose.cancel();if(window.RayRemove?.busy)window.RayRemove.cancel();
   if(!source||!originalFile)return saving;
@@ -138,8 +139,13 @@
   const created=createdAt;saving=saving.catch(()=>{}).then(async()=>{const payload={id,name:file.name||'Ảnh của bạn',sourceFile:file,poster:await poster,state,origin:'draft',mime:file.type||'image/jpeg',updated,created,steps};await(host?.saveDraft?host.saveDraft(payload):localSave(payload));rememberDraft(id);}).catch(e=>notify(e.message||'Chưa giữ được bản nháp của ảnh trước.',true));
   return saving;
  }
- function restoreDraft(data,id){
-  if(!data||data.version!==1)throw new Error('Bản nháp này chưa được hỗ trợ.');clearTimeout(saveTimer);clearTimeout(timer);restoringFile=false;
+ async function restoreDraft(data,id){
+  if(!data||data.version!==1)throw new Error('Bản nháp này chưa được hỗ trợ.');clearTimeout(saveTimer);clearTimeout(timer);
+  // A cold draft may be at an unmade-up undo point while its redo contains Lab layers.
+  // Load the synchronous renderer before restoring any of those editable documents.
+  const hasLab=data.current?.makeupLab||data.stageBase?.makeupLab||data.history?.entries?.some(entry=>entry.snapshot?.makeupLab);
+  if(hasLab){if(typeof window.RayMakeupLab?.prepare!=='function')throw new Error('Chưa tải được module trang điểm. Tải lại RAY để mở nháp đầy đủ.');const image=source,key=documentKey;await window.RayMakeupLab.prepare();if(source!==image||documentKey!==key)throw new Error('Ảnh đã đổi khi đang mở nháp trang điểm.');}
+  restoringFile=false;
   let snap=history.restore(data.history);if(data.current?.key&&data.current.key!==snap.key){history.push(data.current,'Nháp đang chỉnh');snap=data.current;}restore(snap);stageBase=data.stageBase||snap;appliedKey=data.appliedKey||snap.key;if(id)documentKey=id;
   window.RayBodyPose?.restore?.(data.bodyRecognition);activeTool=data.tool||'film';window.BuongToiApp.showTools(activeTool);window.RayControls?.restoreSelection(data.section);window.RayMyPresets?.restoreEditingState?.(data.colorEditing);showResult(!!data.resultPreview);update();scheduleSave();return window.RayVideoEditor?.restore?.(data.media);
  }

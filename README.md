@@ -1,10 +1,16 @@
 # RAY PHOTO — xưởng ảnh phim
 
-**Bản nguồn đầy đủ v119 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
+**Bản nguồn đầy đủ v120 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
 
 Website hiện tại: [RAY PHOTO](https://pho-cang-photobooth.linhhoang3105.chatgpt.site). Việc cập nhật website cần phát hành qua Sites như mô tả trong hướng dẫn GitHub.
 
 Bản tích hợp trình chỉnh ảnh RAY PHOTO và photobooth Linh Linh – Phố Cảng. Giao diện film tối/ấm, bốn khu Khám phá / Buồng ảnh / Photobooth / Album.
+
+## Makeup Lab V5.90 — v120
+
+**Makeup → Da / Môi / Má hồng → Mở Makeup V5.90** dùng giao diện và bộ xử lý trong file Makeup Lab V5.90. Da có các lớp nền, che khuyết điểm, triệt sắc, finish skin và hài hòa mặt/cổ; son và má hồng giữ các kiểu và thông số của Lab. Bấm **✓ Xong** để đưa thông số về RAY, mở lại để sửa hoặc bỏ riêng Makeup V5.90. Nhuộm tóc và chân mày hiện tại giữ engine và điều khiển cũ.
+
+Đây là một module chỉnh không phá hủy: không lấy PNG trang điểm làm ảnh gốc mới, không chạy chồng da/son/má cũ, giữ hoàn tác, nháp, cắt/xoay và thứ tự trước chỉnh dáng/bộ lọc. Module dùng mô hình đóng gói trên thiết bị; không gửi ảnh đến API AI. [Hướng dẫn sửa tiếp](docs/MAKEUP-LAB-HANDOFF.md) · [Kiểm chứng v120](docs/qa/makeup-lab-v120.md).
 
 ## Sáng da, giữ sắc đen trang phục — v119
 

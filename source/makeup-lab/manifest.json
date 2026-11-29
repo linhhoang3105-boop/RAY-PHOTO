@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "engine": "5.90",
+  "reference": "source/makeup-lab/reference-V5.90.html",
+  "template": "source/makeup-lab/index.template.html",
+  "style": "source/makeup-lab/lab.css",
+  "scripts": ["source/makeup-lab/startup.js", "source/makeup-lab/lab.js", "source/makeup-lab/document-codec.js", "source/makeup-lab/integration.js"],
+  "builder": "scripts/build-makeup-lab.mjs",
+  "output": "dist/darkroom/makeup-lab/"
+}

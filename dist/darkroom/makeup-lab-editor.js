@@ -1,0 +1,70 @@
+/* RAY shell and state bridge for the supplied Makeup Lab. Original pixels are never replaced. */
+(()=>{
+ 'use strict';
+ const core=window.RayMakeupLabCore,make=tag=>document.createElement(tag);
+ let current=null,currentSource=null,engine=null,preparing=null,openedSource=null,opening=false,openEpoch=0;
+ const signatures=new WeakMap();
+ const keyOf=value=>{if(!value)return '';if(!signatures.has(value))signatures.set(value,core.signature(value));return signatures.get(value);};
+ const dialog=make('dialog');dialog.className='ray-makeup-lab-dialog';dialog.setAttribute('aria-label','Makeup Lab V5.90');
+ const frame=make('iframe');frame.title='RAY PHOTO Makeup Lab V5.90';frame.setAttribute('allow','clipboard-write');dialog.append(frame);document.body.append(dialog);
+ const status=make('p');status.className='hint ray-makeup-lab-status';status.setAttribute('role','status');
+ const entries=[];
+ const message=(text,error=false)=>{status.textContent=text;status.classList.toggle('error',error);};
+ const notifyError=e=>message(e?.message||'Chưa mở được Makeup. Bấm lại để thử.',true);
+ const assets={get roots(){return BEAUTY_ASSETS.roots;},get face(){return BEAUTY_ASSETS.face;},get segment(){return BEAUTY_ASSETS.segment;},get detector(){return window.RAY_MAKEUP_LAB_DETECTOR||(location.protocol==='file:'?'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite':new URL('../vendor/mediapipe/blaze_face_short_range.tflite',document.baseURI).href);}};
+ function prepare(){
+  if(engine)return Promise.resolve(engine);if(preparing)return preparing;
+  preparing=new Promise((resolve,reject)=>{
+   let timer;const finish=error=>{clearTimeout(timer);frame.removeEventListener('load',loaded);frame.removeEventListener('error',failed);if(error){preparing=null;reject(error);}else resolve(engine);};
+   const loaded=()=>{try{const api=frame.contentWindow?.RayMakeup;if(typeof api?.renderInto!=='function'||typeof api?.capture!=='function')throw Error('Module Makeup chưa tải đủ. Thử tải lại trang.');engine=api;engine.afterPreview=(c,W,H)=>{if(openedSource!==source||BEAUTY.source!==source)return;core.withoutLegacy(beautySettings(),()=>beautySkinHair(c,W,H));};finish();}catch(e){finish(e);}};
+   const failed=()=>finish(Error('Chưa tải được Makeup V5.90. Kiểm tra kết nối rồi thử lại.'));
+   frame.addEventListener('load',loaded);frame.addEventListener('error',failed);timer=setTimeout(failed,25000);
+   if(window.RAY_MAKEUP_LAB_HTML)frame.srcdoc=window.RAY_MAKEUP_LAB_HTML;
+   else frame.src=new URL('makeup-lab/index.html?embed=1&ray=1',document.baseURI).href;
+  });return preparing;
+ }
+ function update(){
+  const active=!!current&&currentSource===source;
+  for(const {button,remove}of entries){button.disabled=!source||opening||BEAUTY.busy||BODY_AI.busy;button.textContent=active?'Chỉnh tiếp · Makeup V5.90':'Mở Makeup V5.90';remove.hidden=!active;remove.disabled=opening;}
+  if(!status.classList.contains('error'))message(active?'Makeup V5.90 · '+current.faces.length+' người · các thông số và vùng vẫn sửa được.':'Da, môi và má hồng dùng Makeup Lab V5.90. Nhuộm tóc giữ công cụ RAY hiện tại.');
+ }
+ function changed(){window.RayLayers?.invalidate();window.RayCompose?.invalidate?.();beautyUI();queue();window.RaySession?.refresh();}
+ function close(){++openEpoch;engine?.cancelEditing?.();if(dialog.open)dialog.close();openedSource=null;opening=false;update();}
+ async function open(tab='finish'){
+  if(!source||opening||BEAUTY.busy||BODY_AI.busy||window.RayCompose?.busy||window.RayRemove?.busy)return false;
+  const image=source,job=++openEpoch;opening=true;openedSource=image;update();message('Đang mở Makeup V5.90…');
+  try{const api=await prepare();if(source!==image||job!==openEpoch)return false;window.RaySession?.record();
+   if(!dialog.open)dialog.showModal();const result=await api.openForRay(image,currentSource===image?current:null,{tab});if(job!==openEpoch)return false;if(source!==image){close();return false;}return result!==false;
+  }catch(e){if(job===openEpoch){close();notifyError(e);}return false;}finally{if(job===openEpoch){opening=false;update();}}
+ }
+ function restore(value){
+  close();
+  current=value||null;currentSource=current?source:null;
+  if(current)keyOf(current);update();
+ }
+ function reset(){close();current=null;currentSource=null;update();}
+ function remove(){if(!current)return;window.RaySession?.record();restore(null);changed();window.RaySession?.record('Bỏ Makeup V5.90');}
+ for(const [id,tab]of [['beautySkin','finish'],['beautyLip','lip'],['beautyBlush','blush']]){
+  const host=document.getElementById(id),entry=make('div');entry.className='ray-makeup-lab-entry';
+  const button=make('button');button.type='button';button.className='btn btn-amber';button.onclick=()=>open(tab);
+  const removeButton=make('button');removeButton.type='button';removeButton.className='btn';removeButton.textContent='Bỏ Makeup V5.90';removeButton.onclick=remove;entry.append(button,removeButton);host.prepend(entry);entries.push({button,remove:removeButton});
+ }
+ document.getElementById('beautySkin').append(status);document.body.classList.add('ray-makeup-v590');
+ const oldUI=beautyUI;beautyUI=function(){oldUI();update();};
+ const oldReset=document.getElementById('beautyReset').onclick;document.getElementById('beautyReset').onclick=function(e){reset();return oldReset?.call(this,e);};
+ const legacy=beautyApply;beautyApply=function(c,W,H){
+  if(!current||currentSource!==source||BEAUTY.peek)return legacy(c,W,H);
+  return core.render({engine,context:c,width:W,height:H,image:source,document:current,settings:beautySettings(),legacy:()=>legacy(c,W,H)});
+ };
+ window.addEventListener('message',e=>{
+  if(e.source!==frame.contentWindow||!dialog.open||openedSource!==source||e.origin!==location.origin)return;
+  const d=e.data;if(!d||typeof d!=='object')return;
+  if(d.type==='ray-makeup:cancel'){close();return;}
+  if(d.type!=='ray-makeup:document'||!d.document)return;
+  try{const next=engine.validateDocument(d.document);keyOf(next);window.RaySession?.record();current=next;currentSource=source;close();changed();window.RaySession?.record('Makeup V5.90 · da, môi và má hồng');if(d.save==='image')saveBtn.click();else if(d.save==='draft')window.RaySession?.saveDraft(true);}
+  catch(error){notifyError(error);}
+ });
+ dialog.addEventListener('cancel',()=>close());dialog.addEventListener('close',()=>{openedSource=null;opening=false;update();});
+ window.RayMakeupLab={assets,prepare,open,capture:()=>currentSource===source?current:null,restore,reset,signature(value){return keyOf(arguments.length?value:currentSource===source?current:null);},remap(value,W,H,op){if(!value)return null;if(!engine?.remapDocument)throw Error('Chưa sẵn sàng cắt/xoay Makeup. Chờ tải xong rồi thử lại.');return engine.remapDocument(value,W,H,op);}};
+ update();prepare().catch(()=>{});
+})();
