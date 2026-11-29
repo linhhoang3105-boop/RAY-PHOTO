@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const {createCanvas,Image,ImageData}=require('@napi-rs/canvas');
-function harness(){
+function harness(options={}){
 const nodes=new Map();
 function el(tag='div'){
  let nodeId='';
@@ -9,11 +9,12 @@ function el(tag='div'){
 function canvas(w=320,h=240){const c=createCanvas(w,h);Object.assign(c,el('canvas'));return c;}
 const doc={body:el('body'),documentElement:el('html'),head:el('head'),createTextNode(text){const n=el('#text');n.textContent=String(text);return n;},referrer:'http://localhost/darkroom/index.html',createElement:t=>t==='canvas'?canvas():el(t),getElementById(id){if(!nodes.has(id)){const n=['photo','guide','sculptMap','photoCanvas','guideCanvas'].includes(id)?canvas():el();n.id=id;nodes.set(id,n);}return nodes.get(id);},querySelector(selector){const id=selector==='.topbar'?'fixtureTopbar':selector==='.settings-panel'?'fixtureSettings':null;return id?this.getElementById(id):el();},querySelectorAll(){return [];},addEventListener(){},removeEventListener(){},hidden:false};
 const errors=[],messages=[];const context={document:doc,console:{log(){},warn(){},error(...xs){errors.push(xs.map(x=>x?.message||String(x)).join(' '));}},URL,URLSearchParams,Image,ImageData,Blob,File,AbortController,setTimeout(){return 1;},clearTimeout(){},requestAnimationFrame(){return 1;},cancelAnimationFrame(){},performance,innerWidth:1024,innerHeight:768,matchMedia(){return{matches:false,addEventListener(){}};},navigator:{userAgent:'Native test harness'},location:{href:'http://localhost/darkroom/makeup-lab/?ray=1',search:'?ray=1',hostname:'localhost',origin:'http://localhost'},localStorage:{getItem(){return null;},setItem(){},removeItem(){}},sessionStorage:{getItem(){return null;},setItem(){}},ResizeObserver:class{observe(){}},MutationObserver:class{observe(){}},getComputedStyle(){return{display:'block'};},fetch(){throw new Error('No network during native tests');}};
-context.window=context;context.globalThis=context;context.parent={postMessage(m){messages.push(m);},RayMakeupLab:{assets:{roots:['http://localhost/vendor/mediapipe'],face:'x',segment:'y'}}};context.addEventListener=()=>{};context.removeEventListener=()=>{};context.visualViewport={addEventListener(){},height:768};
+Object.assign(context,options.context||{});context.window=context;context.globalThis=context;context.parent={postMessage(m){messages.push(m);},RayMakeupLab:{assets:{roots:['http://localhost/vendor/mediapipe'],face:'x',segment:'y'}}};context.addEventListener=()=>{};context.removeEventListener=()=>{};context.visualViewport={addEventListener(){},height:768};
 vm.createContext(context);
 const root=path.resolve(__dirname,'../..');
-let code=['lab.js','document-codec.js','integration.js'].map(name=>fs.readFileSync(path.join(root,'source/makeup-lab',name),'utf8')).join('\n').replaceAll('import.meta.url',JSON.stringify('http://localhost/darkroom/makeup-lab/app.mjs'));
-code+='\nwindow.__lab={makeDefaults,makeupLookSettings,TABS,HIDDEN_TOOLS,workSessionFace,renderMakeup,makeDoc:rayCapture,state,raySendDocument,showPanel,renderFaceAdvice,applyFaceAdvice,applyLook};';
+const sourceNames=['lab.js','document-codec.js','integration.js'];if(options.preview!==false)sourceNames.push('preview.js');
+let code=sourceNames.map(name=>fs.readFileSync(path.join(root,'source/makeup-lab',name),'utf8')).join('\n').replaceAll('import.meta.url',JSON.stringify('http://localhost/darkroom/makeup-lab/app.mjs'));
+code+='\nwindow.__lab={renderPreview,scheduleRender,photo,guide,pctx,makeDefaults,makeupLookSettings,TABS,HIDDEN_TOOLS,workSessionFace,renderMakeup,makeDoc:rayCapture,state,raySendDocument,showPanel,renderFaceAdvice,applyFaceAdvice,applyLook};';
 vm.runInContext(code,context,{filename:'makeup-lab-native-v5.90.mjs'});
 async function activate(target){let stopped=false,event={target,preventDefault(){},stopImmediatePropagation(){stopped=true;}};const listeners=target?.listeners.click||[];for(const phase of [true,false])for(const item of listeners){if(!!item.capture!==phase||stopped)continue;await item.handler(event);}if(!stopped&&typeof target?.onclick==='function')await target.onclick(event);await Promise.resolve();await Promise.resolve();}
 async function click(id){return activate(nodes.get(id));}

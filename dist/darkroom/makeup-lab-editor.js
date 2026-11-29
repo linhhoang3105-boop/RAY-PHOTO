@@ -2,8 +2,9 @@
 (()=>{
  'use strict';
  const core=window.RayMakeupLabCore,make=tag=>document.createElement(tag);
- let current=null,currentSource=null,engine=null,preparing=null,openedSource=null,opening=false,openEpoch=0,fallbackSection='makeup',lastAccess='ai';
- const signatures=new WeakMap();
+ let current=null,currentSource=null,engine=null,preparing=null,openedSource=null,opening=false,openEpoch=0,pendingCloseEvents=0,resumePreview=null,fallbackSection='makeup',lastAccess='ai';
+ const signatures=new WeakMap(),previewIds=new WeakMap();let nextPreviewId=0;
+ const previewId=value=>{if(!value||typeof value!=='object')return 0;if(!previewIds.has(value))previewIds.set(value,++nextPreviewId);return previewIds.get(value);};
  const keyOf=value=>{if(!value)return '';if(!signatures.has(value))signatures.set(value,core.signature(value));return signatures.get(value);};
  const dialog=make('dialog');dialog.className='ray-makeup-lab-dialog';dialog.setAttribute('aria-label','Makeup Lab V5.90');
  const frame=make('iframe');frame.title='RAY PHOTO Makeup Lab V5.90';frame.setAttribute('allow','clipboard-write');dialog.append(frame);document.body.append(dialog);
@@ -19,7 +20,7 @@
   if(engine)return Promise.resolve(engine);if(preparing)return preparing;
   preparing=new Promise((resolve,reject)=>{
    let timer;const finish=error=>{clearTimeout(timer);frame.removeEventListener('load',loaded);frame.removeEventListener('error',failed);if(error){preparing=null;reject(error);}else resolve(engine);};
-   const loaded=()=>{try{const api=frame.contentWindow?.RayMakeup;if(typeof api?.renderInto!=='function'||typeof api?.capture!=='function')throw Error('Module Makeup chưa tải đủ. Thử tải lại trang.');engine=api;engine.afterPreview=(c,W,H)=>{if(openedSource!==source||BEAUTY.source!==source)return;core.withoutLegacy([...beautySettings(),BEAUTY.values],()=>beautySkinHair(c,W,H));};finish();}catch(e){finish(e);}};
+   const loaded=()=>{try{const api=frame.contentWindow?.RayMakeup;if(typeof api?.renderInto!=='function'||typeof api?.capture!=='function')throw Error('Module Makeup chưa tải đủ. Thử tải lại trang.');engine=api;engine.afterPreview=(c,W,H)=>{if(openedSource!==source||BEAUTY.source!==source)return;core.withoutLegacy([...beautySettings(),BEAUTY.values],()=>beautySkinHair(c,W,H));};engine.afterPreviewKey=()=>{if(openedSource!==source||BEAUTY.source!==source)return '';const settings=beautySettings();if(!settings.some(v=>v.hair>.001))return '';return JSON.stringify([settings,BEAUTY.values,previewId(BEAUTY.maps),previewId(BEAUTY.faces),previewId(source)]);};finish();}catch(e){finish(e);}};
    const failed=()=>finish(Error('Chưa tải được Makeup V5.90. Kiểm tra kết nối rồi thử lại.'));
    frame.addEventListener('load',loaded);frame.addEventListener('error',failed);timer=setTimeout(failed,25000);
    if(window.RAY_MAKEUP_LAB_HTML)frame.srcdoc=window.RAY_MAKEUP_LAB_HTML;
@@ -41,12 +42,17 @@
  function openLooks(){chooseSection(false);return open(null,'looks');}
  fullButton.onclick=()=>{chooseSection(false);return open(null,'makeup');};hairButton.onclick=openHair;aiButton.onclick=openAI;looksButton.onclick=openLooks;
  function changed(){window.RayLayers?.invalidate();window.RayCompose?.invalidate?.();beautyUI();queue();window.RaySession?.refresh();}
- function close(){++openEpoch;engine?.cancelEditing?.();if(dialog.open)dialog.close();openedSource=null;opening=false;update();}
+ function holdPreview(){if(!resumePreview){const release=window.RayPreview?.pause?.({refineOnResume:false});if(typeof release==='function')resumePreview=release;}}
+ function releasePreview(){const release=resumePreview;resumePreview=null;release?.();}
+ function close(){++openEpoch;engine?.cancelEditing?.();if(dialog.open){pendingCloseEvents++;dialog.close();}openedSource=null;opening=false;releasePreview();update();}
  async function open(tab=null,section='ai'){
   if(!source||opening||BEAUTY.busy||BODY_AI.busy||window.RayCompose?.busy||window.RayRemove?.busy)return false;
-  const image=source,job=++openEpoch;lastAccess=['ai','looks','makeup'].includes(section)?section:'ai';opening=true;openedSource=image;update();message('Đang mở Makeup V5.90…');
-  try{const api=await prepare();if(source!==image||job!==openEpoch)return false;window.RaySession?.record();
-   if(!dialog.open)dialog.showModal();const result=await api.openForRay(image,currentSource===image?current:null,{tab,section:lastAccess});if(job!==openEpoch)return false;if(source!==image){close();return false;}return result!==false;
+  const image=source,job=++openEpoch;lastAccess=['ai','looks','makeup'].includes(section)?section:'ai';opening=true;openedSource=image;holdPreview();update();message('Đang mở Makeup V5.90…');
+  try{const api=await prepare();if(job!==openEpoch)return false;if(source!==image){close();return false;}window.RaySession?.record();
+   // A cancelled editor still has the last canvas pixels. Reveal it only once
+   // its next source is actually installed, not while image decoding is pending.
+   const reveal=()=>{if(job!==openEpoch||source!==image||openedSource!==image||typeof api.hasImage==='function'&&!api.hasImage())return false;if(!dialog.open)dialog.showModal();return true;};
+   const result=await api.openForRay(image,currentSource===image?current:null,{tab,section:lastAccess,onReady:reveal});if(job!==openEpoch)return false;if(source!==image){close();return false;}if(result===false||!reveal())throw Error('Chưa mở được ảnh trong Makeup. Thử mở lại từ ảnh đang chỉnh.');return true;
   }catch(e){if(job===openEpoch){close();notifyError(e);}return false;}finally{if(job===openEpoch){opening=false;update();}}
  }
  function restore(value){
@@ -76,7 +82,7 @@
   try{const next=engine.validateDocument(d.document);keyOf(next);window.RaySession?.record();current=next;currentSource=source;close();changed();window.RaySession?.record('Makeup V5.90 · toàn bộ công cụ');if(d.action==='hair')openHair();if(d.save==='image')saveBtn.click();else if(d.save==='draft')window.RaySession?.saveDraft(true);}
   catch(error){notifyError(error);}
  });
- dialog.addEventListener('cancel',()=>close());dialog.addEventListener('close',()=>{openedSource=null;opening=false;update();});
+ dialog.addEventListener('cancel',()=>close());dialog.addEventListener('close',()=>{if(pendingCloseEvents){pendingCloseEvents--;return;}if(dialog.open)return;++openEpoch;engine?.cancelEditing?.();openedSource=null;opening=false;releasePreview();update();});
  window.RayMakeupLab={assets,prepare,open,openAI,openLooks,openHair,capture:()=>currentSource===source?current:null,restore,reset,signature(value){return keyOf(arguments.length?value:currentSource===source?current:null);},remap(value,W,H,op){if(!value)return null;if(!engine?.remapDocument)throw Error('Chưa sẵn sàng cắt/xoay Makeup. Chờ tải xong rồi thử lại.');return engine.remapDocument(value,W,H,op);}};
  document.querySelector('.editor-tabs [data-tool="beauty"]')?.addEventListener('click',()=>{if(window.RayBrows?.capture?.()?.category!=='hair')void open();});
  update();prepare().catch(()=>{});

@@ -5,7 +5,7 @@ const copy=value=>structuredClone(value);
 const sample=()=>({kind:'ray-makeup-lab',scope:'full',version:1,engine:'5.90',width:320,height:240,faces:[{id:1,settings:{lip:{intensity:62,color:'#b73f60'}}}],master:100,segmentation:{width:2,height:2,all:new Uint8Array([0,255,255,0])}});
 
 function harness(options={}){
- const calls={legacy:[],hair:[],render:[],opens:[],records:[],invalidated:0,composed:0,queued:0,refreshes:0,oldReset:0,cancels:0,saves:[],drafts:[],browRestore:[],categories:[]},listeners=new Map(),timers=new Map(),elements=[];let nextTimer=0;
+ const calls={legacy:[],hair:[],render:[],opens:[],records:[],invalidated:0,composed:0,queued:0,refreshes:0,oldReset:0,cancels:0,saves:[],drafts:[],browRestore:[],categories:[],pauses:[],releases:0,activePauses:0},listeners=new Map(),timers=new Map(),elements=[],closeEvents=[];let nextTimer=0;
  class Element{
   constructor(tag){this.tagName=tag.toUpperCase();this.className='';this.children=[];this.attrs={};this.dataset={};this.style={};this.events=new Map();this.open=false;this.hidden=false;this.disabled=false;this.textContent='';elements.push(this);if(tag==='iframe')this.contentWindow={};}
   get classList(){const el=this;return {contains:name=>el.className.split(/\s+/).includes(name),toggle(name,on){const set=new Set(el.className.split(/\s+/).filter(Boolean)),active=on===undefined?!set.has(name):on;if(active)set.add(name);else set.delete(name);el.className=[...set].join(' ');return active;},add(name){this.toggle(name,true);},remove(name){this.toggle(name,false);}};}
@@ -21,22 +21,22 @@ function harness(options={}){
   removeEventListener(type,fn){this.events.set(type,(this.events.get(type)||[]).filter(value=>value!==fn));}
   async emit(type,extra={}){const event={type,target:this,preventDefault(){},...extra};if(type==='click'&&this.onclick)await this.onclick(event);for(const fn of [...this.events.get(type)||[]])await fn(event);}
   showModal(){this.open=true;}
-  close(){this.open=false;for(const fn of this.events.get('close')||[])fn({target:this});}
+  close(){this.open=false;const emit=()=>{for(const fn of this.events.get('close')||[])fn({target:this});};if(options.queuedClose)closeEvents.push(emit);else emit();}
  }
  const body=new Element('body'),nodes={};for(const id of ['beautySkin','beautySmooth','beautyLip','beautyBlush','beautyBrow','beautyHair','beautyPeople','beautyScan','beautyStatus','beautyReset']){nodes[id]=new Element('div');nodes[id].id=id;body.append(nodes[id]);}
  nodes.beautyReset.onclick=()=>calls.oldReset++;
  const nativeCategories=new Element('nav');nativeCategories.className='beauty-categories';body.append(nativeCategories);
  const toolbar=new Element('nav');toolbar.className='editor-tabs';const beautyTool=new Element('button');beautyTool.dataset.tool='beauty';toolbar.append(beautyTool);body.append(toolbar);let browState={enabled:true,span:.09,category:'skin'};
  const initialSource={width:320,height:240,id:'source-one'},values={skin:.45,smooth:.3,lip:.6,blush:.35,hair:.72,brow:.48,hairColor:'#794437',browColor:'#302c2b'};
- const engine={cancelEditing(){calls.cancels++;options.cancelEditing?.();},capture:()=>sample(),validateDocument(value){if(value?.kind!=='ray-makeup-lab')throw Error('Invalid lab document');return copy(value);},renderInto(...args){calls.render.push(args);if(options.renderError)throw Error('Lab rendering failed');},openForRay(...args){calls.opens.push(args);return options.openForRay?.(...args)||Promise.resolve(true);},remapDocument(value,W,H,op){return {...copy(value),width:op.width,height:op.height};}};
- const h={document:{body,baseURI:'https://ray.example/darkroom/index.html',createElement:tag=>new Element(tag),getElementById:id=>nodes[id]||elements.find(el=>el.id===id)||null,querySelector:selector=>body.querySelector(selector),querySelectorAll:selector=>body.querySelectorAll(selector)},location:{origin:'https://ray.example'},URL,console,BEAUTY:{source:initialSource,busy:false,peek:false,values},BODY_AI:{busy:false},BEAUTY_ASSETS:{roots:['local-vision'],face:'local-face',segment:'local-skin'},RayMakeupLabCore:Core,RayBrows:{capture:()=>copy(browState),restore(value){calls.browRestore.push(copy(value));browState={...browState,...value};const category=value?.category||'skin';for(const key of['skin','smooth','hair','lip','blush','brow']){const id='beauty'+key[0].toUpperCase()+key.slice(1);if(nodes[id])nodes[id].hidden=key!==category;}calls.categories.push(category);}},source:initialSource,beautySettings:()=>options.peopleValues||[values],beautyUI(){},beautyApply(c,W,H){calls.legacy.push({c,W,H,values:{...values},people:(options.peopleValues||[values]).map(v=>({...v})),peek:h.BEAUTY.peek});return 'legacy-result';},beautySkinHair(c,W,H){calls.hair.push({c,W,H,values:{...values}});},queue(){calls.queued++;},RayLayers:{invalidate(){calls.invalidated++;}},RayCompose:{invalidate(){calls.composed++;},busy:false},RayRemove:{busy:false},RaySession:{record(label){calls.records.push(label);},refresh(){calls.refreshes++;},saveDraft(showMessage){calls.drafts.push({showMessage,source:h.source,document:h.RayMakeupLab.capture(),values:{...values}});return Promise.resolve(true);}},saveBtn:{click(){const entry={source:h.source,document:h.RayMakeupLab.capture(),values:{...values}};calls.saves.push(entry);h.beautyApply({},h.source.width,h.source.height);}},setTimeout(fn){const id=++nextTimer;timers.set(id,fn);return id;},clearTimeout(id){timers.delete(id);},addEventListener(type,fn){const values=listeners.get(type)||[];values.push(fn);listeners.set(type,values);}};
+ const engine={hasImage:()=>options.hasImage?.()??true,cancelEditing(){calls.cancels++;options.cancelEditing?.();},capture:()=>sample(),validateDocument(value){if(value?.kind!=='ray-makeup-lab')throw Error('Invalid lab document');return copy(value);},renderInto(...args){calls.render.push(args);if(options.renderError)throw Error('Lab rendering failed');},openForRay(...args){calls.opens.push(args);if(!options.deferReady)args[2].onReady?.();return options.openForRay?options.openForRay(...args):Promise.resolve(true);},remapDocument(value,W,H,op){return {...copy(value),width:op.width,height:op.height};}};
+ const h={document:{body,baseURI:'https://ray.example/darkroom/index.html',createElement:tag=>new Element(tag),getElementById:id=>nodes[id]||elements.find(el=>el.id===id)||null,querySelector:selector=>body.querySelector(selector),querySelectorAll:selector=>body.querySelectorAll(selector)},location:{origin:'https://ray.example'},URL,console,BEAUTY:{source:initialSource,busy:false,peek:false,values},BODY_AI:{busy:false},BEAUTY_ASSETS:{roots:['local-vision'],face:'local-face',segment:'local-skin'},RayMakeupLabCore:Core,RayPreview:{pause(settings){calls.pauses.push(settings);calls.activePauses++;let released=false;return()=>{assert.equal(released,false,'each pause lease releases once');released=true;calls.releases++;calls.activePauses--;};}},RayBrows:{capture:()=>copy(browState),restore(value){calls.browRestore.push(copy(value));browState={...browState,...value};const category=value?.category||'skin';for(const key of['skin','smooth','hair','lip','blush','brow']){const id='beauty'+key[0].toUpperCase()+key.slice(1);if(nodes[id])nodes[id].hidden=key!==category;}calls.categories.push(category);}},source:initialSource,beautySettings:()=>options.peopleValues||[values],beautyUI(){},beautyApply(c,W,H){calls.legacy.push({c,W,H,values:{...values},people:(options.peopleValues||[values]).map(v=>({...v})),peek:h.BEAUTY.peek});return 'legacy-result';},beautySkinHair(c,W,H){calls.hair.push({c,W,H,values:{...values}});},queue(){calls.queued++;},RayLayers:{invalidate(){calls.invalidated++;}},RayCompose:{invalidate(){calls.composed++;},busy:false},RayRemove:{busy:false},RaySession:{record(label){calls.records.push(label);},refresh(){calls.refreshes++;},saveDraft(showMessage){calls.drafts.push({showMessage,source:h.source,document:h.RayMakeupLab.capture(),values:{...values}});return Promise.resolve(true);}},saveBtn:{click(){const entry={source:h.source,document:h.RayMakeupLab.capture(),values:{...values}};calls.saves.push(entry);h.beautyApply({},h.source.width,h.source.height);}},setTimeout(fn){const id=++nextTimer;timers.set(id,fn);return id;},clearTimeout(id){timers.delete(id);},addEventListener(type,fn){const values=listeners.get(type)||[];values.push(fn);listeners.set(type,values);}};
  h.window=h;if(options.inlineHTML)h.RAY_MAKEUP_LAB_HTML=options.inlineHTML;vm.createContext(h);vm.runInContext(fs.readFileSync(editorPath,'utf8'),h,{filename:editorPath});
  const frame=elements.find(el=>el.tagName==='IFRAME'),dialog=elements.find(el=>el.tagName==='DIALOG');frame.contentWindow.RayMakeup=engine;
  const api=h.RayMakeupLab,status=elements.find(el=>el.className.includes('ray-makeup-lab-status'));
  const flush=async()=>{for(let i=0;i<4;i++)await Promise.resolve();};
  const load=async()=>{await frame.emit('load');await flush();return api.prepare();};
  const send=async(data,{source=frame.contentWindow,origin=h.location.origin}={})=>{for(const fn of listeners.get('message')||[])await fn({source,origin,data});await flush();};
- return {h,api,values,initialSource,calls,nodes,frame,dialog,status,engine,flush,load,send,timers,beautyTool,nativeCategories,setSource(value){h.source=value;h.BEAUTY.source=value;},buttons(id){return nodes[id].children.find(el=>el.className.includes('ray-makeup-lab-entry'))?.children||[];}};
+ return {h,api,values,initialSource,calls,nodes,frame,dialog,status,engine,flush,load,send,timers,beautyTool,nativeCategories,flushCloseEvents(){for(const emit of closeEvents.splice(0))emit();},setSource(value){h.source=value;h.BEAUTY.source=value;},buttons(id){return nodes[id].children.find(el=>el.className.includes('ray-makeup-lab-entry'))?.children||[];}};
 }
 
 test('full Lab replaces legacy cosmetics including brows while preserving original hair parameters and render order',()=>{
@@ -196,4 +196,46 @@ test('AI and look shortcuts open their named sections after returning from dye w
  const t=harness();await t.load();const saved=sample();t.api.restore(saved);t.api.openHair();const before=copy(saved),values={...t.values};
  for(const[method,section]of[['openAI','ai'],['openLooks','looks']]){assert.equal(typeof t.api[method],'function');assert.equal(await t.api[method](),true);assert.equal(t.dialog.open,true);assert.equal(t.nodes.beautyHair.hidden,true);assert.equal(t.calls.opens.at(-1)[2].section,section);assert.equal(t.calls.opens.at(-1)[1],saved);assert.deepEqual(t.api.capture(),before);assert.deepEqual(t.values,values);await t.send({type:'ray-makeup:cancel'});}
  assert.equal(t.calls.render.length,0,'navigation may not apply or flatten a different look');assert.equal(t.h.source,t.initialSource);
+});
+
+test('a stale visible canvas is never revealed before its current editable source is ready',async()=>{
+ let ready=false,finish;const t=harness({deferReady:true,hasImage:()=>ready,openForRay:()=>new Promise(resolve=>finish=resolve)});await t.load();
+ assert.equal(t.calls.pauses.length,0,'preparing the hidden engine does not suspend RAY');
+ const opening=t.api.open('finish');await t.flush();assert.equal(t.dialog.open,false);assert.equal(t.calls.activePauses,1);assert.equal(t.calls.pauses[0].refineOnResume,false);
+ const options=t.calls.opens[0][2];assert.equal(options.onReady(),false,'last canvas pixels without a source are not ready');assert.equal(t.dialog.open,false);
+ ready=true;assert.equal(options.onReady(),true);assert.equal(t.dialog.open,true);finish(true);assert.equal(await opening,true);
+ await t.send({type:'ray-makeup:document',document:sample()});assert.ok(t.api.capture());assert.equal(t.calls.activePauses,0);assert.equal(t.calls.releases,1);assert.equal(t.calls.queued,1,'accepted document queues the outer preview once');
+});
+
+test('queued close from the previous session cannot cancel a reopened source or release its preview lease',async()=>{
+ const jobs=[];let ready=true;const t=harness({queuedClose:true,deferReady:true,hasImage:()=>ready,openForRay:()=>new Promise(resolve=>jobs.push(resolve))});await t.load();
+ const first=t.api.open();await t.flush();t.calls.opens[0][2].onReady();jobs[0](true);assert.equal(await first,true);await t.send({type:'ray-makeup:cancel'});assert.equal(t.dialog.open,false);assert.equal(t.calls.releases,1);
+ ready=false;const second=t.api.open('lip');await t.flush();assert.equal(t.dialog.open,false);assert.equal(t.calls.activePauses,1);t.flushCloseEvents();assert.equal(t.calls.activePauses,1);assert.equal(t.calls.cancels,1);
+ ready=true;t.calls.opens[1][2].onReady();jobs[1](true);assert.equal(await second,true);assert.equal(t.dialog.open,true);
+ await t.send({type:'ray-makeup:document',document:sample()});assert.ok(t.api.capture());assert.equal(t.calls.activePauses,0);assert.equal(t.calls.releases,2);t.flushCloseEvents();assert.equal(t.calls.cancels,2);
+});
+
+test('a delayed previous close delivered after a new modal is shown preserves the new editable session',async()=>{
+ const t=harness({queuedClose:true});await t.load();await t.api.open();await t.send({type:'ray-makeup:cancel'});await t.api.open('blush');assert.equal(t.dialog.open,true);t.flushCloseEvents();assert.equal(t.dialog.open,true);assert.equal(t.calls.activePauses,1);
+ await t.send({type:'ray-makeup:document',document:sample()});assert.ok(t.api.capture());assert.equal(t.calls.activePauses,0);assert.equal(t.calls.releases,2);t.flushCloseEvents();
+});
+
+test('canceled source callbacks and jobs cannot reveal or clear the current photo',async()=>{
+ const jobs=[];const t=harness({deferReady:true,openForRay:()=>new Promise(resolve=>jobs.push(resolve))});await t.load();const first=t.api.open();await t.flush();t.api.reset();const oldReady=t.calls.opens[0][2].onReady;
+ const second=t.api.open('blush');await t.flush();assert.equal(oldReady(),false);assert.equal(t.dialog.open,false);assert.equal(t.calls.activePauses,1);
+ t.calls.opens[1][2].onReady();jobs[0](true);assert.equal(await first,false);assert.equal(t.dialog.open,true);assert.equal(t.calls.activePauses,1);jobs[1](true);assert.equal(await second,true);await t.send({type:'ray-makeup:document',document:sample()});assert.ok(t.api.capture());assert.equal(t.calls.activePauses,0);assert.equal(t.calls.releases,2);
+});
+
+test('missing sources, failed opens, reset and native dialog close release their preview lease once',async()=>{
+ for(const options of [{openForRay:()=>false},{hasImage:()=>false},{openForRay:()=>Promise.reject(Error('decode failed'))}]){
+  const t=harness(options);await t.load();assert.equal(await t.api.open(),false);assert.equal(t.dialog.open,false);assert.equal(t.calls.activePauses,0);assert.equal(t.calls.releases,1);t.api.reset();assert.equal(t.calls.releases,1);
+ }
+ const t=harness();await t.load();await t.api.open();t.dialog.close();assert.equal(t.calls.activePauses,0);assert.equal(t.calls.releases,1);assert.equal(t.calls.cancels,1);await t.send({type:'ray-makeup:document',document:sample()});assert.equal(t.api.capture(),null);
+ const loading=harness();const opening=loading.api.open();await loading.flush();loading.setSource({width:320,height:240});await loading.load();assert.equal(await opening,false);assert.equal(loading.calls.activePauses,0);assert.equal(loading.calls.releases,1);assert.equal(loading.calls.opens.length,0);
+});
+
+test('the hair preview cache key tracks settings and recognition identity without reading mask pixels',async()=>{
+ const t=harness();await t.load();assert.equal(t.engine.afterPreviewKey(),'');await t.api.open();const first=t.engine.afterPreviewKey();assert.equal(typeof first,'string');assert.equal(t.engine.afterPreviewKey(),first);
+ t.values.hairColor='#bb8899';const next=t.engine.afterPreviewKey();assert.notEqual(next,first);t.h.BEAUTY.maps={get hair(){throw Error('mask raster was read');}};const recognized=t.engine.afterPreviewKey();assert.notEqual(recognized,next);assert.equal(t.engine.afterPreviewKey(),recognized);t.h.BEAUTY.faces=[];assert.notEqual(t.engine.afterPreviewKey(),recognized);
+ t.values.hair=0;assert.equal(t.engine.afterPreviewKey(),'');t.values.hair=.5;await t.send({type:'ray-makeup:cancel'});assert.equal(t.engine.afterPreviewKey(),'');
 });

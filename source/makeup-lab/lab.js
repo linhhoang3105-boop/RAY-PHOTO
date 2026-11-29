@@ -812,7 +812,7 @@ async function ensureDetector(quiet=false){if(detector)return detector;if(modelP
 // V4.84 the three AI models are loaded in the background once the page is idle and again when a photo is opened,
 // so "Nhận diện" no longer waits for downloads (nothing runs while AI detection is switched off).
 let modelWarmupStarted=false;
-function warmUpModels(){if(modelWarmupStarted||!state.aiEnabled)return;modelWarmupStarted=true;
+function warmUpModels(){if(window.parent!==window||window.RAY_LAB_DOCUMENT_MODE===true||new URLSearchParams(location.search).get('ray')==='1')return;if(modelWarmupStarted||!state.aiEnabled)return;modelWarmupStarted=true;
  const go=async()=>{try{await ensureDetector(true);await ensureFaceProposalDetector();await ensureSkinSegmenter();}catch(e){modelWarmupStarted=false;console.warn('model warm-up',e);}};
  (window.requestIdleCallback?f=>window.requestIdleCallback(f,{timeout:3000}):f=>setTimeout(f,1200))(()=>{go();});}
 async function ensureFaceProposalDetector(){
@@ -845,12 +845,13 @@ function faceScanTiles(W,H,targetEdge=Infinity){
  for(let i=0;i<40;i++){xs=positions(W,Math.min(edge,W));ys=positions(H,Math.min(edge,H));if(xs.length*ys.length<=MAX_FACE_SCAN_TILES)break;edge*=1.16;}
  return ys.flatMap(y=>xs.map(x=>({x,y,w:Math.min(edge,W-x),h:Math.min(edge,H-y)})));
 }
-async function refineFaceLandmarks(lm,source){
+function recognitionCurrent(source,generation,scan){return source===state.img&&generation===imageLoadGeneration&&scan===detectScanToken;}
+async function refineFaceLandmarks(lm,source,generation=imageLoadGeneration,scan=detectScanToken){
  const W=source.naturalWidth||source.width,H=source.naturalHeight||source.height,b=faceBounds(lm),fw=(b.r-b.l)*W,fh=(b.b-b.t)*H,size=Math.max(fw,fh)*1.75,cx=(b.l+b.r)*W/2,cy=(b.t+b.b)*H/2;
  const x=Math.max(0,cx-size/2),y=Math.max(0,cy-size/2),crop=sourceFaceCrop(source,{x,y,w:Math.min(W,cx+size/2)-x,h:Math.min(H,cy+size/2)-y},960);
- await new Promise(resolve=>requestAnimationFrame(resolve));if(source!==state.img)return lm;
+ await new Promise(resolve=>requestAnimationFrame(resolve));if(!recognitionCurrent(source,generation,scan))return lm;
  try{
-  const result=(await ensureDetector()).detect(crop.canvas);let best=lm,bestError=.15;
+  const landmarker=await ensureDetector();if(!recognitionCurrent(source,generation,scan))return lm;const result=landmarker.detect(crop.canvas);let best=lm,bestError=.15;
   for(const candidate of result.faceLandmarks||[]){
    const mapped=mapCropLandmarks(candidate,crop);if(!faceQuality(mapped,W,H).ok||boxOverlap(b,faceBounds(mapped))<.55)continue;
    const errors=[1,33,263,61,291,152,10].map(i=>Math.hypot((mapped[i].x-lm[i].x)*W,(mapped[i].y-lm[i].y)*H)/Math.max(fw,fh)),error=errors.reduce((a,v)=>a+v,0)/errors.length;
@@ -858,7 +859,7 @@ async function refineFaceLandmarks(lm,source){
   }return best;
  }catch(e){console.warn('Face crop refinement unavailable',e);return lm;}
 }
-async function collectFaceLandmarks(source,analysis,mock){
+async function collectFaceLandmarks(source,analysis,mock,generation=imageLoadGeneration,scan=detectScanToken){
  const W=source.naturalWidth||source.width,H=source.naturalHeight||source.height,valid=[];
  const add=(lm,detail=0)=>{
   const quality=faceQuality(lm,W,H);if(!quality.ok)return;
@@ -866,26 +867,26 @@ async function collectFaceLandmarks(source,analysis,mock){
   if(found){if(detail>found.detail){found.lm=lm;found.detail=detail;found.quality=quality;}return;}
   if(valid.length<MAX_DETECTED_FACES)valid.push({lm,quality,detail});
  };
- if(mock){const result=await mock.detect(analysis);for(const lm of result.faceLandmarks||[])add(lm);return valid;}
- const landmarker=await ensureDetector();if(source!==state.img)return [];
+ if(mock){const result=await mock.detect(analysis);if(!recognitionCurrent(source,generation,scan))return [];for(const lm of result.faceLandmarks||[])add(lm);return valid;}
+ const landmarker=await ensureDetector();if(!recognitionCurrent(source,generation,scan))return [];
  const initial=landmarker.detect(analysis);for(const lm of initial.faceLandmarks||[])add(lm,Math.max(analysis.width,analysis.height)/Math.max(W,H));
  let proposals=[],locator=null;
- try{locator=await ensureFaceProposalDetector();if(source!==state.img)return [];proposals=locator.detect(analysis).detections||[];}catch(e){console.warn('Full-range face locator unavailable; using overlapping scans',e);}
+ try{locator=await ensureFaceProposalDetector();if(!recognitionCurrent(source,generation,scan))return [];proposals=locator.detect(analysis).detections||[];}catch(e){console.warn('Full-range face locator unavailable; using overlapping scans',e);}
  const visitProposals=async(detections,reference)=>{
   for(let i=0;i<Math.min(detections.length,MAX_DETECTED_FACES)&&valid.length<MAX_DETECTED_FACES;i++){
-   if(source!==state.img)return;
+   if(!recognitionCurrent(source,generation,scan))return;
    const b=detections[i].boundingBox;if(!b)continue;
    const bx=reference.x+b.originX*reference.w/reference.canvas.width,by=reference.y+b.originY*reference.h/reference.canvas.height,bw=b.width*reference.w/reference.canvas.width,bh=b.height*reference.h/reference.canvas.height;
    const proposal={l:bx/W,r:(bx+bw)/W,t:by/H,b:(by+bh)/H};
    if(valid.some(v=>boxOverlap(faceBounds(v.lm),proposal)>.30))continue;
    const cx=bx+bw/2,cy=by+bh/2,size=Math.max(bw,bh)*1.85,x=Math.max(0,cx-size/2),y=Math.max(0,cy-size/2);
    const crop=sourceFaceCrop(source,{x,y,w:Math.min(W,cx+size/2)-x,h:Math.min(H,cy+size/2)-y},960);
-   await new Promise(resolve=>requestAnimationFrame(resolve));if(source!==state.img)return;
+   await new Promise(resolve=>requestAnimationFrame(resolve));if(!recognitionCurrent(source,generation,scan))return;
    const result=landmarker.detect(crop.canvas);for(const lm of result.faceLandmarks||[])add(mapCropLandmarks(lm,crop),3+crop.canvas.width/crop.w);
   }
  };
  setStatus(`Đang đặt điểm mốc cho ${proposals.length} vùng mặt trong ảnh nhóm…`);
- await visitProposals(proposals,{canvas:analysis,x:0,y:0,w:W,h:H});
+ await visitProposals(proposals,{canvas:analysis,x:0,y:0,w:W,h:H});if(!recognitionCurrent(source,generation,scan))return [];
  const smallestFace=valid.length?Math.min(...valid.map(v=>{const b=faceBounds(v.lm);return Math.min((b.r-b.l)*W,(b.b-b.t)*H);})):Infinity;
  // V4.84 the overlapping tile scan only hunts for faces too small for the full-range locator. When the locator ran,
  // every face it found already has landmarks and no face is tiny, the scan is skipped (it was ~35% of the time).
@@ -893,27 +894,27 @@ async function collectFaceLandmarks(source,analysis,mock){
  const skipTiles=!!locator&&proposals.length>0&&unmatched===0&&valid.length>0&&smallestFace>=Math.min(W,H)*.14;
  const tiles=skipTiles?[]:faceScanTiles(W,H,smallestFace*6);
  for(let i=0;i<tiles.length&&valid.length<MAX_DETECTED_FACES;i++){
-  if(source!==state.img)return [];
+  if(!recognitionCurrent(source,generation,scan))return [];
   setStatus(`Đang tìm thêm mặt nhỏ: ${i+1}/${tiles.length} vùng · đã tìm ${valid.length} người…`);
-  await new Promise(resolve=>requestAnimationFrame(resolve));if(source!==state.img)return [];
+  await new Promise(resolve=>requestAnimationFrame(resolve));if(!recognitionCurrent(source,generation,scan))return [];
   const crop=sourceFaceCrop(source,tiles[i],1024),result=landmarker.detect(crop.canvas);
   for(const lm of result.faceLandmarks||[])add(mapCropLandmarks(lm,crop),1+crop.canvas.width/crop.w);
   if(locator&&valid.length<MAX_DETECTED_FACES){await visitProposals(locator.detect(crop.canvas).detections||[],crop);}
  }
  for(let i=0;i<valid.length;i++){
-  if(source!==state.img)return [];
+  if(!recognitionCurrent(source,generation,scan))return [];
   setStatus(`Đang căn mắt/môi cho Người ${i+1}/${valid.length}…`);
-  valid[i].lm=await refineFaceLandmarks(valid[i].lm,source);valid[i].quality=faceQuality(valid[i].lm,W,H);
+  valid[i].lm=await refineFaceLandmarks(valid[i].lm,source,generation,scan);valid[i].quality=faceQuality(valid[i].lm,W,H);
  }
  return valid;
 }
 async function detectFaces(){
  if(!state.aiEnabled){setStatus('Bật AI nhận diện trong bước 01 để quét ảnh.');return;}
- if(!state.img||state.busy||state.loading)return;const scan=++detectScanToken;state.busy=true;updateActions();setStatus('Đang quét nhiều khuôn mặt và kiểm tra mask…');const original=state.img;
+ if(!state.img||state.busy||state.loading)return;const scan=++detectScanToken,generation=imageLoadGeneration;state.busy=true;updateActions();setStatus('Đang quét nhiều khuôn mặt và kiểm tra mask…');const original=state.img;
  try{
   const analysis=newCanvas(state.previewW,state.previewH);analysis.getContext('2d').drawImage(original,0,0,analysis.width,analysis.height);
   const mock=location.hostname==='localhost'&&new URLSearchParams(location.search).get('test')==='1'&&window.__RAY_MAKEUP_TEST__;
-  const valid=await collectFaceLandmarks(original,analysis,mock);if(original!==state.img)return;
+  const valid=await collectFaceLandmarks(original,analysis,mock,generation,scan);if(!recognitionCurrent(original,generation,scan))return;
   const old=state.faces,used=new Set(),ordered=valid.sort((a,b)=>{const A=faceBounds(a.lm),B=faceBounds(b.lm);return A.l-B.l||A.t-B.t;}),next=[];
   for(const item of ordered){
    const bb=faceBounds(item.lm);let prev=null,best=.33;
@@ -930,13 +931,13 @@ async function detectFaces(){
   renderFaces();renderControls();renderLooks();scheduleRender();
   // V4.84 the app is usable as soon as the landmarks are in – skin / hair segmentation finishes in the background
   // (saving a recipe, the AI and the tools no longer wait for it; exporting a photo does)
-  if(scan===detectScanToken){state.busy=false;updateActions();}if(next.length)setStatus(`Đã nhận diện ${next.length} người – đang tách da, tóc ở nền, bạn dùng được ngay…`);
-  const segRun=yieldUI().then(()=>refreshSkinSegmentation(analysis,original));state.segPromise=segRun;try{await segRun;}finally{if(state.segPromise===segRun)state.segPromise=null;}
-  if(original!==state.img)return;
+  if(recognitionCurrent(original,generation,scan)){state.busy=false;updateActions();}if(next.length)setStatus(`Đã nhận diện ${next.length} người – đang tách da, tóc ở nền, bạn dùng được ngay…`);
+  const segRun=yieldUI().then(()=>refreshSkinSegmentation(analysis,original,generation,scan));state.segPromise=segRun;try{await segRun;}finally{if(state.segPromise===segRun)state.segPromise=null;}
+  if(!recognitionCurrent(original,generation,scan))return;
   hideRecognitionOverlays();renderGuides();try{renderFaceAdvice();}catch(e){}scheduleRender();if(document.activeElement?.type!=='range')renderControls();
   setStatus(next.length?`Đã nhận diện ${next.length} người${next.length>=MAX_DETECTED_FACES?' (giới hạn '+MAX_DETECTED_FACES+' người/lần)':''}. Mỗi người có mask và lớp makeup riêng; viền trán/thái dương đã áp dụng.`:'Chưa tìm được mặt đủ rõ. Hãy dùng ảnh gốc, mặt ít nhất khoảng 24–34 px.',!next.length);
- }catch(e){console.error(e);if(original===state.img)setStatus('Không nhận diện được: '+e.message+'. Kiểm tra mạng/CDN hoặc thử lại.',true);}
- finally{if(scan===detectScanToken){state.busy=false;updateActions();}}
+ }catch(e){if(recognitionCurrent(original,generation,scan)){console.error(e);setStatus('Không nhận diện được: '+e.message+'. Kiểm tra mạng/CDN hoặc thử lại.',true);}}
+ finally{if(recognitionCurrent(original,generation,scan)){state.busy=false;updateActions();}}
 }
 let detectScanToken=0;
 // V4.84 give the browser a frame between the heavy steps, so the faces, the makeup and taps are handled in between
@@ -1057,12 +1058,12 @@ function bodyCoreMask(seg){
 // the hair line, glasses and far cheek come out blocky and hair is kept as skin. Each face is therefore
 // segmented again on a square crop of the ORIGINAL photo around it, and the result replaces the coarse
 // one inside that crop with a feathered edge.
-async function refineSegmentationPerFace(seg,source){
- const segmenter=await ensureSkinSegmenter();if(source!==state.img)return;
+async function refineSegmentationPerFace(seg,source,generation=imageLoadGeneration,scan=detectScanToken){
+ const segmenter=await ensureSkinSegmenter();if(!recognitionCurrent(source,generation,scan))return;
  const SW=state.width,SH=state.height;
  // V4.53: groups up to 16 people all get the sharper per-face skin mask (was the first 8 only)
  for(const face of state.faces.slice(0,16)){
-  await yieldUI();if(source!==state.img)return;
+  await yieldUI();if(!recognitionCurrent(source,generation,scan))return;
   const b=faceBounds(face.raw||face.landmarks),fw=(b.r-b.l)*SW,fh=(b.b-b.t)*SH,size=Math.max(fw,fh)*2.1;
   if(size>Math.max(SW,SH)*.85)continue;// face already large in the frame: the global pass is fine
   const cx=(b.l+b.r)/2*SW,cy=(b.t+b.b)/2*SH-fh*.12,x0=clamp(cx-size/2,0,SW),y0=clamp(cy-size/2,0,SH),x1=clamp(cx+size/2,0,SW),y1=clamp(cy+size/2,0,SH),cw=x1-x0,ch=y1-y0;if(cw<16||ch<16)continue;
@@ -1081,20 +1082,20 @@ async function refineSegmentationPerFace(seg,source){
   }
  }
 }
-async function refreshSkinSegmentation(analysis,source){
- if(!state.faces.length||source!==state.img)return;
+async function refreshSkinSegmentation(analysis,source,generation=imageLoadGeneration,scan=detectScanToken){
+ if(!state.faces.length||!recognitionCurrent(source,generation,scan))return;
  try{
   let out=null;
   const mock=location.hostname==='localhost'&&new URLSearchParams(location.search).get('test')==='1'&&window.__RAY_MAKEUP_TEST__;
   if(mock?.segment)out=await mock.segment(analysis);
   else{
    setStatus('Đang phân vùng da mặt, cổ và tay (lần đầu cần mạng)…');
-   const seg=await ensureSkinSegmenter();await yieldUI();if(source!==state.img)return;
+   const seg=await ensureSkinSegmenter();await yieldUI();if(!recognitionCurrent(source,generation,scan))return;
    seg.segment(analysis,result=>{
     const m=result.categoryMask;if(m){const conf=result.confidenceMasks?.map(mask=>new Float32Array(mask.getAsFloat32Array()));out={width:m.width,height:m.height,data:new Uint8Array(m.getAsUint8Array()),confidence:conf};}
    });
   }
-  if(source!==state.img)return;
+  if(!recognitionCurrent(source,generation,scan))return;
   if(!out||!out.data||out.data.length!==out.width*out.height)throw new Error('Mặt nạ phân vùng không hợp lệ');
   const next={width:out.width,height:out.height,
    face:buildCategoryCanvas(out.data,out.width,out.height,'face'),
@@ -1102,12 +1103,12 @@ async function refreshSkinSegmentation(analysis,source){
    all:buildCategoryCanvas(out.data,out.width,out.height,'all'),
    protection:buildProtectionCanvas(out.data,out.width,out.height,out.confidence),cover:buildCoverCanvas(out.data,out.width,out.height,out.confidence),
    hair:buildHairCanvas(out.data,out.width,out.height,out.confidence),hairSoft:buildHairCanvas(out.data,out.width,out.height,out.confidence,.22,2.6)};
-  if(!mock?.segment){try{await yieldUI();if(source!==state.img)return;await refineSegmentationPerFace(next,source);}catch(e){console.warn('Per-face segmentation skipped',e);}}
-  if(source!==state.img)return;
+  if(!mock?.segment){try{await yieldUI();if(!recognitionCurrent(source,generation,scan))return;await refineSegmentationPerFace(next,source,generation,scan);}catch(e){console.warn('Per-face segmentation skipped',e);}}
+  if(!recognitionCurrent(source,generation,scan))return;
   state.skinSeg=next;
   state.skinSegMessage='Viền trán/thái dương quyết định vùng da mặt. AI loại tóc/kính trong viền; cổ/tay dùng phân vùng AI.';
  }catch(e){
-  if(source!==state.img)return;
+  if(!recognitionCurrent(source,generation,scan))return;
   console.warn('Skin segmentation unavailable',e);
   state.skinSeg=null;
   state.skinSegMessage='Không tải được AI phân vùng: viền mặt chỉ là ước lượng và có thể chạm tóc/kính. Dùng Xem vùng nhuộm và bút Xóa vùng sai; mặt + cổ/tay tạm khóa.';
@@ -6537,7 +6538,7 @@ function renderMakeupLayers(ctx,W,H){
  const run=(tab,fn)=>{ctx.save();try{fn();}catch(e){faults.push({tab,e});console.error('Layer '+tab,e);}finally{ctx.restore();ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';}};
  // V4.52 group photos: while one person is being edited the others have not changed, so their finished
  // makeup is reused from the previous draw instead of being painted again (preview only, 2+ faces).
- const useCache=ctx===pctx&&state.faces.length>1,done=[];
+ const useCache=(ctx===pctx||window.RayMakeup?.previewContext===ctx)&&state.faces.length>1,done=[];
  // V5.39 CHE TRƯỚC – ĐỀU DA – RỒI MỚI MAKEUP (as a makeup artist works): the concealer dabs go on the bare skin first,
  // the skin tone is then evened, and only then primer, foundation, blush, eyes and lips go on top. The blend and skin
  // harmony passes take this prepared skin as the photo, so a concealed spot is never pulled back.
@@ -7167,7 +7168,8 @@ async function parseRayProject(file){
 }
 async function downloadRayProject(){
  if(!state.img||state.busy||state.loading||workSessionBusy)return false;workSessionBusy=true;updateActions();$('projectFileStatus').textContent='Đang tạo tệp dự án RAY…';
- try{const blob=await buildRayProject(),name=(state.file.name||'ray-photo').replace(/\.[^.]+$/,'').replace(/[^\w\-\p{L}\p{N} ]/gu,'_');downloadBlob(blob,name+'_RAY.ray');$('projectFileStatus').textContent='Đã tạo tệp .ray. Chọn Mở tệp dự án .ray trong RAY để chỉnh tiếp.';setStatus('Đã tải dự án RAY gồm ảnh gốc, các lớp và lịch sử chỉnh.');return true;}catch(error){$('projectFileStatus').textContent='Không tạo được dự án: '+error.message;return false;}finally{workSessionBusy=false;updateActions();}
+ const sourceImage=state.img,generation=imageLoadGeneration,current=()=>sourceImage===state.img&&generation===imageLoadGeneration;
+ try{const blob=await buildRayProject();if(!current())return false;const name=(state.file.name||'ray-photo').replace(/\.[^.]+$/,'').replace(/[^\w\-\p{L}\p{N} ]/gu,'_');downloadBlob(blob,name+'_RAY.ray');$('projectFileStatus').textContent='Đã tạo tệp .ray. Chọn Mở tệp dự án .ray trong RAY để chỉnh tiếp.';setStatus('Đã tải dự án RAY gồm ảnh gốc, các lớp và lịch sử chỉnh.');return true;}catch(error){if(current())$('projectFileStatus').textContent='Không tạo được dự án: '+error.message;return false;}finally{if(current()){workSessionBusy=false;updateActions();}}
 }
 async function openRayProject(file){
  if(!file||state.busy||state.loading||workSessionBusy)return false;workSessionBusy=true;state.busy=true;updateActions();const generation=imageLoadGeneration;$('projectFileStatus').textContent='Đang kiểm tra và mở dự án RAY…';
@@ -7813,10 +7815,11 @@ async function saveWorkSession(){
   await workSessionTransaction('readwrite',(store,set,check)=>{
    const request=store.put(record,'last');request.onsuccess=()=>{check();set(true);};store.put({fileName:record.fileName,savedAt:record.savedAt,width:record.width,height:record.height,people:record.faces.length},'meta');
   },guard);
+  if(!guard())return false;
   workSessionStorageReady=true;workSessionAvailable=true;workSessionMessage('Đã lưu phiên · '+record.fileName+' · '+workSessionDate(record.savedAt));
   if(guard())setStatus('Đã lưu phiên trên thiết bị. Dùng “Mở phiên đã lưu” để quay lại ảnh gốc và chỉnh từng lớp.');return true;
  }catch(error){if(guard())setStatus('Không lưu được phiên: '+error.message+'. Phiên đã lưu trước đó được giữ nguyên.',true);return false;}
- finally{workSessionBusy=false;state.busy=false;updateActions();}
+ finally{if(guard()){workSessionBusy=false;state.busy=false;updateActions();}}
 }
 async function workSessionProbeImage(blob){
  return new Promise((resolve,reject)=>{
@@ -7910,10 +7913,12 @@ function captureStepSave(face,key){
 function stepSaveLocked(){return stepSavePending||workSessionBusy||state.busy||state.loading||!state.img;}
 async function saveNamedStep(key){
  const face=selectedFace();if(!face||stepSaveLocked()||(key!=='faceBorder'&&!Object.hasOwn(TABS,key)))return false;
+ const sourceImage=state.img,generation=imageLoadGeneration,current=()=>sourceImage===state.img&&generation===imageLoadGeneration;
  let oldPoints,entry;
  try{oldPoints=validateStepSaves(face.stepSaves);entry=captureStepSave(face,key);}catch(error){setStatus('Không lưu được bước: '+error.message,true);return false;}
  stepSavePending=true;face.stepSaves={...oldPoints,[key]:entry};renderStepSaves();let saved=false;
- try{saved=await saveWorkSession();}catch(error){setStatus('Không lưu được tiến trình: '+error.message,true);}
+ try{saved=await saveWorkSession();}catch(error){if(current())setStatus('Không lưu được tiến trình: '+error.message,true);}
+ if(!current())return false;
  if(!saved&&face.stepSaves?.[key]===entry)face.stepSaves=oldPoints;
  stepSavePending=false;renderStepSaves();
  if(saved)setStatus('Đã lưu bước '+stepSaveLabel(key)+' và tiến trình trên thiết bị. Có thể đóng trang rồi Mở phiên đã lưu; layout trong thư viện chỉ đổi khi bấm Cập nhật layout.');

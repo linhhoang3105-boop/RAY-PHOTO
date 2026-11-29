@@ -2,7 +2,7 @@
 
 Repo đích: https://github.com/linhhoang3105-boop/RAY-PHOTO
 
-**Bản hiện hành: v122.** Nhuộm tóc, AI tự make, Các look và Chỉnh tay có lối vào rõ trong RAY và luôn hiện ngay dưới header Lab. Mở Makeup mặc định tới AI; giữ toàn bộ V5.90, nhuộm tóc và công thức đang chỉnh. [Hướng dẫn Makeup](MAKEUP-LAB-HANDOFF.md) · [Hướng dẫn AI Composer](AI-COMPOSER-HANDOFF.md).
+**Bản hiện hành: v123.** Sửa nguồn ảnh khi mở lại Makeup và lỗi Xong báo chưa có ảnh; giảm tải xem trước bằng khung nhẹ khi kéo và bộ đệm. Giữ đầy đủ V5.90, nhuộm tóc, AI tự make và Các look. [Hướng dẫn Makeup](MAKEUP-LAB-HANDOFF.md) · [Hướng dẫn AI Composer](AI-COMPOSER-HANDOFF.md).
 
 Lần nhập nguồn v115 ban đầu bổ sung dự án đầy đủ từ nguồn RAY v115 đã phát hành, gồm 598 file nguồn/tài nguyên: editor, các engine chức năng, backend, mô hình AI, font, kiểm thử, cấu hình build và wrapper Android/iOS. Nguồn được đối chiếu với ZIP đã kiểm chứng SHA-256 `a49f66acd5a105088be27fdd99c3acb1416d28b6f04495a471432b8100113a3b`; commit nguồn RAY là `9c186b9f9d93356b10fbf7f3e3ec48f633766fbe`.
 
@@ -30,6 +30,14 @@ Hai file `index.html` và `RAY-PHOTO-v48.html` từng được tải lên gốc 
 Repo GitHub không tự triển khai lên website RAY đang chạy. Các quy trình GitHub Pages hoặc hosting khác cần được cấu hình riêng. API chia sẻ cần database riêng; ảnh/nháp trên thiết bị và dữ liệu database của website hiện hành không nằm trong mã nguồn.
 
 ## Kiểm chứng bản hiện hành
+
+Bản v123: **916 bài, 914 đạt, 0 lỗi, 2 bỏ qua** (mô hình tùy chọn). Adapter 29/29; native Lab 14/14; tích hợp nguồn/lưu 13/13; preview 12/12. Chặn tác vụ nhận diện, Xong và lưu bước cũ ghi nhầm vào phiên mở lại. Nguồn ảnh chuyển trực tiếp, thao tác lưu riêng của Lab tạo PNG trễ khi cần.
+
+208 tài nguyên khớp hosting/portable; 90 script ngoài hợp lệ; 39 kiểm tra chạy trên module giải mã từ HTML standalone đều đạt. 134 file engine/preset được bảo vệ giữ nguyên; bộ dựng mỹ phẩm và export không đổi công thức. [Báo cáo v123](qa/makeup-performance-v123.md). Commit nguồn Sites: `0dc24eab5391480d58775bd3f6adde74ec63f325`. Tag riêng: `v123`.
+
+Preview giới hạn kích thước khi kéo, hoàn thiện khi nghỉ, giữ tối đa hai ảnh đã dựng. Đổi tab/cuộn không tính lại mỹ phẩm khi thông số vẫn giữ. Lượt dựng Finish Skin chi tiết đầu tiên còn nặng; số đo Canvas Node là CPU nội bộ, chưa phải kiểm tra Safari/iPhone thật.
+
+## Kiểm chứng v122 trước đó
 
 Bản v122: **104 kiểm tra liên quan đạt, 0 lỗi**, gồm adapter 23/23 và native Lab 14/14. Handler AI và applyLook gốc thực sự chạy; đổi đúng người, giữ nguồn, mặt nạ, công thức và tóc. Thanh bốn nút luôn thấy; AI thiếu mặt có hướng dẫn/nhận diện. Không đổi thuật toán mỹ phẩm/AI/look hay nhuộm tóc.
 

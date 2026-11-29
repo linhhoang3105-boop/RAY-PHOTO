@@ -5,7 +5,7 @@ import {transformSync} from 'esbuild';
 const defaultRoot=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 export function buildMakeupLab({root=defaultRoot,check=false}={}){
  const source=resolve(root,'source/makeup-lab'),out=resolve(root,'dist/darkroom/makeup-lab'),read=name=>readFileSync(resolve(source,name),'utf8');
- const app=[read('lab.js'),read('document-codec.js'),read('integration.js')].join('\n');
+ const app=[read('lab.js'),read('document-codec.js'),read('integration.js'),read('preview.js')].join('\n');
  transformSync(app,{loader:'js',target:'es2022',format:'esm'});
  const files=[['index.html',read('index.template.html')],['lab.css',read('lab.css')],['startup.js',read('startup.js')],['app.mjs',app]];let changed=false;
  for(const [target,content]of files){let existing;try{existing=readFileSync(resolve(out,target),'utf8');}catch{}if(existing!==content){changed=true;if(check)throw new Error('Makeup Lab build drift: '+target);}}

@@ -15,7 +15,7 @@ function rayValidateFace(input){
  for(const key of ['raw','landmarks'])for(const p of checked[key]){const value=coordinates[offset++];p.x=value[1];p.y=value[2];}
  for(const [path,key,x,y]of vectors){const border=path===null?checked:checked.stepSaves[path];border.regionEdits[key]={x,y};}return checked;
 }
-const rayRenderDocs=new WeakMap();let rayOpenSource=null,rayEditingImage=null,rayOpenEpoch=0;
+const rayRenderDocs=new WeakMap();let rayOpenSource=null,rayEditingImage=null,rayOpenEpoch=0,raySourceName='ray-photo.png',rayProjectFilePromise=null;
 if(rayDocumentMode){
  document.body.classList.add('ray-integrated');
  // Photo ownership stays with the parent. A standalone resume/upload could
@@ -86,27 +86,81 @@ function rayRenderInto(ctx,W,H,image,input){
 }
 async function rayOpenForRay(image,input=null,options={}){
  const epoch=++rayOpenEpoch;
- if(rayOpenSource!==image||!state.img){await rayOpenImage(image,options.name);if(epoch!==rayOpenEpoch)return false;rayOpenSource=image;}
+ if(rayOpenSource!==image||!state.img){
+  window.RayMakeup?.resetPreviewCache?.();
+  const width=image?.naturalWidth||image?.width,height=image?.naturalHeight||image?.height;
+  if(typeof image==='object'&&Number.isFinite(width)&&Number.isFinite(height)&&width>0&&height>0){
+   if(width>100000||height>100000||width*height>268435456)throw new Error('Kích thước ảnh vượt giới hạn Makeup.');
+   ++imageLoadGeneration;++detectScanToken;++workSessionOperation;workSessionBusy=false;stepSavePending=false;const oldURL=state.url;
+   // Same-origin canvases/decoded images are already in the orientation RAY uses.
+   // Sharing them avoids a full-size PNG encode and a second image decode.
+   Object.assign(state,{img:image,url:null,file:null,width,height,faces:[],nextFaceId:1,selectedId:null,undo:[],redo:[],skinSeg:null,skinSegMessage:'Chưa có phân vùng da',zoom:1,compare:false,loading:false,busy:false,sliderDrag:false,segPromise:null});
+   raySourceName=options.name||image.name||'ray-photo.png';rayProjectFilePromise=null;toolViewMemory.clear();hideRecognitionOverlays();
+   const cap=window.innerWidth<720?1050:1440,scale=Math.min(1,cap/Math.max(width,height));state.previewW=Math.max(1,Math.round(width*scale));state.previewH=Math.max(1,Math.round(height*scale));photo.width=guide.width=state.previewW;photo.height=guide.height=state.previewH;holder.hidden=false;$('empty').hidden=true;
+   if(oldURL)URL.revokeObjectURL(oldURL);$('imageInfo').textContent=width+' × '+height+' px';
+  }else{
+   let blob=image;
+   if(typeof image==='string'){const response=await fetch(image);if(epoch!==rayOpenEpoch)return false;blob=await response.blob();if(epoch!==rayOpenEpoch)return false;}
+   if(!blob||!['[object Blob]','[object File]'].includes(Object.prototype.toString.call(blob)))throw new Error('Không đọc được ảnh từ RAY.');
+   const type=blob.type?.startsWith('image/')?blob.type:'image/png',file=new File([blob],options.name||blob.name||'ray-photo.png',{type});
+   const loaded=await loadImage(file);if(epoch!==rayOpenEpoch)return false;if(!loaded)throw new Error('Không mở được ảnh trong Makeup.');raySourceName=file.name;rayProjectFilePromise=null;
+  }
+  if(epoch!==rayOpenEpoch)return false;rayOpenSource=image;
+ }
  const loaded=state.img;rayEditingImage=loaded;rayRestore(input,loaded,false);
  if(options.tab&&TABS[options.tab]&&!HIDDEN_TOOLS.has(options.tab))state.tab=options.tab;
  hideRecognitionOverlays();renderFaces();renderControls();renderLooks();updateActions();selectTool(state.tab);scheduleRender();
  if(rayDocumentMode)rayShowSection(['ai','looks','makeup'].includes(options.section)?options.section:'ai');
+ if(epoch!==rayOpenEpoch||!state.img)return false;
+ options.onReady?.();updateFit();scheduleRender();
  if(!input&&options.autoDetect!==false)await detectFaces();return epoch===rayOpenEpoch;
 }
-Object.assign(window.RayMakeup,{documentVersion:1,capture:rayCapture,validate:rayLabCodec.validate,validateDocument:rayLabCodec.validate,cloneDocument:rayLabCodec.clone,restore:rayRestore,renderInto:rayRenderInto,openForRay:rayOpenForRay,showSection:rayShowSection,remapDocument:rayLabCodec.remap,selectTab(tab){if(!TABS[tab]||HIDDEN_TOOLS.has(tab))return false;selectTool(tab);return true;},afterPreview:null,cancelEditing(){++rayOpenEpoch;++imageLoadGeneration;++detectScanToken;rayOpenSource=null;rayEditingImage=null;state.img=null;state.busy=false;state.loading=false;state.segPromise=null;updateActions();return true;},reset(){this.cancelEditing();rayRestore(null,null);}});
+function rayCancelEditing(){
+ window.RayMakeup?.resetPreviewCache?.();
+ ++rayOpenEpoch;++imageLoadGeneration;++detectScanToken;++workSessionOperation;workSessionBusy=false;stepSavePending=false;rayOpenSource=null;rayEditingImage=null;rayProjectFilePromise=null;
+ if(state.url)URL.revokeObjectURL(state.url);
+ Object.assign(state,{img:null,url:null,file:null,faces:[],selectedId:null,skinSeg:null,busy:false,loading:false,segPromise:null,compare:false,sliderDrag:false});
+ photo.width=photo.height=guide.width=guide.height=0;holder.hidden=true;$('empty').hidden=false;updateActions();return true;
+}
+// Explicit Makeup project/checkpoint storage needs a source File. RAY Done,
+// image save and draft save exchange the editable document without PNG work.
+async function rayEnsureProjectSource(){
+ if(state.file instanceof Blob)return state.file;if(!state.img)throw new Error('Chưa có ảnh để tạo dự án Makeup.');
+ if(rayProjectFilePromise)return rayProjectFilePromise;
+ const image=state.img,epoch=rayOpenEpoch,width=state.width,height=state.height,canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+ rayProjectFilePromise=(async()=>{try{
+  canvas.getContext('2d').drawImage(image,0,0,width,height);const blob=await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error('Không mã hóa được ảnh gốc cho dự án Makeup.')),'image/png'));
+  if(epoch!==rayOpenEpoch||state.img!==image)throw new Error('Ảnh đã đổi khi đang tạo dự án Makeup.');
+  state.file=new File([blob],raySourceName,{type:'image/png'});return state.file;
+ }finally{canvas.width=canvas.height=0;}})();
+ try{return await rayProjectFilePromise;}catch(error){if(epoch===rayOpenEpoch)rayProjectFilePromise=null;throw error;}
+}
+if(rayDocumentMode){const originalBuildProject=buildRayProject;buildRayProject=async function(){const image=state.img,epoch=rayOpenEpoch;await rayEnsureProjectSource();if(epoch!==rayOpenEpoch||state.img!==image)throw new Error('Ảnh đã đổi khi đang tạo dự án Makeup.');const project=await originalBuildProject();if(epoch!==rayOpenEpoch||state.img!==image)throw new Error('Ảnh đã đổi khi đang tạo dự án Makeup.');return project;};}
+if(rayDocumentMode){
+ const originalSaveWorkSession=saveWorkSession;
+ saveWorkSession=async function(){
+  if(workSessionBusy||state.busy||state.loading||!state.img)return false;
+  const image=state.img,epoch=rayOpenEpoch,current=()=>epoch===rayOpenEpoch&&state.img===image;
+  workSessionBusy=true;state.busy=true;updateActions();
+  try{await rayEnsureProjectSource();if(!current())return false;workSessionBusy=false;state.busy=false;return await originalSaveWorkSession();}
+  catch(error){if(current())setStatus('Không lưu được tiến trình: '+error.message,true);return false;}
+  finally{if(current()){workSessionBusy=false;state.busy=false;updateActions();}}
+ };
+}
+Object.assign(window.RayMakeup,{documentVersion:1,capture:rayCapture,validate:rayLabCodec.validate,validateDocument:rayLabCodec.validate,cloneDocument:rayLabCodec.clone,restore:rayRestore,renderInto:rayRenderInto,openForRay:rayOpenForRay,showSection:rayShowSection,remapDocument:rayLabCodec.remap,selectTab(tab){if(!TABS[tab]||HIDDEN_TOOLS.has(tab))return false;selectTool(tab);return true;},afterPreview:null,cancelEditing:rayCancelEditing,reset(){this.cancelEditing();rayRestore(null,null);}});
 window.addEventListener('message',event=>{if(event.source!==window.parent||event.data?.type!=='ray-makeup:open-document')return;rayOpenForRay(event.data.image,event.data.document,event.data.options).catch(error=>setStatus(error.message,true));});
 if(rayDocumentMode){selectTool('finish');rayPost({type:'ray-makeup:document-ready',version:'5.90',documentVersion:1});}
 
 async function raySendDocument(save,action){
  if(!state.img||state.loading||state.busy)return false;const image=state.img,epoch=rayOpenEpoch;state.busy=true;updateActions();
  try{if(state.segPromise){try{await state.segPromise;}catch{}}if(state.img!==image||epoch!==rayOpenEpoch)return false;const document=rayCapture();rayPost({type:'ray-makeup:document',document,save,...(action?{action}:{})});return true;}
- catch(error){if(state.img===image)setStatus(error.message,true);return false;}
+ catch(error){if(epoch===rayOpenEpoch&&state.img===image)setStatus(error.message,true);return false;}
  finally{if(epoch===rayOpenEpoch){state.busy=false;updateActions();}}
 }
 if(rayDocumentMode){
  const nativeHair=document.createElement('button');nativeHair.id='rayNativeHair';nativeHair.type='button';nativeHair.textContent='Nhuộm tóc RAY';
  nativeHair.addEventListener('click',()=>{closeMoreMenu();void raySendDocument(undefined,'hair');});$('moreMenu').append(nativeHair);
- for(const [id,save]of [['btnExport','image'],['btnDownloadNow','image'],['btnConfirmSaveImage','image'],['btnKeepInRay','draft'],['btnSaveSession','draft']]){
+ for(const [id,save]of [['btnEmbedDone',undefined],['btnExport','image'],['btnDownloadNow','image'],['btnConfirmSaveImage','image'],['btnKeepInRay','draft'],['btnSaveSession','draft']]){
   $(id)?.addEventListener('click',event=>{event.preventDefault();event.stopImmediatePropagation();void raySendDocument(save);},true);
  }
 }

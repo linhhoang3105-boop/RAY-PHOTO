@@ -1,10 +1,16 @@
 # RAY PHOTO — xưởng ảnh phim
 
-**Bản nguồn đầy đủ v122 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
+**Bản nguồn đầy đủ v123 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
 
 Website hiện tại: [RAY PHOTO](https://pho-cang-photobooth.linhhoang3105.chatgpt.site). Việc cập nhật website cần phát hành qua Sites như mô tả trong hướng dẫn GitHub.
 
 Bản tích hợp trình chỉnh ảnh RAY PHOTO và photobooth Linh Linh – Phố Cảng. Giao diện film tối/ấm, bốn khu Khám phá / Buồng ảnh / Photobooth / Album.
+
+## Mở Makeup ổn định và giảm vẽ lại — v123
+
+Makeup chỉ hiện sau khi nguồn ảnh sẵn sàng, tránh thấy ảnh cũ rồi báo Chưa có ảnh để gửi khi bấm Xong. Ảnh RAY được đưa trực tiếp sang Lab trên cùng thiết bị, không mã hóa PNG rồi giải mã lại mỗi lần mở. RAY tạm dừng làm nét nền trong lúc chỉnh Lab; khi đóng, lưu hoặc chuyển sang tóc, luồng nền được trả lại.
+
+Xem trước makeup dùng bộ đệm có giới hạn, gộp các yêu cầu mới và giảm kích thước khi kéo; thả tay mới hoàn thiện lại. Đổi tab hoặc cuộn mà không đổi ảnh/thông số không tính lại Finish Skin. Xuất ảnh và dựng tài liệu trong RAY vẫn dùng bộ xử lý gốc ở kích thước nguồn. [Hướng dẫn](docs/MAKEUP-LAB-HANDOFF.md) · [Kiểm chứng v123](docs/qa/makeup-performance-v123.md).
 
 ## Nhuộm tóc, AI tự make và các look dễ thấy — v122
 

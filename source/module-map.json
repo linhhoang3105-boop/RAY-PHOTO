@@ -1020,7 +1020,8 @@
         "dist/darkroom/makeup-lab-core.js",
         "dist/darkroom/makeup-lab-editor.js",
         "dist/darkroom/makeup-lab-editor.css",
-        "source/makeup-lab/README.md"
+        "source/makeup-lab/README.md",
+        "source/makeup-lab/preview.js"
       ],
       "generatedOutputs": [
         "dist/darkroom/makeup-lab/"

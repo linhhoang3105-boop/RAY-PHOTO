@@ -1,4 +1,4 @@
-# Toàn bộ Makeup V5.90 trong RAY PHOTO — v122
+# Toàn bộ Makeup V5.90 trong RAY PHOTO — v123
 
 ## Phạm vi
 
@@ -12,6 +12,7 @@ Mục Makeup mở phần AI của giao diện Lab. RAY và thanh ngay dưới he
 - `source/makeup-lab/lab.js`, `lab.css`, `index.template.html`, `startup.js`: mã/giao diện đã tách từ file đầu vào. Các thay đổi nối tài nguyên và cầu nối được giữ riêng.
 - `source/makeup-lab/document-codec.js`: định dạng trạng thái có giới hạn và biến đổi tọa độ/mặt nạ.
 - `source/makeup-lab/integration.js`: API đồng bộ cho renderer và mở giao diện chỉnh.
+- `source/makeup-lab/preview.js`: giới hạn kích thước xem trước khi kéo, gộp yêu cầu và lưu tối đa hai frame đã dựng; không tham gia xuất ảnh.
 - `scripts/build-makeup-lab.mjs`: ghép thành `dist/darkroom/makeup-lab/`; `--check` kiểm tra đồng bộ, không ghi file.
 - `dist/darkroom/makeup-lab-core.js`, `makeup-lab-editor.js`, `makeup-lab-editor.css`: adapter RAY, vòng đời iframe cùng nguồn, điều khiển mở/bỏ, bảo vệ nguồn ảnh và thay riêng các kênh cũ.
 
@@ -32,3 +33,13 @@ Tài liệu chứa các mặt/mốc, settings, nét sửa, cường độ và m�
 ## Kiểm tra trước khi phát hành
 
 Chạy `npm run source:build`, `npm run source:check`, các kiểm tra `test/makeup-lab-*.test.cjs`, sau đó `npm test`. Kiểm tra ba dạng build, API local/standalone, tài nguyên đủ, engine nhuộm tóc và catalog Bộ lọc không thay đổi. Kiểm tra điều hướng mới ở [báo cáo v122](qa/makeup-navigation-v122.md); hậu kiểm đầy đủ trước đó ở [báo cáo v121](qa/makeup-lab-v121.md); phạm vi hẹp trước đó được lưu ở [báo cáo v120](qa/makeup-lab-v120.md).
+
+## Mở nguồn và xem trước — v123
+
+`openForRay` đưa đối tượng ảnh/canvas cùng nguồn của parent vào Lab trực tiếp; nhánh Blob/URL độc lập giữ đường đọc ảnh cũ. Parent chờ callback `onReady` sau khi nguồn và giao diện đã khôi phục xong rồi mới hiện dialog; chờ nhận diện không làm mất nguồn. Close event cũ phải được phân biệt với phiên mới, không xóa nguồn hiện hành. Parent giữ một lease tạm dừng `RayPreview` trong lúc mở/chỉnh, trả lại đúng một lần khi đóng/hủy/lỗi.
+
+Nguồn của phiên Makeup vẫn là ảnh gốc; PNG chỉ được tạo trễ khi thao tác lưu riêng của Lab cần bản nhị phân, gồm tải dự án `.ray` và lưu mốc bước/viền mặt trên thiết bị. Luồng Xong/lưu ảnh/lưu nháp của RAY tiếp tục gửi tài liệu chỉnh được. `source/makeup-lab/preview.js` điều phối riêng phần xem trước: gộp yêu cầu, bộ đệm tối đa hai ảnh, mức nhẹ khi kéo và hoàn thiện khi nghỉ. Bộ dựng màu/mỹ phẩm và `renderInto`/export full size giữ nguyên. Màu tóc là phụ thuộc của cache, nên đổi tóc/nhận diện làm mất hiệu lực đúng frame; guide/so sánh và lịch sử vẫn độc lập.
+
+Nhận diện và phân vùng giữ mã thế hệ ảnh/lượt quét qua các lần chờ; mở lại cùng đối tượng ảnh không cho phép kết quả cũ thay mặt nạ hoặc danh sách người của phiên mới. Xong và các lệnh gửi tài liệu cũng kiểm tra phiên trước khi chấp nhận kết quả đang chờ.
+
+Warm-up model chỉ còn tự chạy trong bản Lab độc lập; iframe Makeup đang ẩn không tự mở thêm các mô hình AI. Nhận diện thật vẫn tải mô hình khi cần bằng đường hiện có. Xem [kiểm chứng v123](qa/makeup-performance-v123.md); số đo CPU/Canvas dùng để so sánh nội bộ, không phải FPS hoặc cam kết tốc độ trên iPhone.
