@@ -18,38 +18,19 @@ function rayValidateFace(input){
 const rayRenderDocs=new WeakMap();let rayOpenSource=null,rayEditingImage=null,rayOpenEpoch=0;
 if(rayDocumentMode){
  document.body.classList.add('ray-integrated');
- for(const tab of ['brow','shadow','liner','lashes','lens','eyelid','eyesize'])HIDDEN_TOOLS.add(tab);
- for(const b of document.querySelectorAll('[data-tab]'))if(HIDDEN_TOOLS.has(b.dataset.tab))b.hidden=true;
- for(const g of document.querySelectorAll('.tool-group'))if(!g.querySelector('[data-tab]:not([hidden])'))g.hidden=true;
- for(const n of document.querySelectorAll('[data-panel="layout"]'))n.textContent='Phối makeup';
  // Photo ownership stays with the parent. A standalone resume/upload could
  // otherwise return landmarks for a different image with the same dimensions.
  for(const id of ['upload','btnResumeSession','btnContinueRay','rayProjectFile','btnDiscardSession'])if($(id))$(id).hidden=true;
  for(const n of document.querySelectorAll('label[for="upload"],label[for="rayProjectFile"]'))n.hidden=true;
  if($('btnDownloadProject'))$('btnDownloadProject').textContent='Tải dự án Makeup riêng (.ray)';
 }
-// A look may contain eye gloss even when its eye tools are hidden. Limit this
-// part of the supplied renderer for the embedded da/môi/má scope as well.
-const rayOriginalRenderMakeup=renderMakeup;
-renderMakeup=function(ctx,W,H){
- if(!rayDocumentMode)return rayOriginalRenderMakeup(ctx,W,H);
- const saved=state.faces.map(f=>f.settings?.gloss?.glossyEyes);
- try{state.faces.forEach(f=>{if(f.settings?.gloss)f.settings.gloss.glossyEyes=0;});return rayOriginalRenderMakeup(ctx,W,H);}
- finally{state.faces.forEach((f,i)=>{if(f.settings?.gloss)f.settings.gloss.glossyEyes=saved[i];});}
-};
-function rayScopeFace(face){
- if(!rayDocumentMode)return face;
- const f=face;for(const tab of ['brow','shadow','liner','lashes','lens','eyelid','eyesize'])if(f.settings[tab])f.settings[tab].enabled=false;
- if(f.settings.gloss)f.settings.gloss.glossyEyes=0;
- return f;
-}
 function rayCapture(){
  if(!state.img)return null;
  if(rayDocumentMode&&rayEditingImage&&state.img!==rayEditingImage)throw new Error('Ảnh trong RAY đã đổi. Đóng Makeup rồi mở lại từ ảnh đang chỉnh.');
- return rayLabCodec.validate({kind:rayLabCodec.KIND,version:1,engine:'5.90',width:state.width,height:state.height,faces:state.faces.map(f=>rayScopeFace(rayValidateFace(f))),selectedId:state.selectedId,nextFaceId:state.nextFaceId,master:state.master??100,tab:state.tab,side:state.side,finishRegion:state.finishRegion,segmentation:rayLabCodec.encodeMasks(state.skinSeg)});
+ return rayLabCodec.validate({kind:rayLabCodec.KIND,version:1,engine:'5.90',scope:'full',width:state.width,height:state.height,faces:state.faces.map(rayValidateFace),selectedId:state.selectedId,nextFaceId:state.nextFaceId,master:state.master??100,tab:state.tab,side:state.side,finishRegion:state.finishRegion,segmentation:rayLabCodec.encodeMasks(state.skinSeg)});
 }
 function rayPrepared(input){
- if(!input)return null;let v=rayRenderDocs.get(input);if(!v){const d=rayLabCodec.validate(input);v={document:d,faces:d.faces.map(rayScopeFace),skinSeg:rayLabCodec.decodeMasks(d.segmentation)};rayRenderDocs.set(input,v);}return v;
+ if(!input)return null;let v=rayRenderDocs.get(input);if(!v){const d=rayLabCodec.validate(input);v={document:d,faces:d.faces,skinSeg:rayLabCodec.decodeMasks(d.segmentation)};rayRenderDocs.set(input,v);}return v;
 }
 function rayRestore(input,image,refresh=true){
  if(!input){state.faces=[];state.skinSeg=null;state.selectedId=null;state.nextFaceId=1;state.master=100;state.undo=[];state.redo=[];if(image){state.img=image;state.width=image.naturalWidth||image.width;state.height=image.naturalHeight||image.height;}}
@@ -82,13 +63,15 @@ Object.assign(window.RayMakeup,{documentVersion:1,capture:rayCapture,validate:ra
 window.addEventListener('message',event=>{if(event.source!==window.parent||event.data?.type!=='ray-makeup:open-document')return;rayOpenForRay(event.data.image,event.data.document,event.data.options).catch(error=>setStatus(error.message,true));});
 if(rayDocumentMode){selectTool('finish');rayPost({type:'ray-makeup:document-ready',version:'5.90',documentVersion:1});}
 
-async function raySendDocument(save){
+async function raySendDocument(save,action){
  if(!state.img||state.loading||state.busy)return false;const image=state.img,epoch=rayOpenEpoch;state.busy=true;updateActions();
- try{if(state.segPromise){try{await state.segPromise;}catch{}}if(state.img!==image||epoch!==rayOpenEpoch)return false;const document=rayCapture();rayPost({type:'ray-makeup:document',document,save});return true;}
+ try{if(state.segPromise){try{await state.segPromise;}catch{}}if(state.img!==image||epoch!==rayOpenEpoch)return false;const document=rayCapture();rayPost({type:'ray-makeup:document',document,save,...(action?{action}:{})});return true;}
  catch(error){if(state.img===image)setStatus(error.message,true);return false;}
  finally{if(epoch===rayOpenEpoch){state.busy=false;updateActions();}}
 }
 if(rayDocumentMode){
+ const nativeHair=document.createElement('button');nativeHair.id='rayNativeHair';nativeHair.type='button';nativeHair.textContent='Nhuộm tóc RAY';
+ nativeHair.addEventListener('click',()=>{closeMoreMenu();void raySendDocument(undefined,'hair');});$('moreMenu').append(nativeHair);
  for(const [id,save]of [['btnExport','image'],['btnDownloadNow','image'],['btnConfirmSaveImage','image'],['btnKeepInRay','draft'],['btnSaveSession','draft']]){
   $(id)?.addEventListener('click',event=>{event.preventDefault();event.stopImmediatePropagation();void raySendDocument(save);},true);
  }

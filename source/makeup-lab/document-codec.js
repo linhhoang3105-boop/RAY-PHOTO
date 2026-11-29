@@ -16,8 +16,9 @@ function createRayLabDocumentCodec({validateFace,makeCanvas}={}){
   return out;
  }
  function validate(input){
-  only(input,['kind','version','engine','width','height','faces','selectedId','nextFaceId','master','tab','side','finishRegion','segmentation']);
+  only(input,['kind','version','engine','width','height','faces','selectedId','nextFaceId','master','tab','side','finishRegion','segmentation','scope']);
   if(input.kind!==KIND||input.version!==VERSION||input.engine!=='5.90'||!dimension(input.width)||!dimension(input.height)||input.width*input.height>268435456)fail('định dạng/kích thước không hợp lệ.');
+  if(input.scope!==undefined&&input.scope!=='full')fail('phạm vi makeup không được hỗ trợ.');
   if(!Array.isArray(input.faces)||input.faces.length>40)fail('quá nhiều khuôn mặt.');
   // The original Lab codec applies its per-tool bounds after cross-realm JSON
   // metadata is reconstructed in this module's realm. Typed mask bytes stay out.
@@ -25,7 +26,7 @@ function createRayLabDocumentCodec({validateFace,makeCanvas}={}){
   const faces=JSON.parse(text).map(f=>validateFace?validateFace(f):f);if(new Set(faces.map(f=>f.id)).size!==faces.length)fail('mã người trùng.');
   if(!finite(input.master??100,0,100))fail('cường độ không hợp lệ.');
   const tab=typeof input.tab==='string'&&input.tab.length<40?input.tab:'finish',side=['both','left','right'].includes(input.side)?input.side:'both',finishRegion=typeof input.finishRegion==='string'&&input.finishRegion.length<40?input.finishRegion:'face';
-  return {kind:KIND,version:VERSION,engine:'5.90',width:input.width,height:input.height,faces,selectedId:faces.some(f=>f.id===input.selectedId)?input.selectedId:faces[0]?.id??null,nextFaceId:Number.isInteger(input.nextFaceId)&&input.nextFaceId>0&&input.nextFaceId<1000000?input.nextFaceId:faces.length+1,master:input.master??100,tab,side,finishRegion,segmentation:masks(input.segmentation)};
+  return {kind:KIND,version:VERSION,engine:'5.90',...(input.scope===undefined?{}:{scope:input.scope}),width:input.width,height:input.height,faces,selectedId:faces.some(f=>f.id===input.selectedId)?input.selectedId:faces[0]?.id??null,nextFaceId:Number.isInteger(input.nextFaceId)&&input.nextFaceId>0&&input.nextFaceId<1000000?input.nextFaceId:faces.length+1,master:input.master??100,tab,side,finishRegion,segmentation:masks(input.segmentation)};
  }
  function encodeMasks(seg){
   if(!seg)return null;const{width,height}=seg;if(width*height>MAX_PIXELS)fail('mặt nạ quá lớn.');const out={width,height};

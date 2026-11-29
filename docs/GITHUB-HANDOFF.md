@@ -2,7 +2,7 @@
 
 Repo đích: https://github.com/linhhoang3105-boop/RAY-PHOTO
 
-**Bản hiện hành: v120.** Da, môi và má hồng dùng Makeup Lab V5.90 được tách thành module nguồn độc lập; giữ nguyên nhuộm tóc, mày và các chức năng khác của RAY. [Hướng dẫn sửa tiếp Makeup](MAKEUP-LAB-HANDOFF.md) · [Hướng dẫn sửa tiếp AI Composer](AI-COMPOSER-HANDOFF.md).
+**Bản hiện hành: v121.** Toàn bộ Makeup V5.90, gồm mắt/mi/mày/lens và các lớp da/môi/má/finish/AI, có trong mục Makeup; chỉ giữ riêng công cụ nhuộm tóc RAY hiện tại. [Hướng dẫn sửa tiếp Makeup](MAKEUP-LAB-HANDOFF.md) · [Hướng dẫn sửa tiếp AI Composer](AI-COMPOSER-HANDOFF.md).
 
 Lần nhập nguồn v115 ban đầu bổ sung dự án đầy đủ từ nguồn RAY v115 đã phát hành, gồm 598 file nguồn/tài nguyên: editor, các engine chức năng, backend, mô hình AI, font, kiểm thử, cấu hình build và wrapper Android/iOS. Nguồn được đối chiếu với ZIP đã kiểm chứng SHA-256 `a49f66acd5a105088be27fdd99c3acb1416d28b6f04495a471432b8100113a3b`; commit nguồn RAY là `9c186b9f9d93356b10fbf7f3e3ec48f633766fbe`.
 
@@ -30,6 +30,14 @@ Hai file `index.html` và `RAY-PHOTO-v48.html` từng được tải lên gốc 
 Repo GitHub không tự triển khai lên website RAY đang chạy. Các quy trình GitHub Pages hoặc hosting khác cần được cấu hình riêng. API chia sẻ cần database riêng; ảnh/nháp trên thiết bị và dữ liệu database của website hiện hành không nằm trong mã nguồn.
 
 ## Kiểm chứng bản hiện hành
+
+Bản v121: **880 bài, 878 đạt, 0 lỗi, 2 bỏ qua** (mô hình tùy chọn). Adapter 21/21 và native Lab 11/11; toàn bộ mắt/mi/mày/lens/gloss thực sự dựng được và giữ thông số. Không chồng mày cũ lên scope full; nháp v120 vẫn giữ pixel mày cũ đến khi người dùng áp dụng Lab đầy đủ. Nhuộm tóc nhận đúng giá trị, không bị thay engine.
+
+208 tài nguyên public khớp hosting/portable; 90 script ngoài và module Lab nhúng hợp lệ; 11 kiểm tra native chạy trên chính module giải mã từ HTML standalone đều đạt. 134 file engine/preset được bảo vệ giữ nguyên. [Báo cáo v121](qa/makeup-lab-v121.md). Commit nguồn Sites: `8867f6f164c4bef62ac2fc6c061b65ead6e2b3c1`. Tag nguồn riêng: `v121`.
+
+Mục **Makeup** mở giao diện V5.90 đầy đủ. Có hai lựa chọn Makeup V5.90 / Nhuộm tóc; trong menu ⋯ của Lab có **Nhuộm tóc RAY** để giữ phần đang chỉnh rồi sang tóc. Nguồn chỉnh ở `source/makeup-lab/`, adapter ở `dist/darkroom/makeup-lab-*.js`. Nhuộm tóc tiếp tục ở `hair-core.js` và `hair-editor.js`.
+
+## Kiểm chứng v120 trước đó
 
 Bản v120: **868 bài, 866 đạt, 0 lỗi, 2 bỏ qua** (mô hình tùy chọn). Có kiểm tra pixel thật bằng toàn bộ module V5.90; da/môi/má độc lập, không lỗi lớp, giữ alpha, bản vá, cường độ 0%, lưu/mở và hình học. Build hosting/standalone/portable đã đối chiếu **208 tài nguyên public**, 90 script ngoài và các script Lab nhúng; 6 kiểm tra native chạy trên chính module giải mã từ HTML standalone đều đạt. **134 file** engine/preset được bảo vệ giữ nguyên, gồm tóc, mày, AI Composer, Body và Photobooth. [Báo cáo v120](qa/makeup-lab-v120.md). Commit nguồn Sites: `65bfc59f18c11724fc139942d023e530eef98f1e`. Tag nguồn riêng: `v120`.
 

@@ -1,10 +1,16 @@
 # RAY PHOTO — xưởng ảnh phim
 
-**Bản nguồn đầy đủ v120 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
+**Bản nguồn đầy đủ v121 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
 
 Website hiện tại: [RAY PHOTO](https://pho-cang-photobooth.linhhoang3105.chatgpt.site). Việc cập nhật website cần phát hành qua Sites như mô tả trong hướng dẫn GitHub.
 
 Bản tích hợp trình chỉnh ảnh RAY PHOTO và photobooth Linh Linh – Phố Cảng. Giao diện film tối/ấm, bốn khu Khám phá / Buồng ảnh / Photobooth / Album.
+
+## Toàn bộ Makeup V5.90 — v121
+
+**Makeup** mở toàn bộ giao diện V5.90: nền/da, triệt sắc, che khuyết điểm, mắt, mi, mày, lens, môi, má hồng, finish skin, phối makeup AI, công thức và các bước. Trong phần RAY có hai lựa chọn **Makeup V5.90** và **Nhuộm tóc**; công cụ nhuộm tóc hiện tại giữ nguyên. Trong menu ⋯ của Lab có **Nhuộm tóc RAY** để giữ phần makeup đang chỉnh rồi sang tóc.
+
+Tài liệu mới lưu toàn bộ cấu hình mắt/mi/mày cùng các lớp còn lại, không chạy chồng mày cũ. Nháp v120 vẫn giữ đúng các cài đặt đã lưu và lớp mày độc lập trước đó; khi người dùng áp dụng tài liệu V5.90 đầy đủ, toàn bộ makeup chuyển cho Lab. Giữ ảnh gốc, hoàn tác, nháp, cắt/xoay, nhuộm tóc, AI Composer và toàn bộ màu Bộ lọc. [Hướng dẫn sửa tiếp](docs/MAKEUP-LAB-HANDOFF.md) · [Kiểm chứng v121](docs/qa/makeup-lab-v121.md).
 
 ## Makeup Lab V5.90 — v120
 

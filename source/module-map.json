@@ -1006,7 +1006,7 @@
     {
       "id": "makeup-lab",
       "name": "Makeup Lab V5.90",
-      "description": "Da, nền, finish skin, môi và má hồng V5.90; giữ riêng engine nhuộm tóc và mày hiện có.",
+      "description": "Toàn bộ Makeup V5.90: da, nền, mắt, mi, mày, lens, môi, má và finish; giữ nguyên nhuộm tóc RAY.",
       "sourceFiles": [
         "source/makeup-lab/manifest.json",
         "source/makeup-lab/reference-V5.90.html",

@@ -12,9 +12,9 @@ context.window=context;context.globalThis=context;context.parent={postMessage(m)
 vm.createContext(context);
 const root=path.resolve(__dirname,'../..');
 let code=['lab.js','document-codec.js','integration.js'].map(name=>fs.readFileSync(path.join(root,'source/makeup-lab',name),'utf8')).join('\n').replaceAll('import.meta.url',JSON.stringify('http://localhost/darkroom/makeup-lab/app.mjs'));
-code+='\nwindow.__lab={makeDefaults,workSessionFace,renderMakeup,makeDoc:rayCapture,state,raySendDocument};';
+code+='\nwindow.__lab={makeDefaults,makeupLookSettings,TABS,HIDDEN_TOOLS,workSessionFace,renderMakeup,makeDoc:rayCapture,state,raySendDocument};';
 vm.runInContext(code,context,{filename:'makeup-lab-native-v5.90.mjs'});
-async function click(id){let stopped=false,event={preventDefault(){},stopImmediatePropagation(){stopped=true;}};const listeners=nodes.get(id)?.listeners.click||[];for(const phase of [true,false])for(const item of listeners){if(!!item.capture!==phase||stopped)continue;await item.handler(event);}await Promise.resolve();await Promise.resolve();}
+async function click(id){let stopped=false,event={preventDefault(){},stopImmediatePropagation(){stopped=true;}};const target=nodes.get(id)||[...nodes.values()].flatMap(n=>n.children).find(n=>n?.id===id),listeners=target?.listeners.click||[];for(const phase of [true,false])for(const item of listeners){if(!!item.capture!==phase||stopped)continue;await item.handler(event);}await Promise.resolve();await Promise.resolve();}
 return{context,canvas,errors,messages,nodes,click,api:context.RayMakeup,lab:context.__lab};
 }
 module.exports={harness};

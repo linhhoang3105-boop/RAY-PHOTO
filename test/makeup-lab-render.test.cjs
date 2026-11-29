@@ -19,6 +19,11 @@ function documentFor(h,tool,{master=100,segmentation=null}={}){
  const settings=clean(h.lab.makeDefaults());if(tool==='skin'){settings.skin.brighten=65;settings.skin.smooth=25;}
  if(tool==='lip')Object.assign(settings.lip,{enabled:true,intensity:82,shapeOnly:false,color:'#b7374d'});
  if(tool==='blush')for(const side of['left','right'])Object.assign(settings.blush[side],{enabled:true,intensity:75,color:'#dc7b88'});
+ if(['brow','shadow','liner','lashes'].includes(tool))for(const side of['left','right'])Object.assign(settings[tool][side],{enabled:true,intensity:90,color:tool==='shadow'?'#8e4485':'#241a18'});
+ if(tool==='lens')for(const side of['left','right'])Object.assign(settings.lens[side],{enabled:true,intensity:90,color:'#5b74b5',size:45,ring:70,pattern:75});
+ if(tool==='eyelid')for(const side of['left','right'])Object.assign(settings.eyelid[side],{enabled:true,intensity:85,height:65,depth:80,aegyo:55});
+ if(tool==='eyesize')for(const side of['left','right'])Object.assign(settings.eyesize[side],{enabled:true,size:25,shape:15});
+
  const raw=mesh();return h.api.validateDocument({kind:'ray-makeup-lab',version:1,engine:'5.90',width:320,height:240,faces:[{id:'person-1',raw,landmarks:raw,settings,layerList:tool?[tool]:[],skinEdits:[],regionEdits:{},geometry:{forehead:100,temples:100,aiAssist:true}}],selectedId:'person-1',nextFaceId:2,master,tab:tool||'skin',side:'both',finishRegion:'face',segmentation});
 }
 function bytes(c){return c.getContext('2d').getImageData(0,0,c.width,c.height).data;}
@@ -54,4 +59,54 @@ test('integrated image saves, draft saves and Done return editable documents rat
  for(const[id,save]of[['btnExport','image'],['btnDownloadNow','image'],['btnConfirmSaveImage','image'],['btnKeepInRay','draft'],['btnSaveSession','draft']]){h.api.restore(doc,source,false);const before=h.messages.length;await h.click(id);assert.equal(h.messages.length,before+1);assert.equal(h.messages.at(-1).type,'ray-makeup:document');assert.equal(h.messages.at(-1).save,save);assert.equal(h.messages.at(-1).blob,undefined);assert.ok(h.messages.at(-1).document.faces.length);}
  h.api.restore(doc,source,false);await h.click('btnEmbedDone');assert.equal(h.messages.at(-1).type,'ray-makeup:document');assert.ok(!h.messages.some(m=>m.type==='ray-makeup:done'));
  h.api.cancelEditing();assert.equal(h.lab.state.img,null);assert.equal(h.lab.state.busy,false);assert.equal(h.lab.state.loading,false);assert.equal(h.lab.state.segPromise,null);
+});
+
+
+test('full V5.90 eye and brow tools produce independent pixels and stay editable in RAY',()=>{
+ const h=harness(),source=image(h),rendered=[];
+ for(const tool of['brow','shadow','liner','lashes','lens','eyelid','eyesize']){
+  const doc=documentFor(h,tool),saved=clean(doc),c=image(h),before=bytes(c).slice();h.api.renderInto(c.getContext('2d'),320,240,source,doc);const after=bytes(c);let changed=0;
+  for(let i=0;i<after.length;i+=4){assert.equal(after[i+3],before[i+3],tool+' preserves alpha');if(after[i]!==before[i]||after[i+1]!==before[i+1]||after[i+2]!==before[i+2])changed++;}
+  assert.ok(changed>5,tool+' must visibly render its own effect (changed '+changed+' pixels)');assert.deepEqual(clean(doc),saved);faultFree(h);
+  h.api.restore(doc,source,false);const reopened=h.api.capture();assert.deepEqual(clean(reopened.faces[0].settings[tool]),saved.faces[0].settings[tool]);assert.equal(reopened.tab,tool);rendered.push(Buffer.from(after).toString('base64'));
+ }
+ assert.equal(new Set(rendered).size,rendered.length,'different tools cannot all fall through to the same no-op');
+});
+
+
+test('all original visible V5.90 tools remain navigable inside RAY, including eyes, lashes and brows',()=>{
+ const h=harness(),visible=Object.keys(h.lab.TABS).filter(tab=>!h.lab.HIDDEN_TOOLS.has(tab));
+ assert.deepEqual([...h.lab.HIDDEN_TOOLS],['cushion'],'integration must not add eye/brow tools to the original hidden set');
+ for(const tab of visible){assert.equal(h.api.selectTab(tab),true,tab+' navigation must remain available');assert.equal(h.lab.state.tab,tab);}
+ for(const tab of['brow','shadow','liner','lashes','lens','eyelid','eyesize'])assert.ok(visible.includes(tab));
+});
+
+test('eye gloss renders and full look settings round trip without changing disabled v120 documents',()=>{
+ const h=harness(),source=image(h),doc=documentFor(h,null),g=doc.faces[0].settings.gloss;
+ Object.assign(g,{enabled:true,glossy:100,glossySkin:0,glossyGlitter:0,glossyEyes:100,glossyLips:'keep',glossyHalo:0,bloom:0});doc.faces[0].layerList=['gloss'];
+ const on=image(h),off=image(h),disabled=h.api.cloneDocument(doc);disabled.faces[0].settings.gloss.glossyEyes=0;
+ h.api.renderInto(on.getContext('2d'),320,240,source,doc);h.api.renderInto(off.getContext('2d'),320,240,source,disabled);assert.notDeepEqual(bytes(on),bytes(off),'eye gloss must not be forcibly zeroed in RAY');faultFree(h);
+ h.api.restore(doc,source,false);assert.equal(h.api.capture().faces[0].settings.gloss.glossyEyes,100);
+ const old=documentFor(h,'skin');for(const tab of['brow','shadow','liner','lashes','lens','eyelid','eyesize'])old.faces[0].settings[tab].enabled=false;old.faces[0].settings.gloss.glossyEyes=0;
+ h.api.restore(old,source,false);const reopened=h.api.capture();for(const tab of['brow','shadow','liner','lashes','lens','eyelid','eyesize'])assert.equal(reopened.faces[0].settings[tab].enabled,false);assert.equal(reopened.faces[0].settings.gloss.glossyEyes,0,'stored v120 explicit choices remain unchanged');
+ const lookInput=h.api.cloneDocument(old);lookInput.faces[0].settings=clean(h.lab.makeupLookSettings('stage_glam',100));const next=h.api.validateDocument(lookInput);h.api.restore(next,source,false);const fresh=h.api.capture();
+ for(const tab of['brow','shadow','liner','lashes']){assert.notEqual(fresh.faces[0].settings[tab].enabled,false,tab+' from a new look must not be disabled');assert.ok(fresh.faces[0].settings[tab].left.intensity>0,tab+' full look settings retained');}
+ assert.ok(fresh.faces[0].settings.gloss.glossyEyes>0);assert.deepEqual(clean(fresh.faces[0].settings),clean(next.faces[0].settings));
+});
+
+
+test('the Lab menu returns all editable makeup to the original RAY hair tool without baking pixels',async()=>{
+ const h=harness(),source=image(h),doc=documentFor(h,'brow');doc.faces[0].settings.lashes.left.intensity=75;doc.faces[0].settings.gloss.glossyEyes=84;
+ h.api.restore(doc,source,false);const before=h.messages.length;await h.click('rayNativeHair');assert.equal(h.messages.length,before+1);
+ const message=h.messages.at(-1);assert.equal(message.type,'ray-makeup:document');assert.equal(message.action,'hair');assert.equal(message.document.scope,'full');assert.equal(message.blob,undefined);assert.deepEqual(clean(message.document.faces[0].settings),clean(doc.faces[0].settings));
+ assert.equal(h.nodes.get('moreMenu').hidden,true);assert.equal(h.nodes.get('btnMore').attributes['aria-expanded'],'false');
+});
+
+
+test('full-makeup ownership is explicit while older v120 documents keep their legacy scope until accepted',()=>{
+ const h=harness(),source=image(h),old=documentFor(h,'skin');assert.equal(Object.hasOwn(old,'scope'),false);
+ assert.equal(Object.hasOwn(h.api.cloneDocument(old),'scope'),false);assert.equal(Object.hasOwn(h.api.remapDocument(old,320,240,{width:240,height:320,matrix:[0,1,-1,0,240,0]}),'scope'),false);
+ h.api.restore(old,source,false);const accepted=h.api.capture();assert.equal(accepted.scope,'full','only accepting/capturing the new Lab takes full makeup ownership');
+ assert.equal(h.api.cloneDocument(accepted).scope,'full');assert.equal(h.api.remapDocument(accepted,320,240,{width:240,height:320,matrix:[0,1,-1,0,240,0]}).scope,'full');assert.equal(Object.hasOwn(old,'scope'),false,'acceptance must not mutate the old draft');
+ for(const scope of['skin-lip-blush','all',null,1])assert.throws(()=>h.api.validateDocument({...old,scope}));
 });
