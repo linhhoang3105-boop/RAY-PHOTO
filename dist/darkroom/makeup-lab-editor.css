@@ -3,3 +3,7 @@
 .ray-makeup-v590[data-ray-makeup-section="makeup"] #beautyScan,.ray-makeup-v590[data-ray-makeup-section="makeup"] #beautyStatus,.ray-makeup-v590[data-ray-makeup-section="makeup"] #beautyPeople,.ray-makeup-v590[data-ray-makeup-section="makeup"] #beautyReset{display:none!important}
 .ray-makeup-lab-entry{display:flex;flex-wrap:wrap;gap:.5rem;padding:.5rem 0}.ray-makeup-lab-entry .btn{font-size:1rem;min-height:44px}.ray-makeup-lab-status{font-size:.9rem;line-height:1.5}.ray-makeup-lab-status.error{color:#f0a5a0}
 .ray-makeup-lab-dialog{padding:0;border:0;margin:0;width:100vw;max-width:none;height:100dvh;max-height:none;background:#101113;overflow:hidden}.ray-makeup-lab-dialog::backdrop{background:#101113}.ray-makeup-lab-dialog iframe{width:100%;height:100%;border:0;display:block}
+
+/* Mục Makeup gọn: ẩn hướng dẫn chọn người của công cụ cũ (Lab có bước nhận diện riêng). */
+.ray-makeup-v590[data-ray-makeup-section="makeup"] #beautyBox>p.hint{display:none!important}
+.ray-makeup-v590 #beautyBox>.ray-makeup-navigation{margin-top:0}

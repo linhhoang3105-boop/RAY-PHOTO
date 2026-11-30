@@ -1,4 +1,6 @@
-/* Keep the existing CPU/worker detector and model assets; request its person mask too. */
+/* Keep the existing CPU/worker detector and model assets. The person mask comes from the multiclass
+   selfie segmenter: asking PoseLandmarker for segmentation masks on the CPU delegate aborts the WASM
+   module on some devices (seen as a scan stuck on "Đang nhận diện tay, chân…"). */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else{root.RayBodyPose=api;api.init();}})(typeof globalThis!=='undefined'?globalThis:this,()=>{
  'use strict';
  async function engine(assets,onStatus,dependencies={}){
@@ -7,11 +9,12 @@
   for(const root of assets.roots){try{api=await limit(importModule(root+'/vision_bundle.mjs'),20000);files=await limit(api.FilesetResolver.forVisionTasks(root+'/wasm'),10000);break;}catch{api=null;}}
   if(!api)throw new Error('Không tải được thư viện AI');const buffers={};let tail=Promise.resolve();
   async function task(kind){let bytes=buffers[kind];
-   if(!bytes){onStatus('Đang tải AI '+(kind==='pose'?'cơ thể và viền người':'khuôn mặt')+'…');const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),45000);
+   if(!bytes){onStatus('Đang tải AI '+(kind==='pose'?'cơ thể':kind==='segment'?'viền người':'khuôn mặt')+'…');const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),45000);
     try{const response=await read(assets[kind],{signal:ctrl.signal,credentials:'omit'});if(!response.ok)throw new Error('Không tải được mô hình '+kind);bytes=buffers[kind]=new Uint8Array(await response.arrayBuffer());}finally{clearTimeout(timer);}
    }
    const options={baseOptions:{modelAssetBuffer:bytes,delegate:'CPU'},runningMode:'IMAGE'};
-   if(kind==='pose')Object.assign(options,{numPoses:6,minPoseDetectionConfidence:.5,minPosePresenceConfidence:.5,outputSegmentationMasks:true});
+   if(kind==='segment')return api.ImageSegmenter.createFromOptions(files,{...options,outputCategoryMask:true,outputConfidenceMasks:false});
+   if(kind==='pose')Object.assign(options,{numPoses:6,minPoseDetectionConfidence:.5,minPosePresenceConfidence:.5,outputSegmentationMasks:false});
    else Object.assign(options,{numFaces:6,minFaceDetectionConfidence:.55,minFacePresenceConfidence:.55,outputFaceBlendshapes:false,outputFacialTransformationMatrixes:false});
    return(kind==='pose'?api.PoseLandmarker:api.FaceLandmarker).createFromOptions(files,options);
   }
@@ -19,11 +22,13 @@
   async function detect(image,report){if(report)onStatus=report;const result={poses:[],faces:[],masks:[],errors:[],errorDetails:{}};
    // Keep only model bytes between scans. Close the pose graph before opening
    // the face graph, including failed inference, to release its WASM/GL memory.
-   for(const kind of ['pose','face']){let model,found;try{model=await task(kind);onStatus('Đang nhận diện '+(kind==='pose'?'tay, chân và viền người':'khuôn mặt')+'…');await new Promise(r=>setTimeout(r,0));found=model.detect(image);
-     if(kind==='pose'){result.poses=landmarks(found.landmarks||[]);result.masks=(found.segmentationMasks||[]).map(mask=>{const values=mask.getAsFloat32Array(),foreground=new Uint8Array(values.length);for(let i=0;i<values.length;i++)foreground[i]=Math.round(Math.max(0,Math.min(1,values[i]))*255);return{width:mask.width,height:mask.height,foreground};});}
-     else result.faces=landmarks(found.faceLandmarks||[]);
+   for(const kind of ['pose','segment','face']){if(kind==='segment'&&(!assets.segment||!result.poses.length))continue;let model,found;try{model=await task(kind);onStatus(kind==='pose'?'Đang nhận diện tay, chân và tư thế…':kind==='segment'?'Đang tách viền người…':'Đang nhận diện khuôn mặt…');await new Promise(r=>setTimeout(r,0));
+     if(kind==='segment'){found=model.segment(image);const mask=found.categoryMask,W=mask.width,H=mask.height,classes=mask.getAsUint8Array(),all=new Uint8Array(classes.length);for(let i=0;i<classes.length;i++)all[i]=classes[i]>0?255:0;
+      // Một mặt nạ chung cho mọi người; ảnh nhiều người chia mỗi điểm ảnh cho người có mốc cơ thể gần nhất.
+      const splitPeople=(all,W,H,poses)=>{if(poses.length<2)return poses.map(()=>all);const s=Math.min(1,256/Math.max(W,H)),GW=Math.max(1,Math.round(W*s)),GH=Math.max(1,Math.round(H*s)),owner=new Uint8Array(GW*GH),aspect=W/H;for(let gy=0;gy<GH;gy++)for(let gx=0;gx<GW;gx++){const u=(gx+.5)/GW,v=(gy+.5)/GH;let best=0,bd=Infinity;for(let k=0;k<poses.length;k++)for(const q of poses[k]){if(!Number.isFinite(q?.x)||!Number.isFinite(q?.y))continue;const dx=(u-q.x)*aspect,dy=v-q.y,d=dx*dx+dy*dy;if(d<bd){bd=d;best=k;}}owner[gy*GW+gx]=best;}const masks=poses.map(()=>new Uint8Array(all.length));for(let y=0;y<H;y++){const row=Math.min(GH-1,Math.floor(y*GH/H))*GW;for(let x=0;x<W;x++){const i=y*W+x;if(all[i])masks[owner[row+Math.min(GW-1,Math.floor(x*GW/W))]][i]=all[i];}}return masks;};result.masks=splitPeople(all,W,H,result.poses).map(foreground=>({width:W,height:H,foreground}));}
+     else{found=model.detect(image);if(kind==='pose')result.poses=landmarks(found.landmarks||[]);else result.faces=landmarks(found.faceLandmarks||[]);}
     }catch(error){result.errors.push(kind);result.errorDetails[kind]=String(error?.message||error).slice(0,500);}finally{try{found?.close?.();}catch{}try{model?.close?.();}catch{}}}
-   if(result.errors.length===2)throw new Error(Object.values(result.errorDetails).join(' · '));return result;
+   if(result.errors.includes('pose')&&result.errors.includes('face'))throw new Error(Object.values(result.errorDetails).join(' · '));return result;
   }
   return{detect(image,report){const run=tail.then(()=>detect(image,report));tail=run.then(()=>{},()=>{});return run;}};
  }
@@ -69,6 +74,12 @@
     }}
   };
   if(typeof bodyAiReset==='function'){const reset=bodyAiReset;bodyAiReset=function(...args){recognition={image:source,phase:'idle',message:'',fromDraft:false};return reset.apply(this,args);};}
+  // Mở Chỉnh dáng với ảnh chưa nhận diện: tự quét AI một lần (mô hình đóng gói sẵn, khoảng vài giây) để vòng
+  // các bộ phận và viền người đặt đúng chỗ ngay, không phải tìm nút nhận diện ở cuối bảng.
+  const autoScanned=new WeakSet();
+  function autoScan(){if(document.body?.dataset?.editorTool!=='body'||!source||BODY_AI.busy||autoScanned.has(source))return;autoScanned.add(source);if(BODY_AI.people.some(p=>p.raySource===source))return;const button=$('bodyAiScan');if(button&&!button.disabled)button.click();}
+  if(typeof MutationObserver==='function'&&document.body)new MutationObserver(autoScan).observe(document.body,{attributes:true,attributeFilter:['data-editor-tool']});
+  api.autoScan=autoScan;
   api.failure=()=>recognition.image===source?recognition.message:'';
   api.warning=()=>recognition.image===source?recognition.warning||'':'';
   api.fromDraft=()=>recognition.image===source&&recognition.fromDraft;

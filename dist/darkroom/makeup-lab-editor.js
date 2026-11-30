@@ -12,7 +12,8 @@
  const entries=[],navigation=make('nav');navigation.id='rayMakeupNavigation';navigation.className='ray-makeup-navigation';navigation.setAttribute('aria-label','Makeup và nhuộm tóc');
  const fullButton=make('button'),hairButton=make('button'),aiButton=make('button'),looksButton=make('button');
  for(const [button,id,key,label]of [[hairButton,'rayKeepHair','hair','Nhuộm tóc'],[aiButton,'rayAccessAIParent','ai','AI tự make'],[looksButton,'rayAccessLooksParent','looks','Các look'],[fullButton,'rayFullMakeup','makeup','Chỉnh tay']]){button.type='button';button.id=id;button.dataset.makeupCategory=key;button.textContent=label;navigation.append(button);}
- document.getElementById('beautySkin').before(navigation);
+ // Hàng chọn Nhuộm tóc / AI tự make / Các look / Chỉnh tay luôn đứng đầu bảng; nút nhận diện tóc nằm ngay dưới.
+ {const box=document.getElementById('beautyBox');if(box?.prepend)box.prepend(navigation);else document.getElementById('beautySkin').before(navigation);}
  const message=(text,error=false)=>{status.textContent=text;status.classList.toggle('error',error);};
  const notifyError=e=>message(e?.message||'Chưa mở được Makeup. Bấm lại để thử.',true);
  const assets={get roots(){return BEAUTY_ASSETS.roots;},get face(){return BEAUTY_ASSETS.face;},get segment(){return BEAUTY_ASSETS.segment;},get detector(){return window.RAY_MAKEUP_LAB_DETECTOR||(location.protocol==='file:'?'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite':new URL('../vendor/mediapipe/blaze_face_short_range.tflite',document.baseURI).href);}};
@@ -33,8 +34,9 @@
   document.getElementById('beautySkin').hidden=hair;document.getElementById('beautyHair').hidden=!hair;
   for(const id of ['beautyLip','beautyBlush','beautyBrow','beautySmooth'])document.getElementById(id).hidden=true;
   for(const button of [fullButton,hairButton,aiButton,looksButton]){const active=hair?button===hairButton:button.dataset.makeupCategory===lastAccess;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));button.disabled=opening||BEAUTY.busy||BODY_AI.busy;}
-  for(const {button,remove}of entries){button.disabled=!source||opening||BEAUTY.busy||BODY_AI.busy;button.textContent=active?'Chỉnh tiếp · Makeup V5.90':'Mở Makeup V5.90';remove.hidden=!active;remove.disabled=opening;}
-  if(!status.classList.contains('error'))message(active?'Makeup V5.90 · '+current.faces.length+' người · các thông số và vùng vẫn sửa được.':'Toàn bộ Makeup V5.90: da, nền, mắt, mi, mày, môi, má hồng, finish skin và phối makeup AI. Nhuộm tóc giữ công cụ RAY hiện tại.');
+  // Lối vào nhận diện AI luôn hiện rõ ở mục Makeup: Lab tự nhận diện khuôn mặt khi mở ảnh mới.
+  for(const {button,remove}of entries){button.disabled=!source||opening||BEAUTY.busy||BODY_AI.busy;button.textContent=active?'Chỉnh tiếp · '+current.faces.length+' khuôn mặt đã nhận diện':'AI · Nhận diện khuôn mặt & trang điểm';remove.hidden=!active;remove.disabled=opening;}
+  if(!status.classList.contains('error'))message(active?'Makeup V5.90 đang áp; mở lại để sửa từng lớp và vùng.':'AI nhận diện khuôn mặt rồi trang điểm: da, nền, mắt, mi, mày, môi, má hồng, finish skin. Tóc dùng Nhuộm tóc.');
  }
  function chooseSection(hair){fallbackSection=hair?'hair':'makeup';const old=window.RayBrows?.capture?.();if(old&&window.RayBrows?.restore)window.RayBrows.restore({...old,category:hair?'hair':'skin'});update();}
  function openHair(){chooseSection(true);if(!window.RayBrows?.restore)window.RayBeautyRuntime?.onCategory?.('hair');return true;}

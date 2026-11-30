@@ -100,7 +100,8 @@ test('legacy pages can load the shared runtime without initializing darkroom-onl
 test('full makeup releases each model sequentially and preserves copied skin, hair and person maps',async()=>{
  const m=models({faces:2}),run=await engine(m.assets,async()=>m.api),out=await run.detect({},()=>{});
  assert.deepEqual(m.events,['open:segment','close:segment','open:face','close:face','open:pose','close:pose']);assert.equal(m.active.size,0);assert.equal(m.results,2);
- assert.deepEqual(Array.from(out.maps.skin),[255,0]);assert.deepEqual(Array.from(out.maps.hair),[0,255]);assert.deepEqual(Array.from(out.instances[0].data),[0,255,128,0]);assert.equal(out.faces.length,2);
+ // Người riêng lấy từ vùng người của bước tách da/tóc; mô hình tư thế không trả mặt nạ (làm sập WASM trên CPU).
+ assert.deepEqual(Array.from(out.maps.skin),[255,0]);assert.deepEqual(Array.from(out.maps.hair),[0,255]);assert.deepEqual([out.instances[0].width,out.instances[0].height],[2,2]);assert.deepEqual(Array.from(out.instances[0].data),[255,255,255,255]);assert.equal(out.instances[0].landmarks[0].x,.4);assert.equal(out.faces.length,2);
 });
 test('inference errors close models before fallback and do not leave an AI allocation alive',async()=>{
  const m=models({fail:['segment']}),run=await engine(m.assets,async()=>m.api),out=await run.detect({},()=>{});
@@ -159,4 +160,11 @@ test('head refinement stays bounded and skips close portraits or explicitly disa
 });
 test('serialized worker engine includes the complete distant-head refinement',async()=>{
  const q=await headFixture({serialized:true});assert.equal(q.out.maps.hair[4*20+10],255);assert.equal(q.canvases.length,1);
+});
+
+test('per-person instances split the person map by the nearest body landmarks without pose segmentation masks',async()=>{
+ const m=models({faces:2,width:4,height:1,segmentValues:[[0,0,0,0],[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0],[0,0,0,0]]});
+ const configs=[];const create=m.api.PoseLandmarker.createFromOptions;m.api.PoseLandmarker.createFromOptions=async(files,options)=>{configs.push(options);const model=await create(files,options);model.detect=()=>({landmarks:[[{x:.1,y:.5}],[{x:.9,y:.5}]],close(){}});return model;};
+ const run=await engine(m.assets,async()=>m.api),out=await run.detect({},()=>{});assert.equal(configs[0].outputSegmentationMasks,false);
+ assert.equal(out.instances.length,2);assert.deepEqual(Array.from(out.instances[0].data.slice(0,4)),[255,255,0,0]);assert.deepEqual(Array.from(out.instances[1].data.slice(0,4)),[0,0,255,255]);
 });

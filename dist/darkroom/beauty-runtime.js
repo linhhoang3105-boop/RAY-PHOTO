@@ -75,7 +75,7 @@ async function engine(assets,loadLibrary=url=>import(url)){
         return limit(api.ImageSegmenter.createFromOptions(files,options),45000);
       }
       if(kind === "pose"){
-        Object.assign(options,{numPoses:10,minPoseDetectionConfidence:.55,minPosePresenceConfidence:.55,outputSegmentationMasks:true});
+        Object.assign(options,{numPoses:10,minPoseDetectionConfidence:.55,minPosePresenceConfidence:.55,outputSegmentationMasks:false});
         return limit(api.PoseLandmarker.createFromOptions(files,options),45000);
       }
       Object.assign(options,{numFaces:Number.isInteger(assets.numFaces)?Math.max(1,Math.min(10,assets.numFaces)):10,minFaceDetectionConfidence:.5,minFacePresenceConfidence:.5,
@@ -187,18 +187,14 @@ async function engine(assets,loadLibrary=url=>import(url)){
           }finally{if(result.close)result.close();}
         }
         else if(kind === "pose"){
-          const result=model.detect(image);
-          try{
-            output.instances=(result.segmentationMasks||[]).map((mask,k)=>{
-              const raw=mask.getAsFloat32Array(),s=Math.min(1,256/Math.max(mask.width,mask.height));
-              const width=Math.max(2,Math.round(mask.width*s)),height=Math.max(2,Math.round(mask.height*s)),data=new Uint8Array(width*height);
-              for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-                const xx=Math.min(mask.width-1,Math.floor((x+.5)*mask.width/width)),yy=Math.min(mask.height-1,Math.floor((y+.5)*mask.height/height));
-                data[y*width+x]=Math.round(clamp01(raw[yy*mask.width+xx])*255);
-              }
-              return {landmarks:result.landmarks[k]||[],width,height,data};
-            });
-          }finally{if(result.close)result.close();}
+          // Mặt nạ tư thế trên CPU làm sập WASM ở một số máy; vùng từng người lấy từ vùng người của bước
+          // tách da/tóc (đã có), chia mỗi điểm ảnh cho người có mốc cơ thể gần nhất.
+          const result=model.detect(image);let poses;
+          try{poses=(result.landmarks||[]).map(points=>points.map(q=>({...q})));}finally{if(result.close)result.close();}
+          const m=output.maps,s=Math.min(1,256/Math.max(m.width,m.height)),width=Math.max(2,Math.round(m.width*s)),height=Math.max(2,Math.round(m.height*s)),all=new Uint8Array(width*height);
+          for(let y=0;y<height;y++)for(let x=0;x<width;x++)all[y*width+x]=m.foreground[Math.min(m.height-1,Math.floor((y+.5)*m.height/height))*m.width+Math.min(m.width-1,Math.floor((x+.5)*m.width/width))];
+          const splitPeople=(all,W,H,poses)=>{if(poses.length<2)return poses.map(()=>all);const s=Math.min(1,256/Math.max(W,H)),GW=Math.max(1,Math.round(W*s)),GH=Math.max(1,Math.round(H*s)),owner=new Uint8Array(GW*GH),aspect=W/H;for(let gy=0;gy<GH;gy++)for(let gx=0;gx<GW;gx++){const u=(gx+.5)/GW,v=(gy+.5)/GH;let best=0,bd=Infinity;for(let k=0;k<poses.length;k++)for(const q of poses[k]){if(!Number.isFinite(q?.x)||!Number.isFinite(q?.y))continue;const dx=(u-q.x)*aspect,dy=v-q.y,d=dx*dx+dy*dy;if(d<bd){bd=d;best=k;}}owner[gy*GW+gx]=best;}const masks=poses.map(()=>new Uint8Array(all.length));for(let y=0;y<H;y++){const row=Math.min(GH-1,Math.floor(y*GH/H))*GW;for(let x=0;x<W;x++){const i=y*W+x;if(all[i])masks[owner[row+Math.min(GW-1,Math.floor(x*GW/W))]][i]=all[i];}}return masks;};
+          output.instances=splitPeople(all,width,height,poses).map((data,k)=>({landmarks:poses[k]||[],width,height,data:poses.length<2?Uint8Array.from(data):data}));
         }else{
           const result=model.segment(image);
           try{

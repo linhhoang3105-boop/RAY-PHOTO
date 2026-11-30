@@ -4,7 +4,7 @@
  const host=window.parent!==window?window.parent.BuongToiHost:null;
  if(host)document.body.classList.add('embedded-editor');
  const assetRoot=new URL('../vendor/mediapipe/',location.href).href.replace(/\/$/,'');
- BODY_AI_ASSETS.roots.splice(0,BODY_AI_ASSETS.roots.length,assetRoot);BODY_AI_ASSETS.pose=assetRoot+'/pose_landmarker_lite.task';BODY_AI_ASSETS.face=assetRoot+'/face_landmarker.task';BEAUTY_ASSETS.roots=BODY_AI_ASSETS.roots;BEAUTY_ASSETS.pose=BODY_AI_ASSETS.pose;BEAUTY_ASSETS.face=BODY_AI_ASSETS.face;BEAUTY_ASSETS.segment=assetRoot+'/selfie_multiclass_256x256.tflite';BEAUTY_ASSETS.hair=assetRoot+'/hair_segmenter.tflite';
+ BODY_AI_ASSETS.roots.splice(0,BODY_AI_ASSETS.roots.length,assetRoot);BODY_AI_ASSETS.pose=assetRoot+'/pose_landmarker_lite.task';BODY_AI_ASSETS.face=assetRoot+'/face_landmarker.task';BODY_AI_ASSETS.segment=assetRoot+'/selfie_multiclass_256x256.tflite';BEAUTY_ASSETS.roots=BODY_AI_ASSETS.roots;BEAUTY_ASSETS.pose=BODY_AI_ASSETS.pose;BEAUTY_ASSETS.face=BODY_AI_ASSETS.face;BEAUTY_ASSETS.segment=assetRoot+'/selfie_multiclass_256x256.tflite';BEAUTY_ASSETS.hair=assetRoot+'/hair_segmenter.tflite';
 
  const app=document.querySelector('.app'),panel=document.querySelector('.panel'),scroller=panel.querySelector('.scroll');
  app.classList.add('film-workspace');

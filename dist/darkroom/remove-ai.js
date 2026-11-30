@@ -36,8 +36,17 @@
     for(let attempt=0;attempt<2;attempt++){const plan=detectionPlan(base,point,image.width,image.height,attempt);if(!plan)break;const crop=makeCrop(plan.width,plan.height);try{const c=crop.getContext('2d');if(!c)break;c.drawImage(image,plan.x,plan.y,plan.width,plan.height,0,0,plan.width,plan.height);report('Đang xem kỹ đường viền vật được chạm…');const close=detect(crop,plan.point),result=refinedDetection(base,close,plan);if(result)return result;}finally{crop.width=crop.height=0;}}
     return base;
    }
-   task=await vision.PoseLandmarker.createFromOptions(files,{baseOptions:{modelAssetBuffer:bytes,delegate:'CPU'},runningMode:'IMAGE',numPoses:6,outputSegmentationMasks:true,minPoseDetectionConfidence:.4,minPosePresenceConfidence:.4});
-   const result=task.detect(image);let people;try{people=(result.segmentationMasks||[]).map((mask,i)=>({width:mask.width,height:mask.height,data:Uint8Array.from(mask.getAsFloat32Array(),v=>Math.round(Math.max(0,Math.min(1,v))*255)),id:'person-'+i}));}finally{result.close?.();task.close();task=null;}
+   // Mặt nạ tư thế trên CPU làm sập WASM ở một số máy: tư thế chỉ cho mốc cơ thể, vùng người lấy từ mô hình
+   // tách người nhiều lớp và chia mỗi điểm ảnh cho người có mốc gần nhất.
+   task=await vision.PoseLandmarker.createFromOptions(files,{baseOptions:{modelAssetBuffer:bytes,delegate:'CPU'},runningMode:'IMAGE',numPoses:6,outputSegmentationMasks:false,minPoseDetectionConfidence:.4,minPosePresenceConfidence:.4});
+   const result=task.detect(image);let poses,people=[];try{poses=(result.landmarks||[]).map(points=>points.map(q=>({x:q.x,y:q.y})));}finally{result.close?.();task.close();task=null;}
+   if(poses.length){
+    report('Đang tách viền từng người…');const segResponse=await read(assets.segment||assets.root+'/selfie_multiclass_256x256.tflite');if(!segResponse.ok)throw Error('Chưa tải được mô hình tách người.');
+    task=await vision.ImageSegmenter.createFromOptions(files,{baseOptions:{modelAssetBuffer:new Uint8Array(await segResponse.arrayBuffer()),delegate:'CPU'},runningMode:'IMAGE',outputCategoryMask:true,outputConfidenceMasks:false});let all,W,H;
+    try{const seg=task.segment(image);try{const mask=seg.categoryMask,classes=mask.getAsUint8Array();W=mask.width;H=mask.height;all=new Uint8Array(classes.length);for(let i=0;i<classes.length;i++)all[i]=classes[i]>0?255:0;}finally{seg.close?.();}}finally{task.close();task=null;}
+    const splitPeople=(all,W,H,poses)=>{if(poses.length<2)return poses.map(()=>all);const s=Math.min(1,256/Math.max(W,H)),GW=Math.max(1,Math.round(W*s)),GH=Math.max(1,Math.round(H*s)),owner=new Uint8Array(GW*GH),aspect=W/H;for(let gy=0;gy<GH;gy++)for(let gx=0;gx<GW;gx++){const u=(gx+.5)/GW,v=(gy+.5)/GH;let best=0,bd=Infinity;for(let k=0;k<poses.length;k++)for(const q of poses[k]){if(!Number.isFinite(q?.x)||!Number.isFinite(q?.y))continue;const dx=(u-q.x)*aspect,dy=v-q.y,d=dx*dx+dy*dy;if(d<bd){bd=d;best=k;}}owner[gy*GW+gx]=best;}const masks=poses.map(()=>new Uint8Array(all.length));for(let y=0;y<H;y++){const row=Math.min(GH-1,Math.floor(y*GH/H))*GW;for(let x=0;x<W;x++){const i=y*W+x;if(all[i])masks[owner[row+Math.min(GW-1,Math.floor(x*GW/W))]][i]=all[i];}}return masks;};
+    people=splitPeople(all,W,H,poses).map((data,i)=>({width:W,height:H,data,id:'person-'+i}));
+   }
    // Low-angle selfies can have clear faces but no detectable full-body pose.
    // Use each uncovered face as an independent interactive foreground seed.
    report('Đang kiểm tra khuôn mặt để giữ đúng từng người…');const faceResponse=await read(assets.face||assets.root+'/face_landmarker.task');if(!faceResponse.ok)throw Error('Chưa tải được nhận diện khuôn mặt.');

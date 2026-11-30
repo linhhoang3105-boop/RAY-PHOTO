@@ -2,7 +2,9 @@
 
 Repo đích: https://github.com/linhhoang3105-boop/RAY-PHOTO
 
-**Bản hiện hành: v125.** Bản Gọn màu (25 màu sắc nét, đậm đà + Gốc) ở link riêng `/gon-mau/` của GitHub Pages (chế độ nhánh, chuyển tới `/dist/?bo-loc=gon`); `/dist/` 90 màu và link gốc giữ nguyên. Xem [curated-filters-v125.md](qa/curated-filters-v125.md).
+**Bản hiện hành: v126.** Sửa nhận diện AI treo (mặt nạ tư thế trên CPU làm sập WASM; vùng người lấy từ bộ tách người nhiều lớp), Chỉnh dáng tự nhận diện, Makeup gọn. Xem [ai-recognition-v126.md](qa/ai-recognition-v126.md).
+
+**Bản trước: v125.** Bản Gọn màu (25 màu sắc nét, đậm đà + Gốc) ở link riêng `/gon-mau/` của GitHub Pages (chế độ nhánh, chuyển tới `/dist/?bo-loc=gon`); `/dist/` 90 màu và link gốc giữ nguyên. Xem [curated-filters-v125.md](qa/curated-filters-v125.md).
 
 **Bản trước: v124.** AI Composer: Đèn bù sáng theo từng điểm ảnh cho mặt trong bóng (bỏ mảng sáng có viền), ánh sáng tập trung vào người ở mọi nhóm màu; thanh Đèn bù sáng trong Chất phim. Xem [person-light-v124.md](qa/person-light-v124.md).
 
