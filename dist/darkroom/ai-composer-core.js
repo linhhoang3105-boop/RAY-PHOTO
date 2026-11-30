@@ -199,6 +199,8 @@
    // Đèn bù sáng (giữ vân và khối, chừa vùng đã có nắng), Film Exposure chỉ giữ một phần nhỏ cho màu da.
    // Viền vùng mặt gọn hơn để ánh sáng không loang thành quầng lên tóc.
    if(reliable&&p.filmExp>.12){const moved=p.filmExp-.12;p.fill=clamp((p.fill||0)+moved*.85,0,.8);p.filmExp=.12+moved*.2;}
+   // Mở bóng làm giảm tương phản mắt/môi; trả lại độ rõ bằng Chi tiết RAY trong đúng vùng mặt, giảm theo nhiễu.
+   if(reliable&&p.fill>.05)p.detail=clamp(.12+p.fill*.25,0,.32)*clamp(1-r.noise/Math.max(.025,r.mean)*3,.3,1);
    if(reliable){p.adjustRegionFeather=Math.min(p.adjustRegionFeather??.55,.5);region.adjustRegionFeather=p.adjustRegionFeather;}
    faces.push(makeComponent('face-'+index,'Ánh sáng khuôn mặt '+(index+1),'skin',p,{focus:f,source:reliable?'face':'ai'},a.light,'Bù sáng bằng phơi sáng có giới hạn màu và đường cong phim RAY trên vùng da đã nhận diện; giữ áo, tóc và cảnh bên ngoài.'));
    const shadowRequest=reliable?(clamp((clamp(target*.60,.24,.34)-r.p10)*5.5,0,1.25)*(1-deepBlend)+Math.min(2,Math.max(0,deepTotal-ev))*deepBlend)*noise:0,shadowEV=(severe>0?Math.min(shadowRequest,Math.max(0,rawHeadroom-ev-.12*severe)):shadowRequest)*(1-diffuse);
