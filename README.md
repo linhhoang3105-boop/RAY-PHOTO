@@ -1,12 +1,16 @@
 # RAY PHOTO — xưởng ảnh phim
 
-**Bản nguồn đầy đủ v126 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
+**Bản nguồn đầy đủ v127 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
 
 Website hiện tại: [RAY PHOTO](https://pho-cang-photobooth.linhhoang3105.chatgpt.site). Việc cập nhật website cần phát hành qua Sites như mô tả trong hướng dẫn GitHub.
 
 Bản tích hợp trình chỉnh ảnh RAY PHOTO và photobooth Linh Linh – Phố Cảng. Giao diện film tối/ấm, bốn khu Khám phá / Buồng ảnh / Photobooth / Album.
 
 **Trên GitHub Pages** (xuất bản thẳng từ nhánh `main`): app đầy đủ 90 màu ở https://linhhoang3105-boop.github.io/RAY-PHOTO/dist/ và **bản Gọn màu** (25 màu sắc nét, đậm đà) ở https://linhhoang3105-boop.github.io/RAY-PHOTO/gon-mau/. Link gốc https://linhhoang3105-boop.github.io/RAY-PHOTO/ vẫn là tệp `index.html` cũ ở gốc repo. Cả hai link tự cập nhật sau mỗi lần `main` thay đổi; chia sẻ mã màu cần backend riêng nên không có trên Pages. Website ChatGPT Sites vẫn xuất bản riêng.
+## Bản Gọn màu chạy mượt khi dùng AI — v127
+
+Ở bản Gọn màu, AI nhận diện (Makeup Lab, tóc, Chỉnh dáng) tự nó không chậm hơn. Chậm ở chỗ cả 25 màu đều có **Chi tiết**, nên mỗi lần dựng ảnh trước và sau AI chậm khoảng gấp đôi. Nay kết quả Chi tiết/Khử mờ/Đèn bù sáng được nhớ theo dấu vân điểm ảnh và thông số, nên đổi màu, kéo màu hay dựng lại sau AI không phải tính lại. Khung hình lúc đang kéo và ảnh nhỏ trên nút màu bỏ qua Chi tiết; thả tay thì dựng đầy đủ ngay. Engine Chi tiết và Đèn bù sáng cũng nhanh hơn. [Đo đạc và kiểm chứng v127](docs/qa/speed-v127.md).
+
 ## Nhận diện AI, Makeup gọn và Chỉnh dáng toàn thân — v126
 
 Sửa lỗi nhận diện AI bị treo: mô hình tư thế khi xin mặt nạ người trên CPU làm sập thư viện AI, nên **Chỉnh dáng → Quét AI** quay mãi; Nhuộm tóc với ảnh nhiều người và bảo vệ người khi Xóa người cũng bị ảnh hưởng. Nay vùng người lấy từ mô hình tách người nhiều lớp, ảnh nhóm chia theo mốc cơ thể gần nhất. **Chỉnh dáng** tự nhận diện khi mở với ảnh mới, vòng các bộ phận đặt đúng chỗ ngay, Toàn thân xem trước được. **Makeup** gọn hơn: hàng Nhuộm tóc / AI tự make / Các look / Chỉnh tay đứng đầu, nút **AI · Nhận diện khuôn mặt & trang điểm** luôn hiện, nhận diện tóc nằm ngay dưới hàng chọn. [Nguyên nhân và kiểm chứng v126](docs/qa/ai-recognition-v126.md).

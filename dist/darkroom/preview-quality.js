@@ -1,6 +1,9 @@
 /* Refine at screen resolution; export alone renders the retained source at output size. */
 (function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./quality-core.js'):root.RayQuality);if(typeof module==='object'&&module.exports)module.exports=api;else{root.RayPreview=api;api.init();}})(typeof globalThis!=='undefined'?globalThis:this,Quality=>{
  'use strict';
+ // Bản dựng nháp: ảnh nhỏ preset và các khung hình trong lúc đang kéo (thanh trượt, tay cầm trên ảnh).
+ // Engine nặng mà mắt khó thấy ở cỡ đó (Chi tiết) có thể bỏ qua; khi thả tay ảnh được dựng lại đầy đủ.
+ let drafting=0;
  function copy(source,target,width,height,cover=false,make=()=>document.createElement('canvas')){return Quality.resample(source,target,width,height,make,cover);}
  function screenSize(W,H,{width,height,dpr=1,light=false}={}){
   const density=Math.max(1,Math.min(3,Number(dpr)||1)),edge=2400,pixels=3e6;
@@ -27,13 +30,15 @@
   const edge=light?560:800,k=Math.min(1,edge/Math.max(source.width,source.height));return copy(source,make(),source.width*k,source.height*k,false,make);
  }
  function thumbnail({source,target,render,make,dpr=1,width=62,height=53}){
-  const full=make();try{render(full,source);const density=Math.max(2,Math.min(3,Number(dpr)||1));copy(full,target,width*density,height*density,true,make);return target;}
+  const full=make();try{drafting++;try{render(full,source);}finally{drafting--;}const density=Math.max(2,Math.min(3,Number(dpr)||1));copy(full,target,width*density,height*density,true,make);return target;}
   finally{full.width=full.height=0;}
  }
+ // Chỉ kéo thanh trượt hoặc kéo trên ảnh mới là bản nháp; giữ nút so sánh trước/sau vẫn dựng đầy đủ.
+ function draftGesture(target){return !!target?.closest?.('input[type="range"]')||!!target?.closest?.('#stage,.film-workspace')&&!target.closest('button,[role="button"]');}
  function scrollGesture(target){return !!target?.closest?.('.panel .scroll')&&!target.closest('input[type="range"],input[type="color"],textarea,select,.editor-tools-resize');}
- const api={copy,screenSize,present,refinementPlan,finalPreview,thumbnailSource,thumbnail,scrollGesture};
+ const api={copy,screenSize,present,refinementPlan,finalPreview,thumbnailSource,thumbnail,scrollGesture,draftGesture,isDraft:()=>drafting>0};
  api.init=()=>{
-  const make=()=>document.createElement('canvas'),previousDraw=draw,pointers=new Set(),now=()=>window.performance?.now?.()??Date.now();let timer=0,idle=0,version=0,paused=0,lastInput=-Infinity,prepared=null;
+  const make=()=>document.createElement('canvas'),previousDraw=draw,pointers=new Set(),dragging=new Set(),now=()=>window.performance?.now?.()??Date.now();let timer=0,idle=0,version=0,paused=0,lastInput=-Infinity,prepared=null,draftShown=false;
   function releaseInput(){if(prepared&&prepared.canvas!==prepared.source)prepared.canvas.width=prepared.canvas.height=0;prepared=null;}
   function previewPass(paint){const reference=Quality.plan(source.width,source.height,exportLong);return window.RayPreviewTexture?.withReference?RayPreviewTexture.withReference(reference,paint):paint();}
   api.paint=(target,input)=>previewPass(()=>window.RayLayers?.preview?RayLayers.preview(()=>render(target,input)):render(target,input));
@@ -63,12 +68,17 @@
   api.pause=({refineOnResume=true}={})=>{paused++;cancel();releaseInput();let released=false;return()=>{if(released)return;released=true;paused--;if(!paused&&source&&refineOnResume)schedule();};};
   // Pause before draft saving/model loading as well as during inference. Resume after AI releases its resources.
   for(const id of ['beautyScan','bodyAiScan']){const button=document.getElementById(id),handler=button.onclick;button.onclick=async function(...args){const resume=api.pause();try{return await handler.apply(this,args);}finally{resume();}};}
-  draw=function(){cancel();if(prepared&&prepared.source!==source)releaseInput();if(source)previewPass(previousDraw);else previousDraw();schedule();};
-  document.addEventListener('pointerdown',e=>{if(scrollGesture(e.target))return;lastInput=now();pointers.add(e.pointerId);cancel();},{capture:true,passive:true});
+  draw=function(){
+   cancel();if(prepared&&prepared.source!==source)releaseInput();
+   if(source){const drag=dragging.size>0;if(drag)drafting++;try{previewPass(previousDraw);}finally{if(drag)drafting--;}draftShown=drag;}else{draftShown=false;previousDraw();}
+   schedule();
+  };
+  document.addEventListener('pointerdown',e=>{if(scrollGesture(e.target))return;lastInput=now();pointers.add(e.pointerId);if(draftGesture(e.target))dragging.add(e.pointerId);cancel();},{capture:true,passive:true});
   document.addEventListener('input',()=>{lastInput=now();},{capture:true,passive:true});
-  for(const event of ['pointerup','pointercancel'])document.addEventListener(event,e=>{pointers.delete(e.pointerId);if(source&&!pointers.size&&view.dataset.previewQuality==='quick'&&!timer&&!idle)schedule();},{capture:true,passive:true});
-  window.addEventListener('blur',()=>{pointers.clear();cancel();});
-  window.addEventListener('focus',()=>{pointers.clear();if(source&&view.dataset.previewQuality==='quick')schedule();});
+  // Thả tay sau khi kéo: khung đang hiện là bản nháp nên dựng lại đầy đủ ngay (rồi tinh chỉnh như thường).
+  for(const event of ['pointerup','pointercancel'])document.addEventListener(event,e=>{pointers.delete(e.pointerId);dragging.delete(e.pointerId);if(source&&!dragging.size&&draftShown){draftShown=false;queue();return;}if(source&&!pointers.size&&view.dataset.previewQuality==='quick'&&!timer&&!idle)schedule();},{capture:true,passive:true});
+  window.addEventListener('blur',()=>{pointers.clear();dragging.clear();cancel();if(source&&draftShown){draftShown=false;queue();}});
+  window.addEventListener('focus',()=>{pointers.clear();dragging.clear();if(source&&view.dataset.previewQuality==='quick')schedule();});
   document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel();else if(source)queue();});
   document.getElementById('sizeSeg').addEventListener('click',()=>{if(source)queue();});
   window.addEventListener('pagehide',()=>{cancel();releaseInput();});

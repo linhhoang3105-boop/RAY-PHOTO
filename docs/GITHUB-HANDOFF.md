@@ -2,7 +2,9 @@
 
 Repo đích: https://github.com/linhhoang3105-boop/RAY-PHOTO
 
-**Bản hiện hành: v126.** Sửa nhận diện AI treo (mặt nạ tư thế trên CPU làm sập WASM; vùng người lấy từ bộ tách người nhiều lớp), Chỉnh dáng tự nhận diện, Makeup gọn. Xem [ai-recognition-v126.md](qa/ai-recognition-v126.md).
+**Bản hiện hành: v127.** Bản Gọn màu hết giật khi dùng AI: nhớ kết quả Chi tiết/Khử mờ/Đèn bù sáng theo dấu vân điểm ảnh, bản nháp không có Chi tiết khi đang kéo và ở ảnh nhỏ preset, engine Chi tiết/Đèn bù sáng nhanh hơn. Xem [speed-v127.md](qa/speed-v127.md).
+
+**Bản trước: v126.** Sửa nhận diện AI treo (mặt nạ tư thế trên CPU làm sập WASM; vùng người lấy từ bộ tách người nhiều lớp), Chỉnh dáng tự nhận diện, Makeup gọn. Xem [ai-recognition-v126.md](qa/ai-recognition-v126.md).
 
 **Bản trước: v125.** Bản Gọn màu (25 màu sắc nét, đậm đà + Gốc) ở link riêng `/gon-mau/` của GitHub Pages (chế độ nhánh, chuyển tới `/dist/?bo-loc=gon`); `/dist/` 90 màu và link gốc giữ nguyên. Xem [curated-filters-v125.md](qa/curated-filters-v125.md).
 

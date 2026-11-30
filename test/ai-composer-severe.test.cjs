@@ -11,8 +11,9 @@ test('the mixed shadow face and black/white logo fixture keeps its v124 paramete
  const f=fixture(),a=analyze(f),p=plan(a);assert.ok(a.recovery.faces[0].mean>.27&&a.recovery.faces[0].mean<.29);assert.ok(a.recovery.faces[0].p90>.47);
  // Frozen on v117; refrozen on v124, where face shade uses the per-pixel fill light (no blown lit half or
  // halo) and the rescue background lowers only its midtones so the person leads.
+ // Refrozen on v127: Đèn bù sáng/Chi tiết use lookup tables (vs v124: max 3/255 per channel, mean 0.006).
  assert.equal(hash(JSON.stringify(p.components.map(c=>({id:c.id,p:c.p})))),'e4e8b2fb7760330d4807dbc69550df4b5c4196904237a6baf88a927797aeebfd');
- assert.equal(hash(pixels(harness().render(f.canvas,p))),'57e21f1d9ef8b618edee135cf13492710ac0b0a04f2c46f09f22c99c33428e41');
+ assert.equal(hash(pixels(harness().render(f.canvas,p))),'74b2779d7ed78e4806b59fe5e3220d20f74c071c545a658c79c2bc7bb5cd168b');
 });
 test('a genuinely dark measured face and person use bounded exposure instead of a large gray film floor',()=>{
  const f=fixture(true),a=analyze(f),p=plan(a),face=part(p,'face-0'),body=part(p,'subject');assert.ok(a.recovery.faces[0].mean<.12);assert.ok(face.p.toneExposure>1.4&&face.p.toneExposure<=2);assert.ok(face.p.filmExp<.66);assert.ok((part(p,'face-shadow-0')?.p.toneExposure||0)<=2);assert.ok(body.p.toneExposure>=0&&body.p.toneExposure<=.25,'near-black fabric is not lifted into a gray plane');

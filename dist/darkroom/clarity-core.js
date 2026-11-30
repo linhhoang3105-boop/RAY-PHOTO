@@ -20,8 +20,16 @@
   // Trung bình trượt hai chiều (tách được); ba lượt ≈ Gaussian. Mảng Float32 hoặc Uint16 cùng kiểu.
   if(r<1){dst.set(src);return;}
   const norm=1/(2*r+1);
-  for(let y=0;y<H;y++){const row=y*W;let acc=src[row]*(r+1);for(let k=1;k<=r;k++)acc+=src[row+Math.min(W-1,k)];for(let x=0;x<W;x++){tmp[row+x]=acc*norm;acc+=src[row+Math.min(W-1,x+r+1)]-src[row+Math.max(0,x-r)];}}
-  for(let x=0;x<W;x++){let acc=tmp[x]*(r+1);for(let k=1;k<=r;k++)acc+=tmp[Math.min(H-1,k)*W+x];for(let y=0;y<H;y++){dst[y*W+x]=acc*norm;acc+=tmp[Math.min(H-1,y+r+1)*W+x]-tmp[Math.max(0,y-r)*W+x];}}
+  // Lượt ngang: cùng phép tính như trước, tách phần mép (cần kẹp chỉ số) khỏi phần giữa để vòng giữa không phải so sánh.
+  const head=Math.min(W,r+1),tail=Math.max(head,W-r-1);
+  for(let y=0;y<H;y++){const row=y*W,last=row+W-1;let acc=src[row]*(r+1);for(let k=1;k<=r;k++)acc+=src[row+Math.min(W-1,k)];
+   let x=0;for(;x<head;x++){tmp[row+x]=acc*norm;acc+=src[Math.min(last,row+x+r+1)]-src[row];}
+   for(;x<tail;x++){tmp[row+x]=acc*norm;acc+=src[row+x+r+1]-src[row+x-r];}
+   for(;x<W;x++){tmp[row+x]=acc*norm;acc+=src[last]-src[row+Math.max(0,x-r)];}}
+  // Lượt dọc đi theo hàng với một hàng bộ cộng: cùng phép tính từng cột như trước nhưng đọc bộ nhớ liền mạch
+  // (nhanh hơn nhiều trên ảnh lớn so với đi dọc từng cột).
+  const acc=new Float64Array(W);for(let x=0;x<W;x++)acc[x]=tmp[x]*(r+1);for(let k=1;k<=r;k++){const row=Math.min(H-1,k)*W;for(let x=0;x<W;x++)acc[x]+=tmp[row+x];}
+  for(let y=0;y<H;y++){const out=y*W,add=Math.min(H-1,y+r+1)*W,sub=Math.max(0,y-r)*W;for(let x=0;x<W;x++){dst[out+x]=acc[x]*norm;acc[x]+=tmp[add+x]-tmp[sub+x];}}
  }
  function gauss(src,dst,W,H,r){const a=new Float32Array(src.length),t=new Float32Array(src.length);boxBlur(src,a,t,W,H,r);boxBlur(a,dst,t,W,H,r);boxBlur(dst,a,t,W,H,r);dst.set(a);}
  function minFilter(src,dst,W,H,r){
@@ -112,18 +120,17 @@
   const target=LIN[Math.round((.50+.06*amount)*255)],power=.85*amount,maxGain=1+5*amount;
   const X=new Int32Array(W),FX=new Float32Array(W);for(let x=0;x<W;x++){const u=clamp((x+.5)*GW/W-.5,0,GW-1),x0=Math.min(GW-2,Math.floor(u));X[x]=x0;FX[x]=u-x0;}
   const rowA=new Float32Array(GW),rowB=new Float32Array(GW);
+  // Bảng tra: hệ số sáng theo nền (gồm lũy thừa và mở ít ở đen sâu), ngưỡng vải đen theo độ sáng và độ rực.
+  const GN=4096,GAIN=new Float32Array(GN+1),DARK_L=new Float32Array(256),DARK_C=new Float32Array(256);
+  for(let k=0;k<=GN;k++){const base=Math.max(.004,k/GN),bl=base<=.04045?base/12.92:((base+.055)/1.055)**2.4;GAIN[k]=bl>=target?1:1+(Math.min(maxGain,(target/bl)**power)-1)*smooth(.006,.06,base);}
+  for(let k=0;k<256;k++){DARK_L[k]=1-smooth(.12,.28,k/255);DARK_C[k]=1-smooth(.025,.10,k/255);}
   for(let y=0;y<H;y++){
    const v=clamp((y+.5)*GH/H-.5,0,GH-1),y0=Math.min(GH-2,Math.floor(v)),fy=v-y0;
    for(let x=0;x<GW;x++){const k=y0*GW+x;rowA[x]=fa[k]+(fa[k+GW]-fa[k])*fy;rowB[x]=fb[k]+(fb[k+GW]-fb[k])*fy;}
    for(let x=0;x<W;x++){
     const i=(y*W+x)*4;if(!data[i+3])continue;const r0=data[i],g0=data[i+1],b0=data[i+2],l=(r0*.2126+g0*.7152+b0*.0722)/255,x0=X[x],fx=FX[x];
-    const base=clamp((rowA[x0]+(rowA[x0+1]-rowA[x0])*fx)*l+rowB[x0]+(rowB[x0+1]-rowB[x0])*fx,.004,1),bl=base<=.04045?base/12.92:((base+.055)/1.055)**2.4;
-    if(bl>=target)continue;
-    let g=Math.min(maxGain,(target/bl)**power);
-    // Đen sâu gần như không có tín hiệu: mở ít để không lộ nhiễu thành mảng xám.
-    g=1+(g-1)*smooth(.006,.06,base);
-    // Đồ đen/xám ít màu (áo, túi) giữ đậm: chỉ mở rất ít; da trong bóng vẫn có sắc đỏ-cam nên được mở.
-    {const mx=Math.max(r0,g0,b0),mn=Math.min(r0,g0,b0),chroma=(mx-mn)/255,neutralDark=(1-smooth(.025,.10,chroma))*(1-smooth(.12,.28,l));g=1+(g-1)*(1-.94*neutralDark);}
+    const base=clamp((rowA[x0]+(rowA[x0+1]-rowA[x0])*fx)*l+rowB[x0]+(rowB[x0+1]-rowB[x0])*fx,0,1);let g=GAIN[(base*GN+.5)|0];if(g<=1.0001)continue;
+    {const mx=r0>g0?(r0>b0?r0:b0):(g0>b0?g0:b0),mn=r0<g0?(r0<b0?r0:b0):(g0<b0?g0:b0);g=1+(g-1)*(1-.94*DARK_C[mx-mn]*DARK_L[(l*255+.5)|0]);}
     if(g<1.004)continue;
     const lift=Math.min(1,(g-1)/2)*amount;// Bóng ngoài trời nhận ánh trời xanh nên da trong bóng ngả tím lạnh; đèn bù hơi ấm để khớp phần có nắng.
     let R=LIN[r0]*g*(1+.045*lift),G=LIN[g0]*g*(1+.01*lift),B=LIN[b0]*g*(1-.085*lift);
@@ -138,11 +145,17 @@
  }
  // ---------- Chi tiết ----------
  // Xử lý theo dải hàng (128 hàng + lề) để ảnh 12MP không cần nhiều mảng toàn ảnh; kết quả như xử lý một lần.
+ // Trọng số theo độ sáng của Chi tiết, tra bảng thay vì gọi smooth cho từng điểm ảnh (sai khác < 0,1 mức màu).
+ const TONE_N=2048,TONE_W=new Float32Array(TONE_N+1),TONE_UP=new Float32Array(TONE_N+1);
+ for(let k=0;k<=TONE_N;k++){const l=k/TONE_N;TONE_W[k]=smooth(.03,.22,l)*(1-.55*smooth(.80,.98,l))*255;TONE_UP[k]=TONE_W[k]*(1-smooth(.86,.995,l));}
  function applyDetail(data,W,H,amount,unit){
   const u=Math.max(.25,unit||W/1200),r1=Math.max(1,Math.round(.9*u)),m=3*r1+2,lumAt=i=>(data[i]*.2126+data[i+1]*.7152+data[i+2]*.0722)/255;
   // Dải trung (độ rõ khối, σ ≈ 5,2·unit) trên lưới thu nhỏ theo khối: nhẹ bộ nhớ, nội suy lại khi áp.
-  const s=Math.max(1,Math.floor(2*u)),qw=Math.max(2,Math.ceil(W/s)),qh=Math.max(2,Math.ceil(H/s)),q=new Float32Array(qw*qh),qn=new Float32Array(qw*qh);
-  for(let y=0;y<H;y++){const row=Math.min(qh-1,(y/s)|0)*qw;for(let x=0;x<W;x++){const k=row+Math.min(qw-1,(x/s)|0);q[k]+=lumAt((y*W+x)*4);qn[k]++;}}
+  // Ô lưới ≥2 điểm ảnh từ unit 0,38 (cỡ xem trước trên điện thoại): σ dải trung vẫn ≥1 ô, sai khác ≤2/255 so với lưới đầy đủ, nhẹ hơn ~4 lần.
+  const s=u>=.38?Math.max(2,Math.floor(2*u)):1,qw=Math.max(2,Math.ceil(W/s)),qh=Math.max(2,Math.ceil(H/s)),q=new Float32Array(qw*qh),qn=new Float32Array(qw*qh);
+  // Bảng cột tính một lần (ô lưới, chỉ số và phần lẻ nội suy) thay vì tính lại cho từng điểm ảnh.
+  const cellX=new Int32Array(W),QX=new Int32Array(W),QF=new Float64Array(W);for(let x=0;x<W;x++){cellX[x]=Math.min(qw-1,(x/s)|0);const uu=clamp((x+.5)/s-.5,0,qw-1),qx=Math.min(qw-2,Math.floor(uu));QX[x]=qx;QF[x]=uu-qx;}
+  for(let y=0;y<H;y++){const row=Math.min(qh-1,(y/s)|0)*qw;let i=y*W*4;for(let x=0;x<W;x++,i+=4){const k=row+cellX[x];q[k]+=(data[i]*.2126+data[i+1]*.7152+data[i+2]*.0722)/255;qn[k]++;}}
   for(let k=0;k<q.length;k++)q[k]/=qn[k]||1;
   const mid=new Float32Array(qw*qh);gauss(q,mid,qw,qh,Math.max(1,Math.round(5.2*u/s)));
   // Nhiễu nền: trung vị phần dư Laplace trên mẫu thưa → ngưỡng bỏ nhiễu theo chính ảnh.
@@ -152,18 +165,20 @@
   let carry=null,carryStart=0;
   for(let y0=0;y0<H;y0+=S){
    const y1=Math.min(H,y0+S),a=Math.max(0,y0-m),b=Math.min(H,y1+m),hs=b-a,n=W*hs;
-   for(let y=a;y<b;y++){const off=(y-a)*W;if(y<y0&&carry){Ls.set(carry.subarray((y-carryStart)*W,(y-carryStart+1)*W),off);continue;}for(let x=0;x<W;x++)Ls[off+x]=lumAt((y*W+x)*4);}
+   for(let y=a;y<b;y++){const off=(y-a)*W;if(y<y0&&carry){Ls.set(carry.subarray((y-carryStart)*W,(y-carryStart+1)*W),off);continue;}let i=y*W*4;for(let x=0;x<W;x++,i+=4)Ls[off+x]=(data[i]*.2126+data[i+1]*.7152+data[i+2]*.0722)/255;}
    const L=Ls.subarray(0,n),F=fs.subarray(0,n);boxBlur(L,F,ta.subarray(0,n),W,hs,r1);boxBlur(F,tb.subarray(0,n),ta.subarray(0,n),W,hs,r1);boxBlur(tb.subarray(0,n),F,ta.subarray(0,n),W,hs,r1);
    // Giữ độ sáng gốc của các hàng cuối làm lề cho dải sau (trước khi đổi điểm ảnh).
    carryStart=Math.max(a,y1-m);carry=Ls.slice((carryStart-a)*W,(y1-a)*W);
-   for(let y=y0;y<y1;y++){const v=clamp((y+.5)/s-.5,0,qh-1),qy=Math.min(qh-2,Math.floor(v)),fy=v-qy,off=(y-a)*W;
-    for(let x=0;x<W;x++){const i=(y*W+x)*4;if(!data[i+3])continue;const uu=clamp((x+.5)/s-.5,0,qw-1),qx=Math.min(qw-2,Math.floor(uu)),fx=uu-qx,p0=mid[qy*qw+qx],p1=mid[qy*qw+qx+1],p2=mid[(qy+1)*qw+qx],p3=mid[(qy+1)*qw+qx+1],top=p0+(p1-p0)*fx,md=top+((p2+(p3-p2)*fx)-top)*fy,l=L[off+x],f=F[off+x];
-     let d1=l-f;d1=Math.sign(d1)*Math.max(0,Math.abs(d1)-core);d1/=1+Math.abs(d1)/lim1;
-     let d2=f-md;d2/=1+Math.abs(d2)/lim2;
-     let delta=(d1*k1+d2*k2)*smooth(.03,.22,l)*(1-.55*smooth(.80,.98,l))*255;if(delta>0)delta*=1-smooth(.86,.995,l);if(Math.abs(delta)<.25)continue;
+   for(let y=y0;y<y1;y++){const v=clamp((y+.5)/s-.5,0,qh-1),qy=Math.min(qh-2,Math.floor(v)),fy=v-qy,off=(y-a)*W,r0=qy*qw,r1q=(qy+1)*qw;
+    for(let x=0;x<W;x++){const i=(y*W+x)*4;if(!data[i+3])continue;const qx=QX[x],fx=QF[x],p0=mid[r0+qx],p1=mid[r0+qx+1],p2=mid[r1q+qx],p3=mid[r1q+qx+1],top=p0+(p1-p0)*fx,md=top+((p2+(p3-p2)*fx)-top)*fy,l=L[off+x],f=F[off+x];
+     let d1=l-f;d1=d1>core?d1-core:d1<-core?d1+core:0;d1/=1+(d1<0?-d1:d1)/lim1;
+     let d2=f-md;d2/=1+(d2<0?-d2:d2)/lim2;
+     const raw=d1*k1+d2*k2;if(raw===0)continue;
+     const t=l<=0?0:l>=1?TONE_N:(l*TONE_N+.5)|0,delta=raw*(raw>0?TONE_UP[t]:TONE_W[t]);if(delta<.25&&delta>-.25)continue;
      // Cộng đều cả ba kênh: đổi độ sáng, giữ hướng màu; co lại khi chạm trần/đáy.
-     let dr=delta;const hi=Math.max(data[i],data[i+1],data[i+2]),lo=Math.min(data[i],data[i+1],data[i+2]);if(dr>0&&hi+dr>255)dr=255-hi;if(dr<0&&lo+dr<0)dr=-lo;
-     data[i]+=dr;data[i+1]+=dr;data[i+2]+=dr;}}
+     const R=data[i],G=data[i+1],B=data[i+2];let dr=delta;
+     if(dr>0){const hi=R>G?(R>B?R:B):(G>B?G:B);if(hi+dr>255)dr=255-hi;}else{const lo=R<G?(R<B?R:B):(G<B?G:B);if(lo+dr<0)dr=-lo;}
+     data[i]=R+dr;data[i+1]=G+dr;data[i+2]=B+dr;}}
   }
  }
  function apply(image,{dehaze=0,detail=0,fill=0,unit}={}){
