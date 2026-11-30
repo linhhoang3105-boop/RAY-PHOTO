@@ -2,7 +2,9 @@
 
 Repo đích: https://github.com/linhhoang3105-boop/RAY-PHOTO
 
-**Bản hiện hành: v123.** Sửa nguồn ảnh khi mở lại Makeup và lỗi Xong báo chưa có ảnh; giảm tải xem trước bằng khung nhẹ khi kéo và bộ đệm. Giữ đầy đủ V5.90, nhuộm tóc, AI tự make và Các look. [Hướng dẫn Makeup](MAKEUP-LAB-HANDOFF.md) · [Hướng dẫn AI Composer](AI-COMPOSER-HANDOFF.md).
+**Bản hiện hành: v124.** AI Composer: Đèn bù sáng theo từng điểm ảnh cho mặt trong bóng (bỏ mảng sáng có viền), ánh sáng tập trung vào người ở mọi nhóm màu; thanh Đèn bù sáng trong Chất phim. Xem [person-light-v124.md](qa/person-light-v124.md).
+
+**Bản trước: v123.** Sửa nguồn ảnh khi mở lại Makeup và lỗi Xong báo chưa có ảnh; giảm tải xem trước bằng khung nhẹ khi kéo và bộ đệm. Giữ đầy đủ V5.90, nhuộm tóc, AI tự make và Các look. [Hướng dẫn Makeup](MAKEUP-LAB-HANDOFF.md) · [Hướng dẫn AI Composer](AI-COMPOSER-HANDOFF.md).
 
 Lần nhập nguồn v115 ban đầu bổ sung dự án đầy đủ từ nguồn RAY v115 đã phát hành, gồm 598 file nguồn/tài nguyên: editor, các engine chức năng, backend, mô hình AI, font, kiểm thử, cấu hình build và wrapper Android/iOS. Nguồn được đối chiếu với ZIP đã kiểm chứng SHA-256 `a49f66acd5a105088be27fdd99c3acb1416d28b6f04495a471432b8100113a3b`; commit nguồn RAY là `9c186b9f9d93356b10fbf7f3e3ec48f633766fbe`.
 

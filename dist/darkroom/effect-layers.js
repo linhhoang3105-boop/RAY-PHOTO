@@ -1,7 +1,7 @@
 /* Keep applied photo effects as recipes on the original photo, without a JPEG round trip. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else{root.RayLayers=api;api.init();}})(typeof globalThis!=='undefined'?globalThis:this,()=>{
  'use strict';
- const keys=['rayThuNhat','rayNangPho','temp','tint','split','contrast','sat','lift','halation','grain','vignette','leak','dust','ca','flash','glow','nang','filmExp','sharp','kinh','bgBlur','motion','spark','paper','gloss','soft','ptex','film','printClear','dehaze','detail','toneExposure','toneBrightness','toneHighlights','toneShadows','toneWhites','toneBlacks','toneLocalEV','toneLocalBrightness','toneLocalWarmth','toneLocalColorAmount'];
+ const keys=['rayThuNhat','rayNangPho','temp','tint','split','contrast','sat','lift','halation','grain','vignette','leak','dust','ca','flash','glow','nang','filmExp','sharp','kinh','bgBlur','motion','spark','paper','gloss','soft','ptex','film','printClear','dehaze','detail','fill','toneExposure','toneBrightness','toneHighlights','toneShadows','toneWhites','toneBlacks','toneLocalEV','toneLocalBrightness','toneLocalWarmth','toneLocalColorAmount'];
  const valueLimits=Object.fromEntries(keys.map(k=>[k,[-1,1]]));
  for(const k of keys)if(!['temp','tint','split','contrast','sat','toneBrightness','toneHighlights','toneShadows','toneWhites','toneBlacks','toneLocalBrightness','toneLocalWarmth'].includes(k))valueLimits[k]=[0,1];
  Object.assign(valueLimits,{rayThuNhat:[0,1.5],rayNangPho:[0,1.5],toneExposure:[-2,2],toneLocalEV:[-2,2],haltint:[0,1],leakAngle:[-180,180],leakBandWidth:[.04,1],leakHue:[-45,75],leakSat:[0,2],nangSat:[0,2],nangSize:[.15,1.4],nangAspect:[.25,4],nangAngle:[-180,180],leakAspect:[.25,4],motionAngle:[-180,180],toneLocalOpacity:[0,1],toneLocalFeather:[0,1],toneLocalThickness:[.002,.3],toneLocalCurve:[-1,1],toneLocalAngle:[-180,180],brushEV:[-2,2],brushSize:[.015,.5],brushSoftness:[0,1]});
@@ -40,7 +40,7 @@
   const originalRender=render,makeCanvas=()=>document.createElement('canvas');
   const strip=document.createElement('div');strip.className='effect-layers';strip.setAttribute('aria-label','Các lớp hiệu ứng đã giữ');strip.hidden=true;document.querySelector('.editor-tabs').before(strip);
   const capture=()=>({p:{...P},focus:{...F},sun:{...NK},leak:{...LK}});
-  function setState(state){Object.assign(P,{rayNangPho:0,dehaze:0,detail:0},window.RayTone?.defaults,window.RayAdjustScope?.defaults,state.p);Object.assign(F,state.focus);Object.assign(NK,state.sun);Object.assign(LK,state.leak);}
+  function setState(state){Object.assign(P,{rayNangPho:0,dehaze:0,detail:0,fill:0},window.RayTone?.defaults,window.RayAdjustScope?.defaults,state.p);Object.assign(F,state.focus);Object.assign(NK,state.sun);Object.assign(LK,state.leak);}
   function pass(target,src,state,retouch,decorate){
    const saved=capture(),beautyPeek=BEAUTY.peek,bodyPeek=BODY.peek;
    try{setState(state);if(!decorate){P.frame='none';P.stamp=false;}if(!retouch)BEAUTY.peek=BODY.peek=true;return originalRender(target,src);}

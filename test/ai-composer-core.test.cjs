@@ -91,7 +91,7 @@ test('face recovery re-adapts to a relocated face while keeping edits and explic
 });
 
 test('a dark face containing measured bright skin gets a highlight guard instead of clipping its brighter features',()=>{
- const f=faceFixture(),a=analyze(f,{maps:f.maps,faces:f.faces}),high=structuredClone(a);high.recovery.faces[0].p90=.46;high.recovery.faces[0].channelP95=.72;const low=component(plan(a,{style:'restore-detail'}),'face-0'),guarded=component(plan(high,{style:'restore-detail'}),'face-0');assert.ok(guarded.p.toneExposure<low.p.toneExposure);assert.ok(guarded.p.toneHighlights<low.p.toneHighlights);assert.ok(guarded.p.toneExposure>0&&guarded.p.filmExp>.3,'dark skin still receives local exposure and film-curve recovery');assert.equal(component(plan(high,{style:'restore-detail'}),'subject').p.toneExposure,0);
+ const f=faceFixture(),a=analyze(f,{maps:f.maps,faces:f.faces}),high=structuredClone(a);high.recovery.faces[0].p90=.46;high.recovery.faces[0].channelP95=.72;const low=component(plan(a,{style:'restore-detail'}),'face-0'),guarded=component(plan(high,{style:'restore-detail'}),'face-0');assert.ok(guarded.p.toneExposure<low.p.toneExposure);assert.ok(guarded.p.toneHighlights<low.p.toneHighlights);assert.ok(guarded.p.toneExposure>0&&(guarded.p.filmExp>.3||guarded.p.fill>.3),'dark skin still receives local exposure and fill/film-curve recovery');assert.equal(component(plan(high,{style:'restore-detail'}),'subject').p.toneExposure,0);
 });
 
 test('rescue uses meaningful native zone tools with detail last and no neutral preset placeholders',()=>{

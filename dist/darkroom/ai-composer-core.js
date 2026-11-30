@@ -20,7 +20,7 @@
  // choice because backlight and restore-detail share the same native workflow.
  const styleCuration={backlight:{visible:false,canonicalId:'restore-detail',reason:'Đã gộp vào Cứu sáng & nét.'},'restore-detail':{visible:true,canonicalId:'restore-detail',aliases:['backlight']}};
  function getVisibleStyles(){return styles.filter(style=>styleCuration[style.id]?.visible!==false).map(style=>({...style,...(styleCuration[style.id]?.aliases?{aliases:styleCuration[style.id].aliases.slice()}:{})}));}
- const NUM={temp:[-1,1],tint:[-1,1],split:[-1,1],contrast:[-1,1],sat:[-1,1],lift:[0,1],halation:[0,1],grain:[0,1],vignette:[0,1],leak:[0,1],dust:[0,1],ca:[0,1],flash:[0,1],glow:[0,1],nang:[0,1],filmExp:[0,1],sharp:[0,1],kinh:[0,1],bgBlur:[0,1],motion:[0,1],spark:[0,1],paper:[0,1],gloss:[0,1],soft:[0,1],ptex:[0,1],film:[0,1],printClear:[0,1],dehaze:[0,1],detail:[0,1],rayNangPho:[0,1.5],rayThuNhat:[0,1.5],toneExposure:[-2,2],toneBrightness:[-1,1],toneHighlights:[-1,1],toneShadows:[-1,1],toneWhites:[-1,1],toneBlacks:[-1,1],toneLocalEV:[-2,2],toneLocalBrightness:[-1,1],toneLocalWarmth:[-1,1],toneLocalColorAmount:[0,1]};
+ const NUM={temp:[-1,1],tint:[-1,1],split:[-1,1],contrast:[-1,1],sat:[-1,1],lift:[0,1],halation:[0,1],grain:[0,1],vignette:[0,1],leak:[0,1],dust:[0,1],ca:[0,1],flash:[0,1],glow:[0,1],nang:[0,1],filmExp:[0,1],sharp:[0,1],kinh:[0,1],bgBlur:[0,1],motion:[0,1],spark:[0,1],paper:[0,1],gloss:[0,1],soft:[0,1],ptex:[0,1],film:[0,1],printClear:[0,1],dehaze:[0,1],detail:[0,1],fill:[0,1],rayNangPho:[0,1.5],rayThuNhat:[0,1.5],toneExposure:[-2,2],toneBrightness:[-1,1],toneHighlights:[-1,1],toneShadows:[-1,1],toneWhites:[-1,1],toneBlacks:[-1,1],toneLocalEV:[-2,2],toneLocalBrightness:[-1,1],toneLocalWarmth:[-1,1],toneLocalColorAmount:[0,1]};
  const OPTIONAL={haltint:[0,1],leakAngle:[-180,180],leakBandWidth:[.04,1],leakHue:[-45,75],leakSat:[0,2],nangSat:[0,2],nangSize:[.15,1.4],nangAspect:[.25,4],nangAngle:[-180,180],leakAspect:[.25,4],motionAngle:[-180,180],adjustRegionX:[-4,5],adjustRegionY:[-4,5],adjustRegionRX:[.001,16],adjustRegionRY:[.001,16],adjustRegionAngle:[-180,180],adjustRegionFeather:[0,1],adjustRegionThickness:[.000001,8],adjustRegionCurve:[-1,1],toneLocalOpacity:[0,1],toneLocalFeather:[0,1],toneLocalAngle:[-180,180],toneLocalCurve:[-1,1],toneLocalThickness:[.000001,4]};
  const EFFECTS=Object.keys(NUM),finite=n=>typeof n==='number'&&Number.isFinite(n);
  function normalizedPlane(m,name){
@@ -195,9 +195,17 @@
    if(severe>0){const green=clamp(-r.tintCast/Math.max(.04,r.mean),-.20,.20),amount=severe*(1-diffuse);p.temp=(p.temp||0)+clamp(green*1.5,-.12,.30)*amount;p.tint=(p.tint||0)+clamp(green*2.8,-.25,.50)*amount;p.contrast=clamp((p.contrast||0)+.08*amount*deepSignal,0,.30);p.toneBlacks=-.004*amount;}
    // The native per-channel film curve opens skin without a large luma gain
    // that would clip warm channels and create gray/red plateaus.
+   // Film Exposure mạnh nâng cả nền đen nên mặt bị bệt sữa và mất khối; phần mở sáng chính chuyển sang
+   // Đèn bù sáng (giữ vân và khối, chừa vùng đã có nắng), Film Exposure chỉ giữ một phần nhỏ cho màu da.
+   // Viền vùng mặt gọn hơn để ánh sáng không loang thành quầng lên tóc.
+   if(reliable&&p.filmExp>.12){const moved=p.filmExp-.12;p.fill=clamp((p.fill||0)+moved*.85,0,.8);p.filmExp=.12+moved*.2;}
+   if(reliable){p.adjustRegionFeather=Math.min(p.adjustRegionFeather??.55,.5);region.adjustRegionFeather=p.adjustRegionFeather;}
    faces.push(makeComponent('face-'+index,'Ánh sáng khuôn mặt '+(index+1),'skin',p,{focus:f,source:reliable?'face':'ai'},a.light,'Bù sáng bằng phơi sáng có giới hạn màu và đường cong phim RAY trên vùng da đã nhận diện; giữ áo, tóc và cảnh bên ngoài.'));
    const shadowRequest=reliable?(clamp((clamp(target*.60,.24,.34)-r.p10)*5.5,0,1.25)*(1-deepBlend)+Math.min(2,Math.max(0,deepTotal-ev))*deepBlend)*noise:0,shadowEV=(severe>0?Math.min(shadowRequest,Math.max(0,rawHeadroom-ev-.12*severe)):shadowRequest)*(1-diffuse);
-   if(r.shadowRegion&&shadowEV>.015){const shadow={...copy(r.shadowRegion),...(profile>0?{adjustRegionFeather:r.shadowRegion.adjustRegionFeather*(1-profile)+Math.min(.5,fitFeather*1.1)*profile}:{}),adjustRegionStack:[copy(region),...(a.region.source==='ai'?[copy(a.region.p)]:[])],toneExposure:shadowEV,toneHighlights:-.06};faces.push(makeComponent('face-shadow-'+index,'Bóng trên mặt '+(index+1),'skin',shadow,{focus:f,source:'face'},a.light,'Mở thêm phần da trong bóng tay hoặc tóc bằng vùng bóng đo từ ảnh; không tăng sáng da và quần áo đã sáng.'));}
+   // Bóng tay/tóc trên mặt: Đèn bù sáng RAY đo bóng/nắng theo từng điểm ảnh trong vùng mặt, nâng phần
+   // bóng về mức đích và giữ phần đã có nắng. Không dùng phơi sáng lên đường viền vùng bóng (dễ lộ mảng
+   // và làm cháy mái tóc/trán đang có nắng).
+   if(r.shadowRegion&&shadowEV>.015){const shadow={...copy(region),adjustRegionFeather:Math.min(region.adjustRegionFeather??.55,.5),adjustRegionStack:a.region.source==='ai'?[copy(a.region.p)]:[],fill:clamp(shadowEV/1.5,0,.85)*(1-.7*clamp((p.fill||0)/.6)),toneExposure:clamp(shadowEV*.10,0,.12),toneHighlights:-.06};faces.push(makeComponent('face-shadow-'+index,'Bóng trên mặt '+(index+1),'skin',shadow,{focus:f,source:'face'},a.light,'Đèn bù sáng mở phần da trong bóng tay hoặc tóc theo từng điểm ảnh; phần da đã có nắng và quần áo giữ nguyên.'));}
   }
   for(const {r,index,diffuse}of extraRecords){
    const e=r.extraSkin;if(e.mean>=.40&&e.p10>=.20)continue;
@@ -308,6 +316,16 @@
   for(const c of plan.components){c.p=clean(c.p);c.targetIntent.baseline={p:copy(c.p),focus:copy(c.focus),sun:copy(c.sun),leak:copy(c.leak)};}
   if(a.palette)plan.analysis.palette=copy(a.palette);return plan;
  }
+ // Ánh sáng tập trung vào người: khi đã nhận diện được người, phần lớn mức tăng sáng chung chuyển vào
+ // vùng người (kèm giữ vùng sáng trên người như họa tiết trắng trên áo), nền chỉ nhận phần nhỏ và được
+ // hạ theo độ chênh nền/người. Không dùng khi vùng người chỉ là ước lượng.
+ function focusLight(balance,subject,depth,a){
+  if(!balance||!subject||!depth||a.region?.source==='estimated'||!(a.subjectCoverage>.03)||!(balance.toneExposure>0))return;
+  const lead=Math.max(0,(a.backgroundBrightness||0)-(a.subjectBrightness||0)),share=clamp(.5+lead*2,.5,.75),moved=balance.toneExposure*share;
+  balance.toneExposure=+(balance.toneExposure-moved).toFixed(5);subject.toneExposure=+((subject.toneExposure||0)+moved).toFixed(5);
+  subject.toneHighlights=+((subject.toneHighlights||0)-clamp(moved*.3,0,.10)).toFixed(5);depth.toneExposure=+((depth.toneExposure||0)-clamp(lead*.6,0,.12)).toFixed(5);
+  if(finite(balance.toneShadows))balance.toneShadows=+(balance.toneShadows*(1-share*.4)).toFixed(5);
+ }
  function upgradeComposition(plan,a,catalog,style,variant){
   const t=INTENTS[style],dream=style==='soft-dream',creative=style==='creative',random=rng(plan.seed^parseInt(a.fingerprint||'0',16)^0x51f15e),jitter=random()-.5,desired=dream?{temp:.025,tint:.025,split:.015,contrast:-.015,sat:.025,lift:.02}:{...t},colorDistance=(l,r)=>MIX_KEYS.reduce((n,k)=>n+Math.abs((l[k]||0)-(r[k]||0))*(k==='temp'||k==='tint'?1.5:1),0);
   const explicit=catalog.filter(r=>MIX_KEYS.some(k=>Math.abs(Number(r.p?.[k])||0)>.001)&&Number(r.p?.sat||0)>-.55),safe=explicit.filter(r=>!dream||(Number(r.p?.contrast||0)>=-.18&&Number(r.p?.lift||0)<=.14&&Number(r.p?.sat||0)>=-.14)),available=safe.length?safe:explicit.length?explicit:catalog;
@@ -326,7 +344,7 @@
   const subjectMean=Math.max(.045,a.subjectBrightness),subjectEV=clamp(Math.log2(.43/subjectMean)*.28+Math.max(0,a.backgroundBrightness-subjectMean)*.35-ev*.50+(variant-1.5)*.012,-.08,.45)*certainty;
   subject.p=clean({...copy(a.region.p),toneExposure:subjectEV,toneShadows:clamp((.27-subjectZone.mean)*.18,0,.055),toneHighlights:-clamp(subjectZone.highlightCoverage*.18,0,.07)});subject.reason='Đo sáng chủ thể độc lập với cảnh nền và mức bù sáng tổng thể, giữ vùng da và kết cấu nguồn.';
   const sceneEV=dream?clamp(Math.log2(.50/Math.max(.05,a.backgroundBrightness))*.12,-.07,.08):-clamp(t.depth*(.45+a.backgroundBrightness)+Math.max(0,a.backgroundBrightness-a.subjectBrightness)*.12,0,.18);
-  depth.p=clean({...copy(a.region.p),adjustRegion:'out',toneExposure:sceneEV*(a.region.source==='estimated'?.45:1),toneShadows:clamp((.20-backgroundZone.mean)*.16,0,.035),toneHighlights:-clamp(a.clippedHighlights*.08,0,.025),sat:dream?0:-clamp(Math.max(0,a.colorfulness-.20)*.06,0,.025)});depth.reason=dream?'Tạo độ dịu bằng phân bổ sáng ở cảnh nền, giữ chi tiết cây, tóc và kiến trúc; không tự làm mờ ảnh.':'Cân sáng và sắc độ ngoài chủ thể theo độ chênh sáng, tạo chiều sâu mà không làm mờ nền.';
+  depth.p=clean({...copy(a.region.p),adjustRegion:'out',toneExposure:sceneEV*(a.region.source==='estimated'?.45:1),toneShadows:clamp((.20-backgroundZone.mean)*.16,0,.035),toneHighlights:-clamp(a.clippedHighlights*.08,0,.025),sat:dream?0:-clamp(Math.max(0,a.colorfulness-.20)*.06,0,.025)});focusLight(balance.p,subject.p,depth.p,a);depth.reason=dream?'Tạo độ dịu bằng phân bổ sáng ở cảnh nền, giữ chi tiết cây, tóc và kiến trúc; không tự làm mờ ảnh.':'Cân sáng và sắc độ ngoài chủ thể theo độ chênh sáng, tạo chiều sâu mà không làm mờ nền.';
   const warm=style==='golden-hour'?1:dream?.35:creative?.50:.10,color=style==='golden-hour'?'#ffe3be':dream?'#fff3e9':creative&&variant%2?'#dceaff':'#fff2e2';
   light.p=clean({...light.p,adjustRegionRX:dream?.62:light.p.adjustRegionRX,adjustRegionRY:dream?.50:light.p.adjustRegionRY,adjustRegionFeather:dream?.94:.86,toneExposure:0,temp:0,glow:0,nang:style==='golden-hour'?clamp(.045*lightBudget,0,.045):0,leak:creative&&variant>1?Math.min(light.p.leak||0,.025):0,toneLocalEnabled:true,toneLocalMode:'all',toneLocalEV:clamp((dream?.055:.035)+warm*.06,0,.14)*lightBudget*(.65+a.light.confidence*.35),toneLocalColor:color,toneLocalColorAmount:clamp((dream?.018:creative?.050:.025)*lightBudget,0,.05),toneLocalOpacity:1,toneLocalShow:false});if(light.p.nang>.001)light.p.nangManual=true;light.title=dream?'Ánh sáng mềm theo vùng':'Phối ánh sáng theo vùng';light.reason='Kết hợp ánh sáng màu cục bộ, hình vùng và hướng sáng nhận diện với bảng màu đã trộn; vùng và màu đều chỉnh được.';
   // Native grain has a visible minimum amplitude whenever it is enabled.
@@ -415,6 +433,9 @@
    if(style==='soft-dream'&&f.source!=='estimated'){depth.bgBlur=clamp(.055+(1-a.texture)*.035,0,.09);depth.soft=.025;}
    if(style==='vintage-film'){texture.dust=clamp(.012*textureBudget,0,.012);texture.ptex=.015;}
    if(creative&&variant>1&&lightBudget>.45){lightP.leak=.035*lightBudget;lightP.leakHue=clamp(-15+random()*55,-45,75);lightP.leakSat=.65;}
+   // Ánh sáng tập trung vào người: khi đã nhận diện được người, phần lớn mức tăng sáng chung chuyển vào
+   // vùng người (kèm giữ vùng sáng trên người), nền chỉ nhận phần nhỏ và được hạ theo độ chênh nền/người.
+   if(!backlight)focusLight(balance,subject,depth,a);
    let bodyRegion=copy(f.p),zoneSubject=null,zoneBackground=null;
    if(backlight){
     const records=a.recovery?.faces||[],zones=a.recovery?.zones||{},fallback={mean:a.subjectBrightness,p10:a.p10,p90:a.p95,shadowCoverage:a.shadows,highlightCoverage:a.highlights,texture:a.texture,noise:0,neutralCoverage:0,neutralWarmCast:0,neutralTintCast:0};zoneSubject=zones.subject||fallback;zoneBackground=zones.background||{...fallback,mean:a.backgroundBrightness};
@@ -429,6 +450,9 @@
     depth.dehaze=clamp(((style==='restore-detail'?.30:.22)+haze*.55)*profile.scene*(f.source==='estimated'?.7:1),0,.8);
     depth.sat=clamp(haze*.10*profile.color,0,.08);
     // Khử mờ RAY cân trắng hậu cảnh theo màu sương/mây trước bảng màu, nên không cộng thêm nhiệt màu ở đây.
+    // Ánh sáng tập trung vào người: khi nền sáng hơn chủ thể, hạ nhẹ nền (giữ vân, không đổi màu) để mắt
+    // nhìn vào người trước; chỉ hạ tông trung (Độ sáng RAY), trời/mây sáng và đen sâu gần như giữ nguyên.
+    const lead=Math.max(0,(a.backgroundBrightness||0)-(a.subjectBrightness||0));depth.toneBrightness=(depth.toneBrightness||0)-clamp((.10+lead*1.6)*profile.scene,0,.32)*(f.source==='estimated'?.5:1)*(1-clamp(((zoneBackground.mean??a.backgroundBrightness)-.55)/.30));
     const bodyFocus=f.focus,dirX=clamp(bodyFocus.cx+(a.light.x-bodyFocus.cx)*.2),dirY=clamp(bodyFocus.cy+(a.light.y-bodyFocus.cy)*.15),confidence=clamp(zoneSubject.neutralCoverage/.15),warm=zoneSubject.neutralWarmCast||0,tintCast=zoneSubject.neutralTintCast||0;
     const color=confidence>.25?(tintCast>.025?'#ddffe2':warm<-.02?'#ffe6ca':warm>.03?'#d9eaff':'#ffffff'):'#ffffff',colorAmount=confidence>.25?clamp((Math.abs(warm)+Math.abs(tintCast))*.65*profile.color,0,.055):0;
     Object.assign(lightP,{...bodyRegion,adjustRegionShape:variant%2?'beam':'curve',adjustRegionX:dirX,adjustRegionY:dirY,adjustRegionRX:clamp(bodyFocus.rx*1.25,.08,.60),adjustRegionRY:clamp(bodyFocus.ry*.65,.08,.6),adjustRegionAngle:clamp(a.light.angle-90,-180,180),adjustRegionCurve:variant%2?.2:.35,adjustRegionThickness:clamp(bodyFocus.rx*.8,.045,.20),adjustRegionFeather:.85,adjustRegionStrokes:[],adjustRegionStack:[copy(f.p),...faceOut],toneExposure:0,temp:0,nang:0,glow:0,toneLocalEnabled:true,toneLocalMode:'all',toneLocalEV:clamp(bodyNeed*.10*profile.light*certainty,0,.12),toneLocalBrightness:0,toneLocalWarmth:0,toneLocalColor:color,toneLocalColorAmount:colorAmount,toneLocalOpacity:1,toneLocalShape:'ellipse',toneLocalShow:false});

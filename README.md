@@ -1,12 +1,18 @@
 # RAY PHOTO — xưởng ảnh phim
 
-**Bản nguồn đầy đủ v123 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
+**Bản nguồn đầy đủ v124 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
 
 Website hiện tại: [RAY PHOTO](https://pho-cang-photobooth.linhhoang3105.chatgpt.site). Việc cập nhật website cần phát hành qua Sites như mô tả trong hướng dẫn GitHub.
 
 Bản tích hợp trình chỉnh ảnh RAY PHOTO và photobooth Linh Linh – Phố Cảng. Giao diện film tối/ấm, bốn khu Khám phá / Buồng ảnh / Photobooth / Album.
 
 **Bản web trên GitHub Pages:** https://linhhoang3105-boop.github.io/RAY-PHOTO/ — tự cập nhật sau mỗi lần nhánh `main` thay đổi (`.github/workflows/pages.yml`, build bằng `npm run build:web`). Chỉnh ảnh, AI Composer, Makeup, Photobooth và Album chạy trên thiết bị như bản chính; chia sẻ mã màu cần backend riêng nên không có trên Pages. Website ChatGPT Sites vẫn xuất bản riêng.
+## Ánh sáng tập trung vào người và Đèn bù sáng — v124
+
+**AI Composer** sửa lỗi mặt bị một mảng sáng có viền: lớp *Bóng trên mặt* trước đây đẩy phơi sáng lên đường viền vùng bóng, làm cháy mái tóc/trán đang có nắng và lộ mép mảng. Nay dùng **Đèn bù sáng** mới: đo bóng và nắng theo từng điểm ảnh trong vùng mặt, mở phần trong bóng về mức đích, giữ phần đã có nắng và vân da, làm ấm nhẹ da trong bóng ngả tím. Lớp mặt chính chuyển phần mở sáng sang đèn này thay cho Film Exposure mạnh (vốn làm mặt bệt sữa), viền vùng mặt gọn hơn để không loang quầng lên tóc.
+
+Mọi nhóm màu dồn phần lớn mức tăng sáng vào người đã nhận diện, giữ vùng sáng trên người (như họa tiết trắng trên áo); nền chỉ nhận phần nhỏ. *Cứu sáng & nét* và *Màu phim cứu sáng* hạ nhẹ tông trung của nền khi nền sáng hơn người, giữ trời/mây sáng. Trên ảnh mẫu phố nắng: mặt sáng gấp đôi ở mọi nhóm, nền giữ ngang hoặc thấp hơn ảnh gốc, điểm cháy giảm (Natural 7,6% → 3,6%, Auto Beauty 3,4% → 0,5%). **Đèn bù sáng** cũng có thanh riêng trong Chất phim. 90 màu Bộ lọc giữ nguyên. [Kiểm chứng v124](docs/qa/person-light-v124.md).
+
 ## Mở Makeup ổn định và giảm vẽ lại — v123
 
 Makeup chỉ hiện sau khi nguồn ảnh sẵn sàng, tránh thấy ảnh cũ rồi báo Chưa có ảnh để gửi khi bấm Xong. Ảnh RAY được đưa trực tiếp sang Lab trên cùng thiết bị, không mã hóa PNG rồi giải mã lại mỗi lần mở. RAY tạm dừng làm nét nền trong lúc chỉnh Lab; khi đóng, lưu hoặc chuyển sang tóc, luồng nền được trả lại.

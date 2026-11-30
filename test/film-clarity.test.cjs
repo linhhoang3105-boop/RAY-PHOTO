@@ -80,3 +80,27 @@ test('rescue styles add measured dehaze to the background and editable scene det
  // Công thức đã lưu trước v116 (không có số đo sương) vẫn mở được.
  const plan=Core.generate(misty,{style:'restore-detail',seed:7,presets:[]})[0],old=JSON.parse(Recipes.encode(Recipes.create(plan)));for(const zone of Object.values(old.analysis?.recovery?.zones||{})){delete zone.darkMean;delete zone.chroma;}assert.doesNotThrow(()=>Recipes.decode(JSON.stringify(old)));
 });
+
+test('Đèn bù sáng opens shade toward the target, keeps lit areas, texture, black fabric and white headroom',()=>{
+ // Nửa trái là da trong bóng (có vân), nửa phải là da có nắng; dải dưới là vải đen ít màu.
+ const W=200,H=160,src=image(W,H,(x,y)=>{if(y>=130)return[22,22,24];const t=(x%6<3?10:-10),lit=x>=100;return lit?[215+t/2,170+t/2,150+t/2]:[92+t,62+t,58+t];}),out=copy(src);Clarity.apply(out,{fill:.8});
+ const shade=[10,20,80,110],lit=[120,20,190,110],fabric=[10,135,190,158];
+ assert.ok(stats(out,shade).mean>stats(src,shade).mean*1.5,'shaded skin opens: '+stats(src,shade).mean.toFixed(3)+' → '+stats(out,shade).mean.toFixed(3));
+ assert.ok(Math.abs(stats(out,lit).mean-stats(src,lit).mean)<.03,'sunlit skin stays');
+ assert.ok(stats(out,shade).sd>stats(src,shade).sd*1.1,'skin texture is carried with the light instead of flattened');
+ assert.ok(stats(out,fabric).mean<stats(src,fabric).mean+.03,'neutral black fabric stays deep');
+ for(let i=0;i<out.data.length;i+=4)assert.ok(Math.max(out.data[i],out.data[i+1],out.data[i+2])<255,'no new clipping');
+ const warm=(d,i)=>d[i]-d[i+2];assert.ok(stats(out,shade,warm).mean>=stats(src,shade,warm).mean,'the fill does not turn shaded skin cold');
+});
+test('face shade uses the per-pixel fill instead of a large exposure on a traced shadow outline, and styles focus light on the person',()=>{
+ const W=160,H=200,data=new Uint8ClampedArray(W*H*4),foreground=new Uint8Array(W*H),skin=new Uint8Array(W*H),hair=new Uint8Array(W*H);
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x,person=x>45&&x<115&&y>40,face=x>62&&x<98&&y>55&&y<100,hairPx=person&&!face&&y<110&&(x<62||x>98||y<55),shade=face&&x<82;let rgb=person?(face?(shade?[78,52,50]:[205,160,140]):hairPx?[40,22,20]:[30,30,34]):[150,170,195];if(!person&&y>150)rgb=[170,150,120];data.set([...rgb,255],i*4);foreground[i]=person?255:0;skin[i]=face?255:0;hair[i]=hairPx?255:0;}
+ const a=Core.analyze(data,W,H,{maps:{width:W,height:H,foreground,skin,hair},faces:[[{x:63/W,y:56/H},{x:97/W,y:56/H},{x:97/W,y:99/H},{x:63/W,y:99/H}]]});
+ for(const style of Core.getVisibleStyles().map(s=>s.id)){
+  const plan=Core.generate(a,{style,seed:5,presets:[]})[0],shadow=plan.components.find(c=>c.id==='face-shadow-0'),face=plan.components.find(c=>c.id==='face-0');
+  if(shadow){assert.ok(shadow.p.fill>0,style+': face shade uses the fill light');assert.ok((shadow.p.toneExposure||0)<=.12,style+': no large exposure on the traced shade outline');}
+  if(face&&face.p.fill)assert.ok(face.p.filmExp<=.4,style+': skin lift does not rely on a milky Film Exposure');
+  const balance=plan.components.find(c=>c.id==='balance')?.p,subject=plan.components.find(c=>c.id==='subject')?.p,depth=plan.components.find(c=>c.id==='depth')?.p;
+  if(balance&&subject&&depth&&(balance.toneExposure||0)+(subject.toneExposure||0)>.05)assert.ok((balance.toneExposure||0)+(depth.toneExposure||0)<(balance.toneExposure||0)+(subject.toneExposure||0),style+': the person receives more light than the background');
+ }
+});

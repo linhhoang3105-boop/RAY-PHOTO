@@ -1,6 +1,7 @@
 /* RAY Clarity: khử mờ khí quyển và chi tiết thật theo độ phân giải.
    - dehaze 0..1: ước lượng lớp sương (dark channel) trên lưới nhỏ, tinh chỉnh bằng guided filter
      theo độ sáng từng điểm ảnh nên mép người/núi không bị quầng; giữ trần sáng cho mây và trời.
+   - fill 0..1: đèn bù sáng theo bóng/nắng đo từ ảnh, mở phần trong bóng về mức đích, giữ phần đã sáng.
    - detail 0..1: hai dải tần trên kênh sáng — dải mịn (nét) và dải trung (độ rõ khối),
      bán kính theo unit = W/1200 để bản xem trước và bản xuất cùng vẻ; bỏ nhiễu nhỏ, giới hạn mềm chống viền.
    Chỉ dùng JS thuần (Node, trình duyệt, worker). Alpha giữ nguyên; mức 0 không đụng điểm ảnh. */
@@ -91,6 +92,50 @@
     for(let i=0;i<data.length;i+=4){if(!data[i+3])continue;const r=data[i],g=data[i+1],b=data[i+2],l=(r*54+g*183+b*19)>>8,nl=lut[l];if(nl===l)continue;const k=nl/Math.max(1,l);if(k>1){const hi=Math.max(r,g,b),cap=hi*k>255?(255-nl)/Math.max(1,hi-l):1,chroma=Math.min(k,cap),R=nl+(r-l)*chroma,G=nl+(g-l)*chroma,B=nl+(b-l)*chroma,hs=highlightScale(Math.max(R,G,B)/255,hi/255);data[i]=Math.min(255,R*hs);data[i+1]=Math.min(255,G*hs);data[i+2]=Math.min(255,B*hs);}}}
   }
  }
+ // ---------- Đèn bù sáng ----------
+ // Nền sáng mượt theo cạnh (guided filter trên lưới nhỏ, nội suy theo độ sáng từng điểm ảnh) cho biết
+ // điểm ảnh nằm trong bóng hay trong nắng. Phần bóng được nhân sáng trong không gian tuyến tính về mức
+ // đích, phần đã có nắng gần như giữ nguyên; vân da/tóc giữ vì cả vùng nhận cùng hệ số. Không cần khoanh
+ // vùng bóng nên không có mép mảng. Vùng sáng cuộn mềm, không tạo điểm cháy mới khi ảnh gốc chưa cháy.
+ const LIN=new Float32Array(256);for(let i=0;i<256;i++){const v=i/255;LIN[i]=v<=.04045?v/12.92:((v+.055)/1.055)**2.4;}
+ const SRGB=new Uint8ClampedArray(4096);for(let i=0;i<4096;i++){const v=i/4095;SRGB[i]=Math.round((v<=.0031308?v*12.92:1.055*v**(1/2.4)-.055)*255);}
+ function applyFill(data,W,H,amount){
+  const long=Math.min(160,Math.max(W,H)),GW=Math.max(2,Math.min(W,Math.round(long*W/Math.max(W,H)))),GH=Math.max(2,Math.min(H,Math.round(long*H/Math.max(W,H)))),N=GW*GH;
+  const I=new Float32Array(N),w=new Float32Array(N),cellX=new Int32Array(W);for(let x=0;x<W;x++)cellX[x]=Math.min(GW-1,Math.floor(x*GW/W));
+  for(let y=0;y<H;y++){const row=Math.min(GH-1,Math.floor(y*GH/H))*GW;for(let x=0;x<W;x++){const i=(y*W+x)*4;if(!data[i+3])continue;const k=row+cellX[x];I[k]+=(data[i]*.2126+data[i+1]*.7152+data[i+2]*.0722)/255;w[k]++;}}
+  let any=false;for(let k=0;k<N;k++){if(w[k]){I[k]/=w[k];any=true;}}if(!any)return;
+  // Guided filter tự dẫn (I dẫn chính I): giữ ranh nắng/bóng lớn, làm mượt vân nhỏ.
+  const r=Math.max(1,Math.round(Math.max(GW,GH)*.03)),eps=.02,mI=new Float32Array(N),mII=new Float32Array(N),sq=new Float32Array(N),tmp=new Float32Array(N);
+  for(let k=0;k<N;k++)sq[k]=I[k]*I[k];boxBlur(I,mI,tmp,GW,GH,r);boxBlur(sq,mII,tmp,GW,GH,r);
+  const ca=new Float32Array(N),cb=new Float32Array(N);for(let k=0;k<N;k++){const v=Math.max(0,mII[k]-mI[k]*mI[k]),a=v/(v+eps);ca[k]=a;cb[k]=mI[k]*(1-a);}
+  const fa=new Float32Array(N),fb=new Float32Array(N);boxBlur(ca,fa,tmp,GW,GH,r);boxBlur(cb,fb,tmp,GW,GH,r);
+  const target=LIN[Math.round((.50+.06*amount)*255)],power=.85*amount,maxGain=1+5*amount;
+  const X=new Int32Array(W),FX=new Float32Array(W);for(let x=0;x<W;x++){const u=clamp((x+.5)*GW/W-.5,0,GW-1),x0=Math.min(GW-2,Math.floor(u));X[x]=x0;FX[x]=u-x0;}
+  const rowA=new Float32Array(GW),rowB=new Float32Array(GW);
+  for(let y=0;y<H;y++){
+   const v=clamp((y+.5)*GH/H-.5,0,GH-1),y0=Math.min(GH-2,Math.floor(v)),fy=v-y0;
+   for(let x=0;x<GW;x++){const k=y0*GW+x;rowA[x]=fa[k]+(fa[k+GW]-fa[k])*fy;rowB[x]=fb[k]+(fb[k+GW]-fb[k])*fy;}
+   for(let x=0;x<W;x++){
+    const i=(y*W+x)*4;if(!data[i+3])continue;const r0=data[i],g0=data[i+1],b0=data[i+2],l=(r0*.2126+g0*.7152+b0*.0722)/255,x0=X[x],fx=FX[x];
+    const base=clamp((rowA[x0]+(rowA[x0+1]-rowA[x0])*fx)*l+rowB[x0]+(rowB[x0+1]-rowB[x0])*fx,.004,1),bl=base<=.04045?base/12.92:((base+.055)/1.055)**2.4;
+    if(bl>=target)continue;
+    let g=Math.min(maxGain,(target/bl)**power);
+    // Đen sâu gần như không có tín hiệu: mở ít để không lộ nhiễu thành mảng xám.
+    g=1+(g-1)*smooth(.006,.06,base);
+    // Đồ đen/xám ít màu (áo, túi) giữ đậm: chỉ mở rất ít; da trong bóng vẫn có sắc đỏ-cam nên được mở.
+    {const mx=Math.max(r0,g0,b0),mn=Math.min(r0,g0,b0),chroma=(mx-mn)/255,neutralDark=(1-smooth(.025,.10,chroma))*(1-smooth(.12,.28,l));g=1+(g-1)*(1-.94*neutralDark);}
+    if(g<1.004)continue;
+    const lift=Math.min(1,(g-1)/2)*amount;// Bóng ngoài trời nhận ánh trời xanh nên da trong bóng ngả tím lạnh; đèn bù hơi ấm để khớp phần có nắng.
+    let R=LIN[r0]*g*(1+.045*lift),G=LIN[g0]*g*(1+.01*lift),B=LIN[b0]*g*(1-.085*lift);
+    // Nhân tuyến tính làm bóng tối rực lên trong sRGB; kéo nhẹ về độ sáng để tóc/da không ngả cam.
+    {const Y=R*.2126+G*.7152+B*.0722,k=1-.22*lift;R=Y+(R-Y)*k;G=Y+(G-Y)*k;B=Y+(B-Y)*k;}
+    // Cuộn mềm vùng sáng; giữ một mức dưới trắng khi điểm gốc chưa cháy.
+    const peak=Math.max(R,G,B),srcPeak=Math.max(r0,g0,b0),knee=.62,cap=srcPeak>=254?1:.985;
+    if(peak>knee){const room=cap-knee,ex=peak-knee,np=knee+room*ex/(room+ex),sc=np/peak;R*=sc;G*=sc;B*=sc;}
+    data[i]=SRGB[Math.min(4095,Math.round(R*4095))];data[i+1]=SRGB[Math.min(4095,Math.round(G*4095))];data[i+2]=SRGB[Math.min(4095,Math.round(B*4095))];
+   }
+  }
+ }
  // ---------- Chi tiết ----------
  // Xử lý theo dải hàng (128 hàng + lề) để ảnh 12MP không cần nhiều mảng toàn ảnh; kết quả như xử lý một lần.
  function applyDetail(data,W,H,amount,unit){
@@ -115,16 +160,17 @@
     for(let x=0;x<W;x++){const i=(y*W+x)*4;if(!data[i+3])continue;const uu=clamp((x+.5)/s-.5,0,qw-1),qx=Math.min(qw-2,Math.floor(uu)),fx=uu-qx,p0=mid[qy*qw+qx],p1=mid[qy*qw+qx+1],p2=mid[(qy+1)*qw+qx],p3=mid[(qy+1)*qw+qx+1],top=p0+(p1-p0)*fx,md=top+((p2+(p3-p2)*fx)-top)*fy,l=L[off+x],f=F[off+x];
      let d1=l-f;d1=Math.sign(d1)*Math.max(0,Math.abs(d1)-core);d1/=1+Math.abs(d1)/lim1;
      let d2=f-md;d2/=1+Math.abs(d2)/lim2;
-     const tone=smooth(.03,.22,l)*(1-.55*smooth(.80,.98,l)),delta=(d1*k1+d2*k2)*tone*255;if(Math.abs(delta)<.25)continue;
+     let delta=(d1*k1+d2*k2)*smooth(.03,.22,l)*(1-.55*smooth(.80,.98,l))*255;if(delta>0)delta*=1-smooth(.86,.995,l);if(Math.abs(delta)<.25)continue;
      // Cộng đều cả ba kênh: đổi độ sáng, giữ hướng màu; co lại khi chạm trần/đáy.
      let dr=delta;const hi=Math.max(data[i],data[i+1],data[i+2]),lo=Math.min(data[i],data[i+1],data[i+2]);if(dr>0&&hi+dr>255)dr=255-hi;if(dr<0&&lo+dr<0)dr=-lo;
      data[i]+=dr;data[i+1]+=dr;data[i+2]+=dr;}}
   }
  }
- function apply(image,{dehaze=0,detail=0,unit}={}){
+ function apply(image,{dehaze=0,detail=0,fill=0,unit}={}){
   const W=image.width,H=image.height,data=image.data;if(!data||W<4||H<4)return image;
-  const dz=clamp(Number(dehaze)||0,0,1),dt=clamp(Number(detail)||0,0,1);
+  const dz=clamp(Number(dehaze)||0,0,1),dt=clamp(Number(detail)||0,0,1),fl=clamp(Number(fill)||0,0,1);
   if(dz>.001)applyDehaze(data,W,H,dz);
+  if(fl>.001)applyFill(data,W,H,fl);
   if(dt>.001)applyDetail(data,W,H,dt,unit||W/1200);
   return image;
  }

@@ -7,11 +7,12 @@ function harness(){const root=project+'/dist/darkroom',make=()=>createCanvas(1,1
 
 const Recipes=rq('./dist/darkroom/ai-composer-recipes.js'),copy=v=>JSON.parse(JSON.stringify(v)),analyze=f=>Core.analyze(f.data,f.W,f.H,{maps:f.maps,faces:f.faces}),plan=a=>Core.generate(a,{style:'restore-detail',seed:177,presets:[]})[0],part=(p,id)=>p.components.find(c=>c.id===id),hash=v=>crypto.createHash('sha256').update(v).digest('hex');
 function pixels(c){return c.getContext('2d').getImageData(0,0,c.width,c.height).data;}
-test('the mixed shadow face and black/white logo fixture preserves v117 parameters and native pixels exactly',()=>{
+test('the mixed shadow face and black/white logo fixture keeps its v124 parameters and native pixels exactly',()=>{
  const f=fixture(),a=analyze(f),p=plan(a);assert.ok(a.recovery.faces[0].mean>.27&&a.recovery.faces[0].mean<.29);assert.ok(a.recovery.faces[0].p90>.47);
- // Frozen on v117 before the severe-backlight orchestration branch was added.
- assert.equal(hash(JSON.stringify(p.components.map(c=>({id:c.id,p:c.p})))),'a8e72f8f7283cce2cdccac46f746397176f80a1f191c0dc2b2e1e38f5f66d8af');
- assert.equal(hash(pixels(harness().render(f.canvas,p))),'4266799358e5971b6378b9ed2010d2e507534d6062bc23f475c224abaeeb3990');
+ // Frozen on v117; refrozen on v124, where face shade uses the per-pixel fill light (no blown lit half or
+ // halo) and the rescue background lowers only its midtones so the person leads.
+ assert.equal(hash(JSON.stringify(p.components.map(c=>({id:c.id,p:c.p})))),'33bb874b2af17e5951fe16a8233d599317576bd947edef9964aeaf73157b5966');
+ assert.equal(hash(pixels(harness().render(f.canvas,p))),'b84a8acecfbbadb87db6762cd49fb0f725b57190d383659bd91264f98e3c21fb');
 });
 test('a genuinely dark measured face and person use bounded exposure instead of a large gray film floor',()=>{
  const f=fixture(true),a=analyze(f),p=plan(a),face=part(p,'face-0'),body=part(p,'subject');assert.ok(a.recovery.faces[0].mean<.12);assert.ok(face.p.toneExposure>1.4&&face.p.toneExposure<=2);assert.ok(face.p.filmExp<.66);assert.ok((part(p,'face-shadow-0')?.p.toneExposure||0)<=2);assert.ok(body.p.toneExposure>=0&&body.p.toneExposure<=.25,'near-black fabric is not lifted into a gray plane');
