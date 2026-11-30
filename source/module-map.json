@@ -105,6 +105,14 @@
       "type": "classic"
     },
     {
+      "path": "dist/darkroom/filter-set.js",
+      "type": "classic"
+    },
+    {
+      "path": "dist/darkroom/preset-curated.js",
+      "type": "classic"
+    },
+    {
       "path": "dist/darkroom/preset-catalog.js",
       "type": "classic"
     },
@@ -418,6 +426,8 @@
         "source/editor/filters/13-filter-controls.js",
         "source/editor/filters/26-seed-controls.js",
         "dist/darkroom/preset-catalog.js",
+        "dist/darkroom/filter-set.js",
+        "dist/darkroom/preset-curated.js",
         "dist/darkroom/ray-preset-thu-nhat.js",
         "dist/darkroom/thu-nhat-adapter.js",
         "dist/darkroom/ray-film-looks.js",

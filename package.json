@@ -16,7 +16,8 @@
     "dev:local": "node scripts/serve-local.mjs",
     "start": "node scripts/serve-local.mjs",
     "build:web": "node scripts/build-web.mjs",
-    "test": "npm run source:check && node --test --test-concurrency=1 test/*.test.cjs"
+    "test": "npm run source:check && node --test --test-concurrency=1 test/*.test.cjs",
+    "build:pages": "npm run build:web && node scripts/build-curated-web.mjs"
   },
   "dependencies": {
     "@capacitor/android": "8.5.3",

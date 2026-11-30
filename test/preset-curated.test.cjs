@@ -1,0 +1,55 @@
+/* v125: bản Gọn màu — 90 màu gom thành 25 màu sắc nét, đậm đà + Gốc; bản 90 màu không đổi. */
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),vm=require('node:vm'),path=require('node:path');
+const {createCanvas,DOMMatrix}=require('@napi-rs/canvas');
+const root=path.join(__dirname,'..'),read=n=>fs.readFileSync(path.join(root,'dist/darkroom',n),'utf8');
+const Catalog=require('../dist/darkroom/preset-catalog.js'),Curated=require('../dist/darkroom/preset-curated.js');
+const rolls=()=>vm.runInNewContext('('+read('index.html').match(/const ROLLS = (\[[\s\S]*?\n\]);/)[1]+')');
+test('every one of the 89 colors (plus Gốc) belongs to exactly one curated color and the full catalog is unchanged',()=>{
+ const full=Catalog.extend(rolls()),list=Catalog.curated(rolls());assert.equal(full.length,90);assert.equal(Catalog.mode(),'full');
+ assert.equal(list.length,26);assert.equal(list[0].id,'goc');assert.equal(new Set(list.map(r=>r.id)).size,26);
+ const seen=new Map();for(const r of Curated.items){assert.match(r.id,/^gon-/);assert.ok(Catalog.groupNames.includes(r.g),r.id);assert.ok(r.from.includes(r.base),r.id+' base is one of its members');assert.ok(r.name&&r.description.length>20);for(const id of r.from){assert.ok(!seen.has(id),id+' only in one curated color');seen.set(id,r.id);}}
+ assert.deepEqual([...seen.keys()].sort(),full.filter(r=>r.id!=='goc').map(r=>r.id).sort(),'all 89 colors are covered');
+ assert.deepEqual(list.map(r=>Catalog.groupOf(r)),[...list.map(r=>Catalog.groupOf(r))].sort((a,b)=>Catalog.groupNames.indexOf(a)-Catalog.groupNames.indexOf(b)),'grouped in catalog order');
+});
+test('each curated color is the crisper, richer version of its representative color',()=>{
+ const byId=new Map(Catalog.extend(rolls()).map(r=>[r.id,r])),n=(p,k)=>Number(p[k]||0);
+ for(const r of Curated.items){const base=byId.get(r.base).p,p=r.p;if(base.rayThuNhat){assert.equal(p.rayThuNhat,1);assert.ok(p.detail>=.2);continue;}
+  if(n(base,'contrast')>=0)assert.ok(n(p,'contrast')>n(base,'contrast'),r.id+' contrast');else assert.ok(n(p,'contrast')>n(base,'contrast'),r.id+' less flat');
+  if(n(base,'sat')>-.5)assert.ok(n(p,'sat')>n(base,'sat'),r.id+' richer');
+  for(const k of ['lift','halation','glow','grain','dust','leak','ca'])assert.ok(n(p,k)<=n(base,k)+1e-9,r.id+' '+k);
+  assert.ok(!p.soft,r.id+' no softening');assert.ok(p.detail>=.22,r.id+' detail');assert.ok(Math.abs(n(p,'temp'))>=Math.abs(n(base,'temp'))-1e-9,r.id+' temperature kept or stronger');
+  if(r.id!=='gon-polaroid')assert.equal(p.frame,'none');}
+});
+function harness(){
+ const script=read('index.html').match(/<script>([\s\S]*?)<\/script>/)[1].split('/* ============ nối dây giao diện ============ */')[0],make=()=>createCanvas(1,1);
+ const h={DOMMatrix,document:{createElement:make,body:{classList:{contains:()=>false}}},view:{},beautyApply(){},BEAUTY:{peek:false,values:{},people:[],ready:{},maps:null,faces:[]}};h.window=h;vm.createContext(h);vm.runInContext(script,h);
+ for(const n of ['tone-core.js','ray-preset-thu-nhat.js','thu-nhat-adapter.js','clarity-core.js','clarity-adapter.js','ray-film-looks.js','film-looks-adapter.js'])vm.runInContext(read(n),h);vm.runInContext('this.e={P,render};',h);const defaults={...h.e.P,stamp:false,frame:'none'};
+ return(src,p={})=>{Object.assign(h.e.P,defaults,p,{frame:'none'});const out=make();h.e.render(out,src);return out.getContext('2d').getImageData(0,0,out.width,out.height).data;};
+}
+test('curated colors stay visibly distinct from each other and from Gốc through the native renderer',()=>{
+ const draw=harness(),lin=v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4,lab=(r,g,b)=>{const R=lin(r/255),G=lin(g/255),B=lin(b/255),l=Math.cbrt(.4122214708*R+.5363325363*G+.0514459929*B),m=Math.cbrt(.2119034982*R+.6806995451*G+.1073969566*B),s=Math.cbrt(.0883024619*R+.2817188376*G+.6299787005*B);return[.2104542553*l+.7936177850*m-.0040720468*s,1.9779984951*l-2.4285922050*m+.4505937099*s,.0259040371*l+.7827717662*m-.8086757660*s];};
+ const colors=[];for(let h=0;h<360;h+=45)for(const [s,l] of [[.6,.35],[.5,.55],[.4,.75]]){const a=s*Math.min(l,1-l),f=k=>{const t=(k+h/30)%12;return Math.round((l-a*Math.max(-1,Math.min(t-3,9-t,1)))*255);};colors.push([f(0),f(8),f(4)]);}colors.push([224,172,150],[140,96,76]);for(let i=0;i<6;i++){const v=20+i*44;colors.push([v,v,v]);}
+ const P=10,W=colors.length*P,src=createCanvas(W,P),ctx=src.getContext('2d');colors.forEach((c,i)=>{ctx.fillStyle=`rgb(${c})`;ctx.fillRect(i*P,0,P,P);});
+ const sig=p=>{const d=draw(src,{...p,grain:0,vignette:0,leak:0,dust:0,ca:0});return colors.map((_,i)=>{const k=((P>>1)*W+i*P+(P>>1))*4;return lab(d[k],d[k+1],d[k+2]);});};
+ const list=[{id:'goc',p:{}},...Curated.items].map(r=>({id:r.id,s:sig(r.p)}));let nearest=Infinity,pair='';
+ for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++){const d=list[i].s.reduce((n,a,k)=>n+Math.hypot(a[0]-list[j].s[k][0],a[1]-list[j].s[k][1],a[2]-list[j].s[k][2]),0)/colors.length;if(d<nearest){nearest=d;pair=list[i].id+' ~ '+list[j].id;}}
+ assert.ok(nearest>.012,'nearest curated pair '+pair+' = '+nearest.toFixed(4));
+});
+test('curated colors validate in recipes and shared codes like the original colors',async()=>{
+ const Rules=await import('../dist/darkroom/preset-rules.mjs'),{bases}=await import('../dist/darkroom/preset-bases.mjs');
+ for(const r of Curated.items){assert.ok(bases.some(b=>b.id===r.id),r.id+' in bases');const recipe=Rules.capture({p:{...Rules.defaults,...r.p,rayBasePreset:r.id},layers:[],preset:r.name},'Thử '+r.name);assert.equal(recipe.layerMeta[0].basePreset,r.id);assert.doesNotThrow(()=>Rules.validateShared(JSON.parse(JSON.stringify(recipe))));}
+});
+test('the Gọn màu build is a separate site: curated filter set, curated home list, its own cache and app name',async()=>{
+ const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'ray-gon-')),src=path.join(tmp,'src'),web=path.join(tmp,'web');
+ const files=['index.html','sw.js','manifest.webmanifest','presets.json','darkroom/index.html','darkroom/filter-set.js','darkroom/preset-catalog.js','darkroom/preset-curated.js','darkroom/runtime-profile.js','darkroom/quality-core.js'];
+ for(const f of files){fs.mkdirSync(path.dirname(path.join(src,'dist',f)),{recursive:true});fs.copyFileSync(path.join(root,'dist',f),path.join(src,'dist',f));}fs.copyFileSync(path.join(root,'package.json'),path.join(src,'package.json'));
+ const {buildCurated}=await import('../scripts/build-curated-web.mjs'),result=await buildCurated({root:src,web});assert.equal(result.presets,26);
+ const out=path.join(web,'gon-mau'),txt=f=>fs.readFileSync(path.join(out,f),'utf8');
+ const ctx={};vm.runInNewContext(txt('darkroom/filter-set.js'),ctx);assert.equal(ctx.RAY_FILTER_SET,'curated');
+ const fullCtx={};vm.runInNewContext(read('filter-set.js'),fullCtx);assert.equal(fullCtx.RAY_FILTER_SET,'full');
+ const home=JSON.parse(txt('presets.json'));assert.equal(home.length,26);assert.ok(home.every(r=>r.id==='goc'||r.id.startsWith('gon-')));
+ assert.match(txt('sw.js'),/const CACHE='ray-gon-mau-/);assert.match(txt('sw.js'),/k\.startsWith\('ray-gon-mau-'\)/);assert.doesNotMatch(txt('sw.js'),/startsWith\('ray-photo-'\)/);
+ const manifest=JSON.parse(txt('manifest.webmanifest'));assert.equal(manifest.short_name,'RAY Gọn màu');assert.notEqual(manifest.id,'/');assert.match(txt('index.html'),/<title>[^<]*Gọn màu<\/title>/);
+ assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root,'dist/presets.json'),'utf8')).length,90,'the 90-color site keeps its list');
+ fs.rmSync(tmp,{recursive:true,force:true});
+});

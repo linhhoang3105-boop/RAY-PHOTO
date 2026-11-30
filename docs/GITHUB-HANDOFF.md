@@ -2,7 +2,9 @@
 
 Repo đích: https://github.com/linhhoang3105-boop/RAY-PHOTO
 
-**Bản hiện hành: v124.** AI Composer: Đèn bù sáng theo từng điểm ảnh cho mặt trong bóng (bỏ mảng sáng có viền), ánh sáng tập trung vào người ở mọi nhóm màu; thanh Đèn bù sáng trong Chất phim. Xem [person-light-v124.md](qa/person-light-v124.md).
+**Bản hiện hành: v125.** Bản Gọn màu (25 màu sắc nét, đậm đà + Gốc) ở link riêng `/gon-mau/` của GitHub Pages; bản 90 màu giữ nguyên. Xem [curated-filters-v125.md](qa/curated-filters-v125.md).
+
+**Bản trước: v124.** AI Composer: Đèn bù sáng theo từng điểm ảnh cho mặt trong bóng (bỏ mảng sáng có viền), ánh sáng tập trung vào người ở mọi nhóm màu; thanh Đèn bù sáng trong Chất phim. Xem [person-light-v124.md](qa/person-light-v124.md).
 
 **Bản trước: v123.** Sửa nguồn ảnh khi mở lại Makeup và lỗi Xong báo chưa có ảnh; giảm tải xem trước bằng khung nhẹ khi kéo và bộ đệm. Giữ đầy đủ V5.90, nhuộm tóc, AI tự make và Các look. [Hướng dẫn Makeup](MAKEUP-LAB-HANDOFF.md) · [Hướng dẫn AI Composer](AI-COMPOSER-HANDOFF.md).
 
