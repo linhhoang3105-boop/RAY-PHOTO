@@ -6,6 +6,7 @@ Website hiện tại: [RAY PHOTO](https://pho-cang-photobooth.linhhoang3105.chat
 
 Bản tích hợp trình chỉnh ảnh RAY PHOTO và photobooth Linh Linh – Phố Cảng. Giao diện film tối/ấm, bốn khu Khám phá / Buồng ảnh / Photobooth / Album.
 
+**Bản web trên GitHub Pages:** https://linhhoang3105-boop.github.io/RAY-PHOTO/ — tự cập nhật sau mỗi lần nhánh `main` thay đổi (`.github/workflows/pages.yml`, build bằng `npm run build:web`). Chỉnh ảnh, AI Composer, Makeup, Photobooth và Album chạy trên thiết bị như bản chính; chia sẻ mã màu cần backend riêng nên không có trên Pages. Website ChatGPT Sites vẫn xuất bản riêng.
 ## Mở Makeup ổn định và giảm vẽ lại — v123
 
 Makeup chỉ hiện sau khi nguồn ảnh sẵn sàng, tránh thấy ảnh cũ rồi báo Chưa có ảnh để gửi khi bấm Xong. Ảnh RAY được đưa trực tiếp sang Lab trên cùng thiết bị, không mã hóa PNG rồi giải mã lại mỗi lần mở. RAY tạm dừng làm nét nền trong lúc chỉnh Lab; khi đóng, lưu hoặc chuyển sang tóc, luồng nền được trả lại.
