@@ -1,0 +1,183 @@
+[
+  {
+    "id": "goc",
+    "name": "Gốc",
+    "group": "Gốc",
+    "dot": "#8B8271"
+  },
+  {
+    "id": "gon-trongveo",
+    "name": "Trong veo",
+    "group": "Trong & dịu",
+    "dot": "#C4623C",
+    "description": "Gộp 4 màu: Trong veo, Đồng cỏ, Châu Âu, Trung Quốc. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết."
+  },
+  {
+    "id": "gon-trungtinh",
+    "name": "Phim trung tính",
+    "group": "Trong & dịu",
+    "dot": "#8CB89A",
+    "description": "Gộp 7 màu: Nhật Bản 3, Xanh bạc hà, Ống kính chuẩn, Khoảng trời, Thập niên 90, Rò sáng, Ngọt ngào. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết."
+  },
+  {
+    "id": "gon-portra",
+    "name": "Portra ấm",
+    "group": "Trong & dịu",
+    "dot": "#D9A97F",
+    "description": "Gộp 12 màu: Ngọc Diệp, Ngõ nắng, Tan Học, Hiên nhà, Hồng mơ, Ngày vàng, Rêu nắng, Mờ ảo, Studio ấm, Phim 80s, Ấm, Mơ chiều. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết."
+  },
+  {
+    "id": "gon-dienanh",
+    "name": "Điện ảnh rực",
+    "group": "Nóng – lạnh",
+    "dot": "#D8B23C",
+    "description": "Gộp 9 màu: Trong xanh, Vườn sau mưa, Phim 36, Nắng lụa, Hồng sương, Vườn nắng, Teal & Orange, Điện ảnh, Phố đêm mưa. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết."
+  },
+  {
+    "id": "gon-cinestill",
+    "name": "Cinestill lạnh",
+    "group": "Nóng – lạnh",
+    "dot": "#7FA8B0",
+    "description": "Gộp 2 màu: Sương lam, Phố lên đèn. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết."
+  },
+  {
+    "id": "gon-lamtroi",
+    "name": "Lam trời",
+    "group": "Nóng – lạnh",
+    "dot": "#1050A0",
+    "description": "Gộp 3 màu: Trời xanh, Blue 2, Ám lam. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết."
+  },
+  {
+    "id": "gon-vang",
+    "name": "Vàng hoài cổ",
+    "group": "Nóng – lạnh",
+    "dot": "#C9974A",
+    "description": "Gộp 4 màu: Phim vàng, Chiều muộn, Nắng cũ, Nắng hanh. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết."
+  },
+  {
+    "id": "gon-thunhat",
+    "name": "Thu Nhật",
+    "group": "Nóng – lạnh",
+    "dot": "#c6a65e",
+    "description": "Giữ màu riêng Thu Nhật. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết."
+  },
+  {
+    "id": "gon-fujiluc",
+    "name": "Fuji lục",
+    "group": "Xanh & đất",
+    "dot": "#5E9E6E",
+    "description": "Gộp 4 màu: Bóng lá, Lá non, Gió sớm, Phim hết hạn. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết."
+  },
+  {
+    "id": "gon-caphe",
+    "name": "Nâu cà phê",
+    "group": "Xanh & đất",
+    "dot": "#5A3820",
+    "description": "Gộp 6 màu: Nắng xuyên lá, Chiều nghiêng, Cacao, Nắng cửa sổ, Nắng mật, Cà phê. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết."
+  },
+  {
+    "id": "gon-suonglanh",
+    "name": "Sương lạnh",
+    "group": "Pastel & sương",
+    "dot": "#93A6A0",
+    "description": "Gộp 7 màu: Nhật Bản, Nhật Bản 2, Sương sớm, Mây ngọc, Phố mưa, Ngày âm u, Biển xám. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết."
+  },
+  {
+    "id": "gon-pastel",
+    "name": "Pastel hồng",
+    "group": "Pastel & sương",
+    "dot": "#E0B49C",
+    "description": "Gộp 8 màu: Lụa hồng, Biển nắng, Miền ký ức, Máy số cũ, Hàn Quốc, Jelly, Tiệc tùng, Hồng phấn. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết."
+  },
+  {
+    "id": "gon-anhrua",
+    "name": "Ảnh rửa tiệm",
+    "group": "Pastel & sương",
+    "dot": "#EFE3CF",
+    "description": "Gộp 3 màu: Ảnh rửa tiệm, Hậu trường, Ảnh rửa tiệm 2. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết."
+  },
+  {
+    "id": "gon-polaroid",
+    "name": "Mảnh nhớ",
+    "group": "Pastel & sương",
+    "dot": "#D9C7B0",
+    "description": "Giữ màu riêng Mảnh nhớ. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết."
+  },
+  {
+    "id": "gon-gr",
+    "name": "Tương phản GR",
+    "group": "Trầm & sâu",
+    "dot": "#E0956B",
+    "description": "Gộp 3 màu: Kẹo nắng, Phố lặng, Ô cửa. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết."
+  },
+  {
+    "id": "gon-hk",
+    "name": "HK điện ảnh",
+    "group": "Trầm & sâu",
+    "dot": "#B8642A",
+    "description": "Gộp 2 màu: HK điện ảnh, Nắng 98. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết."
+  },
+  {
+    "id": "gon-e100",
+    "name": "Ráng hạ",
+    "group": "Trầm & sâu",
+    "dot": "#C4453C",
+    "description": "Giữ màu riêng Ráng hạ. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết."
+  },
+  {
+    "id": "gon-ccd",
+    "name": "Ngày trong",
+    "group": "Trầm & sâu",
+    "dot": "#6FA8B8",
+    "description": "Giữ màu riêng Ngày trong. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết."
+  },
+  {
+    "id": "gon-nangpho",
+    "name": "Nắng Phố",
+    "group": "Trầm & sâu",
+    "dot": "#6b4a3a",
+    "description": "Giữ màu riêng Nắng Phố. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết."
+  },
+  {
+    "id": "gon-nguocnang",
+    "name": "Ngược nắng HK",
+    "group": "Ánh sáng",
+    "dot": "#D98F86",
+    "description": "Gộp 2 màu: HK phim cũ, Ngược nắng. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết."
+  },
+  {
+    "id": "gon-demflash",
+    "name": "Đêm flash",
+    "group": "Ánh sáng",
+    "dot": "#D9A548",
+    "description": "Gộp 3 màu: Mờ ảo 2, Tiệc đêm, Đêm flash. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết."
+  },
+  {
+    "id": "gon-flash",
+    "name": "Flash trắng",
+    "group": "Ánh sáng",
+    "dot": "#FFE8B0",
+    "description": "Gộp 2 màu: Đêm flash 2, Flash trắng. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết."
+  },
+  {
+    "id": "gon-hkdem",
+    "name": "HK đêm",
+    "group": "Ánh sáng",
+    "dot": "#E0479B",
+    "description": "Giữ màu riêng HK đêm. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết."
+  },
+  {
+    "id": "gon-denrang",
+    "name": "Đen trắng",
+    "group": "Đơn sắc",
+    "dot": "#C8C2B4",
+    "description": "Giữ màu riêng Đen trắng. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết."
+  },
+  {
+    "id": "gon-sepia",
+    "name": "Sepia",
+    "group": "Đơn sắc",
+    "dot": "#C9B896",
+    "description": "Giữ màu riêng Sepia. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết."
+  }
+]

@@ -41,7 +41,7 @@ test('curated colors validate in recipes and shared codes like the original colo
 });
 test('the Gọn màu build is a separate site: curated filter set, curated home list, its own cache and app name',async()=>{
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'ray-gon-')),src=path.join(tmp,'src'),web=path.join(tmp,'web');
- const files=['index.html','sw.js','manifest.webmanifest','presets.json','darkroom/index.html','darkroom/filter-set.js','darkroom/preset-catalog.js','darkroom/preset-curated.js','darkroom/runtime-profile.js','darkroom/quality-core.js'];
+ const files=['index.html','sw.js','manifest.webmanifest','presets.json','presets-gon-mau.json','darkroom/index.html','darkroom/filter-set.js','darkroom/preset-catalog.js','darkroom/preset-curated.js','darkroom/runtime-profile.js','darkroom/quality-core.js'];
  for(const f of files){fs.mkdirSync(path.dirname(path.join(src,'dist',f)),{recursive:true});fs.copyFileSync(path.join(root,'dist',f),path.join(src,'dist',f));}fs.copyFileSync(path.join(root,'package.json'),path.join(src,'package.json'));
  const {buildCurated}=await import('../scripts/build-curated-web.mjs'),result=await buildCurated({root:src,web});assert.equal(result.presets,26);
  const out=path.join(web,'gon-mau'),txt=f=>fs.readFileSync(path.join(out,f),'utf8');
@@ -52,4 +52,14 @@ test('the Gọn màu build is a separate site: curated filter set, curated home 
  const manifest=JSON.parse(txt('manifest.webmanifest'));assert.equal(manifest.short_name,'RAY Gọn màu');assert.notEqual(manifest.id,'/');assert.match(txt('index.html'),/<title>[^<]*Gọn màu<\/title>/);
  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root,'dist/presets.json'),'utf8')).length,90,'the 90-color site keeps its list');
  fs.rmSync(tmp,{recursive:true,force:true});
+});
+
+test('the Gọn màu link opens the same app with the curated set for the whole tab, and the full set stays the default',()=>{
+ const code=read('filter-set.js'),run=(search,stored=null,preset)=>{const store=new Map(stored?[['ray-filter-set',stored]]:[]),ctx={URLSearchParams,location:{search},sessionStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,String(v))},...(preset?{RAY_FILTER_SET:preset}:{})};vm.runInNewContext(code,ctx);return{set:ctx.RAY_FILTER_SET,stored:store.get('ray-filter-set')};};
+ assert.equal(run('').set,'full');assert.deepEqual(run('?bo-loc=gon'),{set:'curated',stored:'curated'});assert.equal(run('?studio=1','curated').set,'curated','the editor frame in the same tab keeps the curated set');
+ assert.deepEqual(run('?bo-loc=day-du','curated'),{set:'full',stored:'full'});assert.equal(run('',null,'curated').set,'curated','a static Gọn màu build stays curated');
+ const redirect=fs.readFileSync(path.join(root,'gon-mau/index.html'),'utf8');assert.match(redirect,/url=\.\.\/dist\/\?bo-loc=gon#home/);assert.match(redirect,/location\.replace\('\.\.\/dist\/\?bo-loc=gon'/);
+ const home=fs.readFileSync(path.join(root,'dist/index.html'),'utf8');assert.ok(home.indexOf('darkroom/filter-set.js')>-1&&home.indexOf('darkroom/filter-set.js')<home.indexOf('studio.js'),'home reads the filter set before listing colors');
+ assert.match(fs.readFileSync(path.join(root,'dist/studio.js'),'utf8'),/RAY_FILTER_SET==='curated'\?'presets-gon-mau\.json':'presets\.json'/);
+ const list=JSON.parse(fs.readFileSync(path.join(root,'dist/presets-gon-mau.json'),'utf8'));assert.equal(list.length,26);assert.deepEqual(list.map(r=>r.id),Catalog.curated(rolls()).map(r=>r.id));
 });

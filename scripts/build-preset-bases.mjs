@@ -9,3 +9,5 @@ const home=JSON.parse(fs.readFileSync('dist/presets.json','utf8'));
 for(const preset of home)if(runtime.names[preset.id])preset.name=runtime.names[preset.id];
 const metadata=new Map(home.map(r=>[r.id,r]));
 fs.writeFileSync('dist/presets.json',JSON.stringify(catalog.extend(rolls).map(r=>({...metadata.get(r.id),group:catalog.groupOf(r)})),null,2)+'\n');
+// Danh sách trang chủ của bản Gọn màu (?bo-loc=gon hoặc bản build gon-mau).
+fs.writeFileSync('dist/presets-gon-mau.json',JSON.stringify(catalog.curated(runtime.rename(vm.runInNewContext('('+html.match(/const ROLLS = (\[[\s\S]*?\n\]);/)[1]+')'))).map(r=>({id:r.id,name:r.name,group:catalog.groupOf(r),dot:r.dot,...(r.description?{description:r.description}:{})})),null,2)+'\n');

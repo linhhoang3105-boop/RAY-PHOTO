@@ -6,10 +6,10 @@ Website hiện tại: [RAY PHOTO](https://pho-cang-photobooth.linhhoang3105.chat
 
 Bản tích hợp trình chỉnh ảnh RAY PHOTO và photobooth Linh Linh – Phố Cảng. Giao diện film tối/ấm, bốn khu Khám phá / Buồng ảnh / Photobooth / Album.
 
-**Bản web trên GitHub Pages:** https://linhhoang3105-boop.github.io/RAY-PHOTO/ (90 màu) và **bản Gọn màu** https://linhhoang3105-boop.github.io/RAY-PHOTO/gon-mau/ (25 màu sắc nét, đậm đà) — tự cập nhật sau mỗi lần nhánh `main` thay đổi (`.github/workflows/pages.yml`, build bằng `npm run build:pages`). Chỉnh ảnh, AI Composer, Makeup, Photobooth và Album chạy trên thiết bị như bản chính; chia sẻ mã màu cần backend riêng nên không có trên Pages. Website ChatGPT Sites vẫn xuất bản riêng.
+**Trên GitHub Pages** (xuất bản thẳng từ nhánh `main`): app đầy đủ 90 màu ở https://linhhoang3105-boop.github.io/RAY-PHOTO/dist/ và **bản Gọn màu** (25 màu sắc nét, đậm đà) ở https://linhhoang3105-boop.github.io/RAY-PHOTO/gon-mau/. Link gốc https://linhhoang3105-boop.github.io/RAY-PHOTO/ vẫn là tệp `index.html` cũ ở gốc repo. Cả hai link tự cập nhật sau mỗi lần `main` thay đổi; chia sẻ mã màu cần backend riêng nên không có trên Pages. Website ChatGPT Sites vẫn xuất bản riêng.
 ## Bản Gọn màu: 25 màu sắc nét, đậm đà — v125
 
-90 màu Bộ lọc được dựng trên bảng màu chuẩn và đo khoảng cách màu từng cặp. Các màu na ná nhau (nhiều cặp gần như không phân biệt được) được gom thành **25 màu + Gốc**. Mỗi màu gọn lấy màu đại diện nhất của nhóm rồi chỉnh sắc nét, đậm đà: tương phản và độ rực cao hơn, sắc màu riêng rõ hơn, đen ít bạc, ít quầng/hạt/bụi, thêm Chi tiết. Bản này chạy ở link riêng https://linhhoang3105-boop.github.io/RAY-PHOTO/gon-mau/. Link gốc giữ nguyên 90 màu. Công thức và Màu của tôi dùng được ở cả hai bản. [Bảng gom màu và kiểm chứng v125](docs/qa/curated-filters-v125.md).
+90 màu Bộ lọc được dựng trên bảng màu chuẩn và đo khoảng cách màu từng cặp. Các màu na ná nhau (nhiều cặp gần như không phân biệt được) được gom thành **25 màu + Gốc**. Mỗi màu gọn lấy màu đại diện nhất của nhóm rồi chỉnh sắc nét, đậm đà: tương phản và độ rực cao hơn, sắc màu riêng rõ hơn, đen ít bạc, ít quầng/hạt/bụi, thêm Chi tiết. Bản này chạy ở link riêng https://linhhoang3105-boop.github.io/RAY-PHOTO/gon-mau/ (mở cùng app với `?bo-loc=gon`, giữ trong phiên của tab); `/dist/` và link gốc giữ nguyên. Công thức và Màu của tôi dùng được ở cả hai bản. [Bảng gom màu và kiểm chứng v125](docs/qa/curated-filters-v125.md).
 
 ## Ánh sáng tập trung vào người và Đèn bù sáng — v124
 

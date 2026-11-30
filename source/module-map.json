@@ -439,7 +439,8 @@
         "dist/presets.json"
       ],
       "generatedOutputs": [
-        "dist/darkroom/preset-bases.mjs"
+        "dist/darkroom/preset-bases.mjs",
+        "dist/presets-gon-mau.json"
       ],
       "dependencies": [
         "editor-state",
@@ -1004,7 +1005,9 @@
         "scripts/serve-local.mjs",
         "scripts/build-web.mjs",
         "server/portable-worker.mjs",
-        "wrangler.portable.jsonc"
+        "wrangler.portable.jsonc",
+        "scripts/build-curated-web.mjs",
+        "gon-mau/"
       ],
       "generatedOutputs": [],
       "dependencies": [
