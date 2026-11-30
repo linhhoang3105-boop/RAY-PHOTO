@@ -30,13 +30,13 @@ function scene({W=96,H=72,light=.45,subjectX=.42,backlit=false,transparent=false
  return{canvas,data:data.data,W,H,maps:{width,height,foreground,skin,hair}};
 }
 function analyze(f){return Core.analyze(f.data,f.W,f.H,{maps:f.maps});}
-test('all twelve styles produce four valid, distinct native-rendered options without changing source pixels or dimensions',()=>{
+test('all thirteen styles produce four valid, distinct native-rendered options without changing source pixels or dimensions',()=>{
  const h=harness(),f=scene({backlit:true}),before=bytes(f.canvas),catalog=copy(h.presets),a=analyze(f);let tested=0;
  for(const style of Core.styles){const plans=Core.generate(a,{style:style.id,seed:34671,count:4,presets:h.presets}),results=new Set();assert.equal(plans.length,4);
   for(const plan of plans){Recipes.create(plan,{intensity:100});h.context.makeupPasses=h.context.bodyPasses=0;const out=h.render(f.canvas,plan);assert.deepEqual([out.width,out.height],[f.W,f.H]);assert.equal(h.context.makeupPasses,1);assert.equal(h.context.bodyPasses,1);assert.notDeepEqual(bytes(out),before);const alpha=out.getContext('2d').getImageData(0,0,f.W,f.H).data;for(let i=3;i<alpha.length;i+=4)assert.equal(alpha[i],255);results.add(digest(out));out.width=out.height=0;tested++;}
   assert.equal(results.size,4,style.id+' options render different pixels');
  }
- assert.equal(tested,48);assert.deepEqual(bytes(f.canvas),before);assert.deepEqual(h.presets,catalog);
+ assert.equal(tested,52);assert.deepEqual(bytes(f.canvas),before);assert.deepEqual(h.presets,catalog);
 });
 test('high-key and low-key inputs get different corrections while disabled and removed components use normal layer semantics',()=>{
  const h=harness(),low=scene({light:.15,backlit:true}),high=scene({light:.87}),style='cinematic',a=Core.generate(analyze(low),{style,seed:77,presets:h.presets})[0],b=Core.generate(analyze(high),{style,seed:77,presets:h.presets})[0];

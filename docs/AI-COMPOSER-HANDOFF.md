@@ -65,3 +65,27 @@ Chỉ khi có đúng một người đủ tin cậy và mask theo điểm đã c
 Codec cho phép hai trường phân tích tùy chọn có giới hạn; extraSkin không lồng extraSkin, không chứa raster/pixel. Giữ `personLightVersion:1` vì đây là dấu bảo vệ bước đã xóa, không dùng nó làm số phiên bản thuật toán. ID `face-extra-*` cùng prefix face để tự bỏ vùng thích ứng khi ảnh mới không có mặt. Mở công thức cũ giữ các chỉnh sửa; muốn dùng thuật toán mới trên ảnh gốc thì Tự phối/Phối lại.
 
 Ảnh tối sâu dùng tối đa hai lần EV native (mỗi lần trong phạm vi 0–2), tính tổng theo dữ liệu/không gian kênh RGB và nhiễu tương đối; hạn chế tăng sáng vật liệu gần đen. Không coi noise median 0 ở ảnh ít sắc độ là bằng chứng có kết cấu sạch. Vùng da được mềm mép theo kích thước mặt; cân ám xanh có giới hạn và chỉnh được. Chỉ thay điều phối, không sửa engine pixel.
+
+## Độc bản AI — v128
+
+Kiểu `signature` (**Độc bản AI**) đứng đầu bộ chọn và được chọn sẵn. Không có renderer riêng: `signature()` trong `ai-composer-core.js` dựng mỗi phương án từ một kiểu nền đã có (`golden-hour`, `cinematic`, `moody`, `soft-dream`, `creative`), rồi chồng thêm các lớp RAY thường:
+
+- `sculpt-burn`: Tone cục bộ chế độ `out` hình elip (vignette có hướng). Lớp này lệch về phía ngược hướng sáng, nhuộm màu bóng của phương án và dùng vùng người ở chế độ `out` (mép ≥ 0,6) để không làm tối người.
+- `sculpt-light`: Tone cục bộ chế độ `in`, tạo vùng sáng mềm trên chủ thể, lệch về phía có nắng và mang màu ánh sáng của phương án.
+- `face-key-i`: đèn chính nhẹ trên nửa mặt phía có sáng, chỉ trong vùng mặt đã nhận diện. Mức EV giảm theo khoảng trống kênh màu của da (`channelP95`).
+- `accent-light`: nắng (`nang`), quầng sáng hoặc ánh mơ đặt theo hướng sáng.
+
+Hướng sáng (`lightDirection`) ưu tiên vùng trời sáng trong khung. Tâm vùng sáng của ảnh dễ bị áo trắng hay tường sáng kéo lệch.
+
+`pickLooks` chấm điểm năm cách nhìn theo khóa sáng, chênh nền/người, hướng sáng và độ rực. Phương án "Màu riêng của ảnh" luôn có mặt; `ownDirection` dựng bảng màu (bổ túc lệch, tương đồng hoặc tam sắc) từ sắc đo được của trời, cảnh và cây. Trời được giữ ngoài dải lục, lá được giữ ngoài dải tím và hồng. `applyPalette`/`upgradeComposition` nhận thêm `direction` tùy chọn; các kiểu cũ không đổi.
+
+Hạt của phương án `signature` mang mã cách nhìn: bit 31 bật, bit 28–30 là chỉ số cách nhìn, bit 0–27 là hạt bên trong. `generate(a,{style:'signature',seed})` với hạt đã gắn mã dựng lại đúng phương án đó ở vị trí đầu. Nhờ vậy, mở lại công thức hoặc áp sang ảnh khác (`adapt`) vẫn giữ đúng cách nhìn; tên bảng màu được tính lại theo ảnh mới. Codec công thức không đổi định dạng, chỉ thêm `signature` vào danh sách kiểu.
+
+Quy tắc giữ nguyên: bảng màu sắc nét không thêm hạt; Độc bản tắt lọt sáng ngẫu nhiên của nền Creative.
+
+Các sửa chung trong v128:
+
+- **Lớp Trời:** mức màu nhân hệ số theo độ rực thật của vùng trời và lượng mây trắng trong vùng đó. Trời u ám không còn bị tô mảng.
+- **Lớp Cảnh nền:** màu tối đa 0,24, mép vùng ≥ 0,72, vì vùng này chỉ là ước lượng và hay cắt ngang tường hay vỉa hè.
+- **Lọt sáng của Creative:** đặt ở mép khung phía có sáng.
+- **Mặt nửa nắng nửa bóng ở các kiểu phối màu:** giảm phơi sáng và Film Exposure, dùng Đèn bù sáng vừa phải kèm một chút tương phản. Các kiểu cứu sáng giữ mức đã duyệt.

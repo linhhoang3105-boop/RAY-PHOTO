@@ -85,7 +85,7 @@ test('blocked or failed storage can retry and database changes release only the 
 test('backlight formulas use the same full recipe format and retain all nine prior style IDs',()=>{
  const legacy=['auto-beauty','natural','cinematic','golden-hour','vintage-film','editorial','soft-dream','moody','creative'];
  for(const style of [...legacy,'backlight','restore-detail','film-recovery']){const input={...plan(),style},saved=R.create(input,{name:style==='backlight'?'Cứu ngược sáng':'Công thức đã lưu'}),restored=R.decode(R.encode(saved));assert.equal(restored.style,style);assert.equal(restored.version,1);assert.deepEqual(restored.components,saved.components);}
- assert.deepEqual(R.styles.filter(s=>!['backlight','restore-detail','film-recovery'].includes(s)),legacy);
+ assert.deepEqual(R.styles.filter(s=>!['signature','backlight','restore-detail','film-recovery'].includes(s)),legacy);assert.equal(R.styles[0],'signature');
 });
 test('face recovery summaries round trip as bounded measurements without images or raster masks',()=>{
  const face={focus:{cx:.5,cy:.3,rx:.06,ry:.1},mean:.18,p10:.08,p90:.35,texture:.025,noise:.01,warmCast:-.08,tintCast:.02,confidence:1},input={...plan(),style:'restore-detail',analysis:{mean:.5,recognition:'ai',recovery:{version:1,faces:[face]}}},saved=R.create(input),restored=R.decode(R.encode(saved));

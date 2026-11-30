@@ -3,6 +3,7 @@
  'use strict';
  const clamp=(n,a=0,b=1)=>Math.max(a,Math.min(b,Number.isFinite(Number(n))?Number(n):a)),copy=v=>JSON.parse(JSON.stringify(v)),lum=(r,g,b)=>(r*.2126+g*.7152+b*.0722)/255;
  const styles=[
+  {id:'signature',name:'Độc bản AI',description:'AI tự đọc ảnh rồi chồng màu, đánh sáng tối theo hướng nắng và đèn mặt bằng công cụ RAY; mỗi ảnh một kiểu riêng.'},
   {id:'auto-beauty',name:'Auto Beauty',description:'Cân bằng tổng thể, ưu tiên da và chi tiết.'},
   {id:'backlight',name:'Cứu ngược sáng',description:'Bù sáng chủ thể tối, giữ vùng nền sáng và màu da tự nhiên.'},
   {id:'restore-detail',name:'Cứu sáng & nét',description:'Cứu ngược sáng, mở bóng trên mặt và làm rõ chi tiết còn có trong ảnh.'},
@@ -149,6 +150,7 @@
  const INTENTS={
   'film-recovery':{temp:.06,tint:-.06,contrast:.16,sat:.26,lift:.02,grain:.015,glow:0,depth:.06,mood:0},
   'restore-detail':{temp:.015,tint:.01,contrast:.01,sat:.015,lift:.01,grain:0,glow:0,depth:.015,mood:0},
+  signature:{temp:.04,tint:.02,contrast:.10,sat:.04,lift:.03,grain:0,glow:.03,depth:.12,mood:0},
   backlight:{temp:.015,tint:.01,contrast:.01,sat:.015,lift:.01,grain:.005,glow:0,depth:.015,mood:0},
   'auto-beauty':{temp:.05,tint:.035,contrast:.04,sat:.035,lift:.035,grain:.018,glow:.045,depth:.05,mood:0},natural:{temp:.015,tint:.015,contrast:.025,sat:.02,lift:.015,grain:.012,glow:.025,depth:.035,mood:0},cinematic:{temp:-.07,tint:.01,contrast:.21,sat:-.12,lift:.045,grain:.065,glow:.035,depth:.15,mood:-.045},'golden-hour':{temp:.26,tint:.025,contrast:.055,sat:.035,lift:.06,grain:.035,glow:.10,depth:.085,mood:.035},'vintage-film':{temp:.15,tint:.035,contrast:-.03,sat:-.09,lift:.12,grain:.14,glow:.075,depth:.07,mood:.01},editorial:{temp:-.015,tint:.015,contrast:.20,sat:-.045,lift:.015,grain:.025,glow:.02,depth:.11,mood:-.01},'soft-dream':{temp:.04,tint:.045,contrast:-.12,sat:-.055,lift:.09,grain:.02,glow:.13,depth:.045,mood:.035},moody:{temp:-.10,tint:.005,contrast:.19,sat:-.17,lift:.045,grain:.07,glow:.02,depth:.18,mood:-.085},creative:{temp:.04,tint:.02,contrast:.12,sat:.04,lift:.055,grain:.075,glow:.06,depth:.12,mood:0}
  };
@@ -199,6 +201,13 @@
    // Đèn bù sáng (giữ vân và khối, chừa vùng đã có nắng), Film Exposure chỉ giữ một phần nhỏ cho màu da.
    // Viền vùng mặt gọn hơn để ánh sáng không loang thành quầng lên tóc.
    if(reliable&&p.filmExp>.12){const moved=p.filmExp-.12;p.fill=clamp((p.fill||0)+moved*.85,0,.8);p.filmExp=.12+moved*.2;}
+   // Mặt nửa nắng nửa bóng (tay che nắng, nắng xiên qua tóc): phần có nắng đã đủ sáng. Phơi sáng và
+   // Film Exposure chung cả vùng mặt làm phần nắng/mái tóc cháy, mặt bệt sữa và lộ mảng theo viền vùng;
+   // chuyển sang Đèn bù sáng vừa phải (chỉ mở phần trong bóng theo từng điểm ảnh) và trả lại chút tương phản,
+   // giữ sắc da thay vì làm nhạt. Đèn bù quá mạnh cũng làm mặt phẳng, bệt (v128, đo trên ảnh thật).
+   // Các kiểu cứu sáng giữ mức mạnh đã duyệt (ưu tiên mở mặt hơn giữ khối).
+   const mixed=!rescue&&reliable&&deepBlend<.5?clamp((r.p90-r.p10-.25)/.15)*clamp((r.p90-.40)/.10):0;
+   if(mixed>0){p.toneExposure=(p.toneExposure||0)-Math.max(0,p.toneExposure||0)*.75*mixed;p.filmExp=(p.filmExp||0)*(1-.85*mixed);p.fill=clamp((p.fill||0)*(1-mixed)+clamp(.40+(1-r.mean/.40)*.3,.42,.62)*mixed,0,.85);p.contrast=clamp((p.contrast||0)+.07*mixed,-1,1);p.sat=(p.sat||0)*(1-mixed);}
    // Mở bóng làm giảm tương phản mắt/môi; trả lại độ rõ bằng Chi tiết RAY trong đúng vùng mặt, giảm theo nhiễu.
    if(reliable&&p.fill>.05)p.detail=clamp(.12+p.fill*.25,0,.32)*clamp(1-r.noise/Math.max(.025,r.mean)*3,.3,1);
    if(reliable){p.adjustRegionFeather=Math.min(p.adjustRegionFeather??.55,.5);region.adjustRegionFeather=p.adjustRegionFeather;}
@@ -291,9 +300,9 @@
   'soft-dream':[.34,.015,-.045,-.025,-.13,-.04,.025],moody:[.47,-.17,-.10,.14,-.12,.18,0],creative:[.47,-.015,-.09,.05,.09,.12,0]
  };
  const blendHex=(a,b,amount)=>'#'+[1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)*(1-amount)+parseInt(b.slice(i,i+2),16)*amount).toString(16).padStart(2,'0')).join('');
- function applyPalette(plan,a,style,variant){
+ function applyPalette(plan,a,style,variant,override=null){
   const base=PALETTE_INTENTS[style];if(!base)return plan;
-  const random=rng(plan.seed^parseInt(a.fingerprint||'0',16)^0x73fa51),profile=copy(base),directions=SCENE_DIRECTIONS[style],offset=(((plan.seed-Math.imul(variant+1,2654435761))>>>0)^parseInt(a.fingerprint||'0',16))>>>0,direction=directions[(variant+(style==='creative'?offset:0))%directions.length];
+  const random=rng(plan.seed^parseInt(a.fingerprint||'0',16)^0x73fa51),profile=copy(base),directions=SCENE_DIRECTIONS[style],offset=(((plan.seed-Math.imul(variant+1,2654435761))>>>0)^parseInt(a.fingerprint||'0',16))>>>0,direction=Array.isArray(override)&&override.length===11?override:directions[(variant+(style==='creative'?offset:0))%directions.length];
   const [name,skyColor,leafColor,landColor,lightColor,warmth,tintShift,backgroundEV,subjectEV,lightEV,contrastShift]=direction;
   profile.name=name;profile.sky[0]=skyColor;profile.sky[2]+=warmth*.75;profile.sky[3]+=tintShift*.65;profile.sky[6]+=contrastShift*.65;profile.land[0]=landColor;profile.land[2]+=warmth*.40;profile.land[3]+=tintShift*.35;
   const foliage=[leafColor,...FOLIAGE[style]];foliage[2]+=warmth*.26;foliage[3]+=tintShift*.20;foliage[6]+=contrastShift*.55;
@@ -306,8 +315,14 @@
   if(light){light.p.toneLocalColor=lightColor;light.p.toneLocalEV=clamp(lightEV*lightBudget*(.65+a.light.confidence*.35),0,.18);light.p.toneLocalColorAmount=clamp((.025+Math.abs(warmth)*.07)*lightBudget,.012,.065);light.p.adjustRegionRX=clamp((light.p.adjustRegionRX||.4)*[1,1.25,.8,1.10][variant%4],.12,.85);light.p.adjustRegionFeather=variant%2?.94:.84;light.reason='Ánh sáng '+name.toLowerCase()+' nối màu mây, cảnh và chủ thể; hướng theo sáng gốc, không thêm nguồn sáng ngược chiều tùy ý.';}
   const layerFor=(kind,z,values,label,subtract=null)=>{
    if(!z||z.confidence<.45||!z.p)return null;
-   const cloud=kind==='clouds',leaf=kind==='vegetation',[color,weight,temp,tint,split,sat,contrast,lift]=values,confidence=clamp(.72+z.confidence*.28),variation=.94+(random()-.5)*.09,colorBudget=clamp(1-Math.max(0,z.colorfulness-.22)*(leaf?1.10:.65),leaf?.50:.64,1),amount=clamp(weight*confidence*colorBudget*variation,cloud?.018:.12,cloud?.075:.75),channels=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16)/255),maxEV=(Math.max(...channels)-.5)*2*amount;
-   const localTemp=cloud?clamp(-totalTemp*.82+warmth*.018,-.17,.17):temp*confidence-(leaf?totalTemp*.40:0),localTint=cloud?clamp(-totalTint*.82+tintShift*.012,-.14,.14):tint*confidence-(leaf?totalTint*.35:0),gain=Math.max(0,localTemp*.212,-localTint*.13,-localTemp*.206),headroom=clamp((cloud?.025:.055)+gain*.55+Math.abs(split)*.045+Math.max(0,sat)*.16+z.highlightCoverage*.06,.025,.19),p={...copy(z.p),temp:localTemp,tint:localTint,split:split*confidence,sat:sat*colorBudget,contrast:contrast*(1-z.highlightCoverage*.2),lift:Math.max(0,lift||0),toneExposure:0,toneHighlights:-headroom,toneWhites:-clamp((cloud?.004:.010)+z.highlightCoverage*.025,.004,.04),toneLocalEnabled:true,toneLocalMode:'all',toneLocalEV:-Math.max(0,maxEV)-(cloud?.005:.025),toneLocalBrightness:0,toneLocalWarmth:0,toneLocalColor:color,toneLocalColorAmount:amount,toneLocalOpacity:1,toneLocalShow:false};
+   const cloud=kind==='clouds',leaf=kind==='vegetation',[color,weight,temp,tint,split,sat,contrast,lift]=values,confidence=clamp(.72+z.confidence*.28),variation=.94+(random()-.5)*.09,colorBudget=clamp(1-Math.max(0,z.colorfulness-.22)*(leaf?1.10:.65),leaf?.50:.64,1),
+    // Trời u ám/trắng mây gần như không có màu: đẩy mạnh một màu lên vùng trời ước lượng sẽ thành mảng hồng, lam
+    // hay tím ở mép mây và núi. Mức màu theo độ rực thật của vùng và lượng mây trắng trong đó (v128).
+    natural=kind==='sky'?clamp((z.colorfulness-.06)/.16,.12,1)*(1-clamp((z.highlightCoverage-.05)*1.6,0,.75)):kind==='land'?clamp((z.colorfulness-.04)/.14,.35,1):1,
+    // Vùng cảnh nền chỉ là ước lượng (thường cắt ngang tường, vỉa hè): màu đậm theo mép vùng đó thành vết loang.
+    amount=Math.min(clamp(weight*confidence*colorBudget*variation*natural,cloud?.018:.03,cloud?.075:.75),kind==='land'?.24:1),channels=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16)/255),maxEV=(Math.max(...channels)-.5)*2*amount;
+   const localTemp=cloud?clamp(-totalTemp*.82+warmth*.018,-.17,.17):temp*confidence-(leaf?totalTemp*.40:0),localTint=cloud?clamp(-totalTint*.82+tintShift*.012,-.14,.14):tint*confidence-(leaf?totalTint*.35:0),gain=Math.max(0,localTemp*.212,-localTint*.13,-localTemp*.206),headroom=clamp((cloud?.025:.055)+gain*.55+Math.abs(split)*.045+Math.max(0,sat)*.16+z.highlightCoverage*.06,.025,.19),p={...copy(z.p),temp:localTemp*(.35+.65*natural),tint:localTint*(.35+.65*natural),split:split*confidence*(.35+.65*natural),sat:sat*colorBudget,contrast:contrast*(1-z.highlightCoverage*.2)*(.4+.6*natural),lift:Math.max(0,lift||0),toneExposure:0,toneHighlights:-headroom,toneWhites:-clamp((cloud?.004:.010)+z.highlightCoverage*.025,.004,.04),toneLocalEnabled:true,toneLocalMode:'all',toneLocalEV:-Math.max(0,maxEV)-(cloud?.005:.025),toneLocalBrightness:0,toneLocalWarmth:0,toneLocalColor:color,toneLocalColorAmount:amount,toneLocalOpacity:1,toneLocalShow:false};
+   if(kind==='land')p.adjustRegionFeather=Math.max(Number(p.adjustRegionFeather)||0,.72);
    if(subtract?.p){const outside=copy(subtract.p);delete outside.adjustRegionStack;outside.adjustRegion='out';p.adjustRegionStack=[...(p.adjustRegionStack||[]),outside];}
    return makeComponent('palette-'+kind,label+' · '+name,'background',p,{source:'estimated',focus:copy(z.focus)},a.light,cloud?'Giữ mây gần trung tính, giảm ám màu nền phim và giữ chuyển sáng; chỉ lấy một phần sắc ánh sáng chung của cảnh.':leaf?'Cân sắc lá và độ đậm theo cùng bảng màu trời, mây, địa hình; giảm ám vàng từ nền phim, bảo vệ chủ thể và tóc.':'Phối '+label.toLowerCase()+' theo hướng chung '+name.toLowerCase()+', đo sáng và sắc độ riêng từ vùng ước lượng; bảo vệ da, tóc và kết cấu ảnh.');
   };
@@ -328,7 +343,7 @@
   subject.toneHighlights=+((subject.toneHighlights||0)-clamp(moved*.3,0,.10)).toFixed(5);depth.toneExposure=+((depth.toneExposure||0)-clamp(lead*.6,0,.12)).toFixed(5);
   if(finite(balance.toneShadows))balance.toneShadows=+(balance.toneShadows*(1-share*.4)).toFixed(5);
  }
- function upgradeComposition(plan,a,catalog,style,variant){
+ function upgradeComposition(plan,a,catalog,style,variant,direction=null){
   const t=INTENTS[style],dream=style==='soft-dream',creative=style==='creative',random=rng(plan.seed^parseInt(a.fingerprint||'0',16)^0x51f15e),jitter=random()-.5,desired=dream?{temp:.025,tint:.025,split:.015,contrast:-.015,sat:.025,lift:.02}:{...t},colorDistance=(l,r)=>MIX_KEYS.reduce((n,k)=>n+Math.abs((l[k]||0)-(r[k]||0))*(k==='temp'||k==='tint'?1.5:1),0);
   const explicit=catalog.filter(r=>MIX_KEYS.some(k=>Math.abs(Number(r.p?.[k])||0)>.001)&&Number(r.p?.sat||0)>-.55),safe=explicit.filter(r=>!dream||(Number(r.p?.contrast||0)>=-.18&&Number(r.p?.lift||0)<=.14&&Number(r.p?.sat||0)>=-.14)),available=safe.length?safe:explicit.length?explicit:catalog;
   const ranked=available.map(r=>({r,score:presetScore(r,desired,a)})).sort((l,r)=>l.score-r.score||l.r.id.localeCompare(r.r.id)),pool=ranked.slice(0,Math.min(ranked.length,creative?16:8)),primary=pool[Math.min(pool.length-1,variant===0?0:1+Math.floor(random()*Math.max(1,pool.length-1)))]?.r||catalog[0],chosen=[primary],weights=creative?[.49+jitter*.07,.30-jitter*.04,.21-jitter*.03]:[clamp(.61+jitter*.16+a.dynamicRange*.045,.52,.75),0];if(!creative)weights[1]=1-weights[0];
@@ -348,13 +363,119 @@
   const sceneEV=dream?clamp(Math.log2(.50/Math.max(.05,a.backgroundBrightness))*.12,-.07,.08):-clamp(t.depth*(.45+a.backgroundBrightness)+Math.max(0,a.backgroundBrightness-a.subjectBrightness)*.12,0,.18);
   depth.p=clean({...copy(a.region.p),adjustRegion:'out',toneExposure:sceneEV*(a.region.source==='estimated'?.45:1),toneShadows:clamp((.20-backgroundZone.mean)*.16,0,.035),toneHighlights:-clamp(a.clippedHighlights*.08,0,.025),sat:dream?0:-clamp(Math.max(0,a.colorfulness-.20)*.06,0,.025)});focusLight(balance.p,subject.p,depth.p,a);depth.reason=dream?'Tạo độ dịu bằng phân bổ sáng ở cảnh nền, giữ chi tiết cây, tóc và kiến trúc; không tự làm mờ ảnh.':'Cân sáng và sắc độ ngoài chủ thể theo độ chênh sáng, tạo chiều sâu mà không làm mờ nền.';
   const warm=style==='golden-hour'?1:dream?.35:creative?.50:.10,color=style==='golden-hour'?'#ffe3be':dream?'#fff3e9':creative&&variant%2?'#dceaff':'#fff2e2';
-  light.p=clean({...light.p,adjustRegionRX:dream?.62:light.p.adjustRegionRX,adjustRegionRY:dream?.50:light.p.adjustRegionRY,adjustRegionFeather:dream?.94:.86,toneExposure:0,temp:0,glow:0,nang:style==='golden-hour'?clamp(.045*lightBudget,0,.045):0,leak:creative&&variant>1?Math.min(light.p.leak||0,.025):0,toneLocalEnabled:true,toneLocalMode:'all',toneLocalEV:clamp((dream?.055:.035)+warm*.06,0,.14)*lightBudget*(.65+a.light.confidence*.35),toneLocalColor:color,toneLocalColorAmount:clamp((dream?.018:creative?.050:.025)*lightBudget,0,.05),toneLocalOpacity:1,toneLocalShow:false});if(light.p.nang>.001)light.p.nangManual=true;light.title=dream?'Ánh sáng mềm theo vùng':'Phối ánh sáng theo vùng';light.reason='Kết hợp ánh sáng màu cục bộ, hình vùng và hướng sáng nhận diện với bảng màu đã trộn; vùng và màu đều chỉnh được.';
+  light.p=clean({...light.p,adjustRegionRX:dream?.62:light.p.adjustRegionRX,adjustRegionRY:dream?.50:light.p.adjustRegionRY,adjustRegionFeather:dream?.94:.86,toneExposure:0,temp:0,glow:0,nang:style==='golden-hour'?clamp(.045*lightBudget,0,.045):0,leak:creative&&variant>1?Math.min(light.p.leak||0,.025):0,toneLocalEnabled:true,toneLocalMode:'all',toneLocalEV:clamp((dream?.055:.035)+warm*.06,0,.14)*lightBudget*(.65+a.light.confidence*.35),toneLocalColor:color,toneLocalColorAmount:clamp((dream?.018:creative?.050:.025)*lightBudget,0,.05),toneLocalOpacity:1,toneLocalShow:false});if(light.p.nang>.001)light.p.nangManual=true;if(light.p.leak>.001){const d=lightDirection(a);light.leak={x:d.x,y:d.y};}light.title=dream?'Ánh sáng mềm theo vùng':'Phối ánh sáng theo vùng';light.reason='Kết hợp ánh sáng màu cục bộ, hình vùng và hướng sáng nhận diện với bảng màu đã trộn; vùng và màu đều chỉnh được.';
   // Native grain has a visible minimum amplitude whenever it is enabled.
   // Clean/light styles must use exact zero, rather than a deceptively tiny value.
   const noise=Math.max(subjectZone.noise||0,...(a.recovery?.faces||[]).map(f=>f.noise)),detailBudget=clamp(1-noise*8,.25,1),grainBudget=({'auto-beauty':0,natural:0,cinematic:.035,'golden-hour':0,'vintage-film':.075,editorial:0,'soft-dream':0,moody:.035,creative:.040})[style]*clamp(1-a.texture*2.3,.30,1);
   texture.p=clean({seed:plan.seed,grain:grainBudget*(.85+random()*.15),glow:0,halation:dream?0:clamp((style==='vintage-film'?.035:style==='golden-hour'?.020:.008)*(1-a.clippedHighlights*3),0,.035),vignette:clamp(t.depth*.22*(1-a.clippedShadows*.5),0,.040),sharp:clamp((.030-a.texture*.10)*detailBudget,.008,.035),printClear:clamp((dream?.055:.040)*detailBudget,0,.055),...(style==='vintage-film'?{dust:Math.min(texture.p.dust||0,.008),ptex:.010}:{})});texture.title='Hoàn thiện chất ảnh';texture.reason='Một ngân sách hạt, độ trong và chi tiết chung sau phối màu/ánh sáng; không thừa hưởng làm mờ hoặc quang sai từ từng preset.';
   for(const c of plan.components){c.p=clean(c.p);c.targetIntent.baseline={p:copy(c.p),focus:copy(c.focus),sun:copy(c.sun),leak:copy(c.leak)};}
-  plan.basePreset={id:primary.id,name:primary.name||primary.names?.at(-1)||primary.id};plan.analysis.recovery=copy(a.recovery);return applyPalette(plan,a,style,variant);
+  plan.basePreset={id:primary.id,name:primary.name||primary.names?.at(-1)||primary.id};plan.analysis.recovery=copy(a.recovery);return applyPalette(plan,a,style,variant,direction);
+ }
+ // ===== Độc bản AI (v128) =====
+ // AI tự đọc ảnh (khóa sáng, nhiệt màu, sắc trời/cảnh/cây, hướng sáng, người và mặt) rồi chồng các công cụ RAY
+ // có sẵn: nền màu trộn từ preset, bảng màu theo vùng, đánh tối viền và hậu cảnh, đánh sáng theo hướng nắng,
+ // đèn mặt phía có sáng và điểm sáng quang học (không thêm hạt). Các phương án là các cách nhìn chọn theo chính ảnh;
+ // mọi lớp đều là lớp RAY thường nên tắt, sửa vùng, đổi màu hay xóa riêng được. Không có renderer riêng.
+ const SIGNATURE_LOOKS={
+  sun:{name:'Nắng tạc khối',base:'golden-hour',burn:.30,shade:'cool',dodge:.20,light:'#ffcf94',face:.12,accent:'sun',depth:0,contrast:.02},
+  cine:{name:'Điện ảnh khối sáng',base:'cinematic',burn:.38,shade:'teal',dodge:.15,light:'#ffc58a',face:.10,accent:'halation',depth:-.03,contrast:.03},
+  deep:{name:'Trầm sâu tách người',base:'moody',burn:.48,shade:'complement',dodge:.08,light:'#ffdcb8',face:.12,accent:'none',depth:-.06,contrast:.02},
+  airy:{name:'Trong trẻo ánh sáng',base:'soft-dream',burn:.10,shade:'pastel',dodge:.15,light:'#fff0e0',face:.08,accent:'glow',depth:0,contrast:0},
+  own:{name:'Màu riêng của ảnh',base:'creative',burn:.26,shade:'complement',dodge:.13,light:null,face:.10,accent:'auto',depth:-.02,contrast:.02}
+ };
+ const SIGNATURE_IDS=Object.keys(SIGNATURE_LOOKS);
+ const hexOf=rgb=>'#'+rgb.map(v=>Math.round(clamp(v)*255).toString(16).padStart(2,'0')).join('');
+ function hsl(h,s,l){h=((h%360)+360)%360;const c=(1-Math.abs(2*l-1))*s,x=c*(1-Math.abs((h/60)%2-1)),m=l-c/2,[r,g,b]=h<60?[c,x,0]:h<120?[x,c,0]:h<180?[0,c,x]:h<240?[0,x,c]:h<300?[x,0,c]:[c,0,x];return hexOf([r+m,g+m,b+m]);}
+ function hueOf(rgb){const [r,g,b]=rgb,mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;if(d<.02)return null;return(mx===r?((g-b)/d+6)%6:mx===g?(b-r)/d+2:(r-g)/d+4)*60;}
+ const hexHue=hex=>hueOf([1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255));
+ const mixHue=(from,to,t)=>{const d=((to-from+540)%360)-180;return(from+d*t+360)%360;};
+ // Màu trung bình một vùng dựng lại từ độ sáng, ám nóng (R−B) và ám tím (½(R+B)−G) đã đo trong phân tích.
+ function zoneHue(z){if(!z||!(z.confidence>.4)||!finite(z.mean))return null;const L=z.mean,w=z.warmCast||0,t=z.tintCast||0,b=L-.5702*w+.7152*t;return hueOf([b+w,b+w/2-t,b].map(v=>clamp(v)));}
+ const HUE_NAMES=[[12,'hồng đỏ'],[28,'san hô'],[42,'cam đào'],[55,'hổ phách'],[68,'vàng mật'],[95,'olive'],[135,'lá non'],[165,'ngọc lục'],[188,'ngọc'],[203,'lam ngọc'],[225,'lam trời'],[248,'lam sâu'],[278,'tím oải hương'],[308,'tím mận'],[338,'hồng'],[361,'hồng đỏ']];
+ const hueName=h=>HUE_NAMES.find(([limit])=>h<limit)[1];
+ // Hướng sáng: trời sáng trong khung đáng tin hơn tâm vùng sáng (áo trắng, tường sáng cũng kéo tâm đó).
+ function lightDirection(a){
+  const sky=a.palette?.sky,L=a.light||{x:.5,y:.1,confidence:0};let x=finite(L.x)?L.x:.5,y=finite(L.y)?L.y:.1,confidence=clamp(L.confidence);
+  if(sky&&sky.confidence>.45&&sky.coverage>.02&&sky.mean>.45&&sky.focus){x=sky.focus.cx;y=Math.max(0,sky.focus.cy-sky.focus.ry*.5);confidence=Math.max(confidence,.5);}
+  let dx=x-.5,dy=y-.5;if(confidence<.2||Math.hypot(dx,dy)<.08){dx=-.3;dy=-.6;confidence=Math.min(confidence,.2);}
+  const n=Math.hypot(dx,dy)||1;dx/=n;dy/=n;return{dx,dy,x:clamp(.5+dx*.5),y:clamp(.5+dy*.5),confidence,sky:!!sky&&sky.confidence>.45};
+ }
+ // Bảng màu riêng: lấy sắc thật của trời, cảnh và cây trong ảnh rồi dựng phối bổ túc lệch / tương đồng / tam sắc.
+ function ownDirection(a,inner){
+  const zones=a.palette||{},sky=zoneHue(zones.sky),leaf=zoneHue(zones.vegetation),land=zoneHue(zones.terrain||zones.land),mode=inner%3,shift=((inner>>>3)%5-2)*6;
+  const base=land??leaf??sky??(finite(a.dominantHue)?a.dominantHue*30+15:30);
+  let skyH,landH,leafH,lightH;
+  if(mode===0){skyH=mixHue(sky??205,base+180,.35)+shift;landH=base+shift;leafH=leaf!=null?mixHue(leaf,skyH,.25):110;lightH=mixHue(38,base,.25);}
+  else if(mode===1){skyH=sky!=null?mixHue(sky,base,.45):base+25;landH=base-10+shift;leafH=leaf!=null?mixHue(leaf,base,.35):base+35;lightH=mixHue(base,40,.5);}
+  else{skyH=sky??base+120;landH=base+shift;leafH=leaf!=null?mixHue(leaf,base+240,.3):base+240;lightH=mixHue(base,40,.6);}
+  skyH=(skyH+360)%360;landH=(landH+360)%360;leafH=(leafH+360)%360;lightH=(lightH+360)%360;
+  // Giữ trời và lá trong vùng sắc còn tự nhiên: trời không ngả lục, lá không ngả tím/hồng.
+  if(skyH>70&&skyH<150)skyH=skyH<110?55:170;else if(skyH>285)skyH=skyH<325?280:15;if(leafH<65||leafH>175)leafH=leafH>175&&leafH<270?170:70;
+  const name=hueName(skyH).replace(/^./,c=>c.toUpperCase())+' & '+hueName(landH),warmth=clamp(Math.cos((lightH-40)*Math.PI/180)*.12,-.08,.12);
+  return[name,hsl(skyH,.55,.72),hsl(leafH,.40,.62),hsl(landH,.50,.70),hsl(lightH,.75,.86),warmth,0,-.05,.05,.09,.05];
+ }
+ function pickLooks(a,seed,n,forced){
+  const key=Number(a.mean)||0,people=a.region?.source!=='estimated',dir=lightDirection(a),lead=Math.max(0,(a.backgroundBrightness||0)-(a.subjectBrightness||0)),random=rng((seed>>>0)^parseInt(a.fingerprint||'0',16)^0x51a7);
+  const score={sun:.45+dir.confidence*.45+(dir.sky?.2:0)-(key<.22?.6:0)-(a.clippedHighlights>.08?.2:0),cine:.62+(people?.15:0),deep:.38+clamp((.48-key)*1.4,0,.45)+clamp(lead*1.5,0,.35)-(key>.62?.5:0),airy:.30+clamp((key-.42)*1.8,0,.55)-clamp((a.colorfulness||0)-.28,0,.3)-(key<.30?.5:0),own:.66};
+  for(const id of SIGNATURE_IDS)score[id]+=(random()-.5)*.16;
+  let list=SIGNATURE_IDS.slice().sort((l,r)=>score[r]-score[l]||l.localeCompare(r)).slice(0,n);if(!list.includes('own'))list[list.length-1]='own';
+  if(forced&&SIGNATURE_LOOKS[forced])list=[forced,...list.filter(id=>id!==forced)].slice(0,n);
+  return list;
+ }
+ function signatureColors(id,direction){
+  const look=SIGNATURE_LOOKS[id],light=look.light||direction?.[4]||'#ffe2c2',lh=hexHue(light)??40;
+  const shadow=look.shade==='cool'?'#5d7fae':look.shade==='teal'?'#3f8c8f':look.shade==='pastel'?hsl(lh+180,.35,.78):hsl(lh+195,.45,.42);
+  return{light,shadow};
+ }
+ function sculpt(plan,a,id,inner,colors){
+  const look=SIGNATURE_LOOKS[id],random=rng(inner^parseInt(a.fingerprint||'0',16)^0x2b9d),f=a.region,people=f.source!=='estimated',dir=lightDirection(a),s=f.focus||{cx:.5,cy:.5,rx:.3,ry:.4},key=Number(a.mean)||0;
+  const lightBudget=clamp(1-a.clippedHighlights*2.4-a.highlights*.5,.25,1),darkBudget=clamp(1-a.clippedShadows*2.2-Math.max(0,.18-key)*2.5,.3,1),jitter=random()-.5,comps=plan.components,sun={x:dir.x,y:dir.y,confidence:dir.confidence};
+  const local={toneLocalEnabled:true,toneLocalShape:'ellipse',toneLocalOpacity:1,toneLocalShow:false};
+  const before=test=>{const index=comps.findIndex(test);return index<0?comps.length:index;},finish=c=>c.id==='texture'||c.id==='clarity';
+  // 1) Đánh tối viền và hậu cảnh, lệch về phía ngược hướng sáng; người được loại khỏi lớp này (mép mềm).
+  const burnFocus={cx:clamp((people?s.cx:.5)+dir.dx*.10),cy:clamp((people?s.cy-s.ry*.15:.5)+dir.dy*.08),rx:clamp((people?s.rx*1.5:.30)+.20,.36,.78),ry:clamp((people?s.ry*1.3:.34)+.18,.40,.80)};
+  const burn={...local,...(people?{...copy(f.p),adjustRegion:'out',adjustRegionFeather:Math.max(.6,Number(f.p?.adjustRegionFeather)||0)}:{}),toneLocalMode:'out',toneLocalFeather:.96,toneLocalEV:-clamp(look.burn*darkBudget*(1+jitter*.15),0,.6),toneLocalColor:colors.shadow,toneLocalColorAmount:clamp(.03+look.burn*.12,0,.10)};
+  // 2) Đánh sáng: một vùng sáng mềm trên chủ thể, lệch về phía có nắng, mang màu ánh sáng của phương án.
+  const poolFocus=people?{cx:clamp(s.cx+dir.dx*s.rx*.35),cy:clamp(s.cy-s.ry*.30+dir.dy*s.ry*.15),rx:clamp(s.rx*1.05,.12,.6),ry:clamp(s.ry*.85,.14,.6)}:{cx:clamp(.5+dir.dx*.12),cy:clamp(.48+dir.dy*.10),rx:.42,ry:.40};
+  const pool={...local,toneLocalMode:'in',toneLocalFeather:.95,toneLocalEV:clamp(look.dodge*lightBudget*(1+jitter*.2),0,.30),toneLocalColor:colors.light,toneLocalColorAmount:clamp(.03+look.dodge*.20,0,.09)};
+  const sculpted=[makeComponent('sculpt-burn','Đánh tối viền & hậu cảnh','background',burn,{source:people?f.source:'estimated',focus:burnFocus},sun,'Hạ sáng viền ảnh và hậu cảnh, nặng hơn ở phía ngược hướng sáng, nhuộm nhẹ màu bóng của phương án; vùng người được loại ra để không bị tối.'),
+   makeComponent('sculpt-light','Đánh sáng theo hướng nắng','light',pool,{source:people?f.source:'estimated',focus:poolFocus},sun,'Vùng sáng mềm trên chủ thể, lệch về phía có nắng đo được, mang màu ánh sáng của phương án để tạo khối.')];
+  comps.splice(before(c=>c.id.startsWith('face-')||finish(c)),0,...sculpted);
+  // 3) Đèn mặt phía có sáng: chỉ trong vùng mặt đã nhận diện, chừa khoảng trống kênh màu của da.
+  const keys=[];(a.recovery?.faces||[]).forEach((r,index)=>{
+   if(!(r.confidence>.7)||!r.focus)return;const F=r.focus,headroom=clamp((.86-(r.channelP95??r.p90??.5))/.30);if(headroom<.05)return;
+   const region=r.region?copy(r.region):{adjustRegion:'in',adjustRegionShape:'ellipse',adjustRegionX:F.cx,adjustRegionY:F.cy,adjustRegionRX:F.rx,adjustRegionRY:F.ry,adjustRegionAngle:0};
+   const p={...region,adjustRegionFeather:Math.min(.6,(Number(region.adjustRegionFeather)||.5)+.1),...local,toneLocalMode:'in',toneLocalFeather:.92,toneLocalEV:clamp(look.face*headroom,0,.18),toneLocalColor:colors.light,toneLocalColorAmount:.025};
+   keys.push(makeComponent('face-key-'+index,'Đèn mặt phía sáng '+(index+1),'skin',p,{source:'face',focus:{cx:clamp(F.cx+dir.dx*F.rx*.40),cy:clamp(F.cy+dir.dy*F.ry*.25),rx:clamp(F.rx*.95,.01,1),ry:clamp(F.ry*1.1,.01,1)}},sun,'Đèn chính nhẹ trên nửa mặt phía có sáng, theo hướng sáng của ảnh; giới hạn trong vùng mặt và giữ khoảng trống màu da.'));
+  });
+  // 4) Điểm sáng quang học tại nguồn sáng: nắng, quầng sáng hoặc ánh mơ, tùy phương án và ảnh.
+  let accent=look.accent;if(accent==='auto')accent=dir.confidence>.35&&dir.sky?'sun':'halation';
+  const optics={};if(accent==='sun'&&dir.dy<-.2&&lightBudget>.4){optics.nang=clamp(.05*lightBudget*(.7+dir.confidence*.5),0,.065);optics.nangSat=1.1;optics.halation=.018;}
+  else if(accent==='halation'){optics.halation=clamp(.045*lightBudget,0,.05);optics.glow=.012;}else if(accent==='glow'){optics.glow=clamp(.06*lightBudget,0,.07);optics.halation=.008;}
+  const extra=[...keys];if(Object.keys(optics).length)extra.push(makeComponent('accent-light','Điểm sáng quang học','light',optics,null,sun,'Hiệu ứng quang học RAY đặt tại hướng sáng của ảnh; mức giảm theo vùng sáng đã cháy.'));
+  comps.splice(before(finish),0,...extra);
+  // 5) Nhấn chiều sâu theo phương án. Bảng màu sắc nét không thêm hạt (giữ nguyên tắc chung của các kiểu phối màu).
+  const depth=comps.find(c=>c.id==='depth'),balance=comps.find(c=>c.id==='balance'),texture=comps.find(c=>c.id==='texture');
+  if(depth&&look.depth)depth.p.toneExposure=clamp((depth.p.toneExposure||0)+look.depth*(people?1:.5),-.4,.2);
+  if(balance&&look.contrast)balance.p.contrast=clamp((balance.p.contrast||0)+look.contrast,-.1,.15);
+  // Lọt sáng ngẫu nhiên của nền Creative dễ thành vết loang; Độc bản dùng điểm sáng quang học đặt theo hướng sáng.
+  const glowLayer=comps.find(c=>c.id==='light');if(glowLayer&&glowLayer.p.leak>0){glowLayer.p.leak=0;delete glowLayer.p.leakManual;}
+  // Viền tối đã do lớp Đánh tối đảm nhận; giữ vignette native rất nhẹ để không cộng dồn.
+  if(texture)texture.p.vignette=Math.min(texture.p.vignette||0,.02);
+  for(const c of comps){c.p=clean(c.p);c.targetIntent.baseline={p:copy(c.p),focus:copy(c.focus),sun:copy(c.sun),leak:copy(c.leak)};}
+  return plan;
+ }
+ function signature(analysis,{seed=1,count=4,presets=[],keepNeutralComponents=false}={}){
+  // Hạt của từng phương án mang mã cách nhìn (bit 28–30) để mở lại hay áp công thức sang ảnh khác giữ đúng cách nhìn đó.
+  const a=analysis,n=Math.round(clamp(count,3,5)),s=seed>>>0,tagged=s>=0x80000000,forced=tagged?SIGNATURE_IDS[((s>>>28)&7)%SIGNATURE_IDS.length]:null,looks=pickLooks(a,s,n,forced);
+  return looks.map((id,variant)=>{
+   const look=SIGNATURE_LOOKS[id],inner=tagged&&variant===0?s&0x0fffffff:(Math.imul((s&0x0fffffff)+variant+1,2654435761)>>>4)&0x0fffffff,direction=id==='own'?ownDirection(a,inner):null;
+   const generated=generate(a,{style:look.base,seed:inner,count:3,presets,keepNeutralComponents,directions:direction?[direction]:null}),plan=copy(generated[inner%generated.length]);
+   const planSeed=(0x80000000|(SIGNATURE_IDS.indexOf(id)<<28)|inner)>>>0,palette=String(plan.title||'').split(' · ').slice(1).join(' · ');
+   Object.assign(plan,{id:'ray-ai-'+a.fingerprint+'-signature-'+planSeed,style:'signature',seed:planSeed,title:'Độc bản AI · '+look.name+(palette?' · '+palette:'')});
+   sculpt(plan,a,id,inner,signatureColors(id,direction));
+   return a.empty?scale(plan,0):plan;
+  });
  }
  function filmRecovery(analysis,{seed=1,count=4,presets=[],keepNeutralComponents=false}={}){
   // Recovery and film grading stay separate native layers. Reuse the proven
@@ -389,9 +510,10 @@
    return a.empty?scale(result,0):result;
   });
  }
- function generate(analysis,{style='auto-beauty',seed=1,count=4,presets=[],keepNeutralComponents=false}={}){
+ function generate(analysis,{style='auto-beauty',seed=1,count=4,presets=[],keepNeutralComponents=false,directions=null}={}){
   if(!analysis||analysis.version!==1||!finite(analysis.mean))throw Error('Cần phân tích ảnh trước khi tự phối.');
   if(style==='film-recovery')return filmRecovery(analysis,{seed,count,presets,keepNeutralComponents});
+  if(style==='signature')return signature(analysis,{seed,count,presets,keepNeutralComponents});
   if(!INTENTS[style])throw Error('Phong cách AI Composer không hợp lệ.');
   const a=analysis,n=Math.round(clamp(count,3,5)),start=seed>>>0,t=INTENTS[style],random=rng(start^parseInt(a.fingerprint||'0',16)),catalog=(Array.isArray(presets)?presets:[]).filter(r=>r&&typeof r.id==='string'&&r.p&&typeof r.p==='object');if(!catalog.length)catalog.push({id:'goc',name:'Gốc',p:{}});
   const creative=style==='creative',backlight=rescueStyle(style),candidateTarget={...t,temp:t.temp-clamp(a.warmCast||0,-.4,.4)*.20,tint:t.tint-clamp(a.tintCast||0,-.3,.3)*.25};
@@ -481,7 +603,7 @@
    }
    if(backlight){const index=components.findIndex(c=>c.id==='texture'),last=components.splice(index,1)[0];components.push(last);for(let i=components.length-1;i>=0;i--)if(!keepNeutralComponents&&!EFFECTS.some(k=>Math.abs(Number(components[i].p[k])||0)>.001))components.splice(i,1);}
    const name=styles.find(s=>s.id===style).name,title=name+' · '+(backlight?profile.name:['Cân bằng','Ánh sáng','Sắc độ','Chất phim','Khám phá'][variant]);
-   const plan={version:1,id:'ray-ai-'+a.fingerprint+'-'+style+'-'+localSeed,style,seed:localSeed,title,basePreset:backlight?{id:'goc',name:'Công cụ vùng RAY'}:{id:preset.id,name:preset.name||preset.names?.at(-1)||preset.id},analysis:{...summary(a),...(backlight&&a.recovery?{recovery:copy(a.recovery)}:{})},components};plans.push(relightPeople(backlight?plan:upgradeComposition(plan,a,catalog,style,variant),a,variant));
+   const plan={version:1,id:'ray-ai-'+a.fingerprint+'-'+style+'-'+localSeed,style,seed:localSeed,title,basePreset:backlight?{id:'goc',name:'Công cụ vùng RAY'}:{id:preset.id,name:preset.name||preset.names?.at(-1)||preset.id},analysis:{...summary(a),...(backlight&&a.recovery?{recovery:copy(a.recovery)}:{})},components};plans.push(relightPeople(backlight?plan:upgradeComposition(plan,a,catalog,style,variant,Array.isArray(directions)?directions[variant%directions.length]:null),a,variant));
   }
   return a.empty?plans.map(plan=>scale(plan,0)):plans;
  }
