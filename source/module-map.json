@@ -899,6 +899,7 @@
       "sourceFiles": [
         "dist/sw.js",
         "dist/manifest.webmanifest",
+        "dist/manifest-gon-mau.webmanifest",
         "dist/video-range.js"
       ],
       "generatedOutputs": [],
