@@ -56,7 +56,9 @@
   };
   bodyAiEngine=engine;
   // The legacy scan catches detector errors. Preserve their cause for the body pane.
-  if(typeof bodyAiDetect==='function'){const detect=bodyAiDetect;bodyAiDetect=async function(input,id){const image=source;try{const result=await detect(input,id);if(image===source&&id===BODY_AI.job&&result.errors?.includes('pose'))recognition.message=cache?.failure(result.errorDetails?.pose||'Không tải được AI cơ thể',graphics())||'Chưa tải được AI cơ thể.';return result;}catch(error){if(image===source&&id===BODY_AI.job)recognition.message=cache?.failure(error,graphics())||String(error.message||error);throw error;}};}
+  // Trung tâm nhận diện dùng chung (v129): tư thế, mặt và vùng người của ảnh này chỉ quét một lần cho mọi công cụ.
+  const viaHub=async(input,id,detect)=>{const hub=window.RayVision,image=source;if(hub?.ensure&&image)try{const out=await hub.ensure(image,['segment','face','pose'],{light:document.body.dataset.lightPreview==='true',retry:true,notify:message=>{if(id===BODY_AI.job)bodyAiMessage(message);}});if(!out.errors.includes('pose')||!out.errors.includes('face'))return hub.bodyResult(out);}catch{/* Đường cũ. */}return detect(input,id);};
+  if(typeof bodyAiDetect==='function'){const detect=bodyAiDetect;bodyAiDetect=async function(input,id){const image=source;try{const result=await viaHub(input,id,detect);if(image===source&&id===BODY_AI.job&&result.errors?.includes('pose'))recognition.message=cache?.failure(result.errorDetails?.pose||'Không tải được AI cơ thể',graphics())||'Chưa tải được AI cơ thể.';return result;}catch(error){if(image===source&&id===BODY_AI.job)recognition.message=cache?.failure(error,graphics())||String(error.message||error);throw error;}};}
   if(typeof bodyAiMessage==='function'){const message=bodyAiMessage;bodyAiMessage=function(value){if(recognition.image===source&&recognition.phase==='scanning'){
     if(recognition.message&&/Chưa chạy được AI/.test(value))value=recognition.message;
     const status=$('ray62OverallStatus');if(status&&$('bodyBox').dataset.bodyMode==='body')status.textContent=value;

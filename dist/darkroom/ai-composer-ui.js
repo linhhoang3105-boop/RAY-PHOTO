@@ -47,6 +47,9 @@
  }
  function imageData(image,edge=256){const c=make(),k=Math.min(1,edge/Math.max(image.width,image.height));c.width=Math.max(1,Math.round(image.width*k));c.height=Math.max(1,Math.round(image.height*k));try{c.getContext('2d').drawImage(image,0,0,c.width,c.height);const im=c.getContext('2d').getImageData(0,0,c.width,c.height);return{data:im.data,width:c.width,height:c.height};}finally{c.width=c.height=0;}}
  async function recognize(image,notify){
+  // Trung tâm nhận diện dùng chung (v129): dùng lại mặt và vùng người đã quét cho ảnh này; Composer giữ bản đồ ≤512 px.
+  const hub=window.RayVision;
+  if(hub?.ensure)try{const out=await hub.ensure(image,['segment','face'],{light:document.body.dataset.lightPreview==='true',notify});if(out.maps||out.faces.length)return{...out,maps:hub.resampleMaps(out.maps,512)};}catch{/* Đường cũ. */}
   const c=make(),k=Math.min(1,512/Math.max(image.width,image.height));c.width=Math.max(2,Math.round(image.width*k));c.height=Math.max(2,Math.round(image.height*k));let engine;const resume=window.RayPreview?.pause?.();
   try{c.getContext('2d').drawImage(image,0,0,c.width,c.height);engine=await RayBeautyRuntime.engine({...BEAUTY_ASSETS,kinds:['segment','face'],refineHeads:false});return await engine.detect(c,notify);}
   finally{await engine?.close?.();c.width=c.height=0;resume?.();}

@@ -133,6 +133,10 @@
       "type": "classic"
     },
     {
+      "path": "dist/darkroom/vision-hub.js",
+      "type": "classic"
+    },
+    {
       "path": "dist/darkroom/brows.js",
       "type": "classic"
     },
@@ -558,7 +562,8 @@
         "source/editor/makeup/21-skin-smoothing.js",
         "source/editor/makeup/22-makeup-render.js",
         "source/editor/makeup/23-controls-recognition.js",
-        "dist/darkroom/beauty-runtime.js"
+        "dist/darkroom/beauty-runtime.js",
+        "dist/darkroom/vision-hub.js"
       ],
       "generatedOutputs": [],
       "dependencies": [

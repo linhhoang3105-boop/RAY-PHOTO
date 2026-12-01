@@ -149,8 +149,13 @@ async function engine(assets,loadLibrary=url=>import(url)){
   }
   return {async close(){for(const kind of Object.keys(tasks))await release(kind);},async detect(image,notify){
     const output={maps:null,faces:[],instances:[],errors:[],reasons:[],warnings:[]},kinds=assets.kinds||(assets.hair?["segment","hair","face","pose"]:["segment","face","pose"]);let semantic=null;
+    // Kết quả đã có của cùng ảnh (trung tâm nhận diện dùng chung): lượt sau chỉ chạy phần còn thiếu, không mở lại mô hình cũ.
+    const prior=assets.prior||null;
+    if(prior?.maps){const m=prior.maps;output.maps={width:m.width,height:m.height,skin:Uint8Array.from(m.skin),hair:Uint8Array.from(m.hair),foreground:Uint8Array.from(m.foreground)};}
+    if(prior?.semantic){const s=prior.semantic;semantic={skin:Uint8Array.from(s.skin),hair:Uint8Array.from(s.hair),other:Uint8Array.from(s.other)};}
+    if(Array.isArray(prior?.faces))output.faces=prior.faces.map(face=>face.map(p=>({...p})));
     for(const kind of kinds){
-      if(kind === "pose"&&(!output.maps||output.faces.length<2))continue;
+      if(kind === "pose"&&!assets.poseAlways&&(!output.maps||output.faces.length<2))continue;
       if(kind === "hair"&&(!output.maps||!assets.hair))continue;
       for(let attempt=0;attempt<2;attempt++)try{
         const model=await task(kind,notify);
@@ -191,6 +196,7 @@ async function engine(assets,loadLibrary=url=>import(url)){
           // tách da/tóc (đã có), chia mỗi điểm ảnh cho người có mốc cơ thể gần nhất.
           const result=model.detect(image);let poses;
           try{poses=(result.landmarks||[]).map(points=>points.map(q=>({...q})));}finally{if(result.close)result.close();}
+          output.poses=poses;if(!output.maps){break;}
           const m=output.maps,s=Math.min(1,256/Math.max(m.width,m.height)),width=Math.max(2,Math.round(m.width*s)),height=Math.max(2,Math.round(m.height*s)),all=new Uint8Array(width*height);
           for(let y=0;y<height;y++)for(let x=0;x<width;x++)all[y*width+x]=m.foreground[Math.min(m.height-1,Math.floor((y+.5)*m.height/height))*m.width+Math.min(m.width-1,Math.floor((x+.5)*m.width/width))];
           const splitPeople=(all,W,H,poses)=>{if(poses.length<2)return poses.map(()=>all);const s=Math.min(1,256/Math.max(W,H)),GW=Math.max(1,Math.round(W*s)),GH=Math.max(1,Math.round(H*s)),owner=new Uint8Array(GW*GH),aspect=W/H;for(let gy=0;gy<GH;gy++)for(let gx=0;gx<GW;gx++){const u=(gx+.5)/GW,v=(gy+.5)/GH;let best=0,bd=Infinity;for(let k=0;k<poses.length;k++)for(const q of poses[k]){if(!Number.isFinite(q?.x)||!Number.isFinite(q?.y))continue;const dx=(u-q.x)*aspect,dy=v-q.y,d=dx*dx+dy*dy;if(d<bd){bd=d;best=k;}}owner[gy*GW+gx]=best;}const masks=poses.map(()=>new Uint8Array(all.length));for(let y=0;y<H;y++){const row=Math.min(GH-1,Math.floor(y*GH/H))*GW;for(let x=0;x<W;x++){const i=y*W+x;if(all[i])masks[owner[row+Math.min(GW-1,Math.floor(x*GW/W))]][i]=all[i];}}return masks;};
@@ -227,9 +233,10 @@ async function engine(assets,loadLibrary=url=>import(url)){
         break;
       }finally{await release(kind);}
     }
-    if(output.maps&&assets.hair&&kinds.includes('hair')&&kinds.includes('face')&&assets.refineHeads!==false)await refineHeads(image,output,notify);
+    if(output.maps&&assets.hair&&kinds.includes('hair')&&(kinds.includes('face')||Array.isArray(prior?.faces))&&assets.refineHeads!==false)await refineHeads(image,output,notify);
+    if(semantic)output.semantic=semantic;
     const primary=kinds.filter(kind=>kind==="segment"||kind==="face");
-    if(primary.length?primary.every(kind=>output.errors.includes(kind)):!output.maps&&!output.faces.length)throw new Error("Không khởi chạy được AI làm đẹp ("+output.reasons.join("; ")+")");
+    if(primary.length?primary.every(kind=>output.errors.includes(kind)):!output.maps&&!output.faces.length&&!output.poses?.length)throw new Error("Không khởi chạy được AI làm đẹp ("+output.reasons.join("; ")+")");
     return output;
   }};
 }
@@ -248,6 +255,10 @@ async function engine(assets,loadLibrary=url=>import(url)){
    let reduced=null;
    try{
     if(light&&Math.max(input.width,input.height)>768){const ratio=768/Math.max(input.width,input.height);reduced=document.createElement('canvas');reduced.width=Math.max(2,Math.round(input.width*ratio));reduced.height=Math.max(2,Math.round(input.height*ratio));reduced.getContext('2d').drawImage(input,0,0,reduced.width,reduced.height);}
+    // Trung tâm nhận diện dùng chung: ảnh này đã được quét (Chỉnh dáng, AI Composer, lần trước) thì dùng lại;
+    // phần thiếu chạy một lượt, phần còn lại chạy nền. Bấm quét lại chỉ thử lại phần từng lỗi.
+    const hub=window.RayVision;
+    if(hub?.ensure&&source)try{const found=await hub.ensure(source,BEAUTY_ASSETS.kinds,{light,retry:true,notify:message=>{if(id===BEAUTY.job)beautyMessage(message);}});if(found.maps||found.faces.length||!BEAUTY_ASSETS.kinds.includes('segment'))return found;}catch{/* Đường nhận diện cũ vẫn dùng được. */}
     return await detect(reduced||input,id);
    }finally{
     if(reduced)reduced.width=reduced.height=0;

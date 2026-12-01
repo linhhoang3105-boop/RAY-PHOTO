@@ -113,7 +113,7 @@ async function rayOpenForRay(image,input=null,options={}){
  if(rayDocumentMode)rayShowSection(['ai','looks','makeup'].includes(options.section)?options.section:'ai');
  if(epoch!==rayOpenEpoch||!state.img)return false;
  options.onReady?.();updateFit();scheduleRender();
- if(!input&&options.autoDetect!==false)await detectFaces();return epoch===rayOpenEpoch;
+ if(!input&&options.autoDetect!==false&&!rayRestoreRecognition(loaded))await detectFaces();return epoch===rayOpenEpoch;
 }
 function rayCancelEditing(){
  window.RayMakeup?.resetPreviewCache?.();

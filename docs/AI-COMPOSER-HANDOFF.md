@@ -89,3 +89,17 @@ Các sửa chung trong v128:
 - **Lớp Cảnh nền:** màu tối đa 0,24, mép vùng ≥ 0,72, vì vùng này chỉ là ước lượng và hay cắt ngang tường hay vỉa hè.
 - **Lọt sáng của Creative:** đặt ở mép khung phía có sáng.
 - **Mặt nửa nắng nửa bóng ở các kiểu phối màu:** giảm phơi sáng và Film Exposure, dùng Đèn bù sáng vừa phải kèm một chút tương phản. Các kiểu cứu sáng giữ mức đã duyệt.
+
+## Nhận diện dùng chung và cảnh người thành bóng — v129
+
+**Nhận diện.** `recognize()` của Composer gọi `RayVision.ensure(source,['segment','face'])`, nên dùng lại kết quả đã quét cho ảnh này ở Makeup hay Chỉnh dáng. Bản đồ được thu về ≤512 px để `refineRecognition` vẫn nhận (giới hạn 1M điểm ảnh). Nếu trung tâm lỗi, Composer quay về engine riêng như cũ.
+
+**Người ngược sáng thành bóng.** Áp cho các kiểu không cứu sáng, gồm Độc bản, khi: vùng người do AI xác định; mặt tối sâu (`severe`); p90 của người < 0,16; p90 hậu cảnh > 0,55–0,75.
+- Lớp `subject` nhận Tone cục bộ hình elip chế độ `in` quanh mặt và vai, nhạt dần xuống thân. Mức nâng theo log2 độ sáng đích 0,12 so với độ sáng thân, tối đa 0,85 EV × 1,15.
+- Phơi sáng đều của lớp giảm một nửa; giảm màu −0,2; cân xanh lá theo `tintCast` của mặt.
+- `face-0` bị giới hạn ở mức sáng của thân cộng 0,6 EV; Đèn bù của `face-shadow-*` giảm 60%.
+- Độc bản đổi điểm sáng "nắng" thành quầng sáng trong cảnh này.
+
+**Sương.** Độc bản tự thêm `dehaze` cho lớp `depth` (hậu cảnh) và lớp `clarity` khi độ sương ≥ 0,15. Độ sương dùng cùng công thức `darkMean`/`chroma` của kiểu cứu sáng.
+
+Các kiểu cứu sáng giữ công thức đã duyệt.

@@ -76,3 +76,20 @@ test('signature layers render through the native engine: corners darken, the sub
  assert.ok(mean(70,70,90,100,d)>=mean(70,70,90,100,f.data)-1,'subject body is not darkened');
  assert.deepEqual(Buffer.from(ctx.getImageData(0,0,f.W,f.H).data),before,'source pixels unchanged');
 });
+
+test('a dusk silhouette is lit like a soft fill from the camera: no pasted face, falloff over the body, no overhead sun beam',()=>{
+ // Cả người tối trước trời hoàng hôn sáng: mặt và thân đều gần đen.
+ const W=160,H=120,data=new Uint8ClampedArray(W*H*4),fw=40,fh=30,foreground=new Uint8Array(fw*fh),skin=new Uint8Array(fw*fh);
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){const u=x/W,v=y/H,person=Math.abs(u-.5)<.14&&v>.28,face=Math.abs(u-.5)<.06&&v>.34&&v<.52,t=(x+y)%4<2?-2:2;let c=v<.55?[225,200,185]:[18,18,22];if(person)c=[12,11,10];if(face)c=[24,17,14];data.set([...c.map(n=>Math.max(0,n+t)),255],(y*W+x)*4);}
+ for(let y=0;y<fh;y++)for(let x=0;x<fw;x++){const u=(x+.5)/fw,v=(y+.5)/fh;foreground[y*fw+x]=Math.abs(u-.5)<.14&&v>.28?255:0;skin[y*fw+x]=Math.abs(u-.5)<.06&&v>.34&&v<.52?255:0;}
+ const a=Core.analyze(data,W,H,{maps:{width:fw,height:fh,foreground,skin},faces:[[{x:.44,y:.34},{x:.56,y:.34},{x:.56,y:.52},{x:.44,y:.52}]]});
+ assert.ok(a.recovery.faces[0].mean<.12&&a.recovery.zones.subject.p90<.16,'fixture is a silhouette');
+ for(const p of Core.generate(a,{style:'signature',seed:5,presets})){
+  const body=component(p,'subject'),face=component(p,'face-0');assert.ok(body&&face);
+  assert.equal(body.p.toneLocalEnabled,true);assert.equal(body.p.toneLocalMode,'in');assert.ok(body.p.toneLocalEV>.2,'soft fill around face and shoulders: '+body.p.toneLocalEV);assert.ok(body.focus.cy>a.recovery.faces[0].focus.cy,'fill centred below the face, fading down the body');
+  assert.ok(face.p.toneExposure<=(body.p.toneExposure||0)+body.p.toneLocalEV+.61,'face stays within ~0.6 EV of the lit body: '+face.p.toneExposure);
+  assert.ok((body.p.sat||0)<0,'near-black film shadows are calmed instead of turning olive');
+  const accent=component(p,'accent-light');assert.ok(!accent||!accent.p.nang,'no overhead sun beam on a dusk sky');
+ }
+ const rescue=Core.generate(a,{style:'restore-detail',seed:5,presets})[0];assert.ok(!component(rescue,'subject')?.p.toneLocalEnabled,'approved rescue styles keep their own recipe');
+});

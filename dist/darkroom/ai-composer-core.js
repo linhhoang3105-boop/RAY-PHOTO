@@ -171,10 +171,22 @@
   const clothing=a.recovery?.zones?.clothing,diffuse=Math.max(...active.map(v=>v.diffuse)),coat=rescue&&a.recovery?.personGuided===true&&clothing&&clothing.mean>.07&&clothing.p90<.32&&clothing.highlightCoverage<.004&&clothing.mean<Math.max(...active.map(v=>v.r.mean))*.65?diffuse:0;
   const whiteAnchor=zone?Math.max(clamp((zone.highlightCoverage-.004)/.025),clamp((zone.p90-.67)/.16)):0,severe=Math.max(...active.map(r=>r.severe)),bodySeverity=rescue&&a.region.source==='ai'&&a.recovery?.personGuided===true&&zone&&whiteAnchor===0?severe*Math.min(clamp((.20-zone.mean)/.12),clamp((.40-zone.p90)/.24)):0,bodyNoise=zone?clamp(1-zone.noise/Math.max(.025,zone.mean)*3,.35,1):1,bodyEV=bodySeverity?Math.min(.25,clamp(Math.log2(linear(.20)/Math.max(.0008,linear(zone.mean)))*.75,0,1.4)*clamp(bodySeverity*2.5)*bodyNoise):0;
   const background=a.recovery?.zones?.background,dusk=rescue&&background?severe*Math.min(clamp((.11-background.p10)/.08),clamp((background.shadowCoverage-.30)/.20)):0;
+  // Người ngược sáng thành bóng (cả người tối trước trời sáng, ví dụ hoàng hôn) ở kiểu phối màu / Độc bản: nâng mềm cả
+  // người cùng mặt để mặt không thành mảng sáng như đeo mặt nạ; giảm màu rêu bệt lộ ra khi kéo vùng gần đen của ảnh phim (v129).
+  // Các kiểu cứu sáng giữ quy trình đã duyệt riêng.
+  const silhouette=!rescue&&severe>0&&a.region?.source==='ai'&&zone&&background?severe*clamp((.16-zone.p90)/.10)*clamp(((background.p90??0)-.55)/.20):0,
+   silhouetteLift=silhouette>0?clamp(Math.log2(linear(.12)/Math.max(.0008,linear(zone.mean)))*.38,0,.85)*bodyNoise:0,
+   silhouetteGreen=silhouette>0?clamp(Math.max(...active.map(({r})=>-r.tintCast/Math.max(.04,r.mean))),-.2,.2):0;
+  let silhouetteBody=0;
   for(const component of plan.components){
    if(severe>0&&rescue&&component.id==='balance'&&finite(component.p.toneExposure))component.p.toneExposure*=1-severe;
    if(component.id==='subject'){
     component.p.adjustRegionStack=[...(component.p.adjustRegionStack||[]),...copy(excluded)];
+    // Ánh sáng bù như đèn từ phía máy ảnh: sáng nhất quanh mặt, vai rồi nhạt dần xuống thân (elip mềm trong vùng người),
+    // không nâng đều cả người thành một khối có mép.
+    if(silhouetteLift>0){const base=(component.p.toneExposure||0)*(1-.5*silhouette),lead=active.map(v=>v.r).sort((x,y)=>y.focus.rx*y.focus.ry-x.focus.rx*x.focus.ry)[0].focus,lift=clamp(silhouetteLift*silhouette*1.15,0,1.1);
+     Object.assign(component.p,{toneLocalEnabled:true,toneLocalMode:'in',toneLocalShape:'ellipse',toneLocalFeather:.95,toneLocalOpacity:1,toneLocalShow:false,toneLocalEV:lift,toneLocalColor:'#fff0e0',toneLocalColorAmount:.02});
+     component.p.toneExposure=base;component.focus={cx:clamp(lead.cx),cy:clamp(lead.cy+lead.ry*1.2),rx:clamp(lead.rx*3,.05,.8),ry:clamp(lead.ry*3.2,.08,.9)};silhouetteBody=base+lift;component.p.adjustRegionFeather=Math.max(Number(component.p.adjustRegionFeather)||0,.5);component.p.sat=clamp((component.p.sat||0)-.20*silhouette,-1,1);component.p.tint=clamp((component.p.tint||0)+clamp(silhouetteGreen*1.2,-.08,.24)*silhouette,-1,1);component.p.toneHighlights=Math.min(component.p.toneHighlights||0,-.04*silhouette);}
     if(rescue)for(const key of ['filmExp','toneShadows','toneBrightness'])if(finite(component.p[key]))component.p[key]*=1-whiteAnchor;
     if(coat>0){for(const key of ['filmExp','toneShadows','toneBrightness'])if(finite(component.p[key]))component.p[key]*=1-coat;component.p.contrast=clamp((component.p.contrast||0)+clamp((.32-(clothing.p90-clothing.p10))*.85,.08,.28)*coat,-1,1);component.p.toneBlacks=clamp((component.p.toneBlacks||0)-clamp((clothing.p10-.045)*.45,0,.035)*coat,-1,1);}
     if(bodyEV>0){component.p.toneExposure=clamp((component.p.toneExposure||0)+bodyEV,0,2);if(finite(component.p.filmExp))component.p.filmExp*=1-clamp(bodySeverity*3);for(const key of ['toneShadows','toneBrightness'])if(finite(component.p[key]))component.p[key]*=1-clamp(bodySeverity*3);}
@@ -211,12 +223,14 @@
    // Mở bóng làm giảm tương phản mắt/môi; trả lại độ rõ bằng Chi tiết RAY trong đúng vùng mặt, giảm theo nhiễu.
    if(reliable&&p.fill>.05)p.detail=clamp(.12+p.fill*.25,0,.32)*clamp(1-r.noise/Math.max(.025,r.mean)*3,.3,1);
    if(reliable){p.adjustRegionFeather=Math.min(p.adjustRegionFeather??.55,.5);region.adjustRegionFeather=p.adjustRegionFeather;}
+   // Bóng người: mặt chỉ sáng hơn thân đã nâng khoảng 0,6 EV và bớt đèn bù, để chuyển tiếp mềm sang tóc và cổ.
+   if(silhouetteLift>0){p.toneExposure=p.toneExposure*(1-silhouette)+Math.min(p.toneExposure,(silhouetteBody||silhouetteLift)+.6)*silhouette;if(finite(p.fill))p.fill*=1-.5*silhouette;}
    faces.push(makeComponent('face-'+index,'Ánh sáng khuôn mặt '+(index+1),'skin',p,{focus:f,source:reliable?'face':'ai'},a.light,'Bù sáng bằng phơi sáng có giới hạn màu và đường cong phim RAY trên vùng da đã nhận diện; giữ áo, tóc và cảnh bên ngoài.'));
    const shadowRequest=reliable?(clamp((clamp(target*.60,.24,.34)-r.p10)*5.5,0,1.25)*(1-deepBlend)+Math.min(2,Math.max(0,deepTotal-ev))*deepBlend)*noise:0,shadowEV=(severe>0?Math.min(shadowRequest,Math.max(0,rawHeadroom-ev-.12*severe)):shadowRequest)*(1-diffuse);
    // Bóng tay/tóc trên mặt: Đèn bù sáng RAY đo bóng/nắng theo từng điểm ảnh trong vùng mặt, nâng phần
    // bóng về mức đích và giữ phần đã có nắng. Không dùng phơi sáng lên đường viền vùng bóng (dễ lộ mảng
    // và làm cháy mái tóc/trán đang có nắng).
-   if(r.shadowRegion&&shadowEV>.015){const shadow={...copy(region),adjustRegionFeather:Math.min(region.adjustRegionFeather??.55,.5),adjustRegionStack:a.region.source==='ai'?[copy(a.region.p)]:[],fill:clamp(shadowEV/1.5,0,.85)*(1-.7*clamp((p.fill||0)/.6)),toneExposure:clamp(shadowEV*.10,0,.12),toneHighlights:-.06};faces.push(makeComponent('face-shadow-'+index,'Bóng trên mặt '+(index+1),'skin',shadow,{focus:f,source:'face'},a.light,'Đèn bù sáng mở phần da trong bóng tay hoặc tóc theo từng điểm ảnh; phần da đã có nắng và quần áo giữ nguyên.'));}
+   if(r.shadowRegion&&shadowEV>.015){const shadow={...copy(region),adjustRegionFeather:Math.min(region.adjustRegionFeather??.55,.5),adjustRegionStack:a.region.source==='ai'?[copy(a.region.p)]:[],fill:clamp(shadowEV/1.5,0,.85)*(1-.7*clamp((p.fill||0)/.6))*(1-.6*silhouette),toneExposure:clamp(shadowEV*.10,0,.12),toneHighlights:-.06};faces.push(makeComponent('face-shadow-'+index,'Bóng trên mặt '+(index+1),'skin',shadow,{focus:f,source:'face'},a.light,'Đèn bù sáng mở phần da trong bóng tay hoặc tóc theo từng điểm ảnh; phần da đã có nắng và quần áo giữ nguyên.'));}
   }
   for(const {r,index,diffuse}of extraRecords){
    const e=r.extraSkin;if(e.mean>=.40&&e.p10>=.20)continue;
@@ -450,6 +464,8 @@
   });
   // 4) Điểm sáng quang học tại nguồn sáng: nắng, quầng sáng hoặc ánh mơ, tùy phương án và ảnh.
   let accent=look.accent;if(accent==='auto')accent=dir.confidence>.35&&dir.sky?'sun':'halation';
+  // Người ngược sáng thành bóng (hoàng hôn): nắng nằm ở chân trời, không đặt vệt nắng từ đỉnh trời.
+  const zones=a.recovery?.zones||{};if(accent==='sun'&&(zones.subject?.p90??1)<.16&&(zones.background?.p90??0)>.7)accent='halation';
   const optics={};if(accent==='sun'&&dir.dy<-.2&&lightBudget>.4){optics.nang=clamp(.05*lightBudget*(.7+dir.confidence*.5),0,.065);optics.nangSat=1.1;optics.halation=.018;}
   else if(accent==='halation'){optics.halation=clamp(.045*lightBudget,0,.05);optics.glow=.012;}else if(accent==='glow'){optics.glow=clamp(.06*lightBudget,0,.07);optics.halation=.008;}
   const extra=[...keys];if(Object.keys(optics).length)extra.push(makeComponent('accent-light','Điểm sáng quang học','light',optics,null,sun,'Hiệu ứng quang học RAY đặt tại hướng sáng của ảnh; mức giảm theo vùng sáng đã cháy.'));
@@ -457,6 +473,10 @@
   // 5) Nhấn chiều sâu theo phương án. Bảng màu sắc nét không thêm hạt (giữ nguyên tắc chung của các kiểu phối màu).
   const depth=comps.find(c=>c.id==='depth'),balance=comps.find(c=>c.id==='balance'),texture=comps.find(c=>c.id==='texture');
   if(depth&&look.depth)depth.p.toneExposure=clamp((depth.p.toneExposure||0)+look.depth*(people?1:.5),-.4,.2);
+  // Hậu cảnh có sương (núi mây, xa mờ): khử mờ RAY chỉ ngoài người và thêm Chi tiết toàn cảnh, để cách nhìn không làm cảnh đục thêm.
+  const backdrop=a.recovery?.zones?.background,haze=backdrop?clamp((Number(backdrop.darkMean??.2)-.20)*1.6+(.14-Number(backdrop.chroma??.14))*2):0;
+  if(haze>.15&&depth)depth.p.dehaze=+clamp((.16+haze*.5)*(id==='airy'?.6:1),0,.55).toFixed(4);
+  if(haze>.15&&!comps.some(c=>c.id==='clarity'))comps.splice(before(c=>c.id==='texture'),0,makeComponent('clarity','Chi tiết toàn cảnh','texture',{detail:clamp(.18+haze*.15,0,.3)},null,sun,'Ảnh có sương: làm rõ chi tiết thật của cả ảnh bằng hai dải tần trên kênh sáng, bỏ nhiễu nhỏ, giới hạn viền sáng. Chỉnh hoặc tắt riêng được.'));
   if(balance&&look.contrast)balance.p.contrast=clamp((balance.p.contrast||0)+look.contrast,-.1,.15);
   // Lọt sáng ngẫu nhiên của nền Creative dễ thành vết loang; Độc bản dùng điểm sáng quang học đặt theo hướng sáng.
   const glowLayer=comps.find(c=>c.id==='light');if(glowLayer&&glowLayer.p.leak>0){glowLayer.p.leak=0;delete glowLayer.p.leakManual;}

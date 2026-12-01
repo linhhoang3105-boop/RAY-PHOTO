@@ -868,6 +868,8 @@ async function collectFaceLandmarks(source,analysis,mock,generation=imageLoadGen
   if(valid.length<MAX_DETECTED_FACES)valid.push({lm,quality,detail});
  };
  if(mock){const result=await mock.detect(analysis);if(!recognitionCurrent(source,generation,scan))return [];for(const lm of result.faceLandmarks||[])add(lm);return valid;}
+ // Mốc mặt RAY đã dò cho đúng ảnh này (cùng mô hình): dùng lại khi mọi mặt đủ lớn; mặt nhỏ thì vẫn quét kỹ như cũ.
+ try{const prior=rayParentVision()?.peek?.(source);if(prior?.faces?.length){for(const lm of prior.faces)add(lm,1);const small=valid.some(v=>{const b=faceBounds(v.lm);return Math.min((b.r-b.l)*W,(b.b-b.t)*H)<48;});if(valid.length&&!small)return valid;valid.length=0;}}catch(e){valid.length=0;}
  const landmarker=await ensureDetector();if(!recognitionCurrent(source,generation,scan))return [];
  const initial=landmarker.detect(analysis);for(const lm of initial.faceLandmarks||[])add(lm,Math.max(analysis.width,analysis.height)/Math.max(W,H));
  let proposals=[],locator=null;
@@ -927,6 +929,7 @@ async function detectFaces(){
    next.push({id:prev?.id||'person-'+(state.nextFaceId++),landmarks,raw,settings:hydrateSettings(prev?.settings),layerOrder:normalizeLayerOrder(prev?.layerOrder),layerList:prev?.layerList?deepCopy(prev.layerList):undefined,recipeRef:deepCopy(prev?.recipeRef||null),layoutDraftName:prev?.layoutDraftName||'',stepSaves:deepCopy(prev?.stepSaves||{}),look:prev?.look||null,skinEdits:prev?.skinEdits||[],geometry:{...newGeometry(),...deepCopy(prev?.geometry||{})},regionEdits:deepCopy(prev?.regionEdits||{}),warning:item.quality.warning});
   }
   state.faces=next;state.selectedId=next.find(f=>f.id===state.selectedId)?.id||next[0]?.id||null;state.undo=[];state.redo=[];
+  if(next.length)try{rayParentVision()?.offerFaces?.(original,next.map(f=>f.raw));}catch(e){}
   hideRecognitionOverlays();
   renderFaces();renderControls();renderLooks();scheduleRender();
   // V4.84 the app is usable as soon as the landmarks are in – skin / hair segmentation finishes in the background
@@ -936,10 +939,23 @@ async function detectFaces(){
   if(!recognitionCurrent(original,generation,scan))return;
   hideRecognitionOverlays();renderGuides();try{renderFaceAdvice();}catch(e){}scheduleRender();if(document.activeElement?.type!=='range')renderControls();
   setStatus(next.length?`Đã nhận diện ${next.length} người${next.length>=MAX_DETECTED_FACES?' (giới hạn '+MAX_DETECTED_FACES+' người/lần)':''}. Mỗi người có mask và lớp makeup riêng; viền trán/thái dương đã áp dụng.`:'Chưa tìm được mặt đủ rõ. Hãy dùng ảnh gốc, mặt ít nhất khoảng 24–34 px.',!next.length);
+  if(next.length)rayRememberRecognition(original);
  }catch(e){if(recognitionCurrent(original,generation,scan)){console.error(e);setStatus('Không nhận diện được: '+e.message+'. Kiểm tra mạng/CDN hoặc thử lại.',true);}}
  finally{if(recognitionCurrent(original,generation,scan)){state.busy=false;updateActions();}}
 }
 let detectScanToken=0;
+// RAY v129 — nhận diện một lần cho mỗi ảnh. (1) Nhớ mặt và phân vùng da theo ảnh trong phiên: mở lại Makeup cho cùng
+// ảnh không quét lại. (2) Mốc mặt dùng chung với trung tâm nhận diện của RAY (RayVision, cùng mô hình 478 điểm):
+// đã có thì Lab không dò mặt lần nữa, Lab dò trước thì RAY không phải dò lại.
+const rayRecognitionMemory=new WeakMap();
+function rayParentVision(){try{return window.parent&&window.parent!==window?window.parent.RayVision||null:null;}catch(e){return null;}}
+function rayRememberRecognition(image){if(image&&typeof image==='object'&&state.faces.length)rayRecognitionMemory.set(image,{faces:deepCopy(state.faces),skinSeg:state.skinSeg,skinSegMessage:state.skinSegMessage,nextFaceId:state.nextFaceId});}
+function rayRestoreRecognition(image){
+ const memory=image&&typeof image==='object'?rayRecognitionMemory.get(image):null;if(!memory||!memory.faces.length)return false;
+ state.faces=deepCopy(memory.faces);state.selectedId=state.faces[0]?.id||null;state.skinSeg=memory.skinSeg;state.skinSegMessage=memory.skinSegMessage;state.nextFaceId=Math.max(state.nextFaceId||1,memory.nextFaceId||1);state.undo=[];state.redo=[];
+ hideRecognitionOverlays();renderFaces();renderControls();renderLooks();try{renderGuides();renderFaceAdvice();}catch(e){}scheduleRender();
+ setStatus(`Đã nhận diện ${state.faces.length} người (dùng lại kết quả của ảnh này, không quét lại).`);return true;
+}
 // V4.84 give the browser a frame between the heavy steps, so the faces, the makeup and taps are handled in between
 const yieldUI=()=>new Promise(r=>{let done=false;const go=()=>{if(!done){done=true;setTimeout(r,0);}};requestAnimationFrame(go);setTimeout(go,60);});
 
@@ -8371,7 +8387,7 @@ async function rayOpenForRay(image,input=null,options={}){
  if(rayDocumentMode)rayShowSection(['ai','looks','makeup'].includes(options.section)?options.section:'ai');
  if(epoch!==rayOpenEpoch||!state.img)return false;
  options.onReady?.();updateFit();scheduleRender();
- if(!input&&options.autoDetect!==false)await detectFaces();return epoch===rayOpenEpoch;
+ if(!input&&options.autoDetect!==false&&!rayRestoreRecognition(loaded))await detectFaces();return epoch===rayOpenEpoch;
 }
 function rayCancelEditing(){
  window.RayMakeup?.resetPreviewCache?.();
