@@ -84,6 +84,9 @@
   try{const next=engine.validateDocument(d.document);keyOf(next);window.RaySession?.record();current=next;currentSource=source;close();changed();window.RaySession?.record('Makeup V5.90 · toàn bộ công cụ');if(d.action==='hair')openHair();if(d.save==='image')saveBtn.click();else if(d.save==='draft')window.RaySession?.saveDraft(true);}
   catch(error){notifyError(error);}
  });
+ // RAY v133: khi Makeup mở trong trang chủ RAY, ẩn thanh tiêu đề của trang chủ (Makeup có Quay lại và Xong riêng) để ảnh có thêm chỗ.
+ {const immersive=on=>{try{if(window.parent!==window)window.parent.document.body.classList.toggle('ray-lab-immersive',!!on);}catch{/* Trang chủ khác nguồn: bỏ qua. */}};
+  if(typeof MutationObserver==='function')new MutationObserver(()=>immersive(dialog.open)).observe(dialog,{attributes:true,attributeFilter:['open']});window.addEventListener?.('pagehide',()=>immersive(false));}
  dialog.addEventListener('cancel',()=>close());dialog.addEventListener('close',()=>{if(pendingCloseEvents){pendingCloseEvents--;return;}if(dialog.open)return;++openEpoch;engine?.cancelEditing?.();openedSource=null;opening=false;releasePreview();update();});
  window.RayMakeupLab={assets,prepare,open,openAI,openLooks,openHair,capture:()=>currentSource===source?current:null,restore,reset,signature(value){return keyOf(arguments.length?value:currentSource===source?current:null);},remap(value,W,H,op){if(!value)return null;if(!engine?.remapDocument)throw Error('Chưa sẵn sàng cắt/xoay Makeup. Chờ tải xong rồi thử lại.');return engine.remapDocument(value,W,H,op);}};
  document.querySelector('.editor-tabs [data-tool="beauty"]')?.addEventListener('click',()=>{if(window.RayBrows?.capture?.()?.category!=='hair')void open();});

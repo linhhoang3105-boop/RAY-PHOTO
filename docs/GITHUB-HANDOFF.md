@@ -2,7 +2,9 @@
 
 Repo đích: https://github.com/linhhoang3105-boop/RAY-PHOTO
 
-**Bản hiện hành: v132.** Thêm bản Gọn màu vào Màn hình chính mở đúng 25 màu: `dist/manifest-gon-mau.webmanifest` (start_url `./?bo-loc=gon#home`), `filter-set.js` trỏ manifest này và giữ `?bo-loc=gon` trong địa chỉ. Xem [home-screen-gon-v132.md](qa/home-screen-gon-v132.md).
+**Bản hiện hành: v133.** Makeup Lab giữ ảnh ở khung lớn trên điện thoại: trang chủ ẩn thanh tiêu đề khi Lab mở (`makeup-lab-editor.js` + `studio.css`), Lab trong RAY không tự nâng bảng, hàng chọn/bảng gọn hơn (`source/makeup-lab`). Xem [lab-immersive-v133.md](qa/lab-immersive-v133.md).
+
+**Bản trước: v132.** Thêm bản Gọn màu vào Màn hình chính mở đúng 25 màu: `dist/manifest-gon-mau.webmanifest` (start_url `./?bo-loc=gon#home`), `filter-set.js` trỏ manifest này và giữ `?bo-loc=gon` trong địa chỉ. Xem [home-screen-gon-v132.md](qa/home-screen-gon-v132.md).
 
 **Bản trước: v131.** Makeup Lab giữ ảnh ở khung lớn sau khi nhận diện mặt: chỉ cuộn do người dùng mới nâng bảng (`source/makeup-lab/lab.js`, `integration.js`). Xem [lab-layout-v131.md](qa/lab-layout-v131.md).
 

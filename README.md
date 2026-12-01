@@ -1,12 +1,16 @@
 # RAY PHOTO — xưởng ảnh phim
 
-**Bản nguồn đầy đủ v132 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
+**Bản nguồn đầy đủ v133 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
 
 Website hiện tại: [RAY PHOTO](https://pho-cang-photobooth.linhhoang3105.chatgpt.site). Việc cập nhật website cần phát hành qua Sites như mô tả trong hướng dẫn GitHub.
 
 Bản tích hợp trình chỉnh ảnh RAY PHOTO và photobooth Linh Linh – Phố Cảng. Giao diện film tối/ấm, bốn khu Khám phá / Buồng ảnh / Photobooth / Album.
 
 **Trên GitHub Pages** (xuất bản thẳng từ nhánh `main`): app đầy đủ 90 màu ở https://linhhoang3105-boop.github.io/RAY-PHOTO/dist/ và **bản Gọn màu** (25 màu sắc nét, đậm đà) ở https://linhhoang3105-boop.github.io/RAY-PHOTO/gon-mau/. Link gốc https://linhhoang3105-boop.github.io/RAY-PHOTO/ vẫn là tệp `index.html` cũ ở gốc repo. Cả hai link tự cập nhật sau mỗi lần `main` thay đổi; chia sẻ mã màu cần backend riêng nên không có trên Pages. Website ChatGPT Sites vẫn xuất bản riêng.
+## Makeup Lab: ảnh luôn ở khung lớn trên điện thoại — v133
+
+Trước đây, mở Makeup từ trang chủ RAY trên điện thoại thì ảnh vẫn nhỏ, vì ba thứ chiếm chỗ: thanh tiêu đề trang chủ nằm chồng trên thanh của Makeup, bảng chỉnh tự nâng cao khi cuộn, và hàng chọn/bảng chỉnh khá dày. Nay trang chủ ẩn thanh tiêu đề trong lúc Makeup mở (vẫn chừa chỗ tai thỏ/giờ/pin); trong RAY bảng không tự nâng khi cuộn (muốn to thì bấm Mở rộng); hàng chọn và bảng mặc định gọn hơn. Trên khung iPhone 402×874 qua trang chủ: vùng ảnh cao 355 → 447 px; ảnh dọc 290×435, ảnh ngang tràn hết chiều ngang. [Chi tiết v133](docs/qa/lab-immersive-v133.md).
+
 ## Thêm bản Gọn màu vào Màn hình chính — v132
 
 Mở bản Gọn màu trên Safari thì đúng 25 màu, nhưng "Thêm vào Màn hình chính" lại mở ra 90 màu. Lý do: app trên màn hình chính khởi động theo manifest của trang (`./#home`, không có `?bo-loc=gon`) và có bộ nhớ riêng, không mang theo lựa chọn từ Safari. Nay trang Gọn màu dùng manifest riêng `manifest-gon-mau.webmanifest`, khởi động ở `./?bo-loc=gon#home`, tên **RAY Gọn màu**, tách biệt với app 90 màu. Địa chỉ trang Gọn màu luôn mang `?bo-loc=gon`. Link gốc và app 90 màu không đổi. [Chi tiết v132](docs/qa/home-screen-gon-v132.md).

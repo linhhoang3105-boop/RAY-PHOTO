@@ -8103,7 +8103,8 @@ $('panelScroll').addEventListener('scroll',syncFinishSection,{passive:true});
 {const box=$('panelScroll');let lastTop=0,changedAt=0,userAt=-Infinity;const small=()=>window.matchMedia('(max-width:760px)').matches&&!window.matchMedia('(max-height:560px)').matches;
  for(const type of ['touchstart','touchmove','wheel','pointerdown','keydown'])box.addEventListener(type,()=>{userAt=performance.now();},{passive:true});
  box.addEventListener('scroll',()=>{const t=box.scrollTop,now=performance.now(),on=document.body.classList.contains('sheet-auto');
-  if(!small()||document.body.classList.contains('sheet-expanded')||document.body.classList.contains('sheet-collapsed')){if(on)document.body.classList.remove('sheet-auto');lastTop=t;return;}
+  // RAY v133: trong RAY không tự nâng bảng khi cuộn; ảnh luôn giữ khung lớn, muốn bảng to thì bấm Mở rộng.
+  if(!small()||document.body.classList.contains('ray-embed')||document.body.classList.contains('sheet-expanded')||document.body.classList.contains('sheet-collapsed')){if(on)document.body.classList.remove('sheet-auto');lastTop=t;return;}
   if(now-changedAt<380){lastTop=t;return;}
   if(!on&&t>28&&t>lastTop&&now-userAt<1500){document.body.classList.add('sheet-auto');changedAt=now;}
   else if(on&&t<=2&&t<lastTop&&box.scrollHeight>box.clientHeight+40){document.body.classList.remove('sheet-auto');changedAt=now;}

@@ -140,3 +140,8 @@ body[data-view="booth"] #boothView{height:100dvh;max-width:none}
  .booth-mobile-brand{display:block;color:#f0deba;font:15px/1.2 var(--sans);letter-spacing:.1px}
  .booth-mobile-brand small{display:block;font:8px/1.5 var(--sans);letter-spacing:1px;color:#b9ab8b;margin-top:2px}
 }
+/* v133: Makeup Lab đang mở trong khung chỉnh ảnh: ẩn thanh tiêu đề của trang chủ để ảnh lớn hơn (Makeup có Quay lại/Xong riêng). */
+body.ray-lab-immersive[data-view="darkroom"] #darkroomView>.editor-bar{display:none}
+body.ray-lab-immersive[data-view="darkroom"] .rail{display:none}
+body.ray-lab-immersive[data-view="darkroom"]{--bottom:0px}
+body.ray-lab-immersive[data-view="darkroom"] #darkroomView{height:100dvh;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px)}

@@ -602,6 +602,12 @@ body{height:var(--app-height,100dvh);max-height:var(--app-height,100dvh)}
 .ray-makeup-access{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));flex:0 0 auto;gap:.25rem;padding:.375rem .5rem;background:#161619;border-bottom:1px solid #514431}
 .ray-makeup-access button{min-height:44px;padding:.375rem .25rem;border:1px solid #63543e;border-radius:6px;color:#e9dcc6;background:#252329;font-size:clamp(.875rem,3.6vw,1rem);line-height:1.2;white-space:normal}
 .ray-makeup-access button.active{background:var(--gold2);border-color:var(--gold2);color:#211b13}
+/* RAY v133: trên điện thoại, nhường chỗ cho ảnh: hàng chọn gọn hơn, bảng chỉnh mặc định thấp hơn (Mở rộng vẫn dùng được). */
+@media(max-width:760px){
+ body.ray-embed{--sheet-h:clamp(232px,33dvh,318px)}
+ .ray-embed .ray-makeup-access{padding:.25rem .5rem}
+ .ray-embed .ray-makeup-access button{min-height:38px;padding:.25rem .2rem}
+}
 @media(max-width:760px){
  :root{--sheet-h:clamp(268px,39dvh,360px)}
  .topbar{height:calc(50px + env(safe-area-inset-top,0px));gap:6px;padding-left:10px;padding-right:10px}
