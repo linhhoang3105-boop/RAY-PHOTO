@@ -123,3 +123,20 @@ Mỗi lớp AI là một lượt dựng toàn ảnh (`RayLayers.renderApplied`);
 - Khóa bộ nhớ của `effect-layers` chỉ gồm `[p,focus,sun,leak]` của lớp đang bật. Siêu dữ liệu `aiComposer` (~80 KB/lớp vì mỗi lớp giữ `header.analysis`) không còn bị chuyển thành chuỗi mỗi lần dựng.
 - Host có thể cấp `peek()` (đọc, không sao chép). Runtime dùng nó cho `stable(...)` khi so trạng thái; `capture()` vẫn dùng cho bản lưu hoàn tác.
 
+## Ảnh ngược sáng, người đứng xa — v135
+
+- **Nhìn gần** (`beauty-runtime.js` `zoomPeople`, chỉ khi `assets.zoom`; RayVision luôn bật):
+  - Chạy khi lượt `segment`+`face` trên cả ảnh không thấy mặt nào.
+  - Nếu bản đồ người phủ ≥ 0,2% ảnh: dùng khung người đó. Nếu không: dò tư thế trên 4 ô 0,6×0,6, lấy khung các điểm có `visibility > .5`, gộp khung trùng.
+  - Mỗi người (≤ 3) được cắt ra (cao +18% trên, +30% dưới; rộng ≥ 1,7× hoặc 0,62× chiều cao). Bỏ qua khi vùng cắt > 42% ảnh.
+  - Trên vùng cắt: tách người (ghép `max` vào foreground/skin/hair, semantic `other` lấy `min`) và dò mặt (đổi tọa độ về ảnh, bỏ mặt trùng).
+- **`clearSky(z, wanted)`** trong `applyPalette`:
+  - Điều kiện: trời sắc 185–250°, `colorfulness > .18`, `highlightCoverage < .35`, màu phối lệch > 25°.
+  - Màu phối kéo về sắc trời theo `k = clamp((d−25)/60)·clamp((colorfulness−.18)/.10)`; `temp`/`tint` của lớp trời nhân `1 − .65k`.
+  - Áp cho mọi kiểu dùng bảng màu, không chỉ Độc bản.
+- **`backlight(a)`** = `clamp((sky.mean − land.mean − .25)/.25) · clamp((.38 − land.mean)/.15)`, ×0,5 nếu không có vùng cháy sáng hay vầng sáng.
+  - Khi > 0, `sculpt()` thêm `backlight-fill` trước Đánh tối: `fill .58s`, `toneShadows .10s`, `toneHighlights −.08s`, `temp .04s` (khi cảnh không ấm).
+  - Vùng áp: ngoài trời, `adjustRegionStack` loại vầng sáng (mây) và người.
+  - Đánh tối viền nhân `1 − .65s`. `subject.temp ≥ −.01`.
+  - Không dùng Tone Shadows mạnh hay nâng Blacks ở đây: Tone nhân đều ba kênh, nên đồ tối ám lam trong bóng thành lam chói.
+

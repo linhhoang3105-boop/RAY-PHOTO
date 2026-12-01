@@ -2,7 +2,9 @@
 
 Repo đích: https://github.com/linhhoang3105-boop/RAY-PHOTO
 
-**Bản hiện hành: v134.** AI Composer dựng 16 lớp nhanh gấp khoảng 2 lần, điểm ảnh không đổi: mặt nạ vùng nhớ theo nội dung và làm mềm nhanh hơn (`region-paint-core.js`), độ phủ đọc theo hàng và bỏ qua dải không cần trộn (`adjust-scope-core.js`), khóa bộ nhớ lớp bỏ siêu dữ liệu (`effect-layers.js`), Composer so trạng thái qua `peek()`. Xem [composer-speed-v134.md](qa/composer-speed-v134.md).
+**Bản hiện hành: v135.** Độc bản AI với ảnh ngược sáng, người đứng xa: RayVision nhìn gần người nhỏ trong khung (`beauty-runtime.js` `zoomPeople`, bật qua `vision-hub.js` `zoom:true`), trời trong xanh rực giữ sắc lam (`clearSky` trong `applyPalette`), lớp `backlight-fill` dùng Đèn bù ngoài trời, chừa quầng mặt trời và người (`ai-composer-core.js`). Xem [backlight-v135.md](qa/backlight-v135.md).
+
+**Bản trước: v134.** AI Composer dựng 16 lớp nhanh gấp khoảng 2 lần, điểm ảnh không đổi: mặt nạ vùng nhớ theo nội dung và làm mềm nhanh hơn (`region-paint-core.js`), độ phủ đọc theo hàng và bỏ qua dải không cần trộn (`adjust-scope-core.js`), khóa bộ nhớ lớp bỏ siêu dữ liệu (`effect-layers.js`), Composer so trạng thái qua `peek()`. Xem [composer-speed-v134.md](qa/composer-speed-v134.md).
 
 **Bản trước: v133.** Makeup Lab giữ ảnh ở khung lớn trên điện thoại: trang chủ ẩn thanh tiêu đề khi Lab mở (`makeup-lab-editor.js` + `studio.css`), Lab trong RAY không tự nâng bảng, hàng chọn/bảng gọn hơn (`source/makeup-lab`). Xem [lab-immersive-v133.md](qa/lab-immersive-v133.md).
 

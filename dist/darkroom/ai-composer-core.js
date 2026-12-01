@@ -339,6 +339,12 @@
   'soft-dream':[.34,.015,-.045,-.025,-.13,-.04,.025],moody:[.47,-.17,-.10,.14,-.12,.18,0],creative:[.47,-.015,-.09,.05,.09,.12,0]
  };
  const blendHex=(a,b,amount)=>'#'+[1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)*(1-amount)+parseInt(b.slice(i,i+2),16)*amount).toString(16).padStart(2,'0')).join('');
+ function clearSky(z,wanted){
+  const own=zoneHue(z),want=hexHue(wanted);if(own==null||want==null||!(own>185&&own<250)||!(z.colorfulness>.18)||!(z.highlightCoverage<.35))return{color:wanted,keep:1};
+  const d=Math.abs(((want-own+540)%360)-180);if(d<=25)return{color:wanted,keep:1};
+  const k=clamp((d-25)/60)*clamp((z.colorfulness-.18)/.10),[r,g,b]=[1,3,5].map(i=>parseInt(wanted.slice(i,i+2),16)/255),mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2,sat=mx===mn?0:(mx-mn)/(1-Math.abs(2*l-1));
+  return{color:hsl(mixHue(want,own,.8*k),Math.max(sat,.35),l),keep:1-.65*k};
+ }
  function applyPalette(plan,a,style,variant,override=null){
   const base=PALETTE_INTENTS[style];if(!base)return plan;
   const random=rng(plan.seed^parseInt(a.fingerprint||'0',16)^0x73fa51),profile=copy(base),directions=SCENE_DIRECTIONS[style],offset=(((plan.seed-Math.imul(variant+1,2654435761))>>>0)^parseInt(a.fingerprint||'0',16))>>>0,direction=Array.isArray(override)&&override.length===11?override:directions[(variant+(style==='creative'?offset:0))%directions.length];
@@ -354,7 +360,10 @@
   if(light){light.p.toneLocalColor=lightColor;light.p.toneLocalEV=clamp(lightEV*lightBudget*(.65+a.light.confidence*.35),0,.18);light.p.toneLocalColorAmount=clamp((.025+Math.abs(warmth)*.07)*lightBudget,.012,.065);light.p.adjustRegionRX=clamp((light.p.adjustRegionRX||.4)*[1,1.25,.8,1.10][variant%4],.12,.85);light.p.adjustRegionFeather=variant%2?.94:.84;light.reason='Ánh sáng '+name.toLowerCase()+' nối màu mây, cảnh và chủ thể; hướng theo sáng gốc, không thêm nguồn sáng ngược chiều tùy ý.';}
   const layerFor=(kind,z,values,label,subtract=null)=>{
    if(!z||z.confidence<.45||!z.p)return null;
-   const cloud=kind==='clouds',leaf=kind==='vegetation',[color,weight,temp,tint,split,sat,contrast,lift]=values,confidence=clamp(.72+z.confidence*.28),variation=.94+(random()-.5)*.09,colorBudget=clamp(1-Math.max(0,z.colorfulness-.22)*(leaf?1.10:.65),leaf?.50:.64,1),
+   const cloud=kind==='clouds',leaf=kind==='vegetation',[wanted,weight,temp0,tint0,split,sat,contrast,lift]=values,
+    // Trời trong xanh rực đã có màu thật: kéo hẳn sang màu khác (đào, tím…) thành trời tím xám và viền cam quanh mặt trời.
+    // Giữ sắc lam của trời, phương án chỉ lệch nhẹ; ám nóng/tím của trời giảm cùng mức (v135).
+    clear=kind==='sky'?clearSky(z,wanted):{color:wanted,keep:1},color=clear.color,temp=temp0*clear.keep,tint=tint0*clear.keep,confidence=clamp(.72+z.confidence*.28),variation=.94+(random()-.5)*.09,colorBudget=clamp(1-Math.max(0,z.colorfulness-.22)*(leaf?1.10:.65),leaf?.50:.64,1),
     // Trời u ám/trắng mây gần như không có màu: đẩy mạnh một màu lên vùng trời ước lượng sẽ thành mảng hồng, lam
     // hay tím ở mép mây và núi. Mức màu theo độ rực thật của vùng và lượng mây trắng trong đó (v128).
     natural=kind==='sky'?clamp((z.colorfulness-.06)/.16,.12,1)*(1-clamp((z.highlightCoverage-.05)*1.6,0,.75)):kind==='land'?clamp((z.colorfulness-.04)/.14,.35,1):1,
@@ -466,6 +475,25 @@
   const shadow=look.shade==='cool'?'#5d7fae':look.shade==='teal'?'#3f8c8f':look.shade==='pastel'?hsl(lh+180,.35,.78):hsl(lh+195,.45,.42);
   return{light,shadow};
  }
+ // Ngược sáng giữa trời nắng: trời rất sáng (thường có mặt trời trong khung), mọi mặt hướng về máy nằm trong bóng.
+ // 0 = không ngược sáng; 1 = cảnh tối hơn trời rất nhiều. Đo từ vùng trời và vùng cảnh (không phải trời) của bảng màu.
+ function backlight(a){
+  const sky=a?.palette?.sky,ground=a?.palette?.land;
+  if(!sky||!ground||!(sky.confidence>.45)||!(ground.confidence>.45)||!(sky.coverage>.08)||!(ground.coverage>.15)||!sky.p)return 0;
+  const gap=clamp((sky.mean-ground.mean-.25)/.25)*clamp((.38-ground.mean)/.15),source=a.clippedHighlights>.004||sky.highlightCoverage>.03?1:.5;
+  return+(gap*source).toFixed(4);
+ }
+ function backlightFill(a,strength){
+  const {sky,clouds,land:ground}=a.palette,p={...copy(sky.p),adjustRegion:'out',adjustRegionFeather:Math.max(.55,Number(sky.p.adjustRegionFeather)||0)};delete p.adjustRegionStack;
+  const stack=[];if(clouds?.p&&clouds.confidence>.45){const glow=copy(clouds.p);delete glow.adjustRegionStack;glow.adjustRegion='out';stack.push(glow);}
+  // Người đã có lớp chủ thể và đèn mặt riêng; mở thêm ở đây thì đồ tối mang ám lam của bóng (vest, sơ mi) thành mảng màu chói.
+  if(a.region?.source!=='estimated'&&a.region?.p){const person=copy(a.region.p);delete person.adjustRegionStack;person.adjustRegion='out';stack.push(person);}
+  if(stack.length)p.adjustRegionStack=stack;
+  // Đèn bù RAY (Fill) mở bóng theo nền sáng cục bộ, bảo vệ vải đen, ấm nhẹ và giảm rực phần được mở. Không dùng Tone Shadows
+  // ở mức lớn: Tone nhân đều ba kênh nên đồ tối trong bóng (áo xanh than, sơ mi đỏ rượu) mang ám lam của trời thành mảng lam chói.
+  Object.assign(p,{fill:+(.58*strength).toFixed(4),toneShadows:+(.10*strength).toFixed(4),toneHighlights:-+(.08*strength).toFixed(4),temp:+((ground.warmCast<.06?.04:0)*strength).toFixed(4)});
+  return makeComponent('backlight-fill','Mở bóng ngược sáng','light',p,{source:'estimated',focus:copy(ground.focus||{cx:.5,cy:.7,rx:.5,ry:.3})},a.light,'Ảnh ngược sáng: mọi mặt hướng về máy nằm trong bóng. Mở vùng tối ngoài trời (nhà, cây, hoa, người), giữ phần cỏ nắng và trời; ấm nhẹ phần bóng bị ánh trời làm ám lam.');
+ }
  function sculpt(plan,a,id,inner,colors){
   const look=SIGNATURE_LOOKS[id],random=rng(inner^parseInt(a.fingerprint||'0',16)^0x2b9d),f=a.region,people=f.source!=='estimated',dir=lightDirection(a),s=f.focus||{cx:.5,cy:.5,rx:.3,ry:.4},key=Number(a.mean)||0;
   const lightBudget=clamp(1-a.clippedHighlights*2.4-a.highlights*.5,.25,1),darkBudget=clamp(1-a.clippedShadows*2.2-Math.max(0,.18-key)*2.5,.3,1),jitter=random()-.5,comps=plan.components,sun={x:dir.x,y:dir.y,confidence:dir.confidence};
@@ -479,6 +507,12 @@
   const pool={...local,toneLocalMode:'in',toneLocalFeather:.95,toneLocalEV:clamp(look.dodge*lightBudget*(1+jitter*.2),0,.30),toneLocalColor:colors.light,toneLocalColorAmount:clamp(.03+look.dodge*.20,0,.09)};
   const sculpted=[makeComponent('sculpt-burn','Đánh tối viền & hậu cảnh','background',burn,{source:people?f.source:'estimated',focus:burnFocus},sun,'Hạ sáng viền ảnh và hậu cảnh, nặng hơn ở phía ngược hướng sáng, nhuộm nhẹ màu bóng của phương án; vùng người được loại ra để không bị tối.'),
    makeComponent('sculpt-light','Đánh sáng theo hướng nắng','light',pool,{source:people?f.source:'estimated',focus:poolFocus},sun,'Vùng sáng mềm trên chủ thể, lệch về phía có nắng đo được, mang màu ánh sáng của phương án để tạo khối.')];
+  // Ngược sáng: mở bóng thay vì đánh tối thêm; người trong bóng (ám lam từ trời) không bị làm lạnh thêm khi nâng sáng.
+  const back=backlight(a);
+  if(back>0){
+   const darker=sculpted.find(c=>c.id==='sculpt-burn');darker.p.toneLocalEV=+(darker.p.toneLocalEV*(1-.65*back)).toFixed(4);sculpted.unshift(backlightFill(a,back));
+   const subject=comps.find(c=>c.id==='subject');if(subject&&(a.recovery?.zones?.subject?.neutralWarmCast??0)<.02)subject.p.temp=Math.max(Number(subject.p.temp)||0,-.01);
+  }
   comps.splice(before(c=>c.id.startsWith('face-')||finish(c)),0,...sculpted);
   // 3) Đèn mặt phía có sáng: chỉ trong vùng mặt đã nhận diện, chừa khoảng trống kênh màu của da.
   const keys=[];(a.recovery?.faces||[]).forEach((r,index)=>{

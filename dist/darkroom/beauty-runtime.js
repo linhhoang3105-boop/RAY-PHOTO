@@ -104,6 +104,79 @@ async function engine(assets,loadLibrary=url=>import(url)){
     }
     return jobs;
   }
+  // Người đứng xa (mặt chỉ vài chục điểm ảnh) lọt khỏi mô hình mặt và tách người vì ảnh bị thu về
+  // 128–256 px. Lượt nhìn gần: tìm người trên bốn ô phóng to (tư thế), rồi tách người và dò mặt
+  // trên vùng cắt quanh từng người, ghép kết quả về đúng chỗ trong ảnh. Lỗi ở đây giữ kết quả cũ.
+  async function zoomPeople(image,output,semantic,notify){
+    const W=image.width,H=image.height,m=output.maps;
+    if(!m||!(W>=96&&H>=96)||typeof OffscreenCanvas==='undefined'&&typeof document==='undefined')return;
+    const surface=(w,h)=>{const c=typeof OffscreenCanvas!=='undefined'?new OffscreenCanvas(w,h):document.createElement('canvas');c.width=w;c.height=h;return c;};
+    const cut=(b,edge)=>{const k=Math.min(4,edge/Math.max(b.w*W,b.h*H)),w=Math.max(2,Math.round(b.w*W*k)),h=Math.max(2,Math.round(b.h*H*k)),c=surface(w,h),g=c.getContext('2d');if(!g)throw new Error('Không mở được vùng cắt');g.imageSmoothingQuality='high';g.drawImage(image,b.x*W,b.y*H,b.w*W,b.h*H,0,0,w,h);return c;};
+    const n=m.width*m.height;let count=0,x0=m.width,y0=m.height,x1=-1,y1=-1;
+    for(let y=0;y<m.height;y++)for(let x=0;x<m.width;x++)if(m.foreground[y*m.width+x]>127){count++;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}
+    const people=[];
+    if(count>=n*.002)people.push({x0:x0/m.width,y0:y0/m.height,x1:(x1+1)/m.width,y1:(y1+1)/m.height});
+    else{
+      notify('Đang nhìn gần để tìm người đứng xa…');
+      const model=await task('pose',notify),found=[];
+      try{
+        for(const [tx,ty] of [[0,0],[.4,0],[0,.4],[.4,.4]]){
+          const tile={x:tx,y:ty,w:.6,h:.6},c=cut(tile,768);let result;
+          try{result=model.detect(c);for(const points of result.landmarks||[])found.push(points.map(q=>({...q,x:tile.x+q.x*tile.w,y:tile.y+q.y*tile.h})));}
+          finally{result?.close?.();c.width=c.height=0;}
+        }
+      }finally{await release('pose');}
+      for(const pose of found){
+        const seen=pose.filter(q=>Number.isFinite(q?.x)&&Number.isFinite(q?.y)&&(q.visibility??1)>.5);if(seen.length<6)continue;
+        const box={x0:Math.min(...seen.map(q=>q.x)),y0:Math.min(...seen.map(q=>q.y)),x1:Math.max(...seen.map(q=>q.x)),y1:Math.max(...seen.map(q=>q.y))};
+        // Hai ô chồng nhau thấy cùng một người: giữ một khung.
+        if(people.some(b=>Math.min(b.x1,box.x1)-Math.max(b.x0,box.x0)>.5*Math.min(b.x1-b.x0,box.x1-box.x0)&&Math.min(b.y1,box.y1)-Math.max(b.y0,box.y0)>.5*Math.min(b.y1-b.y0,box.y1-box.y0)))continue;
+        people.push(box);
+      }
+    }
+    const crops=[];
+    for(const b of people.slice(0,3)){
+      const bh=b.y1-b.y0,bw=b.x1-b.x0;if(bh<.02||bw<.005)continue;
+      const top=Math.max(0,b.y0-bh*.18),bottom=Math.min(1,b.y1+bh*.3),h=bottom-top,w=Math.min(1,Math.max(bw*1.7,h*H*.62/W)),left=Math.min(1-w,Math.max(0,(b.x0+b.x1)/2-w/2));
+      if(w*h>.42)continue; // không nhỏ hơn bao nhiêu thì phóng to cũng không giúp.
+      crops.push({x:left,y:top,w,h});
+    }
+    if(!crops.length)return;
+    notify('Đang nhìn gần người đứng xa…');
+    let model=await task('segment',notify);
+    try{
+      for(const b of crops){
+        const c=cut(b,512);let result;
+        try{
+          result=model.segment(c);const masks=result.confidenceMasks;if(!masks||masks.length!==6)continue;
+          const cw=masks[0].width,ch=masks[0].height,v=masks.map(mask=>mask.getAsFloat32Array());
+          const left=Math.floor(b.x*m.width),right=Math.min(m.width,Math.ceil((b.x+b.w)*m.width)),top=Math.floor(b.y*m.height),bottom=Math.min(m.height,Math.ceil((b.y+b.h)*m.height));
+          for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){
+            const u=((x+.5)/m.width-b.x)/b.w,t=((y+.5)/m.height-b.y)/b.h;if(u<0||u>=1||t<0||t>=1)continue;
+            const j=Math.min(ch-1,Math.floor(t*ch))*cw+Math.min(cw-1,Math.floor(u*cw)),i=y*m.width+x;
+            const sk=v[2][j]+v[3][j],hr=v[1][j],other=Math.max(v[0][j],v[4][j],v[5][j]);
+            m.foreground[i]=Math.max(m.foreground[i],Math.round(clamp01(1-v[0][j])*255));
+            m.skin[i]=Math.max(m.skin[i],Math.round(255*ramp(sk,.45,.90)*ramp(sk-Math.max(hr,other),.04,.38)));
+            m.hair[i]=Math.max(m.hair[i],Math.round(255*ramp(hr,.45,.90)*ramp(hr-Math.max(sk,other),.04,.38)));
+            if(semantic){semantic.skin[i]=Math.max(semantic.skin[i],Number.isFinite(sk)?Math.round(clamp01(sk)*255):0);semantic.hair[i]=Math.max(semantic.hair[i],Number.isFinite(hr)?Math.round(clamp01(hr)*255):0);semantic.other[i]=Math.min(semantic.other[i],Number.isFinite(other)?Math.round(clamp01(other)*255):255);}
+          }
+        }finally{result?.close?.();c.width=c.height=0;}
+      }
+    }finally{await release('segment');}
+    model=await task('face',notify);
+    try{
+      for(const b of crops){
+        const c=cut(b,512);
+        try{
+          for(const face of model.detect(c).faceLandmarks||[]){
+            const placed=face.map(p=>({...p,x:b.x+p.x*b.w,y:b.y+p.y*b.h,z:(p.z||0)*b.w})),nose=placed[1]||placed[0];
+            if(nose&&output.faces.some(f=>Math.abs((f[1]||f[0]).x-nose.x)<.02&&Math.abs((f[1]||f[0]).y-nose.y)<.02))continue;
+            output.faces.push(placed);
+          }
+        }finally{c.width=c.height=0;}
+      }
+    }finally{await release('face');}
+  }
   async function refineHeads(image,output,notify){
     const jobs=headCrops(image,output.faces);if(!jobs.length)return;
     let failed=false;
@@ -232,6 +305,10 @@ async function engine(assets,loadLibrary=url=>import(url)){
         output.reasons.push(kind+": "+(e&&e.name&&e.name!=="Error"?e.name+" ":"")+text.slice(0,70)+(e&&e.stack&&typeof DOMException!=="undefined"&&e instanceof DOMException?" @"+String(e.stack).split("\n").slice(0,2).join("|").replace(/https?:\/\/[^\s|]*\//g,"").slice(0,90):""));
         break;
       }finally{await release(kind);}
+    }
+    // Chỉ khi cả ảnh không thấy mặt nào: nhìn gần để tìm người đứng xa.
+    if(assets.zoom&&output.maps&&kinds.includes('segment')&&kinds.includes('face')&&!output.faces.length&&!output.errors.includes('segment')&&!output.errors.includes('face')){
+      try{await zoomPeople(image,output,semantic,notify);}catch{output.warnings.push('Chưa nhìn gần được người đứng xa; đang giữ kết quả nhận diện cả ảnh.');}
     }
     if(output.maps&&assets.hair&&kinds.includes('hair')&&(kinds.includes('face')||Array.isArray(prior?.faces))&&assets.refineHeads!==false)await refineHeads(image,output,notify);
     if(semantic)output.semantic=semantic;

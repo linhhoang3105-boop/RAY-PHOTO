@@ -119,7 +119,7 @@
   }
   async function run(image,{kinds,prior,notify}){
    clearTimeout(idleTimer);idleTimer=0;
-   const jobAssets={...assets(),kinds,prior,poseAlways:true,refineHeads:true};
+   const jobAssets={...assets(),kinds,prior,poseAlways:true,refineHeads:true,zoom:true};
    if(!worker)worker=makeWorker();
    if(worker){
     const bitmap=await createImageBitmap(image);const id=++seq;
