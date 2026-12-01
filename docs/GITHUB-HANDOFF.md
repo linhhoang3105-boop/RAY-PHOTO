@@ -2,7 +2,9 @@
 
 Repo đích: https://github.com/linhhoang3105-boop/RAY-PHOTO
 
-**Bản hiện hành: v137.** Makeup mở ảnh đã chỉnh: `makeup-lab-editor.js` dựng ảnh như trong RAY (không makeup Lab, không chỉnh dáng, khung, ngày) khi mở và đo độ dốc chuỗi hiệu ứng; `afterPreview` hiện ảnh đã chỉnh + makeup × độ dốc (`makeup-lab-core.js` `lookShift`/`lookSlope`/`applyLook`); So sánh và làm mới khung trong `source/makeup-lab/preview.js` (dựng lại Lab). Ảnh cuối không đổi. Xem [makeup-look-v137.md](qa/makeup-look-v137.md).
+**Bản hiện hành: v138.** Hết viền sáng quanh người: `clarity-core.js` khử mờ theo vùng (`area`) ước lượng sương chỉ từ vùng đó, `clarity-adapter.js` truyền vùng của lớp; `ai-composer-core.js` đường bao người lưới 384 px/ngưỡng .62/mép .24, đánh tối viền theo mép người; `ai-composer-regions.js` vùng màu cảnh phủ sát mép người. Xem [subject-halo-v138.md](qa/subject-halo-v138.md).
+
+**Bản trước: v137.** Makeup mở ảnh đã chỉnh: `makeup-lab-editor.js` dựng ảnh như trong RAY (không makeup Lab, không chỉnh dáng, khung, ngày) khi mở và đo độ dốc chuỗi hiệu ứng; `afterPreview` hiện ảnh đã chỉnh + makeup × độ dốc (`makeup-lab-core.js` `lookShift`/`lookSlope`/`applyLook`); So sánh và làm mới khung trong `source/makeup-lab/preview.js` (dựng lại Lab). Ảnh cuối không đổi. Xem [makeup-look-v137.md](qa/makeup-look-v137.md).
 
 **Bản trước: v136.** Lưu ảnh và nhận diện nhanh hơn, điểm ảnh không đổi: `adjust-scope-core.js` bỏ lượt nền trung tính khi kiểm thấy trùng ảnh vào (`identity`), dựng riêng khung vùng cho lớp chỉ đổi từng điểm (`pointwise`, `renderCropped`), chép khối phần ngoài vùng; `tone-core.js` ánh sáng cục bộ chỉ tính trong khung hình (`inside`); `region-paint-core.js` khung mặt nạ và bỏ dòng toàn 0; `ai-composer-ui.js` nhận diện từ lúc mở bảng; `vision-hub.js` công cụ đến sau vẫn nhận tiến độ. Xem [save-speed-v136.md](qa/save-speed-v136.md).
 

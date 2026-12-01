@@ -35,8 +35,10 @@
   const dehaze=Number(p?.dehaze)||0,fill=Number(p?.fill)||0;let detail=Number(p?.detail)||0;
   if(detail>.001&&!api.liveDrag&&root?.RayPreview?.isDraft?.())detail=0;
   if(!(dehaze>.001||detail>.001||fill>.001))return;
-  const options={dehaze,detail,fill,unit:width/1200},image=ctx.getImageData(0,0,width,height),n=width*height;
-  const key=n<=ENTRY_PIXELS&&image.data.byteOffset%4===0?[width,height,dehaze,detail,fill].join(',')+':'+fingerprint(image.data,n):'';
+  // v138: khử mờ chỉ trong một vùng (ví dụ hậu cảnh, chừa người) thì ước lượng sương chỉ từ vùng đó, không thành viền quanh người.
+  const scope=root?.RayAdjustScope,regional=dehaze>.001&&typeof scope?.scoped==='function'&&scope.scoped(p),area=regional?scope.weight(p,width,height):null;
+  const options={dehaze,detail,fill,unit:width/1200,area},image=ctx.getImageData(0,0,width,height),n=width*height;
+  const key=n<=ENTRY_PIXELS&&image.data.byteOffset%4===0?[width,height,dehaze,detail,fill].join(',')+(regional?':'+JSON.stringify([p.adjustRegion,scope.settings(p),p.adjustRegionStack||[]]):'')+':'+fingerprint(image.data,n):'';
   if(key){const index=cache.findIndex(entry=>entry.key===key);if(index>=0){const [hit]=cache.splice(index,1);cache.unshift(hit);image.data.set(hit.data);ctx.putImageData(image,0,0);return;}}
   clarity.apply(image,options);ctx.putImageData(image,0,0);
   if(key)remember(key,image.data);

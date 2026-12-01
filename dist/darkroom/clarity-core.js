@@ -38,15 +38,33 @@
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){let m=1;for(let k=Math.max(0,y-r);k<=Math.min(H-1,y+r);k++){const v=tmp[k*W+x];if(v<m)m=v;}dst[y*W+x]=m;}
  }
  // ---------- Khử mờ ----------
- function dehazeField(data,W,H,amount){
+ // area(x,y) (tùy chọn, 0..1): khử mờ chỉ áp cho vùng này (ví dụ hậu cảnh, chừa người). Sương được ước lượng chỉ từ
+ // vùng đó: chủ thể tối không kéo kênh tối của nền sát nó xuống, và độ truyền ngoài vùng được điền từ nền xung quanh
+ // trước khi làm mượt. Không vậy, nền sát người bị coi là "ít sương", khử ít hơn và thành viền sáng mờ quanh người (v138).
+ function dehazeField(data,W,H,amount,area=null){
   const long=Math.min(256,Math.max(W,H)),GW=Math.max(2,Math.min(W,Math.round(long*W/Math.max(W,H)))),GH=Math.max(2,Math.min(H,Math.round(long*H/Math.max(W,H)))),N=GW*GH;
   const R=new Float32Array(N),G=new Float32Array(N),B=new Float32Array(N),M=new Float32Array(N),L=new Float32Array(N),w=new Float32Array(N);
   const cellX=new Int32Array(W);for(let x=0;x<W;x++)cellX[x]=Math.min(GW-1,Math.floor(x*GW/W));
   for(let y=0;y<H;y++){const row=Math.min(GH-1,Math.floor(y*GH/H))*GW;for(let x=0;x<W;x++){const i=(y*W+x)*4,a=data[i+3];if(!a)continue;const k=row+cellX[x],r=data[i]/255,g=data[i+1]/255,b=data[i+2]/255;R[k]+=r;G[k]+=g;B[k]+=b;M[k]+=r<g?(r<b?r:b):(g<b?g:b);w[k]++;}}
   for(let k=0;k<N;k++){const n=w[k]||1;R[k]/=n;G[k]/=n;B[k]/=n;M[k]/=n;L[k]=R[k]*.2126+G[k]*.7152+B[k]*.0722;}
+  let inside=null;
+  if(typeof area==='function'){
+   inside=new Uint8Array(N);let count=0;
+   for(let gy=0;gy<GH;gy++)for(let gx=0;gx<GW;gx++){const v=Number(area(Math.min(W-1,Math.floor((gx+.5)*W/GW)),Math.min(H-1,Math.floor((gy+.5)*H/GH))));if(v>=.5){inside[gy*GW+gx]=1;count++;}}
+   if(count<N*.02||count===N)inside=null;
+  }
   // Ánh sáng khí quyển: trung bình 1% ô có kênh tối cao nhất (vùng sương dày/trời), giới hạn để không lấy mảng trắng bệt.
-  const dark=new Float32Array(N),r0=Math.max(1,Math.round(Math.max(GW,GH)*.012));minFilter(M,dark,GW,GH,r0);
-  const unclipped=Array.from(dark.keys()).filter(k=>Math.max(R[k],G[k],B[k])<.965),pool=unclipped.length>N*.05?unclipped:Array.from(dark.keys()),order=pool.sort((p,q)=>dark[q]-dark[p]).slice(0,Math.max(4,Math.round(N*.02)));
+  const dark=new Float32Array(N),r0=Math.max(1,Math.round(Math.max(GW,GH)*.012));
+  if(inside){
+   // Ô nằm trên mép vùng lẫn điểm tối của chủ thể; lọc kênh tối sẽ lan nó sang r0 ô bên cạnh. Ô trong khoảng r0+1 quanh
+   // phần ngoài vùng cũng được coi như ngoài vùng khi ước lượng (độ truyền của chúng lấy từ nền xa hơn).
+   const near=new Float32Array(N),edge=new Float32Array(N);for(let k=0;k<N;k++)edge[k]=inside[k]?1:0;minFilter(edge,near,GW,GH,r0+1);
+   let kept=0;for(let k=0;k<N;k++)if(inside[k]&&near[k]<1){inside[k]=0;}else if(inside[k])kept++;
+   if(kept<N*.02)inside=null;else for(let k=0;k<N;k++)if(!inside[k])M[k]=1; // ô ngoài vùng không kéo kênh tối của ô bên cạnh
+  }
+  minFilter(M,dark,GW,GH,r0);
+  const keys=inside?Array.from(dark.keys()).filter(k=>inside[k]):Array.from(dark.keys());
+  const unclipped=keys.filter(k=>Math.max(R[k],G[k],B[k])<.965),pool=unclipped.length>keys.length*.05?unclipped:keys,order=pool.sort((p,q)=>dark[q]-dark[p]).slice(0,Math.max(4,Math.round(N*.02)));
   let Ar=0,Ag=0,Ab=0;for(const k of order){Ar+=R[k];Ag+=G[k];Ab+=B[k];}Ar/=order.length;Ag/=order.length;Ab/=order.length;
   const Al=Ar*.2126+Ag*.7152+Ab*.0722,lift=Al<.72?.72/Math.max(.05,Al):1;Ar=clamp(Ar*lift,.05,.98);Ag=clamp(Ag*lift,.05,.98);Ab=clamp(Ab*lift,.05,.98);
   // Màu sương chính là màu ánh sáng chung: khi lệch nhẹ (ám tím/xanh/vàng của máy) thì cân về trung tính.
@@ -56,7 +74,7 @@
   // nên cân bằng đường cong theo dải thay vì một hệ số chung. Lệch quá mạnh (hoàng hôn, đèn màu)
   // là chủ ý của cảnh nên chỉ cân một phần nhỏ.
   const BAND=[.30,.45,.60,.75,.90],bw=.09,acc=BAND.map(()=>[0,0,0,0]);
-  for(let k=0;k<N;k++){const mx=Math.max(R[k],G[k],B[k]),mn=Math.min(R[k],G[k],B[k]);if(mx>.985||mx<.05||(mx-mn)/mx>.24)continue;const neutral=1-(mx-mn)/mx/.24;for(let j=0;j<BAND.length;j++){const d=Math.abs(L[k]-BAND[j]);if(d>=bw)continue;const wt=neutral*(1-d/bw);const a=acc[j];a[0]+=R[k]*wt;a[1]+=G[k]*wt;a[2]+=B[k]*wt;a[3]+=wt;}}
+  for(let k=0;k<N;k++){if(inside&&!inside[k])continue;const mx=Math.max(R[k],G[k],B[k]),mn=Math.min(R[k],G[k],B[k]);if(mx>.985||mx<.05||(mx-mn)/mx>.24)continue;const neutral=1-(mx-mn)/mx/.24;for(let j=0;j<BAND.length;j++){const d=Math.abs(L[k]-BAND[j]);if(d>=bw)continue;const wt=neutral*(1-d/bw);const a=acc[j];a[0]+=R[k]*wt;a[1]+=G[k]*wt;a[2]+=B[k]*wt;a[3]+=wt;}}
   const offsets=BAND.map((_,j)=>{const a=acc[j];if(a[3]<N*.004)return null;const r=a[0]/a[3],g=a[1]/a[3],b=a[2]/a[3],m=(r+g+b)/3,cast=Math.max(Math.abs(r-m),Math.abs(g-m),Math.abs(b-m))/Math.max(.05,m),trust=Math.min(1,amount*1.8)*.85*smooth(.0,.03,a[3]/N)*(1-smooth(.10,.22,cast)*.8);return[clamp((m-r)*trust,-.06,.06),clamp((m-g)*trust,-.06,.06),clamp((m-b)*trust,-.06,.06)];});
   // Dải thiếu dữ liệu lấy theo dải gần nhất; hai đầu (đen, trắng) mờ dần về 0 để giữ điểm đen/trắng.
   for(let j=0;j<offsets.length;j++)if(!offsets[j]){let near=null,dist=9;for(let q=0;q<offsets.length;q++)if(offsets[q]&&Math.abs(q-j)<dist){dist=Math.abs(q-j);near=offsets[q];}offsets[j]=near?near.map(v=>v*(dist>1?.4:.7)):[0,0,0];}
@@ -68,15 +86,27 @@
   const omega=.92*amount,raw=new Float32Array(N);
   for(let k=0;k<N;k++){const d=Math.min(R[k]/Ar,G[k]/Ag,B[k]/Ab),dn=dark[k]/Math.min(Ar,Ag,Ab);raw[k]=1-omega*Math.min(1,Math.max(d*.35+dn*.65,0));}
   // Guided filter: t = a·L + b theo độ sáng; nội suy hệ số rồi áp ở độ phân giải đầy đủ.
-  const r=Math.max(2,Math.round(Math.max(GW,GH)*.035)),eps=.0016,mI=new Float32Array(N),mP=new Float32Array(N),mIP=new Float32Array(N),mII=new Float32Array(N),tmp=new Float32Array(N),prod=new Float32Array(N),sq=new Float32Array(N);
+  const r=Math.max(2,Math.round(Math.max(GW,GH)*.035));
+  if(inside){
+   // Ngoài vùng: độ truyền và độ sáng dẫn hướng lấy theo nền xung quanh (trung bình có trọng số, nới dần nếu cần),
+   // nên lọc không thấy mép tối của chủ thể và nền sát chủ thể nhận đúng mức khử như phần nền còn lại.
+   const valid=new Float32Array(N),filled=new Uint8Array(N),num=new Float32Array(N),den=new Float32Array(N),tmp0=new Float32Array(N),tv=new Float32Array(N),lv=new Float32Array(N);
+   for(let k=0;k<N;k++){valid[k]=inside[k];tv[k]=raw[k]*valid[k];lv[k]=L[k]*valid[k];}
+   for(let reach=r,pass=0;pass<5;pass++,reach*=2){
+    boxBlur(valid,den,tmp0,GW,GH,reach);boxBlur(tv,num,tmp0,GW,GH,reach);const tn=Float32Array.from(num);boxBlur(lv,num,tmp0,GW,GH,reach);let missing=0;
+    for(let k=0;k<N;k++){if(inside[k]||filled[k])continue;if(den[k]>1e-4){raw[k]=tn[k]/den[k];L[k]=num[k]/den[k];filled[k]=1;}else missing++;}
+    if(!missing)break;
+   }
+  }
+  const eps=.0016,mI=new Float32Array(N),mP=new Float32Array(N),mIP=new Float32Array(N),mII=new Float32Array(N),tmp=new Float32Array(N),prod=new Float32Array(N),sq=new Float32Array(N);
   for(let k=0;k<N;k++){prod[k]=L[k]*raw[k];sq[k]=L[k]*L[k];}
   boxBlur(L,mI,tmp,GW,GH,r);boxBlur(raw,mP,tmp,GW,GH,r);boxBlur(prod,mIP,tmp,GW,GH,r);boxBlur(sq,mII,tmp,GW,GH,r);
   const ca=new Float32Array(N),cb=new Float32Array(N);for(let k=0;k<N;k++){const v=mII[k]-mI[k]*mI[k],cov=mIP[k]-mI[k]*mP[k],a=cov/(v+eps);ca[k]=a;cb[k]=mP[k]-a*mI[k];}
   const fa=new Float32Array(N),fb=new Float32Array(N);boxBlur(ca,fa,tmp,GW,GH,r);boxBlur(cb,fb,tmp,GW,GH,r);
   return{GW,GH,fa,fb,A:[Ar,Ag,Ab],castLUT,offsets};
  }
- function applyDehaze(data,W,H,amount){
-  const f=dehazeField(data,W,H,amount),{GW,GH,fa,fb,castLUT}=f,[Ar,Ag,Ab]=f.A,t0=.38+.12*(1-amount);
+ function applyDehaze(data,W,H,amount,area=null){
+  const f=dehazeField(data,W,H,amount,area),{GW,GH,fa,fb,castLUT}=f,[Ar,Ag,Ab]=f.A,t0=.38+.12*(1-amount);
   const X=new Int32Array(W),FX=new Float32Array(W);for(let x=0;x<W;x++){const u=clamp((x+.5)*GW/W-.5,0,GW-1),x0=Math.min(GW-2,Math.floor(u));X[x]=x0;FX[x]=u-x0;}
   const rowA=new Float32Array(GW),rowB=new Float32Array(GW);let before=0,after=0,n=0;const outL=new Float32Array(256),cnt=new Float32Array(256);
   for(let y=0;y<H;y++){
@@ -181,10 +211,10 @@
      data[i]=R+dr;data[i+1]=G+dr;data[i+2]=B+dr;}}
   }
  }
- function apply(image,{dehaze=0,detail=0,fill=0,unit}={}){
+ function apply(image,{dehaze=0,detail=0,fill=0,unit,area=null}={}){
   const W=image.width,H=image.height,data=image.data;if(!data||W<4||H<4)return image;
   const dz=clamp(Number(dehaze)||0,0,1),dt=clamp(Number(detail)||0,0,1),fl=clamp(Number(fill)||0,0,1);
-  if(dz>.001)applyDehaze(data,W,H,dz);
+  if(dz>.001)applyDehaze(data,W,H,dz,area);
   if(fl>.001)applyFill(data,W,H,fl);
   if(dt>.001)applyDetail(data,W,H,dt,unit||W/1200);
   return image;

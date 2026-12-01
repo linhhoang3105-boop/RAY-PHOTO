@@ -30,7 +30,7 @@ test('subject and background measurements drive local rescue instead of a fixed 
 });
 test('AI contours use existing lasso semantics and preserve holes and disconnected people',()=>{
  const f=image(80,80),foreground=new Uint8Array(6400);for(let y=10;y<70;y++)for(let x=10;x<60;x++)if(!(x>25&&x<45&&y>25&&y<50))foreground[y*80+x]=255;for(let y=15;y<25;y++)for(let x=67;x<76;x++)foreground[y*80+x]=255;
- const a=analyze(f,{maps:{width:80,height:80,foreground}}),mask=Paint.raster(a.region.p.adjustRegionStrokes,400,400,{feather:0});assert.equal(a.recognition,'ai');assert.ok(a.region.p.adjustRegionStrokes[0].points.length<=256);assert.equal(mask.at(.2,.3),1);assert.equal(mask.at(.43,.45),0);assert.equal(mask.at(.89,.24),1);assert.equal(mask.at(.97,.9),0);
+ const a=analyze(f,{maps:{width:80,height:80,foreground}}),mask=Paint.raster(a.region.p.adjustRegionStrokes,400,400,{feather:0});assert.equal(a.recognition,'ai');assert.ok(a.region.p.adjustRegionStrokes[0].points.length<=1024,'v138: tighter outline, still bounded');assert.equal(mask.at(.2,.3),1);assert.equal(mask.at(.43,.45),0);assert.equal(mask.at(.89,.24),1);assert.equal(mask.at(.97,.9),0);
 });
 test('warm and cool originals receive different white-balance corrections',()=>{
  const warm=component(plan(analyze(image(64,64,[160,110,70]))),'balance').p,cool=component(plan(analyze(image(64,64,[70,110,160]))),'balance').p;assert.ok(warm.temp<cool.temp);

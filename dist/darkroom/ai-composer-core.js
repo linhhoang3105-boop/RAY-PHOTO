@@ -41,17 +41,19 @@
  function describeRegion(foreground,faces){
   const face=faceRegion(faces),fallback=face||{cx:.5,cy:.48,rx:.28,ry:.40};
   if(foreground&&Paint?.contours){
-   const scale=Math.min(1,128/Math.max(foreground.width,foreground.height)),width=Math.max(2,Math.round(foreground.width*scale)),height=Math.max(2,Math.round(foreground.height*scale)),data=new Float32Array(width*height);let coverage=0,x0=width,y0=height,x1=0,y1=0;
+   const scale=Math.min(1,384/Math.max(foreground.width,foreground.height)),width=Math.max(2,Math.round(foreground.width*scale)),height=Math.max(2,Math.round(foreground.height*scale)),data=new Float32Array(width*height);let coverage=0,x0=width,y0=height,x1=0,y1=0;
    for(let y=0;y<height;y++)for(let x=0;x<width;x++){const v=foreground.at((x+.5)/width,(y+.5)/height);data[y*width+x]=v;coverage+=v;if(v>.45){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x+1);y1=Math.max(y1,y+1);}}
    coverage/=data.length;
    if(coverage>.005&&coverage<.97&&x1>x0&&y1>y0){
-    const paths=Paint.contours({width,height,data},.45).filter(p=>p.length>=4&&Math.abs(area(p))>.00015).sort((a,b)=>Math.abs(area(b))-Math.abs(area(a))).slice(0,8),points=[],perPath=Math.max(8,Math.floor(232/Math.max(1,paths.length)));
+    // v138: đường bao theo sát người (lưới 384 px, tới ~900 điểm) và lùi nhẹ vào trong mép mềm của bản đồ (ngưỡng .62).
+    // Lưới 128 px với 232 điểm phình ra ngoài tóc/thân; dải nền sát người bị xử lý như người nên thành viền sáng.
+    const paths=Paint.contours({width,height,data},.62).filter(p=>p.length>=4&&Math.abs(area(p))>.00015).sort((a,b)=>Math.abs(area(b))-Math.abs(area(a))).slice(0,8),points=[],perPath=Math.max(12,Math.floor(900/Math.max(1,paths.length)));
     // Join closed contour loops with doubled bridges. The existing even/odd lasso
     // engine cancels each bridge and retains holes between arms or separate people.
     for(const path of paths){const step=Math.max(1,Math.ceil((path.length-1)/(perPath-1))),loop=path.filter((_,j)=>j%step===0).map(p=>[clamp(p[0]),clamp(p[1])]);if(loop.length<3)continue;if(loop[0][0]!==loop.at(-1)[0]||loop[0][1]!==loop.at(-1)[1])loop.push(loop[0].slice());if(points.length){points.push(loop[0].slice(),...loop.slice(1),points[0].slice());}else points.push(...loop);}
     const strokes=points.length>=4?[{mode:'lasso',size:.01,points}]:[];
     const focus={cx:(x0+x1)/2/width,cy:(y0+y1)/2/height,rx:clamp((x1-x0)/2/width,.025,.7),ry:clamp((y1-y0)/2/height,.025,.7)};
-    if(strokes.some(s=>s.mode==='lasso'))return{source:'ai',focus,coverage,p:{adjustRegion:'in',adjustRegionShape:'freehand',adjustRegionX:focus.cx,adjustRegionY:focus.cy,adjustRegionRX:focus.rx,adjustRegionRY:focus.ry,adjustRegionAngle:0,adjustRegionFeather:.36,adjustRegionStrokes:strokes}};
+    if(strokes.some(s=>s.mode==='lasso'))return{source:'ai',focus,coverage,p:{adjustRegion:'in',adjustRegionShape:'freehand',adjustRegionX:focus.cx,adjustRegionY:focus.cy,adjustRegionRX:focus.rx,adjustRegionRY:focus.ry,adjustRegionAngle:0,adjustRegionFeather:.24,adjustRegionStrokes:strokes}};
    }
   }
   return {source:face?'face':'estimated',focus:fallback,coverage:clamp(Math.PI*fallback.rx*fallback.ry),p:{adjustRegion:'in',adjustRegionShape:'ellipse',adjustRegionX:fallback.cx,adjustRegionY:fallback.cy,adjustRegionRX:fallback.rx,adjustRegionRY:fallback.ry,adjustRegionAngle:0,adjustRegionFeather:.65}};
@@ -501,7 +503,7 @@
   const before=test=>{const index=comps.findIndex(test);return index<0?comps.length:index;},finish=c=>c.id==='texture'||c.id==='clarity';
   // 1) Đánh tối viền và hậu cảnh, lệch về phía ngược hướng sáng; người được loại khỏi lớp này (mép mềm).
   const burnFocus={cx:clamp((people?s.cx:.5)+dir.dx*.10),cy:clamp((people?s.cy-s.ry*.15:.5)+dir.dy*.08),rx:clamp((people?s.rx*1.5:.30)+.20,.36,.78),ry:clamp((people?s.ry*1.3:.34)+.18,.40,.80)};
-  const burn={...local,...(people?{...copy(f.p),adjustRegion:'out',adjustRegionFeather:Math.max(.6,Number(f.p?.adjustRegionFeather)||0)}:{}),toneLocalMode:'out',toneLocalFeather:.96,toneLocalEV:-clamp(look.burn*darkBudget*(1+jitter*.15),0,.6),toneLocalColor:colors.shadow,toneLocalColorAmount:clamp(.03+look.burn*.12,0,.10)};
+  const burn={...local,...(people?{...copy(f.p),adjustRegion:'out'}:{}),toneLocalMode:'out',toneLocalFeather:.96,toneLocalEV:-clamp(look.burn*darkBudget*(1+jitter*.15),0,.6),toneLocalColor:colors.shadow,toneLocalColorAmount:clamp(.03+look.burn*.12,0,.10)};
   // 2) Đánh sáng: một vùng sáng mềm trên chủ thể, lệch về phía có nắng, mang màu ánh sáng của phương án.
   const poolFocus=people?{cx:clamp(s.cx+dir.dx*s.rx*.35),cy:clamp(s.cy-s.ry*.30+dir.dy*s.ry*.15),rx:clamp(s.rx*1.05,.12,.6),ry:clamp(s.ry*.85,.14,.6)}:{cx:clamp(.5+dir.dx*.12),cy:clamp(.48+dir.dy*.10),rx:.42,ry:.40};
   const pool={...local,toneLocalMode:'in',toneLocalFeather:.95,toneLocalEV:clamp(look.dodge*lightBudget*(1+jitter*.2),0,.30),toneLocalColor:colors.light,toneLocalColorAmount:clamp(.03+look.dodge*.20,0,.09)};

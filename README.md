@@ -1,12 +1,25 @@
 # RAY PHOTO — xưởng ảnh phim
 
-**Bản nguồn đầy đủ v137 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
+**Bản nguồn đầy đủ v138 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
 
 Website hiện tại: [RAY PHOTO](https://pho-cang-photobooth.linhhoang3105.chatgpt.site). Việc cập nhật website cần phát hành qua Sites như mô tả trong hướng dẫn GitHub.
 
 Bản tích hợp trình chỉnh ảnh RAY PHOTO và photobooth Linh Linh – Phố Cảng. Giao diện film tối/ấm, bốn khu Khám phá / Buồng ảnh / Photobooth / Album.
 
 **Trên GitHub Pages** (xuất bản thẳng từ nhánh `main`): app đầy đủ 90 màu ở https://linhhoang3105-boop.github.io/RAY-PHOTO/dist/ và **bản Gọn màu** (25 màu sắc nét, đậm đà) ở https://linhhoang3105-boop.github.io/RAY-PHOTO/gon-mau/. Link gốc https://linhhoang3105-boop.github.io/RAY-PHOTO/ vẫn là tệp `index.html` cũ ở gốc repo. Cả hai link tự cập nhật sau mỗi lần `main` thay đổi; chia sẻ mã màu cần backend riêng nên không có trên Pages. Website ChatGPT Sites vẫn xuất bản riêng.
+## Hết viền sáng quanh người khi AI Composer đánh sáng — v138
+
+Ảnh sửa bằng AI Composer có một dải sáng mờ quanh người, rõ nhất trên nền núi sương. Bốn nguyên nhân:
+
+- Khử mờ hậu cảnh ước lượng sương cả từ người tối, nên nền sát người bị khử ít hơn.
+- Đường bao người dựng thô, phình ra ngoài tóc.
+- Lớp đánh tối viền ép mép mềm rộng.
+- Màu cảnh chừa một khe quanh người.
+
+Nay khử mờ trong một vùng chỉ ước lượng sương từ vùng đó, đường bao người theo sát người, đánh tối và màu cảnh đi sát tới mép người. Chỉ số viền trên ảnh vách núi giảm từ 4,3–5,4 xuống 0,5–1,3; độ đánh sáng người giữ nguyên.
+
+[Chi tiết v138](docs/qa/subject-halo-v138.md).
+
 ## Makeup mở ảnh đã chỉnh, không phải ảnh gốc — v137
 
 Trước đây vào Makeup sau khi đã chỉnh màu/hiệu ứng thì thấy ảnh gốc, dù ảnh cuối vẫn có đủ cả hai.

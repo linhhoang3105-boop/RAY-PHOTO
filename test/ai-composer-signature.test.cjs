@@ -25,7 +25,7 @@ test('Độc bản AI is the first visible style and stacks color, burn, dodge a
  for(const p of plans){
   assert.equal(p.style,'signature');assert.match(p.title,/^Độc bản AI · /);assert.ok(p.seed>=0x80000000,'seed carries the look');
   const burn=component(p,'sculpt-burn'),pool=component(p,'sculpt-light');assert.ok(burn&&pool);
-  assert.equal(burn.p.toneLocalMode,'out');assert.ok(burn.p.toneLocalEV<0&&burn.p.toneLocalEV>=-.6);assert.equal(burn.p.adjustRegion,'out','the detected person is excluded from the burn');assert.ok(burn.p.adjustRegionFeather>=.6);
+  assert.equal(burn.p.toneLocalMode,'out');assert.ok(burn.p.toneLocalEV<0&&burn.p.toneLocalEV>=-.6);assert.equal(burn.p.adjustRegion,'out','the detected person is excluded from the burn');assert.equal(burn.p.adjustRegionFeather,a.region.p.adjustRegionFeather,'v138: the burn follows the person edge itself (a wider forced feather left a bright rim)');
   assert.equal(pool.p.toneLocalMode,'in');assert.ok(pool.p.toneLocalEV>0&&pool.p.toneLocalEV<=.3);
   const key=component(p,'face-key-0');assert.ok(key,'face key light');assert.equal(key.p.adjustRegion,'in');assert.ok(key.p.toneLocalEV>0&&key.p.toneLocalEV<=.18);assert.ok(key.focus.cx>=a.recovery.faces[0].focus.cx-.001,'key light sits on the lit side');
   for(const c of p.components){assert.ok(!c.p.grain,'crisp: no grain '+c.id);assert.ok(!c.p.leak,'no random light leak '+c.id);for(const [k,v]of Object.entries(c.p))if(Core.parameterRanges[k])assert.ok(v>=Core.parameterRanges[k][0]&&v<=Core.parameterRanges[k][1],c.id+' '+k);}

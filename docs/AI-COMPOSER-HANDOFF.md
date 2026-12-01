@@ -157,3 +157,17 @@ Mỗi lớp AI là một lượt dựng toàn ảnh (`RayLayers.renderApplied`);
   - Dải có vùng chỉ đọc/trộn khoảng cột có độ phủ > 0.
 - **`ai-composer-ui.js` `prefetch()`**: mở bảng là gọi `RayVision.ensure(source, ['segment','face'])`. Hub gộp với lượt phối sau đó và chuyển tiến độ cho người chờ (`r.listeners`).
 
+## Viền sáng quanh người — v138
+
+- **Vùng người** (`describeRegion`): lưới 384 px, contour ở ngưỡng `.62`, tối đa ~900 điểm, `adjustRegionFeather: .24`.
+  - Đừng nới lại lưới thô hay ngưỡng thấp: đường bao phình ra nền, mọi lớp chừa người để lại viền.
+- **`sculpt-burn`** dùng đúng mép vùng người (trước ép `≥ .6`).
+- **Vùng màu cảnh** (`ai-composer-regions.js`):
+  - Điểm người (`foreground > .16`, da, tóc, elip mặt) được giao cho vùng cảnh gần nhất qua BFS, chỉ để vẽ hình (`region(..., shape)`); số đo màu dùng mặt nạ gốc.
+  - Chỉ khi có vùng người `ai`/`face`, vì người được trừ bằng `adjustRegionStack`.
+- **Khử mờ theo vùng**:
+  - `clarity-core.js` `dehazeField(data, W, H, amount, area)`: ô có độ phủ < 0,5, và ô trong khoảng r0+1 quanh chúng, bị loại khỏi kênh tối, màu sương và cân màu. Độ truyền/độ sáng của các ô đó được điền từ nền trước guided filter.
+  - `clarity-adapter.js` truyền `RayAdjustScope.weight(p)` khi lớp có vùng; khóa bộ nhớ đệm có vùng.
+  - Không có `area` thì kết quả như cũ.
+- **Đo viền:** lấy đổi sáng (ảnh sau − ảnh gốc) ở dải nền 0,3–2,5% chiều ngang quanh bản đồ người, trừ dải 4–8%. Tắt từng lớp để biết lớp nào gây viền.
+
