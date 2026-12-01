@@ -10,7 +10,7 @@ group('Nhóm màu',[
  ['temp','Nhiệt màu'],['tint','Xanh lá · hồng'],['split','Tách tông'],['sat','Độ bão hòa'],['lift','Đen bạc màu']
 ]);
 group('Chất phim',[
- ['rayThuNhat','Độ đậm Thu Nhật'],['rayNangPho','Độ đậm Nắng Phố'],
+ ['rayThuNhat','Độ đậm Thu Nhật'],['rayNangPho','Độ đậm Nắng Phố'],['rayMatch','Độ đậm màu ảnh mẫu'],
  ['flash','Đèn flash'],['sharp','Độ nét'],['detail','Chi tiết'],['dehaze','Khử mờ'],['fill','Đèn bù sáng'],['glow','Độ bóng'],['kinh','Bóng kính'],['filmExp','Phơi sáng phim'],['halation','Quầng sáng'],['haltint','Màu quầng sáng'],['grain','Hạt phim'],['vignette','Tối góc'],['dust','Bụi & xước'],['ca','Lệch màu viền']
 ]);
 group('Ánh sáng & hiệu ứng',[

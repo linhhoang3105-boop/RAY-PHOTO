@@ -1,0 +1,119 @@
+/* Bắt màu ảnh mẫu (v141): người dùng chọn một ảnh bất kỳ (kể cả ảnh chụp màn hình mạng xã hội), RAY đo màu ngay
+   trên máy và dựng "Màu ảnh mẫu" cho ảnh đang sửa. Không gửi ảnh đi đâu; chỉ 82 con số của công thức được lưu
+   (nháp, lớp màu, Màu của tôi). Ảnh mẫu chỉ nằm trong bộ nhớ trang để hiện khung cắt và hình nhỏ trên dải bộ lọc. */
+(()=>{
+ 'use strict';
+ const Core=window.RayColorMatchCore,rolls=document.getElementById('rolls');
+ if(!Core||!rolls||!window.RayFilmLook)return;
+ const host=window.parent!==window?window.parent.BuongToiHost:null,PRESET_ID='anh-mau',NAME='Màu ảnh mẫu';
+ const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!=null)node.textContent=text;return node;};
+ const toast=(message,error=false)=>{if(host?.toast)host.toast(message,error);else{const n=el('div','my-creative-notice'+(error?' error':''),message);n.setAttribute('role','status');document.body.append(n);setTimeout(()=>n.remove(),6000);}};
+ const busy=()=>!source||!preview||BEAUTY.busy||BODY_AI.busy||window.RayRemove?.busy||window.RayCompose?.busy||window.RayAIComposer?.busy||document.body.classList.contains('ray-video-mode');
+
+ /* ---------- Ô trên dải bộ lọc ---------- */
+ const group=el('section','roll-group match-group');group.setAttribute('aria-label','Bắt màu từ ảnh mẫu');
+ const items=el('div','roll-group-items'),add=el('button','my-colors-entry match-entry','＋\nBắt màu');add.type='button';
+ add.setAttribute('aria-label','Bắt màu từ một ảnh mẫu bất kỳ');add.title='Chọn ảnh mẫu (ảnh chụp, ảnh lưu từ mạng xã hội, ảnh chụp màn hình). RAY đo màu ngay trên máy.';
+ const current=el('button','my-colors-entry my-saved-effect match-current');current.type='button';current.hidden=true;
+ const currentImage=el('img');currentImage.alt='';const currentName=el('span','my-effect-name',NAME);current.append(currentImage,currentName);
+ items.append(add,current);group.append(el('div','rollhead','Ảnh mẫu'),items);rolls.prepend(group);
+ // Nhóm màu (Trầm & sâu, …) chỉ hiện bộ lọc của nhóm đó; ô ảnh mẫu thuộc "Tất cả".
+ document.querySelector('.preset-groups')?.addEventListener('click',e=>{const b=e.target.closest('button');if(b)group.hidden=b.textContent.trim()!=='Tất cả';});
+
+ const file=el('input');file.id='matchFile';file.type='file';file.accept='image/*';file.hidden=true;file.setAttribute('aria-label','Chọn ảnh mẫu để bắt màu');document.body.append(file);
+ let last=null; // {value,description,thumb}
+ const active=()=>Number(P.rayMatch)>0&&P.rayBasePreset===PRESET_ID&&Core.valid(P.rayMatchLook);
+ function syncTile(){
+  // Nhãn bộ lọc đang chọn: sau hoàn tác/mở nháp, dải bộ lọc chỉ biết "Tùy chỉnh"; đặt lại sau khi nó cập nhật.
+  if(active())queueMicrotask(()=>{const tag=document.getElementById('activePreset');if(tag&&active()&&!document.querySelector('.roll.on'))tag.textContent=NAME;});
+  current.hidden=!last;if(!last)return;
+  if(currentImage.src!==last.thumb)currentImage.src=last.thumb;current.title=NAME+(last.description.length?' · '+last.description.join(' · '):'');
+  current.setAttribute('aria-pressed',String(active()&&Core.id(P.rayMatchLook)===Core.id(last.value)));
+ }
+
+ /* ---------- Hộp chọn phần ảnh ---------- */
+ const dialog=el('dialog','my-colors-dialog match-dialog');dialog.setAttribute('aria-labelledby','matchTitle');
+ const head=el('div','my-dialog-head'),titleBox=el('div'),close=el('button','my-close','×');close.type='button';close.setAttribute('aria-label','Đóng Bắt màu ảnh mẫu');
+ const title=el('h2',null,'Lấy màu từ ảnh này');title.id='matchTitle';titleBox.append(el('p','my-eyebrow','BẮT MÀU ẢNH MẪU · AI TRÊN MÁY'),title);head.append(titleBox,close);
+ const hint=el('p','my-hint','Kéo khung vàng để chỉ giữ phần ảnh. Ảnh mẫu không gửi đi đâu, không được lưu lại.');
+ const frame=el('div','match-frame'),canvas=el('canvas','match-canvas'),box=el('div','match-box');canvas.setAttribute('aria-label','Ảnh mẫu');
+ for(const corner of ['nw','ne','sw','se']){const h=el('span','match-handle match-'+corner);h.dataset.corner=corner;box.append(h);}
+ frame.append(canvas,box);
+ const status=el('p','my-status'),actions=el('div','match-actions');
+ const apply=el('button','my-action my-gold','Bắt màu'),other=el('button','my-action','Chọn ảnh khác'),whole=el('button','my-action my-quiet','Lấy cả ảnh');
+ for(const b of [apply,other,whole])b.type='button';actions.append(apply,other,whole);
+ dialog.append(head,hint,frame,status,actions);document.body.append(dialog);
+ let reference=null,crop={x:0,y:0,w:1,h:1};
+ const show=()=>{Object.assign(box.style,{left:crop.x*100+'%',top:crop.y*100+'%',width:crop.w*100+'%',height:crop.h*100+'%'});};
+ function setCrop(next){const min=.08,x=Math.max(0,Math.min(1-min,next.x)),y=Math.max(0,Math.min(1-min,next.y));crop={x,y,w:Math.max(min,Math.min(1-x,next.w)),h:Math.max(min,Math.min(1-y,next.h))};show();}
+ // Kéo trong khung để dời, kéo góc để đổi cỡ.
+ let drag=null;
+ box.addEventListener('pointerdown',e=>{e.preventDefault();const r=frame.getBoundingClientRect();drag={id:e.pointerId,corner:e.target.dataset.corner||null,x:e.clientX,y:e.clientY,W:r.width,H:r.height,start:{...crop}};box.setPointerCapture(e.pointerId);});
+ box.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;const dx=(e.clientX-drag.x)/drag.W,dy=(e.clientY-drag.y)/drag.H,s=drag.start;
+  if(!drag.corner){setCrop({x:Math.max(0,Math.min(1-s.w,s.x+dx)),y:Math.max(0,Math.min(1-s.h,s.y+dy)),w:s.w,h:s.h});return;}
+  let x0=s.x,y0=s.y,x1=s.x+s.w,y1=s.y+s.h;if(drag.corner.includes('w'))x0=Math.min(x1-.08,Math.max(0,s.x+dx));else x1=Math.max(x0+.08,Math.min(1,x1+dx));if(drag.corner.includes('n'))y0=Math.min(y1-.08,Math.max(0,s.y+dy));else y1=Math.max(y0+.08,Math.min(1,y1+dy));setCrop({x:x0,y:y0,w:x1-x0,h:y1-y0});});
+ const end=e=>{if(drag&&e.pointerId===drag.id)drag=null;};box.addEventListener('pointerup',end);box.addEventListener('pointercancel',end);
+
+ async function readImage(blob){
+  // Ảnh mẫu thu về tối đa 1200 px: đủ để đo màu, nhẹ cho điện thoại.
+  const bitmap=await createImageBitmap(blob).catch(()=>new Promise((resolve,reject)=>{const url=URL.createObjectURL(blob),img=new Image();img.onload=()=>{URL.revokeObjectURL(url);resolve(img);};img.onerror=()=>{URL.revokeObjectURL(url);reject(Error('Chưa đọc được ảnh mẫu này. Hãy thử ảnh JPG hoặc PNG.'));};img.src=url;}));
+  const W=bitmap.width,H=bitmap.height,s=Math.min(1,1200/Math.max(W,H)),c=el('canvas');c.width=Math.max(1,Math.round(W*s));c.height=Math.max(1,Math.round(H*s));
+  const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(bitmap,0,0,c.width,c.height);bitmap.close?.();
+  return{canvas:c,data:g.getImageData(0,0,c.width,c.height).data,width:c.width,height:c.height};
+ }
+ function open(ref){
+  reference=ref;canvas.width=ref.width;canvas.height=ref.height;canvas.getContext('2d').drawImage(ref.canvas,0,0);
+  // Ảnh chụp màn hình dọc rất cao: khung vừa chiều cao màn hình, giữ đúng tỉ lệ.
+  frame.style.aspectRatio=ref.width+' / '+ref.height;frame.style.width='min(100%, calc(46dvh * '+(ref.width/ref.height).toFixed(4)+'))';
+  const found=Core.detectPhoto(ref.data,ref.width,ref.height);setCrop(found);
+  status.textContent=found.found?'Đã tự bỏ chữ và nút của app.':'';status.classList.remove('error');
+  apply.disabled=false;if(!dialog.open)dialog.showModal();
+ }
+ add.onclick=()=>{if(busy()){toast('Mở một ảnh để bắt màu từ ảnh mẫu.',true);return;}file.value='';file.click();};
+ file.onchange=async()=>{const chosen=file.files?.[0];if(!chosen)return;try{open(await readImage(chosen));}catch(e){toast(e.message||'Chưa đọc được ảnh mẫu.',true);}};
+ other.onclick=()=>{file.value='';file.click();};
+ whole.onclick=()=>setCrop({x:0,y:0,w:1,h:1});
+ close.onclick=()=>dialog.close();
+ dialog.addEventListener('close',()=>{reference=null;canvas.width=canvas.height=1;});
+
+ /* ---------- Đo ảnh đang sửa đúng như lúc màu ảnh mẫu được áp ----------
+    Giữ lớp màu đã áp và chỉnh sáng tối; bộ lọc hiện tại về Gốc (màu ảnh mẫu thay bộ lọc, như chọn một bộ lọc khác). */
+ const PRESET_RESET={haltint:0,glow:0,nang:0,filmExp:0,sharp:0,kinh:0,spark:0,paper:0,gloss:0,soft:0,ptex:0,film:0,printClear:0,rayThuNhat:0,rayNangPho:0,rayMatch:0,dehaze:0,detail:0,fill:0};
+ const gocValues=()=>({...PRESET_RESET,...(ROLLS.find(r=>r.id==='goc')?.p||{})});
+ function photoPixels(){
+  const saved={...P},out=el('canvas');
+  try{Object.assign(P,gocValues(),{frame:'none',stamp:false});render(out,preview);}
+  finally{for(const key of Object.keys(P))if(!Object.hasOwn(saved,key))delete P[key];Object.assign(P,saved);}
+  const s=Math.min(1,640/Math.max(out.width,out.height)),c=el('canvas');c.width=Math.max(1,Math.round(out.width*s));c.height=Math.max(1,Math.round(out.height*s));
+  const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(out,0,0,c.width,c.height);out.width=out.height=0;
+  return{data:g.getImageData(0,0,c.width,c.height).data,width:c.width,height:c.height};
+ }
+ function thumbOf(ref,box){const c=el('canvas');c.width=156;c.height=114;const g=c.getContext('2d'),sx=box.x*ref.width,sy=box.y*ref.height,sw=box.w*ref.width,sh=box.h*ref.height,s=Math.max(c.width/sw,c.height/sh),w=c.width/s,h=c.height/s;g.drawImage(ref.canvas,sx+(sw-w)/2,sy+(sh-h)/2,w,h,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.82);}
+
+ function choose(value){
+  // Như chọn một bộ lọc: đưa bộ lọc về Gốc rồi bật màu ảnh mẫu; giữ khung ảnh, chỉnh sáng tối và các lớp đã áp.
+  const frameName=P.frame;Object.assign(P,gocValues(),{rayMatch:1,rayMatchLook:value.slice(),rayBasePreset:PRESET_ID,frame:frameName});
+  document.querySelectorAll('.roll').forEach(b=>b.classList.remove('on'));
+ }
+ function applyValue(value,label){
+  window.RaySession?.showResult?.(false);window.RaySession?.record('Trước khi bắt màu ảnh mẫu');
+  const pick=()=>choose(value);
+  if(window.RayFilterStrength)window.RayFilterStrength.selectPreset({id:PRESET_ID,name:NAME,p:{rayMatch:1}},pick);else pick();
+  syncControls();queue();window.RaySession?.record(label);
+  queueMicrotask(()=>{const tag=document.getElementById('activePreset');if(tag)tag.textContent=NAME;syncTile();});
+ }
+ apply.onclick=()=>{
+  if(!reference)return;if(busy()){status.textContent='Mở một ảnh để bắt màu.';status.classList.add('error');return;}
+  apply.disabled=true;status.classList.remove('error');status.textContent='Đang đo màu ảnh mẫu…';
+  setTimeout(()=>{try{
+   const result=Core.match(reference,photoPixels(),{crop});
+   last={value:result.value,description:result.description,thumb:thumbOf(reference,crop)};
+   applyValue(result.value,'Bắt màu ảnh mẫu');dialog.close();
+   toast('Đã bắt màu'+(result.description.length?': '+result.description.slice(0,3).join(' · '):' ảnh mẫu')+'.');
+  }catch(e){status.textContent=e.message||'Chưa bắt được màu từ ảnh này.';status.classList.add('error');apply.disabled=false;}},30);
+ };
+ current.onclick=()=>{if(!last||busy())return;applyValue(last.value,'Dùng lại màu ảnh mẫu');};
+ // Hoàn tác, mở nháp, đổi bộ lọc: ô ảnh mẫu theo đúng trạng thái.
+ const originalSync=syncControls;syncControls=function(...args){const result=originalSync.apply(this,args);syncTile();return result;};
+ window.RayColorMatch={open:()=>add.click(),applyValue,get last(){return last;},active};
+})();

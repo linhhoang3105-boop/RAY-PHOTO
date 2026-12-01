@@ -2,7 +2,9 @@
 
 Repo đích: https://github.com/linhhoang3105-boop/RAY-PHOTO
 
-**Bản hiện hành: v140.** `ai-composer-core.js`: họ tông `TONE_FAMILIES` (3 họ mỗi cách nhìn, họ = hạt % 3, Phối lại đổi họ), lớp `tone`/`tone-scene` tính từ ám màu đo được (`castEV`, `toneLayers`), `face-glow-N` (60% phơi sáng mặt, trần 0,35 EV, trên elip mềm giao người; không dùng cho kiểu cứu sáng), `face-key-N` elip mềm ×0,7; `makeup-lab-core.js` `lookSmooth` (độ dốc Makeup mượt); `workspace-layout.js` chiều cao bảng chung cho tab chính. Xem [tone-variants-v140.md](qa/tone-variants-v140.md).
+**Bản hiện hành: v141.** Bắt màu ảnh mẫu trên máy: `color-match-core.js` (`detectPhoto` bỏ giao diện ảnh chụp màn hình, `measure` OKLab theo 11 dải sáng và 12 dải màu, `fit` dựng công thức dạng màu phim RAY, `encode` 82 số), `film-looks-adapter.js` áp `P.rayMatch`/`P.rayMatchLook`, `color-match.js` ô Ảnh mẫu trên dải Bộ lọc và hộp khung cắt; khóa mới trong `effect-layers.js`, `session.js`, `filter-strength-core.js`, `adjust-scope-core.js`, `preset-rules.mjs` (`matchLook`). Xem [color-match-v141.md](qa/color-match-v141.md).
+
+**Bản trước: v140.** `ai-composer-core.js`: họ tông `TONE_FAMILIES` (3 họ mỗi cách nhìn, họ = hạt % 3, Phối lại đổi họ), lớp `tone`/`tone-scene` tính từ ám màu đo được (`castEV`, `toneLayers`), `face-glow-N` (60% phơi sáng mặt, trần 0,35 EV, trên elip mềm giao người; không dùng cho kiểu cứu sáng), `face-key-N` elip mềm ×0,7; `makeup-lab-core.js` `lookSmooth` (độ dốc Makeup mượt); `workspace-layout.js` chiều cao bảng chung cho tab chính. Xem [tone-variants-v140.md](qa/tone-variants-v140.md).
 
 **Bản trước: v139.** Tự cập nhật: `sw.js` hỏi lại máy chủ cho mọi tệp (`cache:'no-cache'`) và trả lời phiên bản qua `postMessage`; `app-update.js` kiểm tra bản mới khi app hiện lại, tự tải lại ở Khám phá/Kho ảnh khi an toàn, đang chỉnh ảnh thì hiện thanh Cập nhật (lưu nháp, `session.js` mở lại ảnh). Phát hành: đổi `CACHE` trong `dist/sw.js` và `ray-build` trong `dist/index.html` cùng lúc. Xem [auto-update-v139.md](qa/auto-update-v139.md).
 

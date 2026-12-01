@@ -272,3 +272,19 @@ body[data-editor-tool="background"] .background-toolbar #backgroundMode button.o
 .cutout-studio .cutout-save-links a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:7px 11px;border:1px solid #796849;border-radius:6px;color:#ffe2a4;background:#2a2824;text-decoration:none;font:500 13px/1.35 var(--sans);touch-action:manipulation}
 .cutout-studio .cutout-save-links a:focus-visible{outline:2px solid #f8df9e;outline-offset:2px}
 .cutout-launcher{display:block;width:100%;min-height:46px;margin:0 0 10px;padding:10px;border:1px solid #c3a45f;border-radius:7px;background:#3a3120;color:#ffe3a1;font:500 14px/1.4 var(--sans)}
+/* v141 Bắt màu ảnh mẫu */
+.match-group .rollhead{color:#e7c778}
+.match-entry{font-size:12px;line-height:1.45}
+.match-current{width:78px}
+.match-current[aria-pressed="true"]{border-color:#f0d797;box-shadow:0 0 0 1px #f0d797 inset}
+.match-dialog .match-frame{position:relative;margin:4px auto 10px;max-width:100%;border-radius:8px;overflow:hidden;background:#0b0b0c;touch-action:none;user-select:none;-webkit-user-select:none}
+.match-dialog .match-canvas{display:block;width:100%;height:100%}
+.match-dialog .match-box{position:absolute;border:2px solid #e7c778;box-shadow:0 0 0 9999px #000000a6;cursor:move;touch-action:none}
+.match-dialog .match-handle{position:absolute;width:26px;height:26px;border-radius:50%;background:#e7c778;border:2px solid #19191c;touch-action:none}
+.match-dialog .match-nw{left:-14px;top:-14px;cursor:nwse-resize}.match-dialog .match-ne{right:-14px;top:-14px;cursor:nesw-resize}
+.match-dialog .match-sw{left:-14px;bottom:-14px;cursor:nesw-resize}.match-dialog .match-se{right:-14px;bottom:-14px;cursor:nwse-resize}
+.match-dialog .match-actions{position:sticky;bottom:-20px;z-index:3;display:flex;flex-wrap:wrap;gap:8px;margin:0 -4px -4px;padding:10px 4px 6px;background:#19191c}
+.match-dialog h2{font-size:24px;line-height:1.3;margin:2px 0 0}
+.match-dialog .my-hint{margin:6px 0 8px}
+.match-dialog .my-status{margin:0 0 4px;font-size:13px}
+.match-dialog .match-actions .my-gold{flex:1 1 100%}

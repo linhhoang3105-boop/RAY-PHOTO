@@ -1,12 +1,22 @@
 # RAY PHOTO — xưởng ảnh phim
 
-**Bản nguồn đầy đủ v140 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
+**Bản nguồn đầy đủ v141 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
 
 Website hiện tại: [RAY PHOTO](https://pho-cang-photobooth.linhhoang3105.chatgpt.site). Việc cập nhật website cần phát hành qua Sites như mô tả trong hướng dẫn GitHub.
 
 Bản tích hợp trình chỉnh ảnh RAY PHOTO và photobooth Linh Linh – Phố Cảng. Giao diện film tối/ấm, bốn khu Khám phá / Buồng ảnh / Photobooth / Album.
 
 **Trên GitHub Pages** (xuất bản thẳng từ nhánh `main`): app đầy đủ 90 màu ở https://linhhoang3105-boop.github.io/RAY-PHOTO/dist/ và **bản Gọn màu** (25 màu sắc nét, đậm đà) ở https://linhhoang3105-boop.github.io/RAY-PHOTO/gon-mau/. Link gốc https://linhhoang3105-boop.github.io/RAY-PHOTO/ vẫn là tệp `index.html` cũ ở gốc repo. Cả hai link tự cập nhật sau mỗi lần `main` thay đổi; chia sẻ mã màu cần backend riêng nên không có trên Pages. Website ChatGPT Sites vẫn xuất bản riêng.
+## Bắt màu ảnh mẫu — v141
+
+- **Tab Bộ lọc → Ảnh mẫu → ＋ Bắt màu:** chọn một ảnh bất kỳ, kể cả ảnh chụp màn hình mạng xã hội. RAY tự bỏ thanh trạng thái, chữ và nút của app; bạn kéo khung vàng nếu cần.
+- **Đo ngay trên máy:** không gửi ảnh đi đâu, không dùng API, không tốn phí. Công thức là 82 con số theo vùng sáng tối và theo dải màu (lá với lá, trời với trời).
+  - Đen nâng kiểu film, ám bóng đổ/vùng sáng, độ rực, sắc lá và trời được chép.
+  - Da chỉ được nhích; ánh sáng chung và một phần ánh đèn của ảnh đang sửa được giữ.
+- **Dùng như một bộ lọc:** Cường độ tổng chỉnh đậm/nhạt; Lưu công thức giữ vào Màu của tôi (cả mã chia sẻ); hoàn tác, lớp màu, áp trong/ngoài vùng đều dùng được.
+
+[Chi tiết v141](docs/qa/color-match-v141.md).
+
 ## Tông màu AI Composer khác nhau rõ, đèn mặt mềm, Makeup không vỡ — v140
 
 - **Tông màu từng phương án:**

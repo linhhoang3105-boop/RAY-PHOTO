@@ -101,6 +101,10 @@
       "type": "classic"
     },
     {
+      "path": "dist/darkroom/color-match-core.js",
+      "type": "classic"
+    },
+    {
       "path": "dist/darkroom/film-looks-adapter.js",
       "type": "classic"
     },
@@ -353,6 +357,10 @@
       "type": "classic"
     },
     {
+      "path": "dist/darkroom/color-match.js",
+      "type": "classic"
+    },
+    {
       "path": "dist/darkroom/ai-composer-regions.js",
       "type": "classic"
     },
@@ -435,11 +443,13 @@
         "dist/darkroom/ray-preset-thu-nhat.js",
         "dist/darkroom/thu-nhat-adapter.js",
         "dist/darkroom/ray-film-looks.js",
+        "dist/darkroom/color-match-core.js",
         "dist/darkroom/film-looks-adapter.js",
         "dist/darkroom/clarity-core.js",
         "dist/darkroom/clarity-adapter.js",
         "dist/darkroom/filter-strength-core.js",
         "dist/darkroom/filter-strength.js",
+        "dist/darkroom/color-match.js",
         "dist/presets.json"
       ],
       "generatedOutputs": [

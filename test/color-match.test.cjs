@@ -1,0 +1,92 @@
+/* v141: "AI nhận diện ảnh bất kỳ và thêm công thức màu để người dùng áp dụng" — Bắt màu ảnh mẫu chạy trên máy.
+   Tìm phần ảnh trong ảnh chụp màn hình, đo màu theo vùng sáng tối và dải màu, dựng công thức 82 số, áp qua bộ máy
+   màu phim, lưu vào nháp / lớp / Màu của tôi. */
+const {test}=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),{pathToFileURL}=require('node:url');
+const Core=require('../dist/darkroom/color-match-core.js'),Adapter=require('../dist/darkroom/film-looks-adapter.js'),Looks=require('../dist/darkroom/ray-film-looks.js');
+const Strength=require('../dist/darkroom/filter-strength-core.js');
+const rules=()=>import(pathToFileURL(path.join(__dirname,'../dist/darkroom/preset-rules.mjs')).href);
+let seed=11;const rnd=()=>{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648;};
+// Ảnh tổng hợp: trời trên, cây giữa, đất/đường dưới; grade(r,g,b,y) đổi màu theo kiểu ảnh mẫu.
+function scene(W,H,grade=c=>c){
+ const data=new Uint8ClampedArray(W*H*4);
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+  const v=y/H,n=(rnd()-.5)*14;let c;
+  if(v<.3)c=[150+60*v,185+40*v,225];else if(v<.65)c=[50+40*(x%13)/13,110+50*Math.sin(x*.07),40];else c=[120+50*(1-v),110+40*(1-v),95+30*(1-v)];
+  if(x>W*.42&&x<W*.58&&v>.35&&v<.6)c=[205,150,125];
+  c=grade(c.map(k=>Math.max(0,Math.min(255,k+n))),v);data.set([...c.map(k=>Math.round(Math.max(0,Math.min(255,k)))),255],(y*W+x)*4);
+ }
+ return{data,width:W,height:H};
+}
+// Ảnh mẫu kiểu film: đen nâng, bóng đổ ngả lục lam, vùng sáng ngả vàng, màu dịu.
+const film=c=>{const L=(c[0]+c[1]+c[2])/765,lift=c.map(k=>24+k*.86),w=Math.max(0,L-.45)*2,s=Math.max(0,.5-L)*2;return[lift[0]+22*w-14*s,lift[1]+8*w+6*s,lift[2]-26*w+16*s].map((k,i,a)=>{const m=(a[0]+a[1]+a[2])/3;return m+(k-m)*.8;});};
+const meanLab=img=>{let L=0,a=0,b=0,n=0;for(let i=0;i<img.data.length;i+=4){const o=Core.oklab(img.data[i],img.data[i+1],img.data[i+2]);L+=o[0];a+=o[1];b+=o[2];n++;}return[L/n,a/n,b/n];};
+function apply(target,value,strength=1){const out={data:Uint8ClampedArray.from(target.data),width:target.width,height:target.height};const ctx={getImageData:()=>out,putImageData(){}};Adapter.apply(ctx,out.width,out.height,{rayMatch:strength,rayMatchLook:value});return out;}
+
+test('a social-media screenshot is cropped to the photo: flat status bar, header text and buttons are left out',()=>{
+ const W=240,H=520,data=new Uint8ClampedArray(W*H*4),photo=scene(W,300,film);
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+  const i=(y*W+x)*4;let c=[16,16,16];
+  if(y>=110&&y<410)c=Array.from(photo.data.slice(((y-110)*W+x)*4,((y-110)*W+x)*4+3));
+  else if((y%22<9)&&(x%17<6)&&x>20&&x<200)c=[235,235,235]; // chữ trên nền tối
+  else if(y>440&&y<470&&x>150&&x<220)c=[60,60,60];          // nút
+  data.set([...c,255],i);
+ }
+ const box=Core.detectPhoto(data,W,H);
+ assert.equal(box.found,true);assert.ok(Math.abs(box.y-110/H)<.02&&Math.abs(box.y+box.h-410/H)<.02,JSON.stringify(box));assert.ok(box.x<.02&&box.w>.96);
+ const plain=scene(200,150,film),whole=Core.detectPhoto(plain.data,plain.width,plain.height);assert.deepEqual([whole.x,whole.y,whole.w,whole.h],[0,0,1,1],'an ordinary photo is used whole');
+});
+
+test('the recipe carries the reference look: lifted blacks, warm highlights, cool shadows, muted colour',()=>{
+ const ref=scene(220,160,film),target=scene(220,160),r=Core.match(ref,target);
+ assert.equal(r.value.length,Core.LENGTH);assert.equal(Core.LENGTH,82);
+ const y=r.look.toneY;assert.ok(y[0]>.05,'black point lifted like the film reference: '+y[0]);
+ const hi=r.look.neutralB.slice(7,10).reduce((s,v)=>s+v,0)/3,lo=r.look.neutralB.slice(1,4).reduce((s,v)=>s+v,0)/3;assert.ok(hi>lo+.004,'highlights warmer than shadows: '+hi.toFixed(4)+' vs '+lo.toFixed(4));
+ assert.ok(r.look.chromaL.reduce((s,v)=>s+v,0)/11<1,'muted like the reference');
+ assert.ok(r.description.includes('Đen nâng kiểu film'),r.description.join(' · '));
+ // Ảnh sau khi áp gần ảnh mẫu hơn ảnh gốc (trung bình OKLab).
+ const after=apply(target,r.value),d=(p,q)=>Math.hypot(p[0]-q[0],(p[1]-q[1])*3,(p[2]-q[2])*3),R=meanLab(ref);
+ assert.ok(d(meanLab(after),R)<d(meanLab(target),R)*.7,'the photo moves toward the reference look');
+});
+
+test('scene light is kept: a dark café is not brightened like a sunny reference, and part of its lamp warmth stays',()=>{
+ const tungsten=c=>[c[0]*.55+18,c[1]*.42+6,c[2]*.24],bright=c=>c.map(k=>Math.min(255,k*1.15+20));
+ const cafe=scene(200,150,tungsten),sunny=scene(200,150,bright),r=Core.match(sunny,cafe),s=r.stats;
+ const mid=6,before=s.target.L[mid],full=s.ref.L[mid];
+ const curve=x=>{const t=x*10,i=Math.min(9,Math.floor(t));return r.look.toneY[i]+(r.look.toneY[i+1]-r.look.toneY[i])*(t-i);};
+ assert.ok(curve(before)-before<(full-before)*.45,'median moves less than half way: '+before.toFixed(2)+' → '+curve(before).toFixed(2)+' (ref '+full.toFixed(2)+')');
+ const k=s.target.bins.reduce((best,b,i)=>b.weight>s.target.bins[best].weight?i:best,0),warm=s.target.bins[k].b,final=warm*r.look.chromaL[k]+r.look.neutralB[k];
+ assert.ok(warm>.02,'the lamp cast is measured even without real greys: '+warm.toFixed(3));assert.ok(final>warm*.3,'lamp warmth partly kept: '+warm.toFixed(3)+' → '+final.toFixed(3));
+});
+
+test('skin hues are only nudged, and every value stays inside the safe ranges',()=>{
+ const ref=scene(160,120,c=>[c[0]*.7,c[1]*1.1,c[2]*1.2]),target=scene(160,120),r=Core.match(ref,target);
+ for(const j of [1,2,3])assert.ok(Math.abs(r.look.rot[j])<=6.01,'skin band '+j+' rot '+r.look.rot[j]);
+ assert.ok(r.look.skin>=.45);assert.ok(Core.valid(r.value));
+ for(let i=1;i<11;i++)assert.ok(r.look.toneY[i]>=r.look.toneY[i-1],'tone curve never reverses');
+});
+
+test('recipe numbers round-trip, tampered recipes are refused, and the adapter ignores them',()=>{
+ const r=Core.match(scene(120,90,film),scene(120,90)),value=r.value,back=Core.encode(Core.decode(value));assert.deepEqual(back,value);
+ assert.equal(Core.id(value),Core.id(value.slice()));assert.notEqual(Core.id(value),Core.id(Core.match(scene(120,90,c=>[c[2],c[1],c[0]]),scene(120,90)).value));
+ for(const bad of [value.slice(1),[...value.slice(0,5),NaN,...value.slice(6)],[2,...value.slice(1)],[value[0],...value.slice(1,12).reverse(),...value.slice(12)],'x',null])assert.equal(Core.valid(bad),false);
+ const target=scene(120,90),same=a=>Buffer.compare(Buffer.from(a.data),Buffer.from(target.data))===0;
+ assert.ok(same(apply(target,[...value.slice(0,5),99,...value.slice(6)])),'a broken recipe leaves the photo unchanged');
+ assert.ok(same(apply(target,value,0)),'strength 0 leaves the photo unchanged');
+ assert.ok(!same(apply(target,value,1)));
+ const half=apply(target,value,.5),full=apply(target,value,1),diff=a=>{let s=0;for(let i=0;i<a.data.length;i+=4)s+=Math.abs(a.data[i]-target.data[i])+Math.abs(a.data[i+2]-target.data[i+2]);return s;};
+ assert.ok(diff(half)<diff(full)*.75&&diff(half)>diff(full)*.25,'Cường độ tổng scales the look');
+ assert.ok(Object.keys(Looks.LOOKS).some(id=>id.startsWith('match-')),'the recipe is registered in the film look engine');
+});
+
+test('the match travels like a filter: strength slider, layer limits, saved recipes and shared codes keep the numbers',async()=>{
+ assert.ok(Strength.keys.includes('rayMatch'));assert.deepEqual([...Strength.ranges.rayMatch],[0,1.5]);
+ const state=Strength.create({kind:'current',name:'Màu ảnh mẫu',presetId:'anh-mau',targets:[{id:'current',p:{rayMatch:1},keys:['rayMatch']}]}),half=Strength.project(state,{p:{rayMatch:1}},40);assert.equal(half.p.rayMatch,.4);
+ const R=await rules(),value=Core.match(scene(100,80,film),scene(100,80)).value;
+ const snapshot={p:{rayMatch:.8,rayMatchLook:value,rayBasePreset:'anh-mau'},layers:[],presetTitle:'Màu ảnh mẫu'},recipe=R.capture(snapshot,'Công thức 01');
+ assert.equal(recipe.layers[0].rayMatch,.8);assert.deepEqual(recipe.layers[0].rayMatchLook,value);assert.equal(recipe.layerMeta[0].basePreset,'goc');
+ assert.deepEqual(R.validateShared(JSON.parse(JSON.stringify(recipe))).layers[0].rayMatchLook,value,'a share code keeps the recipe');
+ assert.throws(()=>R.validate({...recipe,layers:[{rayMatch:1,rayMatchLook:value.slice(2)}],layerMeta:undefined}),/ảnh mẫu/);
+ assert.equal(R.MATCH_LENGTH,Core.LENGTH);
+ const off=R.capture({p:{rayMatch:0,rayMatchLook:value,temp:.2},layers:[]},'Không ảnh mẫu');assert.equal(off.layers[0].rayMatchLook,undefined,'an unused recipe is not saved');
+ const lost=R.color({rayMatch:1});assert.equal(lost.rayMatch,undefined,'strength without its recipe is dropped');
+});
