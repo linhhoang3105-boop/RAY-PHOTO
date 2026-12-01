@@ -127,6 +127,25 @@
   return {version:1,faces:measured,zones};
  }
  const linear=v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4;
+ const gamma=v=>v<=.0031308?v*12.92:1.055*Math.pow(v,1/2.4)-.055;
+ // Màu da sau khi nâng sáng mạnh (v130). Vùng tối của ảnh, nhất là ảnh phim, giữ màu cam vàng rất đậm; nâng EV giữ nguyên tỉ lệ
+ // kênh nên mặt thành vàng cam. Dựng lại màu trung bình của mặt từ số đo (độ sáng, ám nóng R−B, ám tím ½(R+B)−G), mô phỏng
+ // phơi sáng, rồi tính phơi sáng riêng từng kênh (Ánh sáng màu RAY) đưa sắc về khoảng da tự nhiên (14–23°, độ rực ≤ 0,40),
+ // giữ độ sáng. Chỉ khi mặt được nâng ≥ 0,8 EV (ám vùng tối mới lộ rõ); không đổi gì khi màu đã tự nhiên.
+ function skinBalance(r,ev,strength=.85,goal={minHue:14,maxHue:23,minSat:.26,maxSat:.40}){
+  if(!r||!finite(r.mean)||!(ev>=.8))return null;
+  const L=r.mean,w=r.warmCast||0,t=r.tintCast||0,b0=L-.5702*w+.7152*t,source=[b0+w,b0+w/2-t,b0].map(v=>clamp(v,.003,1)),gain=2**clamp(ev,0,4);
+  const lifted=source.map(v=>clamp(linear(v)*gain,1e-5,1)),shown=lifted.map(gamma),max=Math.max(...shown),min=Math.min(...shown);if(max<.05)return null;
+  const sat=(max-min)/max,hue=max===min?0:(max===shown[0]?((shown[1]-shown[2])/(max-min)+6)%6:max===shown[1]?(shown[2]-shown[0])/(max-min)+2:(shown[0]-shown[1])/(max-min)+4)*60;
+  // Da tự nhiên có sắc trong một khoảng (hồng hơn hay vàng hơn tùy người): chỉ kéo về mép gần nhất khi nằm ngoài khoảng.
+  const signed=((hue+180)%360)-180,targetHue=clamp(signed,goal.minHue,goal.maxHue),targetSat=clamp(sat,goal.minSat,goal.maxSat);if(Math.abs(signed-targetHue)<2&&sat<=goal.maxSat+.02)return null;
+  // Màu đích cùng độ sáng (luma) với màu đã nâng.
+  const c=targetSat,x=1-Math.abs(((targetHue+360)%360/60)%2-1),rel=[1,1-c+c*x*0,1-c];rel[1]=1-c*(1-x);const luma=v=>.2126*v[0]+.7152*v[1]+.0722*v[2],k=luma(shown)/Math.max(.001,luma(rel)),target=rel.map(v=>clamp(v*k,.001,1));
+  let offsets=target.map((v,i)=>Math.log2(linear(v)/lifted[i]));const mean=offsets[0]*.2126+offsets[1]*.7152+offsets[2]*.0722;offsets=offsets.map(o=>clamp((o-mean)*strength,-.6,.6));
+  const amount=Math.max(...offsets.map(Math.abs));if(amount<.03)return null;
+  const color='#'+offsets.map(o=>Math.round(clamp(.5+o/(2*amount))*255).toString(16).padStart(2,'0')).join('');
+  return{toneLocalEnabled:true,toneLocalMode:'all',toneLocalShape:'ellipse',toneLocalOpacity:1,toneLocalShow:false,toneLocalEV:0,toneLocalColor:color,toneLocalColorAmount:+amount.toFixed(4)};
+ }
  const rescueStyle=style=>style==='backlight'||style==='restore-detail'||style==='film-recovery';
  function analyze(data,W,H,{maps=null,faces=[],detail=null}={}){
   if(!Number.isInteger(W)||!Number.isInteger(H)||W<1||H<1||!data||data.length!==W*H*4)throw Error('Ảnh phân tích không hợp lệ.');
@@ -185,7 +204,9 @@
     // Ánh sáng bù như đèn từ phía máy ảnh: sáng nhất quanh mặt, vai rồi nhạt dần xuống thân (elip mềm trong vùng người),
     // không nâng đều cả người thành một khối có mép.
     if(silhouetteLift>0){const base=(component.p.toneExposure||0)*(1-.5*silhouette),lead=active.map(v=>v.r).sort((x,y)=>y.focus.rx*y.focus.ry-x.focus.rx*x.focus.ry)[0].focus,lift=clamp(silhouetteLift*silhouette*1.15,0,1.1);
-     Object.assign(component.p,{toneLocalEnabled:true,toneLocalMode:'in',toneLocalShape:'ellipse',toneLocalFeather:.95,toneLocalOpacity:1,toneLocalShow:false,toneLocalEV:lift,toneLocalColor:'#fff0e0',toneLocalColorAmount:.02});
+     // Ám màu của vùng tối (thường do phim) chung cho mặt, tóc, áo: dùng cùng độ lệch đo ở da, nhẹ tay hơn.
+     const leadRecord=active.map(v=>v.r).sort((x,y)=>y.focus.rx*y.focus.ry-x.focus.rx*x.focus.ry)[0],cast=skinBalance(leadRecord,lift+base,.55);
+     Object.assign(component.p,{toneLocalEnabled:true,toneLocalMode:'in',toneLocalShape:'ellipse',toneLocalFeather:.95,toneLocalOpacity:1,toneLocalShow:false,toneLocalEV:lift,toneLocalColor:cast?.toneLocalColor||'#fff0e0',toneLocalColorAmount:cast?.toneLocalColorAmount||.02});
      component.p.toneExposure=base;component.focus={cx:clamp(lead.cx),cy:clamp(lead.cy+lead.ry*1.2),rx:clamp(lead.rx*3,.05,.8),ry:clamp(lead.ry*3.2,.08,.9)};silhouetteBody=base+lift;component.p.adjustRegionFeather=Math.max(Number(component.p.adjustRegionFeather)||0,.5);component.p.sat=clamp((component.p.sat||0)-.20*silhouette,-1,1);component.p.tint=clamp((component.p.tint||0)+clamp(silhouetteGreen*1.2,-.08,.24)*silhouette,-1,1);component.p.toneHighlights=Math.min(component.p.toneHighlights||0,-.04*silhouette);}
     if(rescue)for(const key of ['filmExp','toneShadows','toneBrightness'])if(finite(component.p[key]))component.p[key]*=1-whiteAnchor;
     if(coat>0){for(const key of ['filmExp','toneShadows','toneBrightness'])if(finite(component.p[key]))component.p[key]*=1-coat;component.p.contrast=clamp((component.p.contrast||0)+clamp((.32-(clothing.p90-clothing.p10))*.85,.08,.28)*coat,-1,1);component.p.toneBlacks=clamp((component.p.toneBlacks||0)-clamp((clothing.p10-.045)*.45,0,.035)*coat,-1,1);}
@@ -206,7 +227,7 @@
    const f=copy(r.focus),region=copy(r.region||{adjustRegion:'in',adjustRegionShape:'ellipse',adjustRegionX:f.cx,adjustRegionY:f.cy,adjustRegionRX:f.rx,adjustRegionRY:f.ry,adjustRegionAngle:0,adjustRegionFeather:.55}),p={...region,adjustRegionStack:a.region.source==='ai'?[copy(a.region.p)]:[],toneExposure:ev,filmExp:film,toneShadows:0,toneBrightness:0,sat:-clamp((r.warmCast-.10)*.8,0,.10),toneHighlights:-clamp((channel-.55)*.35,0,.12),toneWhites:-clamp((channel-.75)*.12,0,.025)};
    const profile=Math.max(deepBlend,diffuse),fitFeather=clamp(Math.min(f.rx*a.width,f.ry*a.height)/Math.min(a.width,a.height)*5,.22,.5);if(profile>0){region.adjustRegionFeather=(region.adjustRegionFeather??.55)*(1-profile)+fitFeather*profile;p.adjustRegionFeather=region.adjustRegionFeather;}
    if(diffuse>0){p.contrast=shadeContrast*diffuse;p.temp=clamp((.16-r.warmCast)*.4,-.04,.04)*diffuse;p.tint=clamp(-r.tintCast*.25,-.025,.025)*diffuse;}
-   if(severe>0){const green=clamp(-r.tintCast/Math.max(.04,r.mean),-.20,.20),amount=severe*(1-diffuse);p.temp=(p.temp||0)+clamp(green*1.5,-.12,.30)*amount;p.tint=(p.tint||0)+clamp(green*2.8,-.25,.50)*amount;p.contrast=clamp((p.contrast||0)+.08*amount*deepSignal,0,.30);p.toneBlacks=-.004*amount;}
+   if(severe>0){const amount=severe*(1-diffuse);p.contrast=clamp((p.contrast||0)+.08*amount*deepSignal,0,.30);p.toneBlacks=-.004*amount;}
    // The native per-channel film curve opens skin without a large luma gain
    // that would clip warm channels and create gray/red plateaus.
    // Film Exposure mạnh nâng cả nền đen nên mặt bị bệt sữa và mất khối; phần mở sáng chính chuyển sang
@@ -231,6 +252,10 @@
    // bóng về mức đích và giữ phần đã có nắng. Không dùng phơi sáng lên đường viền vùng bóng (dễ lộ mảng
    // và làm cháy mái tóc/trán đang có nắng).
    if(r.shadowRegion&&shadowEV>.015){const shadow={...copy(region),adjustRegionFeather:Math.min(region.adjustRegionFeather??.55,.5),adjustRegionStack:a.region.source==='ai'?[copy(a.region.p)]:[],fill:clamp(shadowEV/1.5,0,.85)*(1-.7*clamp((p.fill||0)/.6))*(1-.6*silhouette),toneExposure:clamp(shadowEV*.10,0,.12),toneHighlights:-.06};faces.push(makeComponent('face-shadow-'+index,'Bóng trên mặt '+(index+1),'skin',shadow,{focus:f,source:'face'},a.light,'Đèn bù sáng mở phần da trong bóng tay hoặc tóc theo từng điểm ảnh; phần da đã có nắng và quần áo giữ nguyên.'));}
+   // Cân màu da sau cùng cho mặt đã nâng sáng mạnh: sửa ám vàng cam của vùng tối (phim) và phần ấm do Đèn bù thêm vào.
+   // Lớp riêng, tắt được nếu muốn da ấm hơn. Thay công thức cũ "ám xanh thì cộng ấm" vốn làm mặt vàng cam.
+   {const lifted=(p.toneExposure||0)+(r.shadowRegion&&shadowEV>.015?.15:0),balance=skinBalance(r,lifted);
+    if(balance)faces.push(makeComponent('face-color-'+index,'Cân màu da '+(index+1),'skin',{...copy(region),adjustRegionFeather:Math.min(.6,(Number(region.adjustRegionFeather)||.5)+.1),adjustRegionStack:a.region.source==='ai'?[copy(a.region.p)]:[],...balance},{focus:f,source:'face'},a.light,'Mặt được nâng sáng nhiều nên màu ám của vùng tối (thường cam vàng ở ảnh phim) lộ ra; phơi sáng riêng từng kênh đưa da về sắc tự nhiên, giữ độ sáng. Tắt nếu muốn da ấm hơn.'));}
   }
   for(const {r,index,diffuse}of extraRecords){
    const e=r.extraSkin;if(e.mean>=.40&&e.p10>=.20)continue;

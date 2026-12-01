@@ -1,12 +1,16 @@
 # RAY PHOTO — xưởng ảnh phim
 
-**Bản nguồn đầy đủ v129 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
+**Bản nguồn đầy đủ v130 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
 
 Website hiện tại: [RAY PHOTO](https://pho-cang-photobooth.linhhoang3105.chatgpt.site). Việc cập nhật website cần phát hành qua Sites như mô tả trong hướng dẫn GitHub.
 
 Bản tích hợp trình chỉnh ảnh RAY PHOTO và photobooth Linh Linh – Phố Cảng. Giao diện film tối/ấm, bốn khu Khám phá / Buồng ảnh / Photobooth / Album.
 
 **Trên GitHub Pages** (xuất bản thẳng từ nhánh `main`): app đầy đủ 90 màu ở https://linhhoang3105-boop.github.io/RAY-PHOTO/dist/ và **bản Gọn màu** (25 màu sắc nét, đậm đà) ở https://linhhoang3105-boop.github.io/RAY-PHOTO/gon-mau/. Link gốc https://linhhoang3105-boop.github.io/RAY-PHOTO/ vẫn là tệp `index.html` cũ ở gốc repo. Cả hai link tự cập nhật sau mỗi lần `main` thay đổi; chia sẻ mã màu cần backend riêng nên không có trên Pages. Website ChatGPT Sites vẫn xuất bản riêng.
+## Mặt ảnh quá tối không còn ám vàng khi cứu sáng — v130
+
+Ảnh quá tối vẫn đánh sáng mặt được. Mặt bị vàng cam là do: vùng tối của ảnh (nhất là ảnh phim) giữ màu cam vàng đậm; công thức cũ còn cộng thêm ấm cho mặt tối sâu; Đèn bù cũng thêm ấm. Nay AI mô phỏng màu da sau khi nâng sáng rồi thêm lớp **Cân màu da**, chỉnh phơi sáng riêng từng kênh để đưa da về sắc tự nhiên (14–23°). Lớp này chỉ trong vùng mặt, tắt được, áp cho mọi kiểu phối kể cả Cứu sáng. Trên ảnh hoàng hôn của người dùng, sắc da từ 32–39° (vàng cam) về 19–26°. [Chi tiết v130](docs/qa/skin-colour-v130.md).
+
 ## Nhận diện AI một lần cho mỗi ảnh — v129
 
 Makeup, Nhuộm tóc, Chỉnh dáng và AI Composer trước đây mỗi nơi tự tải AI và quét lại cùng một ảnh: một lượt dùng thường tạo 16 lần mô hình. Nay trung tâm nhận diện dùng chung **RayVision** quét tách người/da/tóc, tóc chi tiết, khuôn mặt và tư thế một lần cho mỗi ảnh. Phần đang cần chạy trước, phần còn lại chạy nền; mọi công cụ dùng lại kết quả. Makeup Lab nhớ kết quả theo ảnh và chia sẻ mốc mặt với RAY. Cùng lượt dùng còn 8 mô hình, 1 worker, nhanh hơn khoảng 37%. Chỉnh dáng sau khi đã quét ở công cụ khác: 1,4 s → 0,6 s. Mở lại Makeup: 1,3 s → 0,1 s. Kèm theo, AI Composer một chạm xử lý được người ngược sáng thành bóng (đèn bù nhạt dần, không thành "mặt nạ") và tự khử mờ ảnh núi sương. [Chi tiết và số đo v129](docs/qa/vision-once-v129.md).

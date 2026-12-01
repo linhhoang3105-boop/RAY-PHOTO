@@ -103,3 +103,13 @@ Các sửa chung trong v128:
 **Sương.** Độc bản tự thêm `dehaze` cho lớp `depth` (hậu cảnh) và lớp `clarity` khi độ sương ≥ 0,15. Độ sương dùng cùng công thức `darkMean`/`chroma` của kiểu cứu sáng.
 
 Các kiểu cứu sáng giữ công thức đã duyệt.
+
+## Cân màu da sau khi nâng sáng mạnh — v130
+
+`skinBalance(record, ev)` dựng lại màu trung bình của mặt từ `mean`, `warmCast` và `tintCast`, mô phỏng phơi sáng `ev` trong không gian tuyến tính, rồi tính độ lệch phơi sáng từng kênh (trừ trung bình theo luma để giữ độ sáng) để đưa sắc về [14°, 23°] và độ rực ≤ 0,40. Độ lệch được mã hóa thành `toneLocalColor` + `toneLocalColorAmount`, với `toneLocalMode:'all'` và `toneLocalEV:0`.
+- Chỉ chạy khi `ev ≥ 0,8` và màu nằm ngoài khoảng da.
+- Kết quả là component `face-color-N` (vai trò `skin`, vùng mặt), đặt sau `face-shadow-N` vì Đèn bù có độ ấm cố định.
+- Công thức mặt tối sâu (`severe`) không còn cộng `temp`/`tint` theo ám xanh.
+- Lớp nâng sáng thân của cảnh người thành bóng dùng cùng độ lệch ở mức 55%.
+
+Không áp cho mặt hồng/vàng tự nhiên hay mặt chỉ nâng nhẹ, nên ảnh mẫu v124 giữ nguyên.

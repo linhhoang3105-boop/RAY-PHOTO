@@ -93,3 +93,20 @@ test('a dusk silhouette is lit like a soft fill from the camera: no pasted face,
  }
  const rescue=Core.generate(a,{style:'restore-detail',seed:5,presets})[0];assert.ok(!component(rescue,'subject')?.p.toneLocalEnabled,'approved rescue styles keep their own recipe');
 });
+
+test('a deeply lifted face gets a final, removable skin-colour layer instead of turning yellow-orange; natural or lightly lifted faces are untouched',()=>{
+ const build=(faceColor,personColor=[12,11,10])=>{const W=160,H=120,data=new Uint8ClampedArray(W*H*4),fw=40,fh=30,foreground=new Uint8Array(fw*fh),skin=new Uint8Array(fw*fh);
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const u=x/W,v=y/H,person=Math.abs(u-.5)<.14&&v>.28,face=Math.abs(u-.5)<.06&&v>.34&&v<.52,t=(x+y)%4<2?-2:2;let c=v<.55?[225,200,185]:[18,18,22];if(person)c=personColor;if(face)c=faceColor;data.set([...c.map(n=>Math.max(0,n+t)),255],(y*W+x)*4);}
+  for(let y=0;y<fh;y++)for(let x=0;x<fw;x++){const u=(x+.5)/fw,v=(y+.5)/fh;foreground[y*fw+x]=Math.abs(u-.5)<.14&&v>.28?255:0;skin[y*fw+x]=Math.abs(u-.5)<.06&&v>.34&&v<.52?255:0;}
+  return Core.analyze(data,W,H,{maps:{width:fw,height:fh,foreground,skin},faces:[[{x:.44,y:.34},{x:.56,y:.34},{x:.56,y:.52},{x:.44,y:.52}]]});};
+ // Mặt phim tối ám cam vàng (sắc ~36°): sau khi nâng phải có lớp Cân màu da, đứng sau Bóng trên mặt.
+ const orange=build([34,25,9]);
+ for(const style of ['signature','restore-detail','natural']){const p=Core.generate(orange,{style,seed:5,presets})[0],ids=p.components.map(c=>c.id),color=component(p,'face-color-0');
+  assert.ok(color,style+': skin colour layer');assert.ok(ids.indexOf('face-color-0')>ids.indexOf('face-0'));if(ids.includes('face-shadow-0'))assert.ok(ids.indexOf('face-color-0')>ids.indexOf('face-shadow-0'),'after the warm fill light');
+  const hex=color.p.toneLocalColor,ch=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255),amount=color.p.toneLocalColorAmount;assert.equal(color.p.toneLocalMode,'all');assert.equal(color.p.toneLocalEV,0);assert.ok(amount>0&&amount<=.6);
+  assert.ok(ch[2]>ch[1],style+': blue gains relative to green to remove the yellow cast '+hex);assert.equal(color.p.adjustRegion,'in','limited to the face');
+  assert.ok(!(component(p,'face-0').p.temp>0),style+': no extra warmth added for a dark face');}
+ // Mặt hồng tự nhiên chỉ nâng nhẹ: không thêm lớp.
+ const natural=Core.analyze(...(()=>{const W=96,H=72,d=new Uint8ClampedArray(W*H*4),fw=24,fh=18,fg=new Uint8Array(fw*fh),sk=new Uint8Array(fw*fh);for(let y=0;y<H;y++)for(let x=0;x<W;x++){const u=x/W,v=y/H,p=Math.abs(u-.5)<.15&&v>.2,f=Math.abs(u-.5)<.07&&v>.25&&v<.5;d.set([...(f?[150,105,95]:p?[60,60,70]:[170,175,185]),255],(y*W+x)*4);}for(let y=0;y<fh;y++)for(let x=0;x<fw;x++){const u=(x+.5)/fw,v=(y+.5)/fh;fg[y*fw+x]=Math.abs(u-.5)<.15&&v>.2?255:0;sk[y*fw+x]=Math.abs(u-.5)<.07&&v>.25&&v<.5?255:0;}return[d,W,H,{maps:{width:fw,height:fh,foreground:fg,skin:sk},faces:[[{x:.43,y:.25},{x:.57,y:.25},{x:.57,y:.5},{x:.43,y:.5}]]}];})());
+ for(const style of ['signature','natural'])assert.equal(component(Core.generate(natural,{style,seed:5,presets})[0],'face-color-0'),undefined,style+': natural face keeps its colour');
+});

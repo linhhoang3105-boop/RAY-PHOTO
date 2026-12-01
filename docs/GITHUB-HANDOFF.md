@@ -2,7 +2,9 @@
 
 Repo đích: https://github.com/linhhoang3105-boop/RAY-PHOTO
 
-**Bản hiện hành: v129.** Nhận diện AI một lần cho mỗi ảnh: `vision-hub.js` (RayVision) dùng chung cho Makeup/Nhuộm tóc/Chỉnh dáng/AI Composer; Makeup Lab nhớ kết quả và chia sẻ mốc mặt. AI Composer một chạm xử lý người ngược sáng thành bóng và núi sương. Xem [vision-once-v129.md](qa/vision-once-v129.md).
+**Bản hiện hành: v130.** Mặt ảnh quá tối không còn ám vàng: lớp AI Composer "Cân màu da" (`face-color-N`, phơi sáng riêng từng kênh theo màu da mô phỏng sau khi nâng sáng), bỏ công thức "ám xanh thì cộng ấm". Xem [skin-colour-v130.md](qa/skin-colour-v130.md).
+
+**Bản trước: v129.** Nhận diện AI một lần cho mỗi ảnh: `vision-hub.js` (RayVision) dùng chung cho Makeup/Nhuộm tóc/Chỉnh dáng/AI Composer; Makeup Lab nhớ kết quả và chia sẻ mốc mặt. AI Composer một chạm xử lý người ngược sáng thành bóng và núi sương. Xem [vision-once-v129.md](qa/vision-once-v129.md).
 
 **Bản trước: v128.** AI Composer có kiểu **Độc bản AI** (đứng đầu, chọn sẵn): AI đọc ảnh rồi chồng màu, đánh sáng tối theo hướng nắng, đèn mặt và điểm sáng quang học bằng lớp RAY có sẵn. Sửa mặt nửa nắng nửa bóng bị bệt, trời u ám bị tô mảng và vết loang ở Creative. Xem [ai-signature-v128.md](qa/ai-signature-v128.md).
 
