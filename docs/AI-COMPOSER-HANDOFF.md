@@ -113,3 +113,13 @@ Các kiểu cứu sáng giữ công thức đã duyệt.
 - Lớp nâng sáng thân của cảnh người thành bóng dùng cùng độ lệch ở mức 55%.
 
 Không áp cho mặt hồng/vàng tự nhiên hay mặt chỉ nâng nhẹ, nên ảnh mẫu v124 giữ nguyên.
+
+## Dựng 16 lớp nhanh hơn, điểm ảnh không đổi — v134
+
+Mỗi lớp AI là một lượt dựng toàn ảnh (`RayLayers.renderApplied`); lớp có vùng thì dựng thêm ảnh nền trung tính rồi trộn theo độ phủ (`RayAdjustScope.renderScoped`).
+- `RayRegionPaint.raster` nhớ mặt nạ theo nội dung (`cỡ:độ mềm:JSON nét`), vì `scale()`/`clone()` tạo mảng nét mới mỗi lần dựng. Chỉ giữ khung khác 0, ngân sách 4e6 điểm, 48 mục; 6 mục gần nhất giữ dạng đầy đủ (≤ 3e6 điểm). Bộ nhớ theo đối tượng (dựng nối tiếp khi vẽ tay) giữ nguyên.
+- `blur` giữ đúng thứ tự cộng (tổng chạy kiểu double, ghi Float32) nên trùng từng bit. Đừng đổi sang Float32 cho tổng hay đổi thứ tự cộng: mã băm đóng băng sẽ lệch.
+- `RayRegionPaint.sampler(mask,W,H)` và `weight(...).rows(y,count,out)` cho cùng giá trị với `mask.at`/`weight(x,y)`. `blendCanvas` dùng `rows`, bỏ qua dải toàn 1, lấy nền cho dải toàn 0.
+- Khóa bộ nhớ của `effect-layers` chỉ gồm `[p,focus,sun,leak]` của lớp đang bật. Siêu dữ liệu `aiComposer` (~80 KB/lớp vì mỗi lớp giữ `header.analysis`) không còn bị chuyển thành chuỗi mỗi lần dựng.
+- Host có thể cấp `peek()` (đọc, không sao chép). Runtime dùng nó cho `stable(...)` khi so trạng thái; `capture()` vẫn dùng cho bản lưu hoàn tác.
+

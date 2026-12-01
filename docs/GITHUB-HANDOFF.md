@@ -2,7 +2,9 @@
 
 Repo đích: https://github.com/linhhoang3105-boop/RAY-PHOTO
 
-**Bản hiện hành: v133.** Makeup Lab giữ ảnh ở khung lớn trên điện thoại: trang chủ ẩn thanh tiêu đề khi Lab mở (`makeup-lab-editor.js` + `studio.css`), Lab trong RAY không tự nâng bảng, hàng chọn/bảng gọn hơn (`source/makeup-lab`). Xem [lab-immersive-v133.md](qa/lab-immersive-v133.md).
+**Bản hiện hành: v134.** AI Composer dựng 16 lớp nhanh gấp khoảng 2 lần, điểm ảnh không đổi: mặt nạ vùng nhớ theo nội dung và làm mềm nhanh hơn (`region-paint-core.js`), độ phủ đọc theo hàng và bỏ qua dải không cần trộn (`adjust-scope-core.js`), khóa bộ nhớ lớp bỏ siêu dữ liệu (`effect-layers.js`), Composer so trạng thái qua `peek()`. Xem [composer-speed-v134.md](qa/composer-speed-v134.md).
+
+**Bản trước: v133.** Makeup Lab giữ ảnh ở khung lớn trên điện thoại: trang chủ ẩn thanh tiêu đề khi Lab mở (`makeup-lab-editor.js` + `studio.css`), Lab trong RAY không tự nâng bảng, hàng chọn/bảng gọn hơn (`source/makeup-lab`). Xem [lab-immersive-v133.md](qa/lab-immersive-v133.md).
 
 **Bản trước: v132.** Thêm bản Gọn màu vào Màn hình chính mở đúng 25 màu: `dist/manifest-gon-mau.webmanifest` (start_url `./?bo-loc=gon#home`), `filter-set.js` trỏ manifest này và giữ `?bo-loc=gon` trong địa chỉ. Xem [home-screen-gon-v132.md](qa/home-screen-gon-v132.md).
 

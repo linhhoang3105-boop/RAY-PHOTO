@@ -11,16 +11,21 @@
  function neutral(p){const out={...p,adjustRegion:'all',adjustRegionStack:[],brushStrokes:[]};for(const key of effects)out[key]=0;return out;}
  function restore(p,saved){for(const key of Object.keys(p))if(!Object.hasOwn(saved,key))delete p[key];Object.assign(p,saved);}
  function weight(p,W,H){
+  // Each coverage reads per pixel; rows(y,count,out) fills whole rows with the same values.
+  const perPixel=f=>{f.rows=(y0,count,out)=>{for(let r=0;r<count;r++)for(let x=0;x<W;x++)out[r*W+x]=f(x,y0+r);return out;};return f;};
   const masks=[p,...(p.adjustRegionStack||[])].filter(regional).map(s=>{
    if(s.adjustRegionShape==='freehand'){
-    if(!Paint?.hasPaint(s.adjustRegionStrokes))return()=>0;
-    const mask=Paint.raster(s.adjustRegionStrokes,W,H,{cap:Paint.interactive?512:1536,feather:s.adjustRegionFeather??.4});
-    return(x,y)=>{const value=mask.at((x+.5)/W,(y+.5)/H);return s.adjustRegion==='out'?1-value:value;};
+    if(!Paint?.hasPaint(s.adjustRegionStrokes))return perPixel(()=>0);
+    const mask=Paint.raster(s.adjustRegionStrokes,W,H,{cap:Paint.interactive?512:1536,feather:s.adjustRegionFeather??.4}),invert=s.adjustRegion==='out';
+    if(!Paint.sampler)return perPixel((x,y)=>{const value=mask.at((x+.5)/W,(y+.5)/H);return invert?1-value:value;});
+    const at=Paint.sampler(mask,W,H),f=(x,y)=>{const value=at(x,y);return invert?1-value:value;};f.rows=(y0,count,out)=>at.rows(y0,count,out,invert);return f;
    }
-   return Tone.regionMask(W,H,geometry(s),s.adjustRegionFeather??.4,s.adjustRegion,s.adjustRegionShape||'ellipse',s.adjustRegionAngle||0,{thickness:s.adjustRegionThickness??.06,curve:s.adjustRegionCurve??.7,...(s.toneLocalMode==='all'&&Tone.keys.slice(6).some(k=>Math.abs(Number(s[k])||0)>.00001)?{fill:s.toneLocalFill}:{} )});
+   return perPixel(Tone.regionMask(W,H,geometry(s),s.adjustRegionFeather??.4,s.adjustRegion,s.adjustRegionShape||'ellipse',s.adjustRegionAngle||0,{thickness:s.adjustRegionThickness??.06,curve:s.adjustRegionCurve??.7,...(s.toneLocalMode==='all'&&Tone.keys.slice(6).some(k=>Math.abs(Number(s[k])||0)>.00001)?{fill:s.toneLocalFill}:{} )}));
   });
   if(masks.length===1)return masks[0];
-  return(x,y)=>masks.reduce((value,mask)=>value*mask(x,y),1);
+  const all=(x,y)=>masks.reduce((value,mask)=>value*mask(x,y),1);let spare=null;
+  all.rows=(y0,count,out)=>{const n=count*W;if(!spare||spare.length<n)spare=new Float64Array(n);out.fill(1,0,n);for(const mask of masks){mask.rows(y0,count,spare);for(let i=0;i<n;i++)out[i]=out[i]*spare[i];}return out;};
+  return all;
  }
  function blendPixels(before,after,W,H,at,yOffset=0){
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){
@@ -29,10 +34,30 @@
    for(let c=0;c<3;c++)after[i+c]=total?(before[i+c]*a+after[i+c]*b)/total:before[i+c];after[i+3]=total;
   }return after;
  }
+ // blendPixels over a precomputed weight row block: same arithmetic, no per-pixel calls or views.
+ function mix(before,after,weights,n){
+  for(let k=0,i=0;k<n;k++,i+=4){
+   const w=weights[k];if(w>=1)continue;
+   if(w<=0){after[i]=before[i];after[i+1]=before[i+1];after[i+2]=before[i+2];after[i+3]=before[i+3];continue;}
+   const a=before[i+3]*(1-w),b=after[i+3]*w,total=a+b;
+   if(total){after[i]=(before[i]*a+after[i]*b)/total;after[i+1]=(before[i+1]*a+after[i+1]*b)/total;after[i+2]=(before[i+2]*a+after[i+2]*b)/total;}
+   else{after[i]=before[i];after[i+1]=before[i+1];after[i+2]=before[i+2];}
+   after[i+3]=total;
+  }return after;
+ }
  function blendCanvas(target,base,src,p){
   const W=src.width,H=src.height,bw=Math.max(0,Math.round((target.width-W)/2)),at=weight(p,W,H),a=base.getContext('2d',{willReadFrequently:true}),b=target.getContext('2d',{willReadFrequently:true});
-  // Bound temporary pixel buffers even for a full-resolution export.
-  for(let y=0;y<H;y+=64){const rows=Math.min(64,H-y),before=a.getImageData(bw,bw+y,W,rows),after=b.getImageData(bw,bw+y,W,rows);blendPixels(before.data,after.data,W,rows,at,y);b.putImageData(after,bw,bw+y);}
+  // Bound temporary pixel buffers even for a full-resolution export. Coverage is read first:
+  // strips fully inside keep the adjusted pixels untouched, strips fully outside take the base.
+  const weights=new Float64Array(W*64);
+  for(let y=0;y<H;y+=64){
+   const rows=Math.min(64,H-y),n=rows*W;let inside=true,outside=true;
+   if(at.rows)at.rows(y,rows,weights);else for(let r=0;r<rows;r++)for(let x=0;x<W;x++)weights[r*W+x]=at(x,y+r);
+   for(let i=0;i<n;i++){const w=weights[i];if(!(w>=1))inside=false;if(!(w<=0))outside=false;if(!inside&&!outside)break;}
+   if(inside)continue;const before=a.getImageData(bw,bw+y,W,rows);
+   if(outside){b.putImageData(before,bw,bw+y);continue;}
+   const after=b.getImageData(bw,bw+y,W,rows);mix(before.data,after.data,weights,n);b.putImageData(after,bw,bw+y);
+  }
   return target;
  }
  function renderScoped(target,src,p,render,make,cache){

@@ -62,7 +62,8 @@
    if(!layers.some(s=>s.enabled!==false))return originalRender(target,src);
    const state=capture();let base,temporary=false;
    if(target===view||previewing){
-    const key=JSON.stringify(layers)+retouchKey()+(window.RayPreviewTexture?.referenceKey||'');
+    // Only what a pass reads: titles and AI Composer recipe metadata never change pixels.
+    const key=JSON.stringify(layers.map(s=>s.enabled===false?0:[s.p,s.focus,s.sun,s.leak]))+retouchKey()+(window.RayPreviewTexture?.referenceKey||'');
     const dependencies=[BEAUTY.maps,BEAUTY.faces];base=cache.get(src,key,dependencies);
     if(!base){base=renderApplied(src,layers,pass,makeCanvas);temporary=!cache.put(src,key,base,dependencies);}
    }else{base=renderApplied(src,layers,pass,makeCanvas);temporary=true;}

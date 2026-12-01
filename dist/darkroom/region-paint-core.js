@@ -26,23 +26,67 @@
   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const i=y*W+x;data[i]=stroke.mode==='erase'?data[i]*(1-mask[i]):Math.max(data[i],mask[i]);}
  }
  function blur(input,W,H,radius){
-  if(radius<1)return input;let data=input;
-  // Three box passes approximate a Gaussian while keeping allocation and work bounded.
-  for(let pass=0;pass<3;pass++)for(let axis=0;axis<2;axis++){
-   const out=new Float32Array(data.length),outer=axis?W:H,inner=axis?H:W,span=radius*2+1,at=(a,b)=>axis?b*W+a:a*W+b;
-   for(let a=0;a<outer;a++){let sum=0;for(let b=-radius;b<=radius;b++)sum+=data[at(a,clamp(b,0,inner-1))];for(let b=0;b<inner;b++){out[at(a,b)]=sum/span;sum+=data[at(a,clamp(b+radius+1,0,inner-1))]-data[at(a,clamp(b-radius,0,inner-1))];}}
-   data=out;
-  }return data;
+  if(radius<1)return input;
+  // Three box passes approximate a Gaussian. Two reused buffers; the vertical pass walks rows
+  // with one running sum per column, so every value follows the same arithmetic as before.
+  const span=radius*2+1,last=W-1,bottom=H-1,a=new Float32Array(input.length),b=new Float32Array(input.length),sums=new Float64Array(W);let data=input;
+  for(let pass=0;pass<3;pass++){
+   for(let y=0;y<H;y++){const o=y*W;let sum=0;for(let k=-radius;k<=radius;k++)sum+=data[o+(k<0?0:k>last?last:k)];for(let x=0;x<W;x++){a[o+x]=sum/span;const n=x+radius+1,p=x-radius;sum+=data[o+(n>last?last:n)]-data[o+(p<0?0:p)];}}
+   sums.fill(0);for(let k=-radius;k<=radius;k++){const o=(k<0?0:k>bottom?bottom:k)*W;for(let x=0;x<W;x++)sums[x]+=a[o+x];}
+   for(let y=0;y<H;y++){const o=y*W,n=y+radius+1,p=y-radius,on=(n>bottom?bottom:n)*W,op=(p<0?0:p)*W;for(let x=0;x<W;x++){b[o+x]=sums[x]/span;sums[x]+=a[on+x]-a[op+x];}}
+   data=b;
+  }return b;
+ }
+ // Content-keyed store: recipes and AI Composer copy their strokes on every render, so the
+ // same selection arrives as a new array. Only the non-zero box is kept to bound memory.
+ const stored=new Map(),hot=[],STORE_PIXELS=4e6,HOT_PIXELS=3e6;let storedPixels=0;
+ function pack(width,height,data){
+  let x0=width,x1=-1,y0=height,y1=-1;
+  for(let y=0;y<height;y++){const o=y*width;for(let x=0;x<width;x++)if(data[o+x]!==0){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;y1=y;}}
+  if(x1<0)return{x0:0,y0:0,w:0,h:0,crop:new Float32Array(0)};
+  const w=x1-x0+1,h=y1-y0+1,crop=new Float32Array(w*h);for(let y=0;y<h;y++){const o=(y0+y)*width+x0;crop.set(data.subarray(o,o+w),y*w);}return{x0,y0,w,h,crop};
+ }
+ function unpack(item){const {width,box}=item,data=new Float32Array(width*item.height);for(let y=0;y<box.h;y++)data.set(box.crop.subarray(y*box.w,(y+1)*box.w),(box.y0+y)*width+box.x0);return data;}
+ function warm(item){const i=hot.indexOf(item);if(i>=0)hot.splice(i,1);hot.push(item);while(hot.length>1&&(hot.length>6||hot.reduce((n,x)=>n+x.width*x.height,0)>HOT_PIXELS))hot.shift().data=null;}
+ function remember(key,entry){
+  const box=pack(entry.width,entry.height,entry.data),size=box.w*box.h;if(size>STORE_PIXELS/3)return;
+  const old=stored.get(key);if(old){stored.delete(key);storedPixels-=old.box.w*old.box.h;}
+  while(stored.size&&(stored.size>=48||storedPixels+size>STORE_PIXELS)){const [k,v]=stored.entries().next().value;stored.delete(k);storedPixels-=v.box.w*v.box.h;const i=hot.indexOf(v);if(i>=0)hot.splice(i,1);}
+  const item={width:entry.width,height:entry.height,box,data:entry.data};stored.set(key,item);storedPixels+=size;warm(item);
+ }
+ function recall(key,list,soft){
+  const item=stored.get(key);if(!item)return null;stored.delete(key);stored.set(key,item);
+  if(!item.data)item.data=unpack(item);warm(item);const {width,height,data}=item;
+  return{strokes:list,width,height,soft,data,at:(u,v)=>sample(data,width,height,u,v)};
+ }
+ // Exact per-pixel reader of mask.at((x+.5)/W,(y+.5)/H): column taps are computed once.
+ function sampler(mask,W,H){
+  const {data,width:w,height:h}=mask,A=new Int32Array(W),C=new Int32Array(W),FX=new Float64Array(W);
+  for(let x=0;x<W;x++){const X=clamp((x+.5)/W*w-.5,0,w-1),a=Math.floor(X);A[x]=a;C[x]=Math.min(w-1,a+1);FX[x]=X-a;}
+  let row=NaN,b=0,d=0,fy=0;
+  const at=(x,y)=>{
+   if(!(Number.isInteger(x)&&x>=0&&x<W&&Number.isInteger(y)))return sample(data,w,h,(x+.5)/W,(y+.5)/H);
+   if(y!==row){const Y=clamp((y+.5)/H*h-.5,0,h-1);b=Math.floor(Y);d=Math.min(h-1,b+1);fy=Y-b;row=y;}
+   const a=A[x],c=C[x],fx=FX[x],p=b*w,q=d*w;return(data[p+a]*(1-fx)+data[p+c]*fx)*(1-fy)+(data[q+a]*(1-fx)+data[q+c]*fx)*fy;
+  };
+  // Whole rows into out[r*W+x] (1 - value when inverted), same arithmetic as at().
+  at.rows=(y0,count,out,invert=false)=>{
+   for(let r=0;r<count;r++){const Y=clamp((y0+r+.5)/H*h-.5,0,h-1),b=Math.floor(Y),d=Math.min(h-1,b+1),fy=Y-b,gy=1-fy,p=b*w,q=d*w,o=r*W;
+    for(let x=0;x<W;x++){const a=A[x],c=C[x],fx=FX[x],gx=1-fx,v=(data[p+a]*gx+data[p+c]*fx)*gy+(data[q+a]*gx+data[q+c]*fx)*fy;out[o+x]=invert?1-v:v;}}
+   return out;
+  };
+  return at;
  }
  function raster(strokes,W,H,{cap=1536,feather=0}={}){
   const edge=Math.max(2,Math.min(1536,cap)),k=Math.min(1,edge/Math.max(W,H)),width=Math.max(2,Math.round(W*k)),height=Math.max(2,Math.round(H*k)),soft=clamp(Number(feather)||0),found=caches.find(c=>c.strokes===strokes&&c.width===width&&c.height===height&&c.soft===soft);
   if(found)return found;
-  const list=Array.isArray(strokes)?strokes:[],previous=caches.find(c=>c.width===width&&c.height===height&&c.strokes.length&&list.length>=c.strokes.length&&c.strokes.slice(0,-1).every((s,i)=>list[i]===s));
+  const list=Array.isArray(strokes)?strokes:[],key=width+'x'+height+':'+soft+':'+JSON.stringify(list),known=recall(key,list,soft);if(known)return known;
+  const previous=caches.find(c=>c.width===width&&c.height===height&&c.strokes.length&&list.length>=c.strokes.length&&c.strokes.slice(0,-1).every((s,i)=>list[i]===s));
   let raw=new Float32Array(width*height),start=0,before=raw;
   if(previous){if(list.length>previous.strokes.length&&previous.strokes.every((s,i)=>list[i]===s)){raw=new Float32Array(previous.raw);start=previous.strokes.length;}else{raw=new Float32Array(previous.before);start=previous.strokes.length-1;}}
   for(let i=start;i<list.length;i++){if(i===list.length-1)before=new Float32Array(raw);stamp(list[i],raw,width,height);}
   const radius=Math.round(soft*Math.min(width,height)*.012),data=blur(raw,width,height,radius),entry={strokes:list,width,height,soft,raw,before,data,at:(u,v)=>sample(data,width,height,u,v)};
-  while(caches.length&&(caches.length>=3||caches.reduce((n,c)=>n+c.width*c.height,0)+width*height>2.5e6))caches.shift();caches.push(entry);return entry;
+  while(caches.length&&(caches.length>=3||caches.reduce((n,c)=>n+c.width*c.height,0)+width*height>2.5e6))caches.shift();caches.push(entry);remember(key,entry);return entry;
  }
  function contours(mask,threshold=.5){
   const {width:W,height:H,data}=mask,segments=[],value=(x,y)=>x<0||y<0||x>=W||y>=H?0:data[y*W+x],table={1:[[3,0]],2:[[0,1]],3:[[3,1]],4:[[1,2]],5:[[3,0],[1,2]],6:[[0,2]],7:[[3,2]],8:[[2,3]],9:[[2,0]],10:[[0,1],[2,3]],11:[[2,1]],12:[[1,3]],13:[[1,0]],14:[[0,3]]};
@@ -56,5 +100,5 @@
   return paths;
  }
  function append(points,next,minDistance=.0005){if(!point(next))return points;const last=points.at(-1);if(last&&Math.hypot(next[0]-last[0],next[1]-last[1])<minDistance)return points;if(points.length>=MAX_POINTS)return points;return[...points,[clamp(next[0]),clamp(next[1])]];}
- return{MAX_STROKES,MAX_POINTS,hasPaint,stamp,raster,contours,append,invalidate(){caches.length=0;}};
+ return{MAX_STROKES,MAX_POINTS,hasPaint,stamp,raster,sampler,contours,append,invalidate(){caches.length=0;stored.clear();hot.length=0;storedPixels=0;},get storedPixels(){return storedPixels;}};
 });

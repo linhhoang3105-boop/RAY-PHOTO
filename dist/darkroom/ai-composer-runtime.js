@@ -24,6 +24,8 @@
  function create(host,dependencies={}){
   for(const key of ['getSource','readImage','capture','restore','paint'])if(typeof host?.[key]!=='function')throw Error('Thiếu kết nối AI Composer: '+key);
   const core=dependencies.core||getCore(),recipes=dependencies.recipes||getRecipes();
+  // Comparisons only read: an optional host.peek() serializes like capture() without copying.
+  const view=()=>typeof host.peek==='function'?host.peek():host.capture();
   if(!core||!recipes)throw Error('AI Composer chưa tải đủ mô-đun.');
   let photo=null,base=null,lastPaint=null,checkpoint=null,checkpointState=null,ticket=0,analysisPromise=null,analysisCache=null,faceScanAttempted=false,personScanAttempted=false,writing=false,recorded=false;
   const state={style:core.STYLES?.[0]?.id||'auto-beauty',seed:(Number(host.seed)>>>0)||1234,variants:[],selected:0,intensity:100,busy:false,status:'Mở ảnh rồi chọn phong cách để AI phối.',active:false,applied:false,analysis:null,error:null,comparing:false};
@@ -41,7 +43,7 @@
   }
   function ownership(){
    if(writing||!base||lastPaint===null)return true;
-   if(stable(host.capture())===lastPaint)return true;
+   if(stable(view())===lastPaint)return true;
    releaseExternal();return false;
   }
   function available({begin=false}={}){
@@ -59,8 +61,8 @@
   }
   function write(action){
    const before=clone(host.capture());writing=true;
-   try{action();lastPaint=stable(host.capture());}
-   catch(error){if(photo===host.getSource()){host.restore(before);lastPaint=stable(host.capture());}throw error;}
+   try{action();lastPaint=stable(view());}
+   catch(error){if(photo===host.getSource()){host.restore(before);lastPaint=stable(view());}throw error;}
    finally{writing=false;}
   }
   function noteBefore(){if(!recorded){host.record?.('Trước AI Composer');recorded=true;}}
