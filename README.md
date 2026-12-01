@@ -1,12 +1,16 @@
 # RAY PHOTO — xưởng ảnh phim
 
-**Bản nguồn đầy đủ v130 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
+**Bản nguồn đầy đủ v131 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
 
 Website hiện tại: [RAY PHOTO](https://pho-cang-photobooth.linhhoang3105.chatgpt.site). Việc cập nhật website cần phát hành qua Sites như mô tả trong hướng dẫn GitHub.
 
 Bản tích hợp trình chỉnh ảnh RAY PHOTO và photobooth Linh Linh – Phố Cảng. Giao diện film tối/ấm, bốn khu Khám phá / Buồng ảnh / Photobooth / Album.
 
 **Trên GitHub Pages** (xuất bản thẳng từ nhánh `main`): app đầy đủ 90 màu ở https://linhhoang3105-boop.github.io/RAY-PHOTO/dist/ và **bản Gọn màu** (25 màu sắc nét, đậm đà) ở https://linhhoang3105-boop.github.io/RAY-PHOTO/gon-mau/. Link gốc https://linhhoang3105-boop.github.io/RAY-PHOTO/ vẫn là tệp `index.html` cũ ở gốc repo. Cả hai link tự cập nhật sau mỗi lần `main` thay đổi; chia sẻ mã màu cần backend riêng nên không có trên Pages. Website ChatGPT Sites vẫn xuất bản riêng.
+## Makeup Lab giữ ảnh ở khung lớn sau khi nhận diện mặt — v131
+
+Trên điện thoại, mở Makeup hoặc nhận diện mặt xong, ảnh co lại thành một ô nhỏ. Nguyên nhân: Lab tự cuộn bảng tới mục AI, mà lần cuộn tự động này bị coi như người dùng kéo bảng nên bảng tự nâng cao (`sheet-auto`). Nay chỉ khi bạn tự cuộn bảng thì bảng mới nâng; mỗi lần mở ảnh, ảnh bắt đầu ở khung lớn. Trên khung iPhone 402×874, ảnh từ 128×192 lên 247×370 px. Chỉ sửa giao diện, không đụng phần nhận diện và makeup. [Chi tiết v131](docs/qa/lab-layout-v131.md).
+
 ## Mặt ảnh quá tối không còn ám vàng khi cứu sáng — v130
 
 Ảnh quá tối vẫn đánh sáng mặt được. Mặt bị vàng cam là do: vùng tối của ảnh (nhất là ảnh phim) giữ màu cam vàng đậm; công thức cũ còn cộng thêm ấm cho mặt tối sâu; Đèn bù cũng thêm ấm. Nay AI mô phỏng màu da sau khi nâng sáng rồi thêm lớp **Cân màu da**, chỉnh phơi sáng riêng từng kênh để đưa da về sắc tự nhiên (14–23°). Lớp này chỉ trong vùng mặt, tắt được, áp cho mọi kiểu phối kể cả Cứu sáng. Trên ảnh hoàng hôn của người dùng, sắc da từ 32–39° (vàng cam) về 19–26°. [Chi tiết v130](docs/qa/skin-colour-v130.md).

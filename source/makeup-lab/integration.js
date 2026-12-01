@@ -85,6 +85,8 @@ function rayRenderInto(ctx,W,H,image,input){
  finally{for(const k of keys)state[k]=saved[k];before.width=before.height=0;}
 }
 async function rayOpenForRay(image,input=null,options={}){
+ // RAY v131: mỗi lần mở ảnh, ảnh bắt đầu ở khung lớn (bỏ trạng thái bảng nâng còn từ lần cuộn trước).
+ document.body.classList.remove('sheet-auto');
  const epoch=++rayOpenEpoch;
  if(rayOpenSource!==image||!state.img){
   window.RayMakeup?.resetPreviewCache?.();

@@ -2,7 +2,9 @@
 
 Repo đích: https://github.com/linhhoang3105-boop/RAY-PHOTO
 
-**Bản hiện hành: v130.** Mặt ảnh quá tối không còn ám vàng: lớp AI Composer "Cân màu da" (`face-color-N`, phơi sáng riêng từng kênh theo màu da mô phỏng sau khi nâng sáng), bỏ công thức "ám xanh thì cộng ấm". Xem [skin-colour-v130.md](qa/skin-colour-v130.md).
+**Bản hiện hành: v131.** Makeup Lab giữ ảnh ở khung lớn sau khi nhận diện mặt: chỉ cuộn do người dùng mới nâng bảng (`source/makeup-lab/lab.js`, `integration.js`). Xem [lab-layout-v131.md](qa/lab-layout-v131.md).
+
+**Bản trước: v130.** Mặt ảnh quá tối không còn ám vàng: lớp AI Composer "Cân màu da" (`face-color-N`, phơi sáng riêng từng kênh theo màu da mô phỏng sau khi nâng sáng), bỏ công thức "ám xanh thì cộng ấm". Xem [skin-colour-v130.md](qa/skin-colour-v130.md).
 
 **Bản trước: v129.** Nhận diện AI một lần cho mỗi ảnh: `vision-hub.js` (RayVision) dùng chung cho Makeup/Nhuộm tóc/Chỉnh dáng/AI Composer; Makeup Lab nhớ kết quả và chia sẻ mốc mặt. AI Composer một chạm xử lý người ngược sáng thành bóng và núi sương. Xem [vision-once-v129.md](qa/vision-once-v129.md).
 

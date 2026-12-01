@@ -8098,11 +8098,14 @@ $('panelScroll').addEventListener('scroll',syncFinishSection,{passive:true});
  place();mq.addEventListener?mq.addEventListener('change',place):mq.addListener(place);}
 // V5.80 SLIDE TO SEE THE TOOLS (phone): scrolling down inside the panel lifts it so the sliders are in view; back at the
 // top the photo gets its full size again. Only while the panel is at its normal size (not "Mở rộng" / collapsed).
-{const box=$('panelScroll');let lastTop=0,changedAt=0;const small=()=>window.matchMedia('(max-width:760px)').matches&&!window.matchMedia('(max-height:560px)').matches;
+// RAY v131: chỉ người dùng tự cuộn mới nâng bảng. Lab tự cuộn tới mục AI khi mở ảnh và sau khi nhận diện mặt; trước đây
+// lần cuộn tự động đó cũng nâng bảng nên ảnh co lại còn một ô nhỏ. Nay ảnh giữ khung lớn cho tới khi bạn tự kéo bảng.
+{const box=$('panelScroll');let lastTop=0,changedAt=0,userAt=-Infinity;const small=()=>window.matchMedia('(max-width:760px)').matches&&!window.matchMedia('(max-height:560px)').matches;
+ for(const type of ['touchstart','touchmove','wheel','pointerdown','keydown'])box.addEventListener(type,()=>{userAt=performance.now();},{passive:true});
  box.addEventListener('scroll',()=>{const t=box.scrollTop,now=performance.now(),on=document.body.classList.contains('sheet-auto');
   if(!small()||document.body.classList.contains('sheet-expanded')||document.body.classList.contains('sheet-collapsed')){if(on)document.body.classList.remove('sheet-auto');lastTop=t;return;}
   if(now-changedAt<380){lastTop=t;return;}
-  if(!on&&t>28&&t>lastTop){document.body.classList.add('sheet-auto');changedAt=now;}
+  if(!on&&t>28&&t>lastTop&&now-userAt<1500){document.body.classList.add('sheet-auto');changedAt=now;}
   else if(on&&t<=2&&t<lastTop&&box.scrollHeight>box.clientHeight+40){document.body.classList.remove('sheet-auto');changedAt=now;}
   lastTop=t;},{passive:true});}
 function showPanel(name,opts={}){if(name==='border')name='scan';if(name==='light'){selectTool('autolight');return;}if(!PANEL_TITLES[name])return;if($('panelScroll').dataset.active==='makeup'&&name!=='makeup')rememberToolView();if(name==='makeup')lastMakeupTool=state.tab;if(name==='steps'){$('layerDetails').open=true;renderLayerStrip();}if(name==='save')renderWorkflowSave();const box=$('panelScroll'),changed=box.dataset.active!==name;box.dataset.active=name;document.body.dataset.panel=name;if(changed){document.body.classList.remove('sheet-auto');}if(changed||opts.reset)box.scrollTop=0;document.querySelector('.settings-panel').dataset.active=name;for(const id of ['toolDock','quickTools','toolGroups'])$(id).hidden=name!=='makeup';for(const b of document.querySelectorAll('#panelNav [data-panel]')){const on=b.dataset.panel===name;b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}if(opts.open!==false)setSheetCollapsed(false);}
@@ -8359,6 +8362,8 @@ function rayRenderInto(ctx,W,H,image,input){
  finally{for(const k of keys)state[k]=saved[k];before.width=before.height=0;}
 }
 async function rayOpenForRay(image,input=null,options={}){
+ // RAY v131: mỗi lần mở ảnh, ảnh bắt đầu ở khung lớn (bỏ trạng thái bảng nâng còn từ lần cuộn trước).
+ document.body.classList.remove('sheet-auto');
  const epoch=++rayOpenEpoch;
  if(rayOpenSource!==image||!state.img){
   window.RayMakeup?.resetPreviewCache?.();
