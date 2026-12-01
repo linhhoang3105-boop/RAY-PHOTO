@@ -43,3 +43,19 @@ Nguồn của phiên Makeup vẫn là ảnh gốc; PNG chỉ được tạo tr�
 Nhận diện và phân vùng giữ mã thế hệ ảnh/lượt quét qua các lần chờ; mở lại cùng đối tượng ảnh không cho phép kết quả cũ thay mặt nạ hoặc danh sách người của phiên mới. Xong và các lệnh gửi tài liệu cũng kiểm tra phiên trước khi chấp nhận kết quả đang chờ.
 
 Warm-up model chỉ còn tự chạy trong bản Lab độc lập; iframe Makeup đang ẩn không tự mở thêm các mô hình AI. Nhận diện thật vẫn tải mô hình khi cần bằng đường hiện có. Xem [kiểm chứng v123](qa/makeup-performance-v123.md); số đo CPU/Canvas dùng để so sánh nội bộ, không phải FPS hoặc cam kết tốc độ trên iPhone.
+
+## Khung Makeup hiện ảnh đã chỉnh trong RAY — v137
+
+- **Ảnh cuối không đổi:** `beautyApply` vẽ makeup lên ảnh gốc, rồi các bước màu/lớp chạy sau.
+- **`prepareLook(job)`** chạy khi dialog hiện lần đầu (`reveal`):
+  - Dựng `render(out, ảnh gốc ở cỡ 960/1280)` với `P.frame='none'`, `P.stamp=false`, `current=null` (không makeup Lab) và `BODY.peek=true` (không chỉnh dáng).
+  - Khác ảnh gốc ≤ 2 mức thì bỏ (Lab như cũ).
+  - Khóa `lookKey()` gồm ảnh, P, F, NK, LK, các lớp, giá trị làm đẹp. Mở lại cùng trạng thái thì dùng lại.
+- **`refineLook(job)`** chạy sau khi `openForRay` xong (đã nhận diện): dựng 480 px từ ảnh gốc và từ `lookShift` (±40). `lookSlope` mã hóa độ dốc 0,15–2,6 vào canvas.
+- **`afterPreview`**: nhuộm/làm đẹp RAY như cũ, rồi `applyLook(khung, đã chỉnh, gốc+làm đẹp, độ dốc)`.
+  - Ảnh "gốc" vẽ đúng như `preview.js` vẽ (canvas mới, mặc định), nên chỗ không makeup cho ra đúng ảnh đã chỉnh.
+  - Mỗi cỡ khung lưu tối đa 3 bộ điểm ảnh.
+- **`afterPreviewKey`** thêm `['look', version]`, để bộ nhớ đệm khung Lab đổi khi ảnh đã chỉnh hoặc độ dốc xong.
+- **`engine.comparePreview()`** trả ảnh đã chỉnh cho So sánh. `RayMakeup.refreshPreview()` (preview.js) xóa bộ nhớ đệm khung và vẽ lại.
+- **`RayMakeupLab.previewLook()`**: trạng thái để kiểm thử/chẩn đoán.
+

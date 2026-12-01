@@ -17,11 +17,73 @@
  const message=(text,error=false)=>{status.textContent=text;status.classList.toggle('error',error);};
  const notifyError=e=>message(e?.message||'Chưa mở được Makeup. Bấm lại để thử.',true);
  const assets={get roots(){return BEAUTY_ASSETS.roots;},get face(){return BEAUTY_ASSETS.face;},get segment(){return BEAUTY_ASSETS.segment;},get detector(){return window.RAY_MAKEUP_LAB_DETECTOR||(location.protocol==='file:'?'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite':new URL('../vendor/mediapipe/blaze_face_short_range.tflite',document.baseURI).href);}};
+ // RAY v137: Makeup hiện ảnh như đang thấy trong RAY (màu, bộ lọc, lớp hiệu ứng, nhuộm tóc), không phải ảnh gốc.
+ // Ảnh cuối vẫn dựng như cũ: makeup vẽ trên ảnh gốc rồi mới phủ màu. Khung xem của Lab = ảnh đã chỉnh + phần makeup
+ // đổi so với ảnh gốc × độ dốc của chuỗi hiệu ứng tại từng điểm (đo bằng một lượt dựng thứ hai từ ảnh gốc dịch ±40 mức).
+ // Chỗ không có makeup hiện đúng ảnh đã chỉnh.
+ const look={ref:null,slope:null,key:'',ready:false,version:0,job:0,sizes:new Map()};
+ function lookKey(){try{return JSON.stringify([previewId(source),P,F,NK,LK,(window.RayLayers?.capture?.()||[]).map(l=>[l.enabled!==false,l.p,l.focus,l.sun,l.leak]),BEAUTY.values,beautySettings(),BEAUTY.people?.map(p=>[p.id,p.values]),BEAUTY.source===source,previewId(BEAUTY.maps)]);}catch{return 'x'+Math.random();}}
+ function dropLook(){look.ready=false;look.key='';for(const c of [look.ref,look.slope])if(c)c.width=c.height=0;look.ref=look.slope=null;look.sizes.clear();}
+ function plainPixels(W,H,beauty){
+  // Giống hệt cách Lab dựng khung: vẽ ảnh gốc (mặc định của canvas), rồi phần da/tóc RAY nếu có.
+  const c=make('canvas');c.width=W;c.height=H;const g=c.getContext('2d',{willReadFrequently:true});
+  try{g.drawImage(source,0,0,W,H);if(beauty)core.withoutLegacy([...beautySettings(),BEAUTY.values],()=>beautySkinHair(g,W,H));return g.getImageData(0,0,W,H).data;}finally{c.width=c.height=0;}
+ }
+ function scaled(canvas,W,H){const c=make('canvas');c.width=W;c.height=H;const g=c.getContext('2d',{willReadFrequently:true});try{g.imageSmoothingQuality='high';g.drawImage(canvas,0,0,W,H);return g.getImageData(0,0,W,H).data;}finally{c.width=c.height=0;}}
+ function lookPixels(W,H,beauty){
+  const key=W+'x'+H+':'+(beauty?1:0);let entry=look.sizes.get(key);if(entry)return entry;
+  entry={edited:scaled(look.ref,W,H),slope:look.slope?scaled(look.slope,W,H):null,plain:plainPixels(W,H,beauty)};
+  while(look.sizes.size>=3)look.sizes.delete(look.sizes.keys().next().value);look.sizes.set(key,entry);return entry;
+ }
+ function applyLook(c,W,H,beauty){
+  if(!look.ready||!look.ref||!(W>0&&H>0))return;
+  const {edited,slope,plain}=lookPixels(W,H,beauty),image=c.getImageData(0,0,W,H);
+  core.applyLook(image.data,edited,plain,slope);c.putImageData(image,0,0);
+ }
+ // Ảnh như trong RAY, chưa có makeup Lab và không chỉnh dáng (chỉnh dáng đổi hình mặt, makeup sẽ lệch); không khung/ngày.
+ function renderEdited(input){
+  const out=make('canvas'),frameKind=P.frame,stamp=P.stamp,keep=current,peek=BODY.peek;
+  try{P.frame='none';P.stamp=false;current=null;BODY.peek=true;render(out,input);}
+  finally{P.frame=frameKind;P.stamp=stamp;current=keep;BODY.peek=peek;}
+  if(out.width!==input.width||out.height!==input.height){out.width=out.height=0;return null;}
+  return out;
+ }
+ const pause=()=>new Promise(resolve=>setTimeout(resolve,60));
+ const sized=(edge)=>{const W0=source.naturalWidth||source.width,H0=source.naturalHeight||source.height,k=Math.min(1,edge/Math.max(W0,H0));return{W:Math.max(1,Math.round(W0*k)),H:Math.max(1,Math.round(H0*k))};};
+ function drawn(W,H){const c=make('canvas');c.width=W;c.height=H;c.getContext('2d',{willReadFrequently:true}).drawImage(source,0,0,W,H);return c;}
+ // Bước 1 (ngay khi mở): ảnh đã chỉnh ở cỡ khung xem; makeup cộng thẳng (độ dốc 1) cho tới khi đo xong độ dốc.
+ async function prepareLook(job){
+  const key=lookKey();if(look.ref&&look.key===key){look.ready=true;engine?.refreshPreview?.();return;}
+  dropLook();const id=++look.job,alive=()=>id===look.job&&job===openEpoch&&openedSource===source;
+  await pause();if(!alive())return;
+  const {W,H}=sized(window.innerWidth<720?960:1280),base=drawn(W,H);let edited=null;
+  try{
+   edited=renderEdited(base);if(!edited||!alive())return;
+   const plain=base.getContext('2d').getImageData(0,0,W,H).data,e=edited.getContext('2d',{willReadFrequently:true}).getImageData(0,0,W,H).data;let changed=false;for(let i=0;i<plain.length;i++)if(Math.abs(plain[i]-e[i])>2){changed=true;break;}
+   if(!changed){look.key=key;return;} // Chưa chỉnh gì: khung Lab như cũ.
+   look.ref=edited;edited=null;look.key=key;look.ready=true;look.version++;look.sizes.clear();engine?.refreshPreview?.();
+  }catch(error){console.warn('Makeup: chưa dựng được ảnh đã chỉnh để xem',error);}
+  finally{base.width=base.height=0;if(edited)edited.width=edited.height=0;}
+ }
+ // Bước 2 (sau khi Lab nhận diện xong): độ dốc của chuỗi hiệu ứng, đo ở 480 px từ ảnh gốc và ảnh gốc dịch ±40 mức.
+ async function refineLook(job){
+  for(let k=0;k<100&&!look.ready&&job===openEpoch;k++)await pause();
+  if(!look.ready||look.slope||job!==openEpoch||openedSource!==source)return;
+  const id=look.job,key=look.key,alive=()=>id===look.job&&key===look.key&&job===openEpoch&&openedSource===source;
+  const {W,H}=sized(480),base=drawn(W,H),g=base.getContext('2d',{willReadFrequently:true});let flat=null,moved=null;
+  try{
+   await pause();if(!alive())return;flat=renderEdited(base);if(!flat||!alive())return;
+   const plain=g.getImageData(0,0,W,H).data;g.putImageData(new ImageData(core.lookShift(plain),W,H),0,0);await pause();if(!alive())return;moved=renderEdited(base);if(!moved||!alive())return;
+   const e=flat.getContext('2d',{willReadFrequently:true}).getImageData(0,0,W,H).data,m=moved.getContext('2d',{willReadFrequently:true}).getImageData(0,0,W,H).data;
+   const S=make('canvas');S.width=W;S.height=H;S.getContext('2d').putImageData(new ImageData(core.lookSlope(plain,e,m),W,H),0,0);look.slope=S;look.version++;look.sizes.clear();engine?.refreshPreview?.();
+  }catch(error){console.warn('Makeup: chưa đo được độ dốc màu',error);}
+  finally{base.width=base.height=0;for(const c of [flat,moved])if(c)c.width=c.height=0;}
+ }
  function prepare(){
   if(engine)return Promise.resolve(engine);if(preparing)return preparing;
   preparing=new Promise((resolve,reject)=>{
    let timer;const finish=error=>{clearTimeout(timer);frame.removeEventListener('load',loaded);frame.removeEventListener('error',failed);if(error){preparing=null;reject(error);}else resolve(engine);};
-   const loaded=()=>{try{const api=frame.contentWindow?.RayMakeup;if(typeof api?.renderInto!=='function'||typeof api?.capture!=='function')throw Error('Module Makeup chưa tải đủ. Thử tải lại trang.');engine=api;engine.afterPreview=(c,W,H)=>{if(openedSource!==source||BEAUTY.source!==source)return;core.withoutLegacy([...beautySettings(),BEAUTY.values],()=>beautySkinHair(c,W,H));};engine.afterPreviewKey=()=>{if(openedSource!==source||BEAUTY.source!==source)return '';const settings=beautySettings();if(!settings.some(v=>v.hair>.001))return '';return JSON.stringify([settings,BEAUTY.values,previewId(BEAUTY.maps),previewId(BEAUTY.faces),previewId(source)]);};finish();}catch(e){finish(e);}};
+   const loaded=()=>{try{const api=frame.contentWindow?.RayMakeup;if(typeof api?.renderInto!=='function'||typeof api?.capture!=='function')throw Error('Module Makeup chưa tải đủ. Thử tải lại trang.');engine=api;engine.afterPreview=(c,W,H)=>{if(openedSource!==source)return;const beauty=BEAUTY.source===source;if(beauty)core.withoutLegacy([...beautySettings(),BEAUTY.values],()=>beautySkinHair(c,W,H));applyLook(c,W,H,beauty);};engine.afterPreviewKey=()=>{if(openedSource!==source)return '';const parts=[];if(BEAUTY.source===source){const settings=beautySettings();if(settings.some(v=>v.hair>.001))parts.push(settings,BEAUTY.values,previewId(BEAUTY.maps),previewId(BEAUTY.faces),previewId(source));}if(look.ready)parts.push('look',look.version);return parts.length?JSON.stringify(parts):'';};engine.comparePreview=()=>openedSource===source&&look.ready?look.ref:null;finish();}catch(e){finish(e);}};
    const failed=()=>finish(Error('Chưa tải được Makeup V5.90. Kiểm tra kết nối rồi thử lại.'));
    frame.addEventListener('load',loaded);frame.addEventListener('error',failed);timer=setTimeout(failed,25000);
    if(window.RAY_MAKEUP_LAB_HTML)frame.srcdoc=window.RAY_MAKEUP_LAB_HTML;
@@ -53,8 +115,8 @@
   try{const api=await prepare();if(job!==openEpoch)return false;if(source!==image){close();return false;}window.RaySession?.record();
    // A cancelled editor still has the last canvas pixels. Reveal it only once
    // its next source is actually installed, not while image decoding is pending.
-   const reveal=()=>{if(job!==openEpoch||source!==image||openedSource!==image||typeof api.hasImage==='function'&&!api.hasImage())return false;if(!dialog.open)dialog.showModal();return true;};
-   const result=await api.openForRay(image,currentSource===image?current:null,{tab,section:lastAccess,onReady:reveal});if(job!==openEpoch)return false;if(source!==image){close();return false;}if(result===false||!reveal())throw Error('Chưa mở được ảnh trong Makeup. Thử mở lại từ ảnh đang chỉnh.');return true;
+   let lookStarted=false;const reveal=()=>{if(job!==openEpoch||source!==image||openedSource!==image||typeof api.hasImage==='function'&&!api.hasImage())return false;if(!dialog.open)dialog.showModal();if(!lookStarted){lookStarted=true;void prepareLook(job);}return true;};
+   const result=await api.openForRay(image,currentSource===image?current:null,{tab,section:lastAccess,onReady:reveal});if(job!==openEpoch)return false;if(result!==false)void refineLook(job);if(source!==image){close();return false;}if(result===false||!reveal())throw Error('Chưa mở được ảnh trong Makeup. Thử mở lại từ ảnh đang chỉnh.');return true;
   }catch(e){if(job===openEpoch){close();notifyError(e);}return false;}finally{if(job===openEpoch){opening=false;update();}}
  }
  function restore(value){
@@ -88,7 +150,7 @@
  {const immersive=on=>{try{if(window.parent!==window)window.parent.document.body.classList.toggle('ray-lab-immersive',!!on);}catch{/* Trang chủ khác nguồn: bỏ qua. */}};
   if(typeof MutationObserver==='function')new MutationObserver(()=>immersive(dialog.open)).observe(dialog,{attributes:true,attributeFilter:['open']});window.addEventListener?.('pagehide',()=>immersive(false));}
  dialog.addEventListener('cancel',()=>close());dialog.addEventListener('close',()=>{if(pendingCloseEvents){pendingCloseEvents--;return;}if(dialog.open)return;++openEpoch;engine?.cancelEditing?.();openedSource=null;opening=false;releasePreview();update();});
- window.RayMakeupLab={assets,prepare,open,openAI,openLooks,openHair,capture:()=>currentSource===source?current:null,restore,reset,signature(value){return keyOf(arguments.length?value:currentSource===source?current:null);},remap(value,W,H,op){if(!value)return null;if(!engine?.remapDocument)throw Error('Chưa sẵn sàng cắt/xoay Makeup. Chờ tải xong rồi thử lại.');return engine.remapDocument(value,W,H,op);}};
+ window.RayMakeupLab={assets,prepare,open,openAI,openLooks,openHair,previewLook:()=>({ready:look.ready,version:look.version,width:look.ref?.width||0,height:look.ref?.height||0}),capture:()=>currentSource===source?current:null,restore,reset,signature(value){return keyOf(arguments.length?value:currentSource===source?current:null);},remap(value,W,H,op){if(!value)return null;if(!engine?.remapDocument)throw Error('Chưa sẵn sàng cắt/xoay Makeup. Chờ tải xong rồi thử lại.');return engine.remapDocument(value,W,H,op);}};
  document.querySelector('.editor-tabs [data-tool="beauty"]')?.addEventListener('click',()=>{if(window.RayBrows?.capture?.()?.category!=='hair')void open();});
  update();prepare().catch(()=>{});
 })();

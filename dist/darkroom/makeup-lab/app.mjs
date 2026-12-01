@@ -8480,7 +8480,8 @@ if(rayDocumentMode){
  function paint(interactive=false){
   if(!state.img||!photo.width||!photo.height)return false;
   if(lastSource!==state.img){clearEntries();lastSource=state.img;}
-  if(state.compare){present(state.img);stats.comparisons++;stats.lastMode='original';return true;}
+  // RAY v137: So sánh = ảnh như trong RAY (đã chỉnh màu/hiệu ứng), chưa có makeup.
+  if(state.compare){let before=null;try{before=window.RayMakeup?.comparePreview?.()||null;}catch{}present(before||state.img);stats.comparisons++;stats.lastMode=before?'edited':'original';return true;}
   const key=pixelsKey(),size=policy({width:photo.width,height:photo.height,interactive}),cached=find(key,size);
   if(cached){stats.cacheHits++;stats.lastWidth=cached.width;stats.lastHeight=cached.height;stats.lastMode='cache';present(cached.canvas);return true;}
   const canvas=document.createElement('canvas');canvas.width=size.width;canvas.height=size.height;const ctx=canvas.getContext('2d',{willReadFrequently:true});
@@ -8508,5 +8509,5 @@ if(rayDocumentMode){
   if(frame){stats.coalesced++;return;}
   state.renderPending=true;frameKind='interactive';frame=requestAnimationFrame(()=>{frame=0;frameKind='';state.renderPending=false;const expected=revision;try{paint(true);queueSettle(expected);}catch(error){report(error);}});
  };
- Object.assign(window.RayMakeup,{previewPolicy:policy,previewStats:()=>({...stats,cacheEntries:entries.length,pendingFrame:!!frame,pendingSettle:!!settleTimer}),resetPreviewCache:reset});
+ Object.assign(window.RayMakeup,{previewPolicy:policy,previewStats:()=>({...stats,cacheEntries:entries.length,pendingFrame:!!frame,pendingSettle:!!settleTimer}),resetPreviewCache:reset,refreshPreview(){reset();if(state.img)scheduleRender();}});
 })();

@@ -20,5 +20,20 @@
   // Older partial documents keep their previously independent native brow.
   return withoutLegacy(settings,()=>{engine.renderInto(context,width,height,image,document);return legacy();},document.scope==='full');
  }
- return {signature,withoutLegacy,render};
+ // RAY v137: khung Makeup hiện ảnh đã chỉnh trong RAY. Ảnh cuối vẫn = hiệu ứng(makeup(ảnh gốc)); khung xem lấy
+ // ảnh đã chỉnh E cộng phần makeup đổi so với ảnh gốc O, nhân độ dốc của chuỗi hiệu ứng đo bằng lượt dựng ảnh gốc dịch ±step.
+ const LOOK=Object.freeze({step:40,min:.15,max:2.6});
+ const lookUnit=(LOOK.max-LOOK.min)/255;
+ function lookShift(plain){const out=new Uint8ClampedArray(plain);for(let i=0;i<out.length;i++)if(i%4!==3)out[i]=plain[i]+(plain[i]<128?LOOK.step:-LOOK.step);return out;}
+ function lookSlope(plain,flat,moved){
+  const out=new Uint8ClampedArray(plain.length);
+  for(let i=0;i<plain.length;i+=4){for(let j=i;j<i+3;j++){const v=(moved[j]-flat[j])/(plain[j]<128?LOOK.step:-LOOK.step);out[j]=Math.round((Math.min(LOOK.max,Math.max(LOOK.min,v))-LOOK.min)/lookUnit);}out[i+3]=255;}
+  return out;
+ }
+ // d: khung Lab (ảnh gốc + makeup), sửa tại chỗ. Điểm không có makeup (d = plain) nhận đúng ảnh đã chỉnh.
+ function applyLook(d,edited,plain,slope=null){
+  for(let i=0;i<d.length;i+=4)for(let j=i;j<i+3;j++){const o=plain[j],l=d[j];d[j]=l===o?edited[j]:edited[j]+(l-o)*(slope?LOOK.min+slope[j]*lookUnit:1);}
+  return d;
+ }
+ return {signature,withoutLegacy,render,LOOK,lookShift,lookSlope,applyLook};
 });

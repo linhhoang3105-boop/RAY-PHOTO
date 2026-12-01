@@ -1,12 +1,23 @@
 # RAY PHOTO — xưởng ảnh phim
 
-**Bản nguồn đầy đủ v136 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
+**Bản nguồn đầy đủ v137 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
 
 Website hiện tại: [RAY PHOTO](https://pho-cang-photobooth.linhhoang3105.chatgpt.site). Việc cập nhật website cần phát hành qua Sites như mô tả trong hướng dẫn GitHub.
 
 Bản tích hợp trình chỉnh ảnh RAY PHOTO và photobooth Linh Linh – Phố Cảng. Giao diện film tối/ấm, bốn khu Khám phá / Buồng ảnh / Photobooth / Album.
 
 **Trên GitHub Pages** (xuất bản thẳng từ nhánh `main`): app đầy đủ 90 màu ở https://linhhoang3105-boop.github.io/RAY-PHOTO/dist/ và **bản Gọn màu** (25 màu sắc nét, đậm đà) ở https://linhhoang3105-boop.github.io/RAY-PHOTO/gon-mau/. Link gốc https://linhhoang3105-boop.github.io/RAY-PHOTO/ vẫn là tệp `index.html` cũ ở gốc repo. Cả hai link tự cập nhật sau mỗi lần `main` thay đổi; chia sẻ mã màu cần backend riêng nên không có trên Pages. Website ChatGPT Sites vẫn xuất bản riêng.
+## Makeup mở ảnh đã chỉnh, không phải ảnh gốc — v137
+
+Trước đây vào Makeup sau khi đã chỉnh màu/hiệu ứng thì thấy ảnh gốc, dù ảnh cuối vẫn có đủ cả hai.
+
+- Nay khung Makeup hiện ảnh như trong RAY (màu, bộ lọc, lớp hiệu ứng, AI Composer, nhuộm tóc), dựng một lần khi mở.
+- Makeup được nhìn qua hiệu ứng theo độ dốc đo tại từng điểm, nên gần với kết quả sau Xong.
+- Nút So sánh hiện ảnh đã chỉnh chưa makeup.
+- Ảnh cuối dựng như cũ.
+
+[Chi tiết v137](docs/qa/makeup-look-v137.md).
+
 ## Lưu ảnh ("Đang dựng bản đầy đủ…") và nhận diện AI nhanh hơn — v136
 
 Khi lưu, mỗi lớp có vùng từng phải dựng hai lượt toàn ảnh rồi trộn cả 4 triệu điểm, kể cả lớp mặt chỉ phủ khoảng 0,1% ảnh. Nay:
