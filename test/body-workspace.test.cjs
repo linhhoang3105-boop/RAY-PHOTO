@@ -15,7 +15,10 @@ test('every tool keeps display size independent of source and settled canvas dim
  for(const [W,H]of [[3024,4032],[4032,3024],[8000,1600]]){
   const expected=Workspace.fitSize(W,H,394,280);for(const k of [1,.5,.1]){const shown=Workspace.fitSize(W*k,H*k,394,280);assert.ok(Math.abs(shown.width-expected.width)<1e-6);assert.ok(Math.abs(shown.height-expected.height)<1e-6);}
  }
- for(const tool of ['text','background','people','remove','body','adjust']){const tray=Workspace.limits(542,tool);assert.ok(tray.normal<=542*.25,tool+' must reserve most of the phone for the photo');assert.ok(tray.min<tray.normal&&tray.normal<tray.max);}
+ for(const tool of ['text','background','people','remove','body','adjust']){const tray=Workspace.limits(542,tool);assert.ok(tray.normal<=542*.25,tool+' must reserve most of the phone for the photo');assert.ok(tray.min<=tray.normal&&tray.normal<tray.max);}
+ // v140: các tab chỉnh chính dùng chung chiều cao với Bộ lọc, nên khung ảnh không co lại khi bấm Điều chỉnh, Nắng, Chỉnh dáng.
+ for(const tool of ['adjust','sun','body','beauty','all'])assert.equal(Workspace.limits(542,tool).normal,Workspace.limits(542,'film').normal,tool);
+ for(const tool of ['text','people','remove'])assert.ok(Workspace.limits(542,tool).normal>Workspace.limits(542,tool).min,tool+' keeps room for its placement controls');
 });
 test('closing the tool tray grows the photo in the available space without changing its aspect ratio',()=>{
  const before=fitSize(4032,3024,390,240),after=fitSize(4032,3024,390,590);

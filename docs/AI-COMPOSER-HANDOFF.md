@@ -171,3 +171,22 @@ Mỗi lớp AI là một lượt dựng toàn ảnh (`RayLayers.renderApplied`);
   - Không có `area` thì kết quả như cũ.
 - **Đo viền:** lấy đổi sáng (ảnh sau − ảnh gốc) ở dải nền 0,3–2,5% chiều ngang quanh bản đồ người, trừ dải 4–8%. Tắt từng lớp để biết lớp nào gây viền.
 
+## Tông màu, đèn mặt mềm — v140
+
+- **Họ tông** (`TONE_FAMILIES`): 3 họ cho mỗi cách nhìn của Độc bản. Họ = `inner % 3`; `signature()` ép `inner ≡ (hạt + chỉ số cách nhìn) mod 3`, nên Phối lại (hạt + 1) chuyển mọi cách nhìn sang họ kế tiếp. Thứ tự trong mảng được xếp để một lượt gồm các tông xa nhau; đổi thứ tự là đổi cả bộ.
+- **`toneLayers(a, id, family, direction, people)`**:
+  - Lớp `tone` (toàn ảnh): cân màu theo kênh qua `toneLocalColor`/`toneLocalColorAmount`, chế độ `all`; `toneExposure`, `contrast`, `lift`.
+    - Cân màu = −`castEV(a)` × `neutral` × độ tin + `light`; bỏ phần đổi độ sáng chung; ±0,5 EV.
+    - Ảnh có mặt: phần làm lạnh ≤ 0,9 × ám nóng đo được + 0,15; phần ngả lục cũng có giới hạn.
+  - Lớp `tone-scene`: `split`, `sat`, chừa elip mặt.
+  - `temp`/`tint` của RAY quá yếu để tách tông trên ảnh ám màu mạnh, nên đừng thay bằng `temp`.
+- **Đèn mặt** (`relightPeople`):
+  - `face-glow-N` nhận 60% `toneExposure`/`filmExp` của `face-N` (trần 0,35 EV / 0,15): elip 1,75 × 1,8 lần mặt, dời xuống cổ, mép 0,6, giao vùng người.
+  - Không dùng cho kiểu cứu sáng (`rescueStyle`): lan 1–2 EV ra quanh mặt làm sáng áo sáng dưới cằm (`ai-composer-render` có bài kiểm).
+  - Vùng da tô tay có mép mờ cố định ~0,6% cạnh ảnh, quá gắt cho mặt lớn.
+  - `skinBalance` vẫn tính theo tổng mức nâng (`faceEV`).
+  - `face-key-N`: elip 1,35 lần mặt giao người, mép 0,55, EV × 0,7.
+- **Đo:**
+  - ΔE giữa phương án, khung 160 px.
+  - Bậc sáng viền mặt (EV trong dải da sát viền − EV ngay ngoài viền, trong người).
+

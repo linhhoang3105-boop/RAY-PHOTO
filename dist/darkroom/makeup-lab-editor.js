@@ -75,7 +75,7 @@
    await pause();if(!alive())return;flat=renderEdited(base);if(!flat||!alive())return;
    const plain=g.getImageData(0,0,W,H).data;g.putImageData(new ImageData(core.lookShift(plain),W,H),0,0);await pause();if(!alive())return;moved=renderEdited(base);if(!moved||!alive())return;
    const e=flat.getContext('2d',{willReadFrequently:true}).getImageData(0,0,W,H).data,m=moved.getContext('2d',{willReadFrequently:true}).getImageData(0,0,W,H).data;
-   const S=make('canvas');S.width=W;S.height=H;S.getContext('2d').putImageData(new ImageData(core.lookSlope(plain,e,m),W,H),0,0);look.slope=S;look.version++;look.sizes.clear();engine?.refreshPreview?.();
+   const S=make('canvas');S.width=W;S.height=H;S.getContext('2d').putImageData(new ImageData(core.lookSmooth(core.lookSlope(plain,e,m),W,H),W,H),0,0);look.slope=S;look.version++;look.sizes.clear();engine?.refreshPreview?.();
   }catch(error){console.warn('Makeup: chưa đo được độ dốc màu',error);}
   finally{base.width=base.height=0;for(const c of [flat,moved])if(c)c.width=c.height=0;}
  }

@@ -1,12 +1,25 @@
 # RAY PHOTO — xưởng ảnh phim
 
-**Bản nguồn đầy đủ v139 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
+**Bản nguồn đầy đủ v140 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
 
 Website hiện tại: [RAY PHOTO](https://pho-cang-photobooth.linhhoang3105.chatgpt.site). Việc cập nhật website cần phát hành qua Sites như mô tả trong hướng dẫn GitHub.
 
 Bản tích hợp trình chỉnh ảnh RAY PHOTO và photobooth Linh Linh – Phố Cảng. Giao diện film tối/ấm, bốn khu Khám phá / Buồng ảnh / Photobooth / Album.
 
 **Trên GitHub Pages** (xuất bản thẳng từ nhánh `main`): app đầy đủ 90 màu ở https://linhhoang3105-boop.github.io/RAY-PHOTO/dist/ và **bản Gọn màu** (25 màu sắc nét, đậm đà) ở https://linhhoang3105-boop.github.io/RAY-PHOTO/gon-mau/. Link gốc https://linhhoang3105-boop.github.io/RAY-PHOTO/ vẫn là tệp `index.html` cũ ở gốc repo. Cả hai link tự cập nhật sau mỗi lần `main` thay đổi; chia sẻ mã màu cần backend riêng nên không có trên Pages. Website ChatGPT Sites vẫn xuất bản riêng.
+## Tông màu AI Composer khác nhau rõ, đèn mặt mềm, Makeup không vỡ — v140
+
+- **Tông màu từng phương án:**
+  - Mỗi cách nhìn của Độc bản AI có ba họ tông, ví dụ Điện ảnh: Teal – cam, Lam thép, Lục điện ảnh.
+  - Lượng chỉnh tính từ ám màu đo được của từng ảnh: ảnh đèn vàng được trung hòa nhiều, ảnh trung tính ít.
+  - "Phối lại" chuyển mọi cách nhìn sang họ tông kế tiếp.
+  - Ảnh quán cà phê: 4 phương án cách nhau ΔE 5–26 (trước 3–9). Cùng cách nhìn trước/sau Phối lại cách nhau 4–12 (trước 0–2).
+- **Đèn mặt:** hơn nửa phần nâng sáng (có trần) chuyển sang elip mềm quanh mặt, giao với người, nên mặt hòa với tóc và cổ. Bậc sáng ở viền mặt trên ảnh vách núi giảm từ 0,44–0,49 xuống 0,08–0,31 EV. Kiểu cứu sáng giữ như cũ.
+- **Makeup:** khung xem trước không còn mảng vàng hay loang (độ dốc được làm mượt).
+- **Khung ảnh:** các tab chỉnh chính dùng chung chiều cao bảng, nên bấm Điều chỉnh/Nắng ảnh không nhỏ đi.
+
+[Chi tiết v140](docs/qa/tone-variants-v140.md).
+
 ## RAY PHOTO tự cập nhật — v139
 
 Không cần tải lại trang hay đóng hẳn app sau mỗi bản mới.

@@ -248,7 +248,15 @@
    if(reliable){p.adjustRegionFeather=Math.min(p.adjustRegionFeather??.55,.5);region.adjustRegionFeather=p.adjustRegionFeather;}
    // Bóng người: mặt chỉ sáng hơn thân đã nâng khoảng 0,6 EV và bớt đèn bù, để chuyển tiếp mềm sang tóc và cổ.
    if(silhouetteLift>0){p.toneExposure=p.toneExposure*(1-silhouette)+Math.min(p.toneExposure,(silhouetteBody||silhouetteLift)+.6)*silhouette;if(finite(p.fill))p.fill*=1-.5*silhouette;}
+   // v140: vùng da nhận diện có mép rất gọn (vài điểm ảnh), nên phần phơi sáng chung cả vùng tạo bậc sáng ở viền mặt.
+   // Chuyển gần một nửa phần phơi sáng sang một elip mềm quanh mặt (giao với người, không lan ra nền): mặt vẫn sáng như cũ,
+   // ánh sáng nhạt dần qua tóc, tai, cổ. Đèn bù, chi tiết và cân da vẫn chỉ trên da.
+   const faceEV=p.toneExposure||0,glowShare=!rescue&&reliable&&(faceEV>.03||(p.filmExp||0)>.03)?.6:0;let glow=null;
+   // Kiểu cứu sáng nâng mặt rất mạnh (tới 1–2 EV): lan phần đó ra quanh mặt sẽ làm sáng cả áo sáng ngay dưới cằm, nên giữ như cũ.
+   // Phần chuyển sáng có trần, phần còn lại vẫn trong vùng da.
+   if(glowShare){const moveEV=Math.min(faceEV*glowShare,.35),moveFilm=Math.min((p.filmExp||0)*glowShare,.15);glow={adjustRegion:'in',adjustRegionShape:'ellipse',adjustRegionX:f.cx,adjustRegionY:clamp(f.cy+f.ry*.22),adjustRegionRX:f.rx*1.75,adjustRegionRY:f.ry*1.8,adjustRegionAngle:0,adjustRegionFeather:.6,adjustRegionStack:a.region.source==='ai'?[copy(a.region.p)]:[],toneExposure:moveEV,filmExp:moveFilm};p.toneExposure=faceEV-moveEV;if(p.filmExp)p.filmExp-=moveFilm;}
    faces.push(makeComponent('face-'+index,'Ánh sáng khuôn mặt '+(index+1),'skin',p,{focus:f,source:reliable?'face':'ai'},a.light,'Bù sáng bằng phơi sáng có giới hạn màu và đường cong phim RAY trên vùng da đã nhận diện; giữ áo, tóc và cảnh bên ngoài.'));
+   if(glow)faces.push(makeComponent('face-glow-'+index,'Chuyển sáng quanh mặt '+(index+1),'skin',glow,{focus:f,source:'face'},a.light,'Một phần ánh sáng mặt đặt trên vùng elip mềm quanh mặt, nhạt dần qua tóc, tai và cổ (không ra nền), để mặt hòa với ảnh thay vì sáng thành mảng theo viền da.'));
    const shadowRequest=reliable?(clamp((clamp(target*.60,.24,.34)-r.p10)*5.5,0,1.25)*(1-deepBlend)+Math.min(2,Math.max(0,deepTotal-ev))*deepBlend)*noise:0,shadowEV=(severe>0?Math.min(shadowRequest,Math.max(0,rawHeadroom-ev-.12*severe)):shadowRequest)*(1-diffuse);
    // Bóng tay/tóc trên mặt: Đèn bù sáng RAY đo bóng/nắng theo từng điểm ảnh trong vùng mặt, nâng phần
    // bóng về mức đích và giữ phần đã có nắng. Không dùng phơi sáng lên đường viền vùng bóng (dễ lộ mảng
@@ -256,7 +264,7 @@
    if(r.shadowRegion&&shadowEV>.015){const shadow={...copy(region),adjustRegionFeather:Math.min(region.adjustRegionFeather??.55,.5),adjustRegionStack:a.region.source==='ai'?[copy(a.region.p)]:[],fill:clamp(shadowEV/1.5,0,.85)*(1-.7*clamp((p.fill||0)/.6))*(1-.6*silhouette),toneExposure:clamp(shadowEV*.10,0,.12),toneHighlights:-.06};faces.push(makeComponent('face-shadow-'+index,'Bóng trên mặt '+(index+1),'skin',shadow,{focus:f,source:'face'},a.light,'Đèn bù sáng mở phần da trong bóng tay hoặc tóc theo từng điểm ảnh; phần da đã có nắng và quần áo giữ nguyên.'));}
    // Cân màu da sau cùng cho mặt đã nâng sáng mạnh: sửa ám vàng cam của vùng tối (phim) và phần ấm do Đèn bù thêm vào.
    // Lớp riêng, tắt được nếu muốn da ấm hơn. Thay công thức cũ "ám xanh thì cộng ấm" vốn làm mặt vàng cam.
-   {const lifted=(p.toneExposure||0)+(r.shadowRegion&&shadowEV>.015?.15:0),balance=skinBalance(r,lifted);
+   {const lifted=faceEV+(r.shadowRegion&&shadowEV>.015?.15:0),balance=skinBalance(r,lifted);
     if(balance)faces.push(makeComponent('face-color-'+index,'Cân màu da '+(index+1),'skin',{...copy(region),adjustRegionFeather:Math.min(.6,(Number(region.adjustRegionFeather)||.5)+.1),adjustRegionStack:a.region.source==='ai'?[copy(a.region.p)]:[],...balance},{focus:f,source:'face'},a.light,'Mặt được nâng sáng nhiều nên màu ám của vùng tối (thường cam vàng ở ảnh phim) lộ ra; phơi sáng riêng từng kênh đưa da về sắc tự nhiên, giữ độ sáng. Tắt nếu muốn da ấm hơn.'));}
   }
   for(const {r,index,diffuse}of extraRecords){
@@ -477,6 +485,59 @@
   const shadow=look.shade==='cool'?'#5d7fae':look.shade==='teal'?'#3f8c8f':look.shade==='pastel'?hsl(lh+180,.35,.78):hsl(lh+195,.45,.42);
   return{light,shadow};
  }
+ // v140: Tông màu của từng phương án. Mỗi cách nhìn có ba họ tông thật sự khác nhau; "Phối lại" chuyển sang họ kế tiếp.
+ // Mỗi họ là một đích: phần ám màu của ảnh được trung hòa bao nhiêu (neutral), màu ánh sáng muốn có (light, EV theo kênh R/G/B),
+ // tách tông, độ rực, tương phản, sáng tối, nâng đen. Lượng chỉnh thật tính từ ảnh: ám màu đo được, độ sáng, độ rực.
+ // Thứ tự trong mỗi cách nhìn được xếp để cùng một lượt (hạt % 3) các cách nhìn rơi vào những tông xa nhau:
+ // lượt A vàng mật · lam thép · olive · trắng trong; lượt B hồng đào · lục điện ảnh · cacao · bạc hà; lượt C hổ phách · teal–cam · xanh đêm · hồng sữa.
+ const TONE_FAMILIES={
+  sun:[{name:'Nắng vàng mật',neutral:.25,light:[.12,.06,-.24],split:-.20,sat:.10,contrast:.07,exposure:.06,lift:0},
+   {name:'Nắng hồng đào',neutral:.55,light:[.16,-.12,.04],split:-.10,sat:-.02,contrast:-.04,exposure:.14,lift:.04},
+   {name:'Nắng chiều hổ phách',neutral:.05,light:[.22,-.02,-.32],split:.10,sat:.12,contrast:.12,exposure:-.06,lift:0}],
+  cine:[{name:'Teal – cam',neutral:.55,light:[.02,0,.02],split:.85,sat:-.08,contrast:.12,exposure:0,lift:.01},
+   {name:'Lam thép',neutral:.85,light:[-.16,-.06,.26],split:.40,sat:-.30,contrast:.14,exposure:-.10,lift:.02},
+   {name:'Lục điện ảnh',neutral:.35,light:[-.10,.26,-.14],split:.30,sat:-.20,contrast:.12,exposure:-.03,lift:.03}],
+  deep:[{name:'Nâu cacao',neutral:.25,light:[.12,-.02,-.14],split:-.30,sat:-.12,contrast:.14,exposure:-.14,lift:0},
+   {name:'Xanh đêm',neutral:.80,light:[-.16,.02,.22],split:.60,sat:-.34,contrast:.12,exposure:-.18,lift:.02},
+   {name:'Olive trầm',neutral:.30,light:[.07,.16,-.26],split:.20,sat:-.26,contrast:.10,exposure:-.12,lift:.04}],
+  airy:[{name:'Trắng trong',neutral:.75,light:[0,0,.02],split:0,sat:-.06,contrast:-.10,exposure:.28,lift:.05},
+   {name:'Bạc hà',neutral:.65,light:[-.10,.10,.05],split:.12,sat:-.12,contrast:-.10,exposure:.24,lift:.07},
+   {name:'Hồng sữa',neutral:.60,light:[.10,-.12,.05],split:-.05,sat:-.10,contrast:-.12,exposure:.24,lift:.07}],
+  // Màu riêng: sắc ánh sáng lấy từ sắc chủ đạo của ảnh: bổ túc / tương đồng / tam sắc (cùng chỉ số với bảng màu riêng).
+  own:[{neutral:.35,hue:180,split:.35,sat:.08,contrast:.07,exposure:0,lift:.01},{neutral:.15,hue:-35,split:-.20,sat:.10,contrast:.03,exposure:.05,lift:.04},{neutral:.30,hue:120,split:.20,sat:.06,contrast:.09,exposure:-.04,lift:0}]
+ };
+ const toneFamily=(id,index)=>TONE_FAMILIES[id][((index%3)+3)%3];
+ // Ám màu trung bình của ảnh theo kênh (EV so với lục), dựng lại từ độ sáng, ám nóng và ám tím đã đo.
+ function castEV(a){
+  const L=clamp(Number(a.mean)||0,.02,1),w=Number(a.warmCast)||0,t=Number(a.tintCast)||0,b0=L-.5702*w+.7152*t,R=Math.max(.01,b0+w),G=Math.max(.01,b0+w/2-t),B=Math.max(.01,b0);
+  return[clamp(Math.log2(R/G),-1.2,1.2),0,clamp(Math.log2(B/G),-1.2,1.2)];
+ }
+ // Màu ánh sáng của họ "Màu riêng": lệch từ sắc chủ đạo của ảnh (đất/cây/trời đo được, không có thì sắc nổi bật nhất).
+ function ownLight(a,offset){
+  const zones=a.palette||{},base=zoneHue(zones.terrain||zones.land)??zoneHue(zones.vegetation)??zoneHue(zones.sky)??(finite(a.dominantHue)?a.dominantHue*360+15:30),h=(base+offset+360)%360;
+  const c=[1,3,5].map(i=>parseInt(hsl(h,.7,.55).slice(i,i+2),16)/255),m=(c[0]+c[1]+c[2])/3;return c.map(v=>(v-m)*.6);
+ }
+ function toneLayers(a,id,family,direction,people){
+  const key=Number(a.mean)||0,colorful=clamp(Number(a.colorfulness)||0),cast=castEV(a),trust=clamp(1-Math.max(0,colorful-.15)*2,.4,1);
+  const light=family.light||ownLight(a,family.hue||0);
+  // Cân màu (một lớp toàn ảnh, kể cả da: ánh sáng chiếu lên mọi thứ như nhau) = trung hòa một phần ám màu + màu ánh sáng của họ.
+  let d=[0,1,2].map(k=>-cast[k]*family.neutral*trust+light[k]);const m=.2126*d[0]+.7152*d[1]+.0722*d[2];d=d.map(v=>clamp(v-m,-.5,.5));
+  // Ảnh có người: không làm da lạnh hơn mức trung hòa phần ám nóng đo được + một chút, để da không xám.
+  if(people&&(a.recovery?.faces||[]).length){const room=Math.max(0,cast[0]-cast[2])*.9+.15,cool=d[2]-d[0];if(cool>room){const k=room/cool;d=d.map(v=>v*k);}const green=d[1]-(d[0]+d[2])/2,greenRoom=Math.max(0,-(cast[0]+cast[2])/2)*.9+.12;if(green>greenRoom){const off=(green-greenRoom)*2/3;d=[d[0]+off/2,d[1]-off,d[2]+off/2];}}
+  const amount=Math.max(...d.map(Math.abs)),hex=amount>.004?'#'+d.map(v=>Math.round(clamp(.5+v/(2*amount))*255).toString(16).padStart(2,'0')).join(''):null;
+  // Sáng tối theo ảnh: ảnh tối được nâng nhiều hơn, ảnh đã sáng ít hơn; họ trầm không dìm ảnh vốn đã tối.
+  const exposure=family.exposure>0?family.exposure*clamp((.62-key)*1.6+.35,.35,1.25)*clamp(1-(a.clippedHighlights||0)*6,.3,1):family.exposure*clamp(key/.38,.35,1.1);
+  const sat=family.sat<0?family.sat*clamp(.6+colorful*2.2,.6,1.4):family.sat*clamp(1.4-colorful*2.4,.4,1.2);
+  const grade={toneLocalEnabled:true,toneLocalShape:'ellipse',toneLocalOpacity:1,toneLocalShow:false,toneLocalMode:'all',toneLocalEV:0,toneLocalFeather:.5,contrast:clamp(family.contrast-(a.dynamicRange>.85?.03:0),-.15,.18),toneExposure:+clamp(exposure,-.25,.32).toFixed(4),lift:clamp(family.lift,0,.08)};
+  if(hex){grade.toneLocalColor=hex;grade.toneLocalColorAmount=+clamp(amount,0,.45).toFixed(4);}
+  const name=family.name||direction?.[0]||'Màu riêng',layers=[makeComponent('tone','Tông màu · '+name,'grade',grade,null,a.light,'Tông màu riêng của phương án, tính từ ảnh: trung hòa một phần ám màu đo được, thêm màu ánh sáng của tông, chỉnh sáng tối và tương phản theo độ sáng của ảnh. Áp cả ảnh.')];
+  // Sắc cảnh: tách tông và độ rực. Da mặt được chừa (mép mềm) để giữ màu da tự nhiên.
+  const scene={split:clamp(family.split*clamp(.7+(a.dynamicRange||.5)*.6,.7,1.2),-.8,.8),sat:+clamp(sat,-.3,.15).toFixed(4)};
+  const faces=(a.recovery?.faces||[]).filter(r=>r.confidence>.6&&r.focus).map(r=>({adjustRegion:'out',adjustRegionShape:'ellipse',adjustRegionX:r.focus.cx,adjustRegionY:r.focus.cy,adjustRegionRX:r.focus.rx*1.12,adjustRegionRY:r.focus.ry*1.12,adjustRegionAngle:0,adjustRegionFeather:.5}));
+  if(people&&faces.length){Object.assign(scene,faces[0]);if(faces.length>1)scene.adjustRegionStack=faces.slice(1);}
+  layers.push(makeComponent('tone-scene','Sắc cảnh · '+name,'grade',scene,null,a.light,'Tách tông vùng tối/sáng và độ rực của tông này. Da mặt được chừa để giữ màu da tự nhiên.'));
+  return layers;
+ }
  // Ngược sáng giữa trời nắng: trời rất sáng (thường có mặt trời trong khung), mọi mặt hướng về máy nằm trong bóng.
  // 0 = không ngược sáng; 1 = cảnh tối hơn trời rất nhiều. Đo từ vùng trời và vùng cảnh (không phải trời) của bảng màu.
  function backlight(a){
@@ -496,7 +557,7 @@
   Object.assign(p,{fill:+(.58*strength).toFixed(4),toneShadows:+(.10*strength).toFixed(4),toneHighlights:-+(.08*strength).toFixed(4),temp:+((ground.warmCast<.06?.04:0)*strength).toFixed(4)});
   return makeComponent('backlight-fill','Mở bóng ngược sáng','light',p,{source:'estimated',focus:copy(ground.focus||{cx:.5,cy:.7,rx:.5,ry:.3})},a.light,'Ảnh ngược sáng: mọi mặt hướng về máy nằm trong bóng. Mở vùng tối ngoài trời (nhà, cây, hoa, người), giữ phần cỏ nắng và trời; ấm nhẹ phần bóng bị ánh trời làm ám lam.');
  }
- function sculpt(plan,a,id,inner,colors){
+ function sculpt(plan,a,id,inner,colors,family=null,direction=null){
   const look=SIGNATURE_LOOKS[id],random=rng(inner^parseInt(a.fingerprint||'0',16)^0x2b9d),f=a.region,people=f.source!=='estimated',dir=lightDirection(a),s=f.focus||{cx:.5,cy:.5,rx:.3,ry:.4},key=Number(a.mean)||0;
   const lightBudget=clamp(1-a.clippedHighlights*2.4-a.highlights*.5,.25,1),darkBudget=clamp(1-a.clippedShadows*2.2-Math.max(0,.18-key)*2.5,.3,1),jitter=random()-.5,comps=plan.components,sun={x:dir.x,y:dir.y,confidence:dir.confidence};
   const local={toneLocalEnabled:true,toneLocalShape:'ellipse',toneLocalOpacity:1,toneLocalShow:false};
@@ -509,6 +570,7 @@
   const pool={...local,toneLocalMode:'in',toneLocalFeather:.95,toneLocalEV:clamp(look.dodge*lightBudget*(1+jitter*.2),0,.30),toneLocalColor:colors.light,toneLocalColorAmount:clamp(.03+look.dodge*.20,0,.09)};
   const sculpted=[makeComponent('sculpt-burn','Đánh tối viền & hậu cảnh','background',burn,{source:people?f.source:'estimated',focus:burnFocus},sun,'Hạ sáng viền ảnh và hậu cảnh, nặng hơn ở phía ngược hướng sáng, nhuộm nhẹ màu bóng của phương án; vùng người được loại ra để không bị tối.'),
    makeComponent('sculpt-light','Đánh sáng theo hướng nắng','light',pool,{source:people?f.source:'estimated',focus:poolFocus},sun,'Vùng sáng mềm trên chủ thể, lệch về phía có nắng đo được, mang màu ánh sáng của phương án để tạo khối.')];
+  if(family)sculpted.unshift(...toneLayers(a,id,family,direction,people));
   // Ngược sáng: mở bóng thay vì đánh tối thêm; người trong bóng (ám lam từ trời) không bị làm lạnh thêm khi nâng sáng.
   const back=backlight(a);
   if(back>0){
@@ -519,8 +581,9 @@
   // 3) Đèn mặt phía có sáng: chỉ trong vùng mặt đã nhận diện, chừa khoảng trống kênh màu của da.
   const keys=[];(a.recovery?.faces||[]).forEach((r,index)=>{
    if(!(r.confidence>.7)||!r.focus)return;const F=r.focus,headroom=clamp((.86-(r.channelP95??r.p90??.5))/.30);if(headroom<.05)return;
-   const region=r.region?copy(r.region):{adjustRegion:'in',adjustRegionShape:'ellipse',adjustRegionX:F.cx,adjustRegionY:F.cy,adjustRegionRX:F.rx,adjustRegionRY:F.ry,adjustRegionAngle:0};
-   const p={...region,adjustRegionFeather:Math.min(.6,(Number(region.adjustRegionFeather)||.5)+.1),...local,toneLocalMode:'in',toneLocalFeather:.92,toneLocalEV:clamp(look.face*headroom,0,.18),toneLocalColor:colors.light,toneLocalColorAmount:.025};
+   // v140: elip mềm quanh mặt (giao với người) thay cho viền da gọn, để đèn mặt nhạt dần chứ không thành mảng.
+   const region={adjustRegion:'in',adjustRegionShape:'ellipse',adjustRegionX:F.cx,adjustRegionY:F.cy,adjustRegionRX:F.rx*1.35,adjustRegionRY:F.ry*1.3,adjustRegionAngle:0,adjustRegionFeather:.55,adjustRegionStack:a.region?.source==='ai'&&a.region.p?[copy(a.region.p)]:[]};
+   const p={...region,...local,toneLocalMode:'in',toneLocalFeather:.92,toneLocalEV:clamp(look.face*headroom*.7,0,.13),toneLocalColor:colors.light,toneLocalColorAmount:.025};
    keys.push(makeComponent('face-key-'+index,'Đèn mặt phía sáng '+(index+1),'skin',p,{source:'face',focus:{cx:clamp(F.cx+dir.dx*F.rx*.40),cy:clamp(F.cy+dir.dy*F.ry*.25),rx:clamp(F.rx*.95,.01,1),ry:clamp(F.ry*1.1,.01,1)}},sun,'Đèn chính nhẹ trên nửa mặt phía có sáng, theo hướng sáng của ảnh; giới hạn trong vùng mặt và giữ khoảng trống màu da.'));
   });
   // 4) Điểm sáng quang học tại nguồn sáng: nắng, quầng sáng hoặc ánh mơ, tùy phương án và ảnh.
@@ -550,11 +613,14 @@
   // Hạt của từng phương án mang mã cách nhìn (bit 28–30) để mở lại hay áp công thức sang ảnh khác giữ đúng cách nhìn đó.
   const a=analysis,n=Math.round(clamp(count,3,5)),s=seed>>>0,tagged=s>=0x80000000,forced=tagged?SIGNATURE_IDS[((s>>>28)&7)%SIGNATURE_IDS.length]:null,looks=pickLooks(a,s,n,forced);
   return looks.map((id,variant)=>{
-   const look=SIGNATURE_LOOKS[id],inner=tagged&&variant===0?s&0x0fffffff:(Math.imul((s&0x0fffffff)+variant+1,2654435761)>>>4)&0x0fffffff,direction=id==='own'?ownDirection(a,inner):null;
+   const look=SIGNATURE_LOOKS[id];let inner=tagged&&variant===0?s&0x0fffffff:(Math.imul((s&0x0fffffff)+variant+1,2654435761)>>>4)&0x0fffffff;
+   // Họ tông = inner % 3. Hạt mới (Phối lại tăng hạt thêm 1) chuyển mọi cách nhìn sang họ tông kế tiếp, nên bộ phương án đổi hẳn.
+   if(!(tagged&&variant===0)){inner=inner-inner%3+((s&0x0fffffff)+SIGNATURE_IDS.indexOf(id))%3;if(inner>0x0fffffff)inner-=3;}
+   const family=toneFamily(id,inner%3),direction=id==='own'?ownDirection(a,inner):null;
    const generated=generate(a,{style:look.base,seed:inner,count:3,presets,keepNeutralComponents,directions:direction?[direction]:null}),plan=copy(generated[inner%generated.length]);
    const planSeed=(0x80000000|(SIGNATURE_IDS.indexOf(id)<<28)|inner)>>>0,palette=String(plan.title||'').split(' · ').slice(1).join(' · ');
-   Object.assign(plan,{id:'ray-ai-'+a.fingerprint+'-signature-'+planSeed,style:'signature',seed:planSeed,title:'Độc bản AI · '+look.name+(palette?' · '+palette:'')});
-   sculpt(plan,a,id,inner,signatureColors(id,direction));
+   Object.assign(plan,{id:'ray-ai-'+a.fingerprint+'-signature-'+planSeed,style:'signature',seed:planSeed,title:'Độc bản AI · '+look.name+(family.name?' · '+family.name:palette?' · '+palette:'')});
+   sculpt(plan,a,id,inner,signatureColors(id,direction),family,direction);
    return a.empty?scale(plan,0):plan;
   });
  }

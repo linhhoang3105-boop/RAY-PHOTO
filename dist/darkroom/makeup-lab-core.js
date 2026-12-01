@@ -30,10 +30,21 @@
   for(let i=0;i<plain.length;i+=4){for(let j=i;j<i+3;j++){const v=(moved[j]-flat[j])/(plain[j]<128?LOOK.step:-LOOK.step);out[j]=Math.round((Math.min(LOOK.max,Math.max(LOOK.min,v))-LOOK.min)/lookUnit);}out[i+3]=255;}
   return out;
  }
+ // v140: độ dốc đo từng điểm bị nhiễu ở chỗ chuỗi hiệu ứng làm việc theo vùng (đèn bù, chi tiết, khử mờ) và lệch giữa
+ // ba kênh, nên makeup (má hồng, nền da) bị khuếch thành mảng vàng/loang. Làm mượt (hộp hai lượt, bán kính ~1,6% cạnh)
+ // rồi giữ tỉ lệ giữa các kênh trong 0,7–1,4 lần mức chung: vẫn mang ám màu của chuỗi hiệu ứng, không còn đốm.
+ function lookSmooth(slope,W,H,radius=Math.max(2,Math.round(Math.max(W,H)*.016))){
+  const n=W*H,ch=[0,1,2].map(c=>{const a=new Float32Array(n);for(let i=0;i<n;i++)a[i]=slope[i*4+c];return a;}),tmp=new Float32Array(n);
+  const pass=(src,dst,len,count,stride,step)=>{for(let k=0;k<count;k++){const o=k*stride;let sum=0;for(let i=-radius;i<=radius;i++)sum+=src[o+Math.min(len-1,Math.max(0,i))*step];for(let i=0;i<len;i++){dst[o+i*step]=sum/(2*radius+1);sum+=src[o+Math.min(len-1,i+radius+1)*step]-src[o+Math.max(0,i-radius)*step];}}};
+  for(const a of ch)for(let t=0;t<2;t++){pass(a,tmp,W,H,W,1);pass(tmp,a,H,W,1,W);}
+  const out=new Uint8ClampedArray(slope.length);
+  for(let i=0;i<n;i++){const v=ch.map(a=>LOOK.min+a[i]*lookUnit),mean=.2126*v[0]+.7152*v[1]+.0722*v[2];for(let c=0;c<3;c++){const s=Math.min(mean*1.4,Math.max(mean*.7,v[c]));out[i*4+c]=Math.round((Math.min(LOOK.max,Math.max(LOOK.min,s))-LOOK.min)/lookUnit);}out[i*4+3]=255;}
+  return out;
+ }
  // d: khung Lab (ảnh gốc + makeup), sửa tại chỗ. Điểm không có makeup (d = plain) nhận đúng ảnh đã chỉnh.
  function applyLook(d,edited,plain,slope=null){
   for(let i=0;i<d.length;i+=4)for(let j=i;j<i+3;j++){const o=plain[j],l=d[j];d[j]=l===o?edited[j]:edited[j]+(l-o)*(slope?LOOK.min+slope[j]*lookUnit:1);}
   return d;
  }
- return {signature,withoutLegacy,render,LOOK,lookShift,lookSlope,applyLook};
+ return {signature,withoutLegacy,render,LOOK,lookShift,lookSlope,lookSmooth,applyLook};
 });
