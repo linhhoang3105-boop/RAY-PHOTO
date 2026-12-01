@@ -2,7 +2,9 @@
 
 Repo đích: https://github.com/linhhoang3105-boop/RAY-PHOTO
 
-**Bản hiện hành: v135.** Độc bản AI với ảnh ngược sáng, người đứng xa: RayVision nhìn gần người nhỏ trong khung (`beauty-runtime.js` `zoomPeople`, bật qua `vision-hub.js` `zoom:true`), trời trong xanh rực giữ sắc lam (`clearSky` trong `applyPalette`), lớp `backlight-fill` dùng Đèn bù ngoài trời, chừa quầng mặt trời và người (`ai-composer-core.js`). Xem [backlight-v135.md](qa/backlight-v135.md).
+**Bản hiện hành: v136.** Lưu ảnh và nhận diện nhanh hơn, điểm ảnh không đổi: `adjust-scope-core.js` bỏ lượt nền trung tính khi kiểm thấy trùng ảnh vào (`identity`), dựng riêng khung vùng cho lớp chỉ đổi từng điểm (`pointwise`, `renderCropped`), chép khối phần ngoài vùng; `tone-core.js` ánh sáng cục bộ chỉ tính trong khung hình (`inside`); `region-paint-core.js` khung mặt nạ và bỏ dòng toàn 0; `ai-composer-ui.js` nhận diện từ lúc mở bảng; `vision-hub.js` công cụ đến sau vẫn nhận tiến độ. Xem [save-speed-v136.md](qa/save-speed-v136.md).
+
+**Bản trước: v135.** Độc bản AI với ảnh ngược sáng, người đứng xa: RayVision nhìn gần người nhỏ trong khung (`beauty-runtime.js` `zoomPeople`, bật qua `vision-hub.js` `zoom:true`), trời trong xanh rực giữ sắc lam (`clearSky` trong `applyPalette`), lớp `backlight-fill` dùng Đèn bù ngoài trời, chừa quầng mặt trời và người (`ai-composer-core.js`). Xem [backlight-v135.md](qa/backlight-v135.md).
 
 **Bản trước: v134.** AI Composer dựng 16 lớp nhanh gấp khoảng 2 lần, điểm ảnh không đổi: mặt nạ vùng nhớ theo nội dung và làm mềm nhanh hơn (`region-paint-core.js`), độ phủ đọc theo hàng và bỏ qua dải không cần trộn (`adjust-scope-core.js`), khóa bộ nhớ lớp bỏ siêu dữ liệu (`effect-layers.js`), Composer so trạng thái qua `peek()`. Xem [composer-speed-v134.md](qa/composer-speed-v134.md).
 

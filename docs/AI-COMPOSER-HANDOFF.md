@@ -140,3 +140,20 @@ Mỗi lớp AI là một lượt dựng toàn ảnh (`RayLayers.renderApplied`);
   - Đánh tối viền nhân `1 − .65s`. `subject.temp ≥ −.01`.
   - Không dùng Tone Shadows mạnh hay nâng Blacks ở đây: Tone nhân đều ba kênh, nên đồ tối ám lam trong bóng thành lam chói.
 
+## Lưu ảnh và nhận diện nhanh hơn — v136
+
+- **`renderScoped(target, src, p, render, make, cache, identity, crop)`**:
+  - `identity(src)` (trong `init`) dựng trạng thái trung tính trên bản ≤ 160 px của `src`. Chỉ khi từng điểm khớp, nền mới là `src` (đọc với viền 0, không đưa vào bộ nhớ đệm nền).
+  - Khi nền là `src`, lớp `pointwise(p)` và `weight(...).bounds` ≤ 60% ảnh, `renderCropped` dựng riêng khung rồi trộn.
+  - `crop` tắt khi đích là `view`, để engine gốc còn đặt `LASTG`.
+- **`pointwise`**: chỉ cho phép `temp`, `tint`, `split`, `contrast`, `sat`, `lift`, `filmExp`, Tone toàn ảnh, `toneLocal*` khi `toneLocalMode:'all'`. Không cọ, `rgAtmos` tắt.
+  - **Đừng thêm `film` hay `gloss`:** engine gốc còn chạy `filmOptics`/`filmGrain`/`glossSurface` theo vị trí.
+- **Khung vùng**:
+  - `Paint.sampler(...).bounds` lấy theo phần khác 0 của mặt nạ, nới 1 px và nửa ô lấy mẫu.
+  - `Tone.regionMask(...)` có `inside` (khung của hình, cả Trong lẫn Ngoài), `outside` (giá trị ngoài khung: 0 hoặc 1) và `bounds` (chỉ với Trong).
+  - Tích nhiều vùng lấy giao các khung đã biết; vùng Ngoài không có khung.
+- **`blendCanvas`**:
+  - Dải toàn 1 giữ nguyên. Dải toàn ≤ 0 chép khối từ nền (`clearRect` + `drawImage` 1:1).
+  - Dải có vùng chỉ đọc/trộn khoảng cột có độ phủ > 0.
+- **`ai-composer-ui.js` `prefetch()`**: mở bảng là gọi `RayVision.ensure(source, ['segment','face'])`. Hub gộp với lượt phối sau đó và chuyển tiến độ cho người chờ (`r.listeners`).
+

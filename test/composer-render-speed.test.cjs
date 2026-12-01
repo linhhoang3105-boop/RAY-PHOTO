@@ -53,7 +53,9 @@ test('row sampling and multi-region weights equal the per-pixel coverage exactly
  }
 });
 
-function canvas(W,H,fill){const data=new Uint8ClampedArray(W*H*4);fill(data);const reads=[];return{width:W,height:H,data,reads,getContext(){const c=this;return{getImageData(x,y,w,h){reads.push(y);const d=new Uint8ClampedArray(w*h*4);for(let r=0;r<h;r++)d.set(c.data.subarray(((y+r)*W+x)*4,((y+r)*W+x+w)*4),r*w*4);return{data:d,width:w,height:h};},putImageData(im,x,y){for(let r=0;r<im.height;r++)c.data.set(im.data.subarray(r*im.width*4,(r+1)*im.width*4),((y+r)*W+x)*4);}};}};}
+function canvas(W,H,fill){const data=new Uint8ClampedArray(W*H*4);fill(data);const reads=[];return{width:W,height:H,data,reads,getContext(){const c=this;return{getImageData(x,y,w,h){reads.push(y);const d=new Uint8ClampedArray(w*h*4);for(let r=0;r<h;r++)d.set(c.data.subarray(((y+r)*W+x)*4,((y+r)*W+x+w)*4),r*w*4);return{data:d,width:w,height:h};},putImageData(im,x,y){for(let r=0;r<im.height;r++)c.data.set(im.data.subarray(r*im.width*4,(r+1)*im.width*4),((y+r)*W+x)*4);},
+ clearRect(x,y,w,h){for(let r=0;r<h;r++)c.data.fill(0,((y+r)*W+x)*4,((y+r)*W+x+w)*4);},
+ drawImage(from,sx,sy,sw,sh,dx,dy,dw,dh){assert.ok(sw===dw&&sh===dh,'block copies are 1:1');c.copies=(c.copies||0)+1;for(let r=0;r<sh;r++)c.data.set(from.data.subarray(((sy+r)*from.width+sx)*4,((sy+r)*from.width+sx+sw)*4),((dy+r)*W+dx)*4);}};}};}
 test('blending matches the per-pixel formula and skips strips that are fully inside the region',()=>{
  const W=90,H=320,p={...Scope.defaults,adjustRegion:'in',adjustRegionShape:'freehand',adjustRegionFeather:.3,adjustRegionStrokes:[{mode:'lasso',points:[[-.2,-.2],[1.2,-.2],[1.2,.45],[-.2,.45]]}]};
  for(const alpha of [false,true]){
@@ -62,7 +64,7 @@ test('blending matches the per-pixel formula and skips strips that are fully ins
   Scope.blendPixels(before.data,expected.data,W,H,Scope.weight(p,W,H));Scope.blendCanvas(target,before,{width:W,height:H},p);
   assert.deepEqual(Array.from(target.data),Array.from(expected.data),alpha?'transparent pixels':'opaque pixels');
   assert.ok(!target.reads.includes(0)&&!before.reads.includes(0),'the strip fully inside the region is not read or rewritten');
-  assert.ok(!target.reads.includes(256),'a strip fully outside takes the base pixels without reading the adjusted ones');
+  assert.ok(!target.reads.includes(256)&&!before.reads.includes(256),'a strip fully outside is copied from the base as a block, not read pixel by pixel');assert.ok(target.copies>0);
  }
 });
 

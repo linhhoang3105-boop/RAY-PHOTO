@@ -1,12 +1,30 @@
 # RAY PHOTO — xưởng ảnh phim
 
-**Bản nguồn đầy đủ v135 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
+**Bản nguồn đầy đủ v136 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
 
 Website hiện tại: [RAY PHOTO](https://pho-cang-photobooth.linhhoang3105.chatgpt.site). Việc cập nhật website cần phát hành qua Sites như mô tả trong hướng dẫn GitHub.
 
 Bản tích hợp trình chỉnh ảnh RAY PHOTO và photobooth Linh Linh – Phố Cảng. Giao diện film tối/ấm, bốn khu Khám phá / Buồng ảnh / Photobooth / Album.
 
 **Trên GitHub Pages** (xuất bản thẳng từ nhánh `main`): app đầy đủ 90 màu ở https://linhhoang3105-boop.github.io/RAY-PHOTO/dist/ và **bản Gọn màu** (25 màu sắc nét, đậm đà) ở https://linhhoang3105-boop.github.io/RAY-PHOTO/gon-mau/. Link gốc https://linhhoang3105-boop.github.io/RAY-PHOTO/ vẫn là tệp `index.html` cũ ở gốc repo. Cả hai link tự cập nhật sau mỗi lần `main` thay đổi; chia sẻ mã màu cần backend riêng nên không có trên Pages. Website ChatGPT Sites vẫn xuất bản riêng.
+## Lưu ảnh ("Đang dựng bản đầy đủ…") và nhận diện AI nhanh hơn — v136
+
+Khi lưu, mỗi lớp có vùng từng phải dựng hai lượt toàn ảnh rồi trộn cả 4 triệu điểm, kể cả lớp mặt chỉ phủ khoảng 0,1% ảnh. Nay:
+
+- Lượt nền trung tính được bỏ khi kiểm thấy nó trùng ảnh vào.
+- Lớp chỉ đổi màu từng điểm (màu, Tone, phơi sáng) có vùng nhỏ chỉ dựng khung của vùng.
+- Phần ngoài vùng được chép thành khối.
+- Ánh sáng cục bộ chỉ tính trong khung hình.
+- Nhận diện bắt đầu ngay khi mở bảng AI Composer.
+
+Điểm ảnh khung xem trước và bản lưu giống hệt v135. Đo trên máy tính:
+
+- Lưu 4 MP ảnh cối xay: 7,6–8,4 s → 4,3–5,4 s.
+- Bấm phối tới khi xong: 5,6 → 3,7 s (ảnh phố 3,1 → 1,6 s).
+- Đổi phương án/cường độ khi xem trước nhanh hơn khoảng 21%.
+
+[Chi tiết v136](docs/qa/save-speed-v136.md).
+
 ## Độc bản AI với ảnh ngược sáng, người đứng xa — v135
 
 Ảnh người đứng trước cối xay gió, mặt trời sau lưng: trước đây Độc bản gần như không có tác dụng. Lý do: AI không thấy người (người quá nhỏ trong khung), trời lam bị tô sang tím kèm vòng cam quanh mặt trời, và tiền cảnh trong bóng còn bị đánh tối thêm. Nay:

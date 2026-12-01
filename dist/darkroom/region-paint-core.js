@@ -61,7 +61,10 @@
  }
  // Exact per-pixel reader of mask.at((x+.5)/W,(y+.5)/H): column taps are computed once.
  function sampler(mask,W,H){
-  const {data,width:w,height:h}=mask,A=new Int32Array(W),C=new Int32Array(W),FX=new Float64Array(W);
+  const {data,width:w,height:h}=mask,A=new Int32Array(W),C=new Int32Array(W),FX=new Float64Array(W),filled=new Uint8Array(h);
+  // Hàng mặt nạ toàn 0: nội suy từ hai hàng như vậy luôn ra 0, khỏi lấy mẫu từng điểm.
+  let mx0=w,mx1=-1,my0=h,my1=-1;
+  for(let y=0;y<h;y++){const o=y*w;for(let x=0;x<w;x++)if(data[o+x]!==0){filled[y]=1;if(x<mx0)mx0=x;if(x>mx1)mx1=x;if(y<my0)my0=y;my1=y;}}
   for(let x=0;x<W;x++){const X=clamp((x+.5)/W*w-.5,0,w-1),a=Math.floor(X);A[x]=a;C[x]=Math.min(w-1,a+1);FX[x]=X-a;}
   let row=NaN,b=0,d=0,fy=0;
   const at=(x,y)=>{
@@ -69,9 +72,12 @@
    if(y!==row){const Y=clamp((y+.5)/H*h-.5,0,h-1);b=Math.floor(Y);d=Math.min(h-1,b+1);fy=Y-b;row=y;}
    const a=A[x],c=C[x],fx=FX[x],p=b*w,q=d*w;return(data[p+a]*(1-fx)+data[p+c]*fx)*(1-fy)+(data[q+a]*(1-fx)+data[q+c]*fx)*fy;
   };
+  // Khung (điểm ảnh) chứa mọi điểm có giá trị khác 0, nới rộng để an toàn; khung rỗng khi mặt nạ toàn 0.
+  at.bounds=mx1<0?{x0:0,y0:0,x1:-1,y1:-1}:{x0:Math.max(0,Math.floor((mx0-.5)*W/w-.5)-1),x1:Math.min(W-1,Math.ceil((mx1+1.5)*W/w-.5)+1),y0:Math.max(0,Math.floor((my0-.5)*H/h-.5)-1),y1:Math.min(H-1,Math.ceil((my1+1.5)*H/h-.5)+1)};
   // Whole rows into out[r*W+x] (1 - value when inverted), same arithmetic as at().
   at.rows=(y0,count,out,invert=false)=>{
    for(let r=0;r<count;r++){const Y=clamp((y0+r+.5)/H*h-.5,0,h-1),b=Math.floor(Y),d=Math.min(h-1,b+1),fy=Y-b,gy=1-fy,p=b*w,q=d*w,o=r*W;
+    if(!filled[b]&&!filled[d]){out.fill(invert?1:0,o,o+W);continue;}
     for(let x=0;x<W;x++){const a=A[x],c=C[x],fx=FX[x],gx=1-fx,v=(data[p+a]*gx+data[p+c]*fx)*gy+(data[q+a]*gx+data[q+c]*fx)*fy;out[o+x]=invert?1-v:v;}}
    return out;
   };

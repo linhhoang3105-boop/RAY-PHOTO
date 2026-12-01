@@ -48,6 +48,8 @@
   RayLayers.restore([...before,...layers]);Object.assign(P,RayLayers.cleared(base.p),{rgAtmos:'off',adjustRegionShow:false,toneLocalShow:false});Object.assign(F,base.focus);Object.assign(NK,base.sun);Object.assign(LK,base.leak);syncControls();queue();lastPaint=JSON.stringify(peek());
  }
  function imageData(image,edge=256){const c=make(),k=Math.min(1,edge/Math.max(image.width,image.height));c.width=Math.max(1,Math.round(image.width*k));c.height=Math.max(1,Math.round(image.height*k));try{c.getContext('2d').drawImage(image,0,0,c.width,c.height);const im=c.getContext('2d').getImageData(0,0,c.width,c.height);return{data:im.data,width:c.width,height:c.height};}finally{c.width=c.height=0;}}
+ // Mở bảng là bắt đầu nhận diện ngay trong worker (một lượt cho ảnh, dùng chung): khi bấm phối, phần lớn đã xong.
+ function prefetch(){const hub=window.RayVision;if(!source||!hub?.ensure||hub.has?.(source,'segment')&&hub.has?.(source,'face'))return;try{hub.ensure(source,['segment','face'],{light:document.body.dataset.lightPreview==='true'}).catch(()=>{});}catch{}}
  async function recognize(image,notify){
   // Trung tâm nhận diện dùng chung (v129): dùng lại mặt và vùng người đã quét cho ảnh này; Composer giữ bản đồ ≤512 px.
   const hub=window.RayVision;
@@ -84,7 +86,7 @@
  controller=Runtime.create({getSource:()=>source,readImage:image=>({...imageData(image),detail:{...imageData(image,512),sourceWidth:image.width,sourceHeight:image.height}}),recognize,refineRecognition,getExistingRecognition:image=>BEAUTY.source===image&&BEAUTY.maps?{maps:BEAUTY.maps,faces:BEAUTY.faces}:null,presets:()=>ROLLS,capture,peek,restore,paint,record:label=>RaySession.record(label),busy:()=>BEAUTY.busy||BODY_AI.busy||window.RayCompose?.busy||window.RayRemove?.busy||document.body.classList.contains('ray-video-mode'),onChange:sync});
  window.RayAIComposer={controller,open:()=>open(true),get busy(){return controller.state.busy;},save:()=>save.click(),get recipe(){return currentRecipe();}};
  function message(text,error=false){status.textContent=text||'';status.classList.toggle('error',error);}
- function open(on){opened=on;panel.hidden=!on;trigger.setAttribute('aria-expanded',String(on));document.body.classList.toggle('ray-composer-open',on);if(on){guideComponent=null;panel.scrollTop=0;dock.scrollTop=0;sync(controller.state);void refreshSaved();}else overlay.hidden=true;window.RayWorkspace?.fitPhoto?.();window.RayPreview?.layoutChanged?.();}
+ function open(on){opened=on;panel.hidden=!on;trigger.setAttribute('aria-expanded',String(on));document.body.classList.toggle('ray-composer-open',on);if(on){guideComponent=null;panel.scrollTop=0;dock.scrollTop=0;sync(controller.state);void refreshSaved();prefetch();}else overlay.hidden=true;window.RayWorkspace?.fitPhoto?.();window.RayPreview?.layoutChanged?.();}
  function syncStyles(){for(const b of styleButtons)b.setAttribute('aria-pressed',String(b.dataset.style===chosen));}
  function currentPlan(s=controller.state){return s.variants?.[s.selected];}
  function usedTools(c){

@@ -34,7 +34,7 @@
   const rx=Math.max(1,Math.abs(f.rx)*W),ry=Math.max(1,Math.abs(f.ry)*H),cx=f.cx*W,cy=f.cy*H,rad=(Number(angle)||0)*Math.PI/180,cs=Math.cos(rad),sn=Math.sin(rad),soft=clamp(feather),inner=1-soft*.95;
   const thickness=clamp(Number(options.thickness??.035),.000001,4)*Math.min(W,H),radius=thickness/2,bend=clamp(Number(options.curve??.7),-1,1)*ry;
   const edge=d=>soft<=.00001?(d<1?1:0):1-smooth(inner*inner,1,d*d);
-  return (x,y)=>{
+  const mask=(x,y)=>{
    const dx=x+.5-cx,dy=y+.5-cy,lx=dx*cs+dy*sn,ly=-dx*sn+dy*cs,u=lx/rx,v=ly/ry;let inside;
    if(shape==='line'||shape==='curve'){
     const sigma=radius*(.3+.7*soft),reach=soft>0?sigma*4:radius;
@@ -56,6 +56,15 @@
    }
    return mode==='out'?1-inside:inside;
   };
+  // inside: khung điểm ảnh chứa mọi điểm của hình (ngoài khung độ phủ đúng bằng 0 với 'in', bằng 1 với 'out'), nới 2 px.
+  // bounds: khung các điểm có giá trị > 0 (chỉ có với 'in').
+  {
+   const line=shape==='line'||shape==='curve',sigma=radius*(.3+.7*soft),reach=line?(soft>0?sigma*4:radius):0,X=rx+reach,Y0=line?Math.min(0,bend)-reach:-ry,Y1=line?Math.max(0,bend)+reach:ry;
+   const xs=[],ys=[];for(const lx of [-X,X])for(const ly of [Y0,Y1]){xs.push(lx*cs-ly*sn+cx-.5);ys.push(lx*sn+ly*cs+cy-.5);}
+   mask.inside={x0:Math.max(0,Math.floor(Math.min(...xs))-2),x1:Math.min(W-1,Math.ceil(Math.max(...xs))+2),y0:Math.max(0,Math.floor(Math.min(...ys))-2),y1:Math.min(H-1,Math.ceil(Math.max(...ys))+2)};
+   mask.outside=mode==='out'?1:0;if(mode!=='out')mask.bounds=mask.inside;
+  }
+  return mask;
  }
  function regionWeight(x,y,W,H,f,feather=.55,mode='in',shape='ellipse',angle=0,options={}){return regionMask(W,H,f,feather,mode,shape,angle,options)(x,y);}
  function resizeRegion(f,W,H,dx,dy,angle=0,signX=1,signY=1){const a=(Number(angle)||0)*Math.PI/180,c=Math.cos(a),s=Math.sin(a),unit=Math.min(W,H);return{rx:clamp(f.rx*W+(dx*c+dy*s)*signX,unit*.02,unit*1.2)/W,ry:clamp(f.ry*H+(-dx*s+dy*c)*signY,unit*.02,unit*.7)/H};}
@@ -68,10 +77,14 @@
   const brush=Brush?.active(p)?Brush.raster(p.brushStrokes,W,H):null,brushExposure=brush?exposureLUT(p.brushEV):null;
   const weight=local?(p.toneLocalMode==='all'?()=>1:regionMask(W,H,f,p.toneLocalFeather??.55,p.toneLocalMode,p.toneLocalShape,p.toneLocalAngle,{thickness:p.toneLocalThickness,curve:p.toneLocalCurve,fill:p.toneLocalFill})):null,warm=clamp(Number(p.toneLocalWarmth)||0,-1,1),opacity=clamp(Number(p.toneLocalOpacity??1));
   const color=normalizeColor(p.toneLocalColor),amount=color?clamp(Number(p.toneLocalColorAmount)||0):0,channels=amount?[1,3,5].map(offset=>exposureLUT((Number(p.toneLocalEV)||0)+(parseInt(color.slice(offset,offset+2),16)/255-.5)*2*amount)):[localExposure,localExposure,localExposure];
-  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+  // Ngoài khung của hình ánh sáng cục bộ, độ phủ đã biết (0 hoặc 1): khỏi tính từng điểm. Chỉ có ánh sáng 'in'
+  // (không chỉnh toàn ảnh, không cọ) thì điểm ngoài khung giữ nguyên, chỉ duyệt trong khung.
+  const box=local&&p.toneLocalMode!=='all'?weight.inside:null,beyond=box?weight.outside:0,only=box&&!global&&!brush&&beyond===0;
+  const yStart=only?box.y0:0,yEnd=only?box.y1+1:H,xStart=only?box.x0:0,xEnd=only?box.x1+1:W;
+  for(let y=yStart;y<yEnd;y++)for(let x=xStart;x<xEnd;x++){
    const i=(y*W+x)*4;if(!d[i+3])continue;let r=d[i],g=d[i+1],b=d[i+2];
    if(global){r=exposure[r];g=exposure[g];b=exposure[b];if(tone){const l=.2126*r+.7152*g+.0722*b,n=mapped(tone,l);if(l>.00001){const gain=n/l;r=clamp(r*gain,0,255);g=clamp(g*gain,0,255);b=clamp(b*gain,0,255);}else r=g=b=n;}}
-   if(local){const a=weight(x,y)*opacity;if(a>0){let rr=channels[0][clamp(Math.round(r),0,255)],gg=channels[1][clamp(Math.round(g),0,255)],bb=channels[2][clamp(Math.round(b),0,255)];if(localTone){const l=.2126*rr+.7152*gg+.0722*bb,n=mapped(localTone,l);if(l>.00001){const gain=n/l;rr=clamp(rr*gain,0,255);gg=clamp(gg*gain,0,255);bb=clamp(bb*gain,0,255);}else rr=gg=bb=n;}if(warm){rr=clamp(rr*(1+warm*.18),0,255);gg=clamp(gg*(1+warm*.025),0,255);bb=clamp(bb*(1-warm*.22),0,255);}r+=(rr-r)*a;g+=(gg-g)*a;b+=(bb-b)*a;}}
+   if(local){const a=(box&&(x<box.x0||x>box.x1||y<box.y0||y>box.y1)?beyond:weight(x,y))*opacity;if(a>0){let rr=channels[0][clamp(Math.round(r),0,255)],gg=channels[1][clamp(Math.round(g),0,255)],bb=channels[2][clamp(Math.round(b),0,255)];if(localTone){const l=.2126*rr+.7152*gg+.0722*bb,n=mapped(localTone,l);if(l>.00001){const gain=n/l;rr=clamp(rr*gain,0,255);gg=clamp(gg*gain,0,255);bb=clamp(bb*gain,0,255);}else rr=gg=bb=n;}if(warm){rr=clamp(rr*(1+warm*.18),0,255);gg=clamp(gg*(1+warm*.025),0,255);bb=clamp(bb*(1-warm*.22),0,255);}r+=(rr-r)*a;g+=(gg-g)*a;b+=(bb-b)*a;}}
    if(brush){const a=brush.sample(x,y);if(a>0){r+=(brushExposure[clamp(Math.round(r),0,255)]-r)*a;g+=(brushExposure[clamp(Math.round(g),0,255)]-g)*a;b+=(brushExposure[clamp(Math.round(b),0,255)]-b)*a;}}
    d[i]=r;d[i+1]=g;d[i+2]=b;
   }return d;

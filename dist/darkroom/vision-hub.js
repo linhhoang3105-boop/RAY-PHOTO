@@ -64,7 +64,9 @@
     const image=await analysisImage(photo,r.size,r.light);if(!r.size)r.size={width:image.width,height:image.height};
     const prior=r.maps||r.faces?{maps:need.includes('segment')?null:r.maps,semantic:need.includes('segment')?null:r.semantic,faces:need.includes('face')?null:r.faces}:null;
     stats.passes++;for(const k of need)stats.kinds[k]++;
-    let out;try{out=await run(image,{kinds:need,prior,notify});}
+    // Công cụ đến sau, chờ lượt đang chạy, vẫn nhận được thông báo tiến độ của lượt đó.
+    const tell=message=>{try{notify(message);}catch{}for(const listener of r.listeners||[])try{listener(message);}catch{}};
+    let out;try{out=await run(image,{kinds:need,prior,notify:tell});}
     catch(error){out={maps:null,faces:[],errors:need.slice(),reasons:need.map(k=>k+': '+String(error?.message||error).slice(0,90)),warnings:[]};}
     merge(r,need,out);
    });
@@ -80,7 +82,7 @@
   async function ensure(photo,kinds,{notify=()=>{},light=false,retry=false}={}){
    if(!photo)throw Error('Chưa có ảnh để nhận diện.');const r=record(photo),wanted=order(kinds);
    if(retry)for(const k of wanted)if(!r.done.has(k))r.tried.delete(k);
-   while(r.running&&wanted.some(k=>!r.done.has(k))){await r.running.catch(()=>{});}
+   while(r.running&&wanted.some(k=>!r.done.has(k))){(r.listeners||=new Set()).add(notify);try{await r.running.catch(()=>{});}finally{r.listeners.delete(notify);}}
    const need=wanted.filter(k=>!r.done.has(k)&&!r.tried.has(k));
    if(need.length){const job=pass(photo,r,need,notify,light);r.running=job;try{await job;}finally{if(r.running===job)r.running=null;}}
    scheduleRest(photo,r);
