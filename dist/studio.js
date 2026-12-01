@@ -112,6 +112,11 @@
  fetch(window.RAY_FILTER_SET==='curated'?'presets-gon-mau.json':'presets.json').then(r=>r.json()).then(data=>{rolls=data;$('presetCount').textContent=data.filter(r=>r.id!=='goc').length+' bộ lọc màu';renderFilmCards();}).catch(()=>toast('Chưa mở được danh sách cuộn phim.',true));
  document.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files'))e.preventDefault();});
  document.addEventListener('drop',async e=>{const files=[...(e.dataTransfer?.files||[])].filter(f=>/^(image|video)\//.test(f.type)||/\.(mp4|mov|m4v|webm)$/i.test(f.name));if(!files.length)return;e.preventDefault();if(current==='booth'){await(await moduleReady('booth')).importFiles(files);}else await loadFile(files[0]);});
- if('serviceWorker'in navigator&&!window.BuongToiNative?.isNative)navigator.serviceWorker.register('sw.js').catch(()=>{});
+ const build=document.querySelector('meta[name="ray-build"]')?.content||'',buildLabel=window.RayAppUpdate?.label(build);if(buildLabel&&$('appVersion'))$('appVersion').textContent='RAY PHOTO · '+buildLabel;
+ if('serviceWorker'in navigator&&!window.BuongToiNative?.isNative){
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+  // Tự cập nhật: có bản mới thì tự tải lại khi an toàn, đang chỉnh ảnh thì hỏi bằng nút Cập nhật (giữ nháp).
+  window.RayAppUpdate?.start({sw:navigator.serviceWorker,build,view:()=>current,beforeReload:async()=>{const w=$('darkroomFrame').contentWindow;if(w?.RayVideoEditor?.exporting){toast('Video đang được xuất. Cập nhật sau khi xuất xong nhé.');return false;}await w?.BuongToiApp?.flushDraft?.();}});
+ }
  document.addEventListener('visibilitychange',()=>{if(document.hidden)$('boothFrame').contentWindow?.PhoCangBridge?.deactivate();});window.addEventListener('hashchange',()=>showView(location.hash.slice(1),{history:false}));showView(location.hash.slice(1)||'home',{history:false});
 })();

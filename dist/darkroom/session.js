@@ -162,6 +162,8 @@
     try{await window.BuongToiApp.loadFile(row.sourceFile,{draftId:row.id,draftCreated:row.created,restoring:true});if(!source)throw new Error('Chưa mở được ảnh.');await restoreDraft(row.state,row.id);notify('Đã khôi phục ảnh và các bước chỉnh.');}
     catch(e){resume.disabled=false;notify(e.message||'Chưa khôi phục được ảnh.',true);}
    });resume.className='btn btn-amber';recovery.append(text,resume);document.getElementById('drop').append(recovery);
+   // Vừa tải lại để cập nhật lúc đang chỉnh: mở lại ngay ảnh đang chỉnh.
+   if((window.parent!==window?window.parent:window).RayAppUpdate?.resumeAfterUpdate?.(sessionStorage))resume.click();
   }catch{}finally{db?.close();}
  }
  document.addEventListener('input',e=>{if(e.target.matches('input[type=range],input[type=color],#dateTxt'))schedule(changedLabel(e.target));});

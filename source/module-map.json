@@ -898,6 +898,7 @@
       "description": "Service worker, manifest và range video.",
       "sourceFiles": [
         "dist/sw.js",
+        "dist/app-update.js",
         "dist/manifest.webmanifest",
         "dist/manifest-gon-mau.webmanifest",
         "dist/video-range.js"

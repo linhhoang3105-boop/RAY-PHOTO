@@ -145,3 +145,9 @@ body.ray-lab-immersive[data-view="darkroom"] #darkroomView>.editor-bar{display:n
 body.ray-lab-immersive[data-view="darkroom"] .rail{display:none}
 body.ray-lab-immersive[data-view="darkroom"]{--bottom:0px}
 body.ray-lab-immersive[data-view="darkroom"] #darkroomView{height:100dvh;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px)}
+/* v139: thanh "Có bản RAY PHOTO mới · Cập nhật" (tự cập nhật, app-update.js). */
+.update-bar{position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);left:50%;transform:translateX(-50%);z-index:110;display:flex;align-items:center;gap:12px;width:max-content;max-width:calc(100vw - 32px);box-sizing:border-box;padding:8px 8px 8px 16px;border-radius:999px;background:#e7c778;color:#1c1a15;box-shadow:0 6px 24px #0008;font:12px/1.4 var(--sans,system-ui,sans-serif)}
+.update-bar[hidden]{display:none}
+.update-bar span{min-width:0}
+.update-bar button{flex:none;border:0;border-radius:999px;padding:7px 14px;background:#1c1a15;color:#f3e7c4;font:600 12px/1 var(--sans,system-ui,sans-serif);cursor:pointer}
+.update-bar button.update-later{padding:7px 9px;background:transparent;color:#1c1a15;font-size:16px;margin-left:-6px}

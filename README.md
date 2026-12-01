@@ -1,12 +1,24 @@
 # RAY PHOTO — xưởng ảnh phim
 
-**Bản nguồn đầy đủ v138 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
+**Bản nguồn đầy đủ v139 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
 
 Website hiện tại: [RAY PHOTO](https://pho-cang-photobooth.linhhoang3105.chatgpt.site). Việc cập nhật website cần phát hành qua Sites như mô tả trong hướng dẫn GitHub.
 
 Bản tích hợp trình chỉnh ảnh RAY PHOTO và photobooth Linh Linh – Phố Cảng. Giao diện film tối/ấm, bốn khu Khám phá / Buồng ảnh / Photobooth / Album.
 
 **Trên GitHub Pages** (xuất bản thẳng từ nhánh `main`): app đầy đủ 90 màu ở https://linhhoang3105-boop.github.io/RAY-PHOTO/dist/ và **bản Gọn màu** (25 màu sắc nét, đậm đà) ở https://linhhoang3105-boop.github.io/RAY-PHOTO/gon-mau/. Link gốc https://linhhoang3105-boop.github.io/RAY-PHOTO/ vẫn là tệp `index.html` cũ ở gốc repo. Cả hai link tự cập nhật sau mỗi lần `main` thay đổi; chia sẻ mã màu cần backend riêng nên không có trên Pages. Website ChatGPT Sites vẫn xuất bản riêng.
+## RAY PHOTO tự cập nhật — v139
+
+Không cần tải lại trang hay đóng hẳn app sau mỗi bản mới.
+
+- Mỗi lần mở lại app, RAY PHOTO tự kiểm tra bản mới.
+- Đang ở Khám phá/Kho ảnh thì app tự tải lại sang bản mới.
+- Đang chỉnh ảnh thì app hiện thanh "Có bản mới · Cập nhật". Bấm Cập nhật thì ảnh đang chỉnh được mở lại đủ các bước chỉnh. Bấm × để ẩn thanh; bản mới tự áp khi về Khám phá.
+- Service worker luôn hỏi lại máy chủ, nên không còn lấy tệp cũ trong 10 phút sau khi đẩy bản mới.
+- Mục "Về RAY PHOTO" hiện phiên bản đang chạy.
+
+Khi phát hành: đổi `CACHE` trong `dist/sw.js` và `ray-build` trong `dist/index.html` cùng lúc (có bài kiểm tra). [Chi tiết v139](docs/qa/auto-update-v139.md).
+
 ## Hết viền sáng quanh người khi AI Composer đánh sáng — v138
 
 Ảnh sửa bằng AI Composer có một dải sáng mờ quanh người, rõ nhất trên nền núi sương. Bốn nguyên nhân:
