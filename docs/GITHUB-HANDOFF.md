@@ -2,7 +2,9 @@
 
 Repo đích: https://github.com/linhhoang3105-boop/RAY-PHOTO
 
-**Bản hiện hành: v141.** Bắt màu ảnh mẫu trên máy: `color-match-core.js` (`detectPhoto` bỏ giao diện ảnh chụp màn hình, `measure` OKLab theo 11 dải sáng và 12 dải màu, `fit` dựng công thức dạng màu phim RAY, `encode` 82 số), `film-looks-adapter.js` áp `P.rayMatch`/`P.rayMatchLook`, `color-match.js` ô Ảnh mẫu trên dải Bộ lọc và hộp khung cắt; khóa mới trong `effect-layers.js`, `session.js`, `filter-strength-core.js`, `adjust-scope-core.js`, `preset-rules.mjs` (`matchLook`). Xem [color-match-v141.md](qa/color-match-v141.md).
+**Bản hiện hành: v142.** `color-match-core.js`: vùng sáng tối theo thứ hạng (`measure` → `zones`: 10 phần, màu trung bình, ám vùng gần trung tính, độ tản), `fit` chép màu từng mốc theo vùng cùng thứ hạng (`TUNE`), `MODES` tone/balanced/close (Mức giống trong hộp, `color-match.js`), cột lề giao diện cần trơn ≥90% (`isUIColumn`), giới hạn dời màu ±0,1. Xem [color-match-v142.md](qa/color-match-v142.md).
+
+**Bản trước: v141.** Bắt màu ảnh mẫu trên máy: `color-match-core.js` (`detectPhoto` bỏ giao diện ảnh chụp màn hình, `measure` OKLab theo 11 dải sáng và 12 dải màu, `fit` dựng công thức dạng màu phim RAY, `encode` 82 số), `film-looks-adapter.js` áp `P.rayMatch`/`P.rayMatchLook`, `color-match.js` ô Ảnh mẫu trên dải Bộ lọc và hộp khung cắt; khóa mới trong `effect-layers.js`, `session.js`, `filter-strength-core.js`, `adjust-scope-core.js`, `preset-rules.mjs` (`matchLook`). Xem [color-match-v141.md](qa/color-match-v141.md).
 
 **Bản trước: v140.** `ai-composer-core.js`: họ tông `TONE_FAMILIES` (3 họ mỗi cách nhìn, họ = hạt % 3, Phối lại đổi họ), lớp `tone`/`tone-scene` tính từ ám màu đo được (`castEV`, `toneLayers`), `face-glow-N` (60% phơi sáng mặt, trần 0,35 EV, trên elip mềm giao người; không dùng cho kiểu cứu sáng), `face-key-N` elip mềm ×0,7; `makeup-lab-core.js` `lookSmooth` (độ dốc Makeup mượt); `workspace-layout.js` chiều cao bảng chung cho tab chính. Xem [tone-variants-v140.md](qa/tone-variants-v140.md).
 

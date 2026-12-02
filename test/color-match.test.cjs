@@ -20,6 +20,7 @@ function scene(W,H,grade=c=>c){
 // Ảnh mẫu kiểu film: đen nâng, bóng đổ ngả lục lam, vùng sáng ngả vàng, màu dịu.
 const film=c=>{const L=(c[0]+c[1]+c[2])/765,lift=c.map(k=>24+k*.86),w=Math.max(0,L-.45)*2,s=Math.max(0,.5-L)*2;return[lift[0]+22*w-14*s,lift[1]+8*w+6*s,lift[2]-26*w+16*s].map((k,i,a)=>{const m=(a[0]+a[1]+a[2])/3;return m+(k-m)*.8;});};
 const meanLab=img=>{let L=0,a=0,b=0,n=0;for(let i=0;i<img.data.length;i+=4){const o=Core.oklab(img.data[i],img.data[i+1],img.data[i+2]);L+=o[0];a+=o[1];b+=o[2];n++;}return[L/n,a/n,b/n];};
+const zoneDistance=(a,b)=>{const A=Core.measure(a.data,a.width,a.height),B=Core.measure(b.data,b.width,b.height);let d=0;for(let z=0;z<10;z++)d+=Math.hypot(A.zones[z].a-B.zones[z].a,A.zones[z].b-B.zones[z].b);return d/10;};
 function apply(target,value,strength=1){const out={data:Uint8ClampedArray.from(target.data),width:target.width,height:target.height};const ctx={getImageData:()=>out,putImageData(){}};Adapter.apply(ctx,out.width,out.height,{rayMatch:strength,rayMatchLook:value});return out;}
 
 test('a social-media screenshot is cropped to the photo: flat status bar, header text and buttons are left out',()=>{
@@ -45,7 +46,8 @@ test('the recipe carries the reference look: lifted blacks, warm highlights, coo
  assert.ok(r.description.includes('Đen nâng kiểu film'),r.description.join(' · '));
  // Ảnh sau khi áp gần ảnh mẫu hơn ảnh gốc (trung bình OKLab).
  const after=apply(target,r.value),d=(p,q)=>Math.hypot(p[0]-q[0],(p[1]-q[1])*3,(p[2]-q[2])*3),R=meanLab(ref);
- assert.ok(d(meanLab(after),R)<d(meanLab(target),R)*.7,'the photo moves toward the reference look');
+ assert.ok(zoneDistance(after,ref)<zoneDistance(target,ref)*.9,'tone by tone the photo moves toward the reference look');
+ const close=apply(target,Core.match(ref,target,{mode:'close'}).value);assert.ok(d(meanLab(close),R)<d(meanLab(target),R)*.6,'Sát ảnh mẫu moves it most of the way');
 });
 
 test('scene light is kept: a dark café is not brightened like a sunny reference, and part of its lamp warmth stays',()=>{
@@ -89,4 +91,30 @@ test('the match travels like a filter: strength slider, layer limits, saved reci
  assert.equal(R.MATCH_LENGTH,Core.LENGTH);
  const off=R.capture({p:{rayMatch:0,rayMatchLook:value,temp:.2},layers:[]},'Không ảnh mẫu');assert.equal(off.layers[0].rayMatchLook,undefined,'an unused recipe is not saved');
  const lost=R.color({rayMatch:1});assert.equal(lost.rayMatch,undefined,'strength without its recipe is dropped');
+});
+
+/* v142: "Kiểm tra ảnh cầm hoa: áp lên chưa đúng màu." So theo thứ hạng sáng tối (ảnh film tối hơn vẫn ghép vùng sáng với
+   vùng sáng), chép tông mạnh hơn, không cắt nhầm áo vest đen ở mép ảnh. */
+test('a darker film reference is matched by brightness rank: the brightest part of the photo takes the reference highlight tone',()=>{
+ // Ảnh mẫu tối hơn (kiểu phim), vùng sáng kem vàng, bóng đổ xanh rêu; ảnh đang sửa sáng và trung tính.
+ const dense=c=>{const L=(c[0]+c[1]+c[2])/765,w=Math.max(0,L-.5)*2,s=Math.max(0,.4-L)*2.5;return[c[0]*.72+18*w-6*s,c[1]*.72+12*w+4*s,c[2]*.72-22*w-4*s];};
+ const ref=scene(200,150,dense),target=scene(200,150),r=Core.match(ref,target),after=apply(target,r.value);
+ const R=Core.measure(ref.data,ref.width,ref.height).zones,T=Core.measure(target.data,target.width,target.height).zones,A=Core.measure(after.data,after.width,after.height).zones;
+ assert.ok(R[9].L<T[9].L,'the reference is darker');
+ assert.ok(A[9].b-T[9].b>.5*(R[9].b-T[9].b),'highlights take most of the cream tone: '+T[9].b.toFixed(3)+' → '+A[9].b.toFixed(3)+' (ref '+R[9].b.toFixed(3)+')');
+ assert.ok(zoneDistance(after,ref)<zoneDistance(target,ref)*.85,'tone by tone the photo is closer to the reference');
+ assert.ok(A[5].L<T[5].L,'a denser reference darkens the mid tones');
+});
+test('a dark suit or hair along the photo edge is kept; only flat app margins are cropped',()=>{
+ const W=240,H=320,data=new Uint8ClampedArray(W*H*4),photo=scene(W,H);data.set(photo.data);
+ for(let y=0;y<H;y++)for(let x=0;x<40;x++){const i=(y*W+x)*4,v=Math.round(10+rnd()*16+6*Math.sin(y*.05+x*.2));data.set([v,v+1,v+2],i);} // vải tối có nhiễu và nếp
+ const box=Core.detectPhoto(data,W,H);assert.equal(box.x,0,'the dark suit is part of the photo: '+JSON.stringify(box));
+ const flat=Uint8ClampedArray.from(data);for(let y=0;y<H;y++)for(let x=0;x<30;x++)flat.set([16,16,16,255],(y*W+x)*4);assert.ok(Core.detectPhoto(flat,W,H).x>.1,'a flat app margin is still cropped');
+});
+
+test('Mức giống: Tông pha keeps object colours, Sát ảnh mẫu comes closest to the reference',()=>{
+ const ref=scene(200,150,c=>[c[0]*.8+30,c[1]*.85+20,c[2]*.6]),target=scene(200,150),dist={};
+ for(const mode of ['tone','balanced','close']){const r=Core.match(ref,target,{mode});assert.ok(Core.valid(r.value),mode);dist[mode]=zoneDistance(apply(target,r.value),ref);}
+ assert.ok(dist.close<dist.balanced&&dist.balanced<dist.tone,JSON.stringify(dist));assert.ok(dist.tone<zoneDistance(target,ref),'even Tông pha moves toward the reference');
+ assert.deepEqual(Object.keys(Core.MODES),['tone','balanced','close']);
 });

@@ -1,12 +1,22 @@
 # RAY PHOTO — xưởng ảnh phim
 
-**Bản nguồn đầy đủ v141 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
+**Bản nguồn đầy đủ v142 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
 
 Website hiện tại: [RAY PHOTO](https://pho-cang-photobooth.linhhoang3105.chatgpt.site). Việc cập nhật website cần phát hành qua Sites như mô tả trong hướng dẫn GitHub.
 
 Bản tích hợp trình chỉnh ảnh RAY PHOTO và photobooth Linh Linh – Phố Cảng. Giao diện film tối/ấm, bốn khu Khám phá / Buồng ảnh / Photobooth / Album.
 
 **Trên GitHub Pages** (xuất bản thẳng từ nhánh `main`): app đầy đủ 90 màu ở https://linhhoang3105-boop.github.io/RAY-PHOTO/dist/ và **bản Gọn màu** (25 màu sắc nét, đậm đà) ở https://linhhoang3105-boop.github.io/RAY-PHOTO/gon-mau/. Link gốc https://linhhoang3105-boop.github.io/RAY-PHOTO/ vẫn là tệp `index.html` cũ ở gốc repo. Cả hai link tự cập nhật sau mỗi lần `main` thay đổi; chia sẻ mã màu cần backend riêng nên không có trên Pages. Website ChatGPT Sites vẫn xuất bản riêng.
+## Bắt màu ảnh mẫu sát hơn, có Mức giống — v142
+
+- **So theo thứ hạng sáng tối:** vùng sáng nhất của ảnh đang sửa lấy màu vùng sáng nhất của ảnh mẫu, kể cả khi ảnh mẫu là ảnh phim tối hơn. Bản v141 ghép nhầm váy kem với cỏ hồng nên gần như không đổi.
+- **Màu từng vùng chép mạnh hơn:** màu trung bình và ám vùng gần trung tính, độ rực, độ đậm.
+- **Mức giống** trong hộp bắt màu: Tông pha / Cân bằng (mặc định) / Sát ảnh mẫu.
+  - Ảnh đồi cỏ hồng với ảnh mẫu cầm hoa, khoảng cách màu tới ảnh mẫu: gốc 21 → v141 16 → v142 Cân bằng 15,5, Sát ảnh mẫu 11,4.
+- **Khung tự cắt** không còn bỏ nhầm áo vest đen ở mép ảnh.
+
+[Chi tiết v142](docs/qa/color-match-v142.md).
+
 ## Bắt màu ảnh mẫu — v141
 
 - **Tab Bộ lọc → Ảnh mẫu → ＋ Bắt màu:** chọn một ảnh bất kỳ, kể cả ảnh chụp màn hình mạng xã hội. RAY tự bỏ thanh trạng thái, chữ và nút của app; bạn kéo khung vàng nếu cần.

@@ -39,10 +39,18 @@
  const frame=el('div','match-frame'),canvas=el('canvas','match-canvas'),box=el('div','match-box');canvas.setAttribute('aria-label','Ảnh mẫu');
  for(const corner of ['nw','ne','sw','se']){const h=el('span','match-handle match-'+corner);h.dataset.corner=corner;box.append(h);}
  frame.append(canvas,box);
+ // Mức giống ảnh mẫu: nhớ lựa chọn trên máy này (chỉ là tiện ích; không có thì về Cân bằng).
+ const MODES=[['tone','Tông pha','Chép tông của ảnh, giữ màu đồ vật'],['balanced','Cân bằng','Mặc định'],['close','Sát ảnh mẫu','Giống ảnh mẫu nhất, cảnh có thể đổi màu nhiều']];
+ let mode='balanced';try{const saved=localStorage.getItem('ray-match-mode');if(MODES.some(m=>m[0]===saved))mode=saved;}catch{}
+ const modes=el('div','match-modes');modes.setAttribute('role','radiogroup');modes.setAttribute('aria-label','Mức giống ảnh mẫu');
+ const modeHint=el('p','match-mode-hint');
+ function syncModes(){for(const b of modes.querySelectorAll('button'))b.setAttribute('aria-checked',String(b.dataset.mode===mode));modeHint.textContent=MODES.find(m=>m[0]===mode)[2];}
+ for(const [id,label] of MODES){const b=el('button','match-mode',label);b.type='button';b.dataset.mode=id;b.setAttribute('role','radio');b.onclick=()=>{mode=id;try{localStorage.setItem('ray-match-mode',id);}catch{}syncModes();};modes.append(b);}
+ syncModes();
  const status=el('p','my-status'),actions=el('div','match-actions');
  const apply=el('button','my-action my-gold','Bắt màu'),other=el('button','my-action','Chọn ảnh khác'),whole=el('button','my-action my-quiet','Lấy cả ảnh');
  for(const b of [apply,other,whole])b.type='button';actions.append(apply,other,whole);
- dialog.append(head,hint,frame,status,actions);document.body.append(dialog);
+ dialog.append(head,hint,frame,el('p','match-mode-label','Mức giống'),modes,modeHint,status,actions);document.body.append(dialog);
  let reference=null,crop={x:0,y:0,w:1,h:1};
  const show=()=>{Object.assign(box.style,{left:crop.x*100+'%',top:crop.y*100+'%',width:crop.w*100+'%',height:crop.h*100+'%'});};
  function setCrop(next){const min=.08,x=Math.max(0,Math.min(1-min,next.x)),y=Math.max(0,Math.min(1-min,next.y));crop={x,y,w:Math.max(min,Math.min(1-x,next.w)),h:Math.max(min,Math.min(1-y,next.h))};show();}
@@ -64,7 +72,7 @@
  function open(ref){
   reference=ref;canvas.width=ref.width;canvas.height=ref.height;canvas.getContext('2d').drawImage(ref.canvas,0,0);
   // Ảnh chụp màn hình dọc rất cao: khung vừa chiều cao màn hình, giữ đúng tỉ lệ.
-  frame.style.aspectRatio=ref.width+' / '+ref.height;frame.style.width='min(100%, calc(46dvh * '+(ref.width/ref.height).toFixed(4)+'))';
+  frame.style.aspectRatio=ref.width+' / '+ref.height;frame.style.width='min(100%, calc(40dvh * '+(ref.width/ref.height).toFixed(4)+'))';
   const found=Core.detectPhoto(ref.data,ref.width,ref.height);setCrop(found);
   status.textContent=found.found?'Đã tự bỏ chữ và nút của app.':'';status.classList.remove('error');
   apply.disabled=false;if(!dialog.open)dialog.showModal();
@@ -106,10 +114,10 @@
   if(!reference)return;if(busy()){status.textContent='Mở một ảnh để bắt màu.';status.classList.add('error');return;}
   apply.disabled=true;status.classList.remove('error');status.textContent='Đang đo màu ảnh mẫu…';
   setTimeout(()=>{try{
-   const result=Core.match(reference,photoPixels(),{crop});
-   last={value:result.value,description:result.description,thumb:thumbOf(reference,crop)};
+   const result=Core.match(reference,photoPixels(),{crop,mode});
+   last={value:result.value,description:result.description,thumb:thumbOf(reference,crop),mode};
    applyValue(result.value,'Bắt màu ảnh mẫu');dialog.close();
-   toast('Đã bắt màu'+(result.description.length?': '+result.description.slice(0,3).join(' · '):' ảnh mẫu')+'.');
+   toast('Đã bắt màu ('+MODES.find(m=>m[0]===mode)[1]+')'+(result.description.length?': '+result.description.slice(0,3).join(' · '):'')+'.');
   }catch(e){status.textContent=e.message||'Chưa bắt được màu từ ảnh này.';status.classList.add('error');apply.disabled=false;}},30);
  };
  current.onclick=()=>{if(!last||busy())return;applyValue(last.value,'Dùng lại màu ảnh mẫu');};
