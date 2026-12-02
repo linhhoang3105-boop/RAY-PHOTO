@@ -39,8 +39,12 @@
   const o=toOklab(r,g,b),L=o[0],a=o[1],bb=o[2],C=Math.hypot(a,bb),h=(Math.atan2(bb,a)*180/Math.PI+360)%360,wC=smooth(.012,.06,C);
   const dh=((h-58+540)%360)-180,skin=look.skin*Math.exp(-.5*(dh/18)*(dh/18))*(1-smooth(.10,.16,C))*smooth(.30,.50,L)*smooth(.015,.035,C);
   let Lt=lerpCurve(look.toneX,look.toneY,L);Lt+=(Math.max(L,Lt)-Lt)*skin;Lt+=lerpHue(look,look.lightH,h)*wC*smooth(.15,.4,L);
-  let cg=lerpL(look.chromaL,L)*lerpHue(look,look.chromaH,h);cg=1+(cg-1)*(1-.5*skin);
-  const rot=(h+lerpHue(look,look.rot,h)*wC)*Math.PI/180,C2=C*cg,a2=C2*Math.cos(rot)+lerpL(look.neutralA,L),b2=C2*Math.sin(rot)+lerpL(look.neutralB,L);
+  // v148 "khoanh theo màu" (Màu ảnh mẫu v2): gateH theo dải màu quyết định phần ám màu và độ rực theo độ sáng mà màu đó nhận.
+  // Màu ảnh mẫu không có (trời xanh khi ảnh mẫu toàn lá) và da chỉ nhận một phần; điểm gần xám nhận đủ. Không có gateH: như cũ.
+  // gateL: vùng sáng tối mà ảnh mẫu bạc màu thì mọi màu ở đó theo ảnh mẫu.
+  const gate=look.gateH?1-wC*(1-Math.max(lerpHue(look,look.gateH,h),look.gateL?lerpL(look.gateL,L):0)):1;
+  let cg=(1+(lerpL(look.chromaL,L)-1)*gate)*lerpHue(look,look.chromaH,h);cg=1+(cg-1)*(1-.5*skin);
+  const rot=(h+lerpHue(look,look.rot,h)*wC)*Math.PI/180,C2=C*cg,a2=C2*Math.cos(rot)+gate*lerpL(look.neutralA,L),b2=C2*Math.sin(rot)+gate*lerpL(look.neutralB,L);
   const Ln=L+(Lt-L)*s,an=a+(a2-a)*s,bn=bb+(b2-bb)*s;
   // Ra ngoài gam: kéo độ rực về trục xám cùng độ sáng, giữ hue (không cắt kênh gây lệch màu).
   let rgb=fromOklab(Ln,an,bn);if(Math.min(...rgb)<-.0005||Math.max(...rgb)>1.0005){let lo=0,hi=1;for(let k=0;k<12;k++){const t=(lo+hi)/2,c=fromOklab(Ln,an*t,bn*t);if(Math.min(...c)<-.0005||Math.max(...c)>1.0005)hi=t;else lo=t;}rgb=fromOklab(Ln,an*lo,bn*lo);}

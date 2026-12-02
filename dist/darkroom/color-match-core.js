@@ -6,12 +6,14 @@
    3. Dựng một "công thức" cùng dạng với các màu phim RAY (ray-film-looks.js): đường tông, độ rực theo
       độ sáng, quay sắc / độ rực / độ sáng theo dải màu, ám màu theo độ sáng. Chép theo vùng sáng tối và
       theo dải màu, không lấy trung bình cả ảnh: ảnh rừng không làm ảnh quán cà phê xanh lè; da được giữ.
-   Công thức là 82 con số, lưu được vào nháp, lớp màu và "Màu của tôi".
+   Công thức là 105 con số (v2; bản v1 cũ 82 số vẫn đọc được), lưu được vào nháp, lớp màu và "Màu của tôi".
+   v148: "khoanh theo màu" — màu mà ảnh mẫu không có (trời xanh khi ảnh mẫu toàn cây lá) và da người chỉ nhận một phần
+   ám màu theo vùng sáng; màu trung bình theo vùng sáng chỉ chép khi hai ảnh có cùng loại màu ở vùng đó.
    CODE ĐỘC LẬP — chạy trên trình duyệt và Node.
    ===================================================================== */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.RayColorMatchCore=api;})(typeof globalThis!=='undefined'?globalThis:this,function(){
  'use strict';
- const VERSION=1,BINS=11,BANDS=12,ZONES=10,LENGTH=1+BINS+BINS+BANDS*3+BINS+BINS+1;
+ const VERSION=2,BINS=11,BANDS=12,ZONES=10,LENGTH_V1=1+BINS+BINS+BANDS*3+BINS+BINS+1,LENGTH=LENGTH_V1+BANDS+BINS;
  const clamp=(x,a,b)=>x<a?a:x>b?b:x,smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
  const LIN=new Float32Array(256);for(let i=0;i<256;i++){const v=i/255;LIN[i]=v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4);}
  function oklab(r,g,b){
@@ -100,8 +102,12 @@
    L/=m;a/=m;b/=m;let v=0,nw=0,na=0,nb=0;const cs=[];for(let k=from;k<to&&k<n;k++){const i=order[k];v+=(AA[i]-a)**2+(BB[i]-b)**2;cs.push(Math.hypot(AA[i],BB[i]));}
    // Ám của vùng: trên các điểm ít màu nhất của vùng (váy trắng, áo, mây, tường) — tông "pha" của ảnh, không phải màu vật.
    cs.sort((p,q)=>p-q);const sg=clamp((cs[Math.floor(cs.length*.2)]||0)*1.3,.035,.07);
+   // v148: các loại màu của vùng (trời, lá, da…): chỉ chép màu trung bình của vùng khi hai ảnh có cùng loại màu ở vùng đó.
+   const hist=new Array(BANDS).fill(0);let hw=0;for(let k=from;k<to&&k<n;k++){const i=order[k],C=Math.hypot(AA[i],BB[i]),wc=smooth(.02,.06,C);if(wc<=0)continue;const h=hueOf(AA[i],BB[i]);for(let j=0;j<BANDS;j++){const d=angle(h-j*30);if(Math.abs(d)>54)continue;const w=wc*Math.exp(-.5*(d/18)*(d/18));hist[j]+=w;hw+=w;}}
    for(let k=from;k<to&&k<n;k++){const i=order[k],w=Math.exp(-((AA[i]**2+BB[i]**2)/(sg*sg)));nw+=w;na+=w*AA[i];nb+=w*BB[i];}
-   zones.push({L,a,b,spread:Math.sqrt(v/m),na:nw>.5?na/nw:a,nb:nw>.5?nb/nw:b});
+   // Tỉ lệ điểm thật sự gần xám (mây, áo trắng, tường): vùng toàn trời xanh không có điểm xám, "ám" đo được lúc đó chỉ là màu trời.
+   let grey=0,soft=0;for(let k=from;k<to&&k<n;k++){const i=order[k],c2=AA[i]*AA[i]+BB[i]*BB[i];if(c2<.03*.03)grey++;if(c2<.06*.06)soft++;}
+   zones.push({L,a,b,spread:Math.sqrt(v/m),na:nw>.5?na/nw:a,nb:nw>.5?nb/nw:b,colorful:hw/m,hist:hw>0?hist.map(v=>v/hw):null,grey:grey/m,soft:soft/m});
   }
   return{
    n,zones,L:QS.map(p=>q(sortedL,p)),chroma75:q(sortedC,.75),meanC,chromatic:chromatic/n,skin:chromatic?skin/chromatic:0,
@@ -136,11 +142,11 @@
   return values.map((v,i)=>{if(known[i])return v;let best=idx[0];for(const j of idx)if(Math.abs(j-i)<Math.abs(best-i))best=j;return values[best]*Math.max(0,1-.25*Math.abs(best-i));});
  }
  const soften=(arr,circular=false)=>arr.map((v,i)=>{const n=arr.length,p=circular?arr[(i+n-1)%n]:arr[Math.max(0,i-1)],q=circular?arr[(i+1)%n]:arr[Math.min(n-1,i+1)];return .22*p+.56*v+.22*q;});
- const TUNE={am:.9,as:.85,cap:.08,band:.05,mid:.3,darken:.35,mix:.5};
+ const TUNE={am:.9,as:.85,cap:.08,band:.05,mid:.3,darken:.35,mix:.5,skinGate:.35,gateFloor:.15};
  // Mức giống ảnh mẫu (v142). "Tông pha": chép tông của ảnh (ám vùng trung tính, đen/trắng, độ dịu), giữ màu đồ vật.
  // "Cân bằng" (mặc định). "Sát ảnh mẫu": chép cả màu trung bình từng vùng sáng tối và độ đậm, giống ảnh mẫu nhất theo số đo
  // nhưng cảnh khác hẳn ảnh mẫu sẽ bị đổi màu nhiều hơn.
- const MODES={tone:{mix:.2,am:.85,as:.8,darken:.3},balanced:{},close:{mix:1,am:1,as:1,cap:.1,band:0,darken:.7,mid:.4}};
+ const MODES={tone:{mix:.2,am:.85,as:.8,darken:.3,skinGate:.3},balanced:{},close:{mix:1,am:1,as:1,cap:.1,band:0,darken:.7,mid:.4,skinGate:.55,gateFloor:.5}};
  function fit(ref,target,{skin=.5,tune={}}={}){
   const T={...TUNE,...tune},toneY=toneCurve(ref,target,T),tone=L=>interp(X,toneY,L);
   // Màu theo dải sáng (kiểu Reinhard cho từng vùng sáng tối, trên mọi điểm ảnh): màu trung bình của dải chép 75%,
@@ -150,14 +156,30 @@
   // Ảnh mẫu đen trắng (gần như không có màu): ảnh ra đen trắng theo, kể cả da.
   const mono=ref.chroma75<.012&&ref.meanC<.01,AM=mono?1:T.am,AS=T.as;
   // Mỗi mốc độ sáng của bộ máy (0, 0,1 … 1) ứng với một thứ hạng trong ảnh đang sửa; lấy vùng cùng thứ hạng ở ảnh mẫu.
-  const zone=(zs,f)=>{const i=Math.min(ZONES-2,Math.floor(f)),t=f-i,p=zs[i],q=zs[i+1],at=k=>p[k]+(q[k]-p[k])*t;return{a:at('a'),b:at('b'),na:at('na'),nb:at('nb'),spread:at('spread')};};
+  const zone=(zs,f)=>{const i=Math.min(ZONES-2,Math.floor(f)),t=f-i,p=zs[i],q=zs[i+1],at=k=>(p[k]??1)+((q[k]??1)-(p[k]??1))*t;return{a:at('a'),b:at('b'),na:at('na'),nb:at('nb'),spread:at('spread'),grey:at('grey'),soft:at('soft'),colorful:at('colorful')};};
   const tzL=target.zones.map(z=>z.L),rank=L=>clamp(interp(tzL,tzL.map((_,i)=>i),L),0,ZONES-1);
+  // Hai vùng cùng thứ hạng có cùng loại màu không (trời với trời, lá với lá). Vùng gần như không màu thì coi như giống.
+  const overlap=target.zones.map((t,z)=>{const r=ref.zones[z];if(!t.hist||!r?.hist||t.colorful<.08||r.colorful<.08)return 1;let o=0;for(let j=0;j<BANDS;j++)o+=Math.min(t.hist[j],r.hist[j]);return clamp(o,0,1);}),overlapAt=f=>{const i=Math.min(ZONES-2,Math.floor(f)),t=f-i;return overlap[i]+(overlap[i+1]-overlap[i])*t;};
   const chromaL=[],na=[],nb=[];
+  // v148 khoanh theo màu: ám màu và độ rực theo vùng sáng chỉ áp đủ cho loại màu mà ảnh mẫu có (lá với lá).
+  // Màu ảnh mẫu không có (trời xanh khi ảnh mẫu toàn cây lá) chỉ nhận 15%; da / áo da cam giữ phần lớn màu thật.
+  // Lượng từng loại màu trong ảnh mẫu, đo trên màu gốc theo từng vùng sáng (không trừ ám: trời ngả kem của ảnh phim vẫn là trời).
+  const presence=Array.from({length:BANDS},(_,j)=>ref.zones.reduce((sum,z)=>sum+(z.hist?z.hist[j]*Math.min(1,z.colorful):0),0)/ZONES);
+  let gateH=Array.from({length:BANDS},(_,j)=>mono?1:T.gateFloor+(1-T.gateFloor)*smooth(.01,.06,presence[j]));
+  if(!mono)gateH=gateH.map((g,j)=>Math.min(g,j===1||j===2?T.skinGate:j===3?Math.min(1,T.skinGate+.25):1));
+  gateH=soften(gateH,true).map(g=>clamp(g,0,1));
+  // Vùng sáng tối mà ảnh mẫu bạc màu (vùng sáng kem của ảnh phim, kể cả trời): mọi màu ở vùng đó theo ảnh mẫu.
+  const fadeOf=z=>mono?1:1-smooth(.15,.45,z.colorful??1),fadeZ=ref.zones.map(fadeOf),fadeAt=f=>{const i=Math.min(ZONES-2,Math.floor(f)),t=f-i;return fadeZ[i]+(fadeZ[i+1]-fadeZ[i])*t;},gateL=X.map(x=>clamp(fadeAt(rank(x)),0,1));
+  // Phần màu của vùng thật sự đổi theo công thức (trời được giữ thì không cần bù độ rực cho trời).
+  const zoneGate=target.zones.map((z,i)=>fadeZ[i]+(1-fadeZ[i])*(z.hist?z.hist.reduce((sum,v,j)=>sum+v*gateH[j],0):1)),gateAt=f=>{const i=Math.min(ZONES-2,Math.floor(f)),t=f-i;return zoneGate[i]+(zoneGate[i+1]-zoneGate[i])*t;};
   for(let k=0;k<BINS;k++){
    const f=rank(X[k]),t=zone(target.zones,f),r=zone(ref.zones,f),g=mono?.04:clamp(1+AS*(clamp(r.spread/Math.max(.004,t.spread),.5,1.6)-1),.45,1.6);
    // Dời màu = AM × (phần mix theo màu trung bình mọi điểm + phần còn lại theo ám vùng gần trung tính).
-   const da=T.mix*(r.a-t.a)+(1-T.mix)*(r.na-t.na),db=T.mix*(r.b-t.b)+(1-T.mix)*(r.nb-t.nb);
-   chromaL.push(g);na.push(t.a+AM*da-g*t.a);nb.push(t.b+AM*db-g*t.b);
+   // Ám của ảnh đang sửa chỉ tin khi vùng có điểm gần xám thật (mây, tường, áo trắng); vùng toàn trời xanh thì coi như không ám.
+   // Màu trung bình của vùng chép khi hai vùng có cùng loại màu, hoặc khi vùng đó của ảnh mẫu bạc màu.
+   const sure=smooth(.03,.15,t.soft),mix=Math.max(T.mix*overlapAt(f),fadeAt(f)),da=mix*(r.a-t.a)+(1-mix)*(r.na-sure*t.na),db=mix*(r.b-t.b)+(1-mix)*(r.nb-sure*t.nb);
+   // Bộ máy co/giãn (a,b) quanh trục xám rồi cộng phần dời: bù phần co của màu trung bình, theo phần màu thật sự bị co.
+   const ge=gateAt(f);chromaL.push(g);na.push(AM*da+(1-g)*ge*t.a);nb.push(AM*db+(1-g)*ge*t.b);
   }
   for(let i=0;i<BINS;i++){const edge=i===0||i===BINS-1?.75:1,m=Math.hypot(na[i],nb[i]),cap=T.cap;const s=m>cap?cap/m:1;na[i]*=s*edge;nb[i]*=s*edge;}
   // Làm mượt nhẹ: ảnh dồn phần lớn điểm vào vài mốc sáng, làm mượt mạnh sẽ pha loãng màu của từng vùng.
@@ -176,21 +198,22 @@
    rot.push(d*conf);chromaH.push(1+(c-1)*conf);lightH.push(l*conf);
   }
   rot=soften(rot,true);chromaH=soften(chromaH,true);lightH=soften(lightH,true);
-  return{name:'Màu ảnh mẫu',toneX:X.slice(),toneY,chromaL,hueK:Array.from({length:BANDS},(_,j)=>j*30),rot,chromaH,lightH,neutralA:na,neutralB:nb,skin:mono?0:clamp(skin,0,1)};
+  return{name:'Màu ảnh mẫu',toneX:X.slice(),toneY,chromaL,hueK:Array.from({length:BANDS},(_,j)=>j*30),rot,chromaH,lightH,neutralA:na,neutralB:nb,skin:mono?0:clamp(skin,0,1),gateH,gateL};
  }
 
- /* ---------- 4. Lưu gọn: 82 con số ---------- */
+ /* ---------- 4. Lưu gọn: 94 con số (v2), đọc được bản v1 82 số ---------- */
  const round=(v,d)=>Math.round(v*d)/d;
  function encode(look){
-  return[VERSION,...look.toneY.map(v=>round(v,1000)),...look.chromaL.map(v=>round(v,1000)),...look.rot.map(v=>round(v,10)),...look.chromaH.map(v=>round(v,1000)),...look.lightH.map(v=>round(v,1000)),...look.neutralA.map(v=>round(v,10000)),...look.neutralB.map(v=>round(v,10000)),round(look.skin,100)];
+  const gate=look.gateH||Array(BANDS).fill(1),gateL=look.gateL||Array(BINS).fill(1);
+  return[VERSION,...look.toneY.map(v=>round(v,1000)),...look.chromaL.map(v=>round(v,1000)),...look.rot.map(v=>round(v,10)),...look.chromaH.map(v=>round(v,1000)),...look.lightH.map(v=>round(v,1000)),...look.neutralA.map(v=>round(v,10000)),...look.neutralB.map(v=>round(v,10000)),round(look.skin,100),...gate.map(v=>round(v,100)),...gateL.map(v=>round(v,100))];
  }
- const LIMITS=[[VERSION,VERSION],...Array(BINS).fill([0,1]),...Array(BINS).fill([0,2]),...Array(BANDS).fill([-30,30]),...Array(BANDS).fill([0,2]),...Array(BANDS).fill([-.1,.1]),...Array(BINS*2).fill([-.1,.1]),[0,1]];
- function valid(value){return Array.isArray(value)&&value.length===LENGTH&&value.every((v,i)=>typeof v==='number'&&Number.isFinite(v)&&v>=LIMITS[i][0]&&v<=LIMITS[i][1])&&value.slice(1,1+BINS).every((v,i,a)=>!i||v>=a[i-1]);}
+ const BODY=[...Array(BINS).fill([0,1]),...Array(BINS).fill([0,2]),...Array(BANDS).fill([-30,30]),...Array(BANDS).fill([0,2]),...Array(BANDS).fill([-.1,.1]),...Array(BINS*2).fill([-.1,.1]),[0,1]],LIMITS={1:[[1,1],...BODY],2:[[2,2],...BODY,...Array(BANDS).fill([0,1]),...Array(BINS).fill([0,1])]},LENGTHS={1:LENGTH_V1,2:LENGTH};
+ function valid(value){const lim=Array.isArray(value)&&LIMITS[value[0]];return!!lim&&value.length===LENGTHS[value[0]]&&value.every((v,i)=>typeof v==='number'&&Number.isFinite(v)&&v>=lim[i][0]&&v<=lim[i][1])&&value.slice(1,1+BINS).every((v,i,a)=>!i||v>=a[i-1]);}
  function validate(value){if(!valid(value))throw Error('Công thức màu ảnh mẫu không hợp lệ.');return value.slice();}
  function decode(value){
   const v=validate(value);let k=1;const take=n=>v.slice(k,k+=n);
-  const toneY=take(BINS),chromaL=take(BINS),rot=take(BANDS),chromaH=take(BANDS),lightH=take(BANDS),neutralA=take(BINS),neutralB=take(BINS),skin=v[k];
-  return{name:'Màu ảnh mẫu',toneX:X.slice(),toneY,chromaL,hueK:Array.from({length:BANDS},(_,j)=>j*30),rot,chromaH,lightH,neutralA,neutralB,skin};
+  const toneY=take(BINS),chromaL=take(BINS),rot=take(BANDS),chromaH=take(BANDS),lightH=take(BANDS),neutralA=take(BINS),neutralB=take(BINS),skin=v[k++],gateH=v[0]>=2?take(BANDS):null,gateL=v[0]>=2?take(BINS):null;
+  return{name:'Màu ảnh mẫu',toneX:X.slice(),toneY,chromaL,hueK:Array.from({length:BANDS},(_,j)=>j*30),rot,chromaH,lightH,neutralA,neutralB,skin,...(gateH?{gateH,gateL}:{})};
  }
  function id(value){let h=2166136261;for(const n of value){h^=Math.round(n*10000)|0;h=Math.imul(h,16777619)>>>0;}return'match-'+h.toString(36);}
 
@@ -221,5 +244,5 @@
   const look=fit(refStats,targetStats,{skin:targetStats.skin>.08?.6:.45,tune}),value=encode(look);
   return{value,look:decode(value),crop:box,description:describe(value),stats:{ref:refStats,target:targetStats}};
  }
- return{TUNE,MODES,VERSION,LENGTH,QS,oklab,detectPhoto,measure,fit,encode,decode,validate,valid,id,describe,match,hueName};
+ return{TUNE,MODES,VERSION,LENGTH,LENGTH_V1,QS,oklab,detectPhoto,measure,fit,encode,decode,validate,valid,id,describe,match,hueName};
 });

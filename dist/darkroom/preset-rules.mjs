@@ -26,9 +26,10 @@ function regionStrokes(value){
  if(!Array.isArray(value)||value.length>256)throw new Error('Vùng vẽ có tối đa 256 nét.');let total=0;
  return value.map(s=>{keys(s,['mode','size','points','open']);if(Object.hasOwn(s,'open')&&(s.mode!=='lasso'||typeof s.open!=='boolean'))throw new Error('Vùng vẽ có đường bao chưa khép không hợp lệ.');if(!['paint','lasso','erase'].includes(s.mode)||!Array.isArray(s.points)||!s.points.length||s.points.length>2048||(total+=s.points.length)>8192)throw new Error('Nét vùng vẽ không hợp lệ hoặc quá dài.');return{mode:s.mode,size:number(s.size,.000001,4),...(Object.hasOwn(s,'open')?{open:s.open}:{}),points:s.points.map(p=>{if(!Array.isArray(p)||p.length!==2)throw new Error('Điểm vẽ vùng không hợp lệ.');return[number(p[0],-16,17),number(p[1],-16,17)];})};});
 }
-// Màu ảnh mẫu (v141): 82 con số của RayColorMatchCore, không chứa điểm ảnh nào của ảnh mẫu.
-export const MATCH_LENGTH=82;
-export function matchLook(value){if(!Array.isArray(value)||value.length!==MATCH_LENGTH||value[0]!==1||!value.every(n=>typeof n==='number'&&Number.isFinite(n)&&Math.abs(n)<=30))throw new Error('Công thức màu ảnh mẫu không hợp lệ.');return value.slice();}
+// Màu ảnh mẫu (v141): các con số của RayColorMatchCore, không chứa điểm ảnh nào của ảnh mẫu.
+// v1: 82 số. v2 (v148, khoanh theo màu: thêm 12 số theo dải màu + 11 số theo độ sáng): 105 số.
+export const MATCH_LENGTH=105,MATCH_LENGTHS={1:82,2:105};
+export function matchLook(value){if(!Array.isArray(value)||value.length!==MATCH_LENGTHS[value[0]]||!value.every(n=>typeof n==='number'&&Number.isFinite(n)&&Math.abs(n)<=30))throw new Error('Công thức màu ảnh mẫu không hợp lệ.');return value.slice();}
 function regionStack(value){if(!Array.isArray(value)||value.length>32)throw new Error('Một lớp màu có tối đa 32 vùng lồng nhau.');return value.map(s=>{keys(s,regionKeys);const out={};for(const [k,v]of Object.entries(s)){if(k==='adjustRegionStrokes')out[k]=regionStrokes(v);else if(ranges[k])out[k]=number(v,...ranges[k]);else{if(!options[k].includes(v))throw new Error('Kiểu vùng không hợp lệ.');out[k]=v;}}return out;});}
 export function nameOf(value){if(typeof value!=='string')throw new Error('Hãy đặt tên công thức.');const name=value.trim().normalize('NFC');if(!name||[...name].length>48||/[\u0000-\u001f\u007f]/.test(name))throw new Error('Tên màu cần từ 1 đến 48 ký tự.');return name;}
 export function validate(input){

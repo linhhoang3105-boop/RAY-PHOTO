@@ -1,5 +1,5 @@
 /* Bắt màu ảnh mẫu (v141): người dùng chọn một ảnh bất kỳ (kể cả ảnh chụp màn hình mạng xã hội), RAY đo màu ngay
-   trên máy và dựng "Màu ảnh mẫu" cho ảnh đang sửa. Không gửi ảnh đi đâu; chỉ 82 con số của công thức được lưu
+   trên máy và dựng "Màu ảnh mẫu" cho ảnh đang sửa. Không gửi ảnh đi đâu; chỉ các con số của công thức (105 số, bản cũ 82 số) được lưu
    (nháp, lớp màu, Màu của tôi). Ảnh mẫu chỉ nằm trong bộ nhớ trang để hiện khung cắt và hình nhỏ trên dải bộ lọc. */
 (()=>{
  'use strict';

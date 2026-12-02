@@ -1,12 +1,20 @@
 # RAY PHOTO — xưởng ảnh phim
 
-**Bản nguồn đầy đủ v147 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
+**Bản nguồn đầy đủ v148 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
 
 Website hiện tại: [RAY PHOTO](https://pho-cang-photobooth.linhhoang3105.chatgpt.site). Việc cập nhật website cần phát hành qua Sites như mô tả trong hướng dẫn GitHub.
 
 Bản tích hợp trình chỉnh ảnh RAY PHOTO và photobooth Linh Linh – Phố Cảng. Giao diện film tối/ấm, bốn khu Khám phá / Buồng ảnh / Photobooth / Album.
 
 **Trên GitHub Pages** (xuất bản thẳng từ nhánh `main`): app đầy đủ 90 màu ở https://linhhoang3105-boop.github.io/RAY-PHOTO/dist/ và **bản Gọn màu** (25 màu sắc nét, đậm đà) ở https://linhhoang3105-boop.github.io/RAY-PHOTO/gon-mau/. Link gốc https://linhhoang3105-boop.github.io/RAY-PHOTO/ vẫn là tệp `index.html` cũ ở gốc repo. Cả hai link tự cập nhật sau mỗi lần `main` thay đổi; chia sẻ mã màu cần backend riêng nên không có trên Pages. Website ChatGPT Sites vẫn xuất bản riêng.
+## Bắt màu ảnh mẫu: trời và người giữ màu, cây theo ảnh mẫu — v148
+
+- **Trước:** ảnh mẫu toàn cây lá làm trời của ảnh đang sửa ngả xanh lục, mây ngả vàng, mặt người ngả vàng lục. Công thức dời màu theo độ sáng, như nhau cho mọi màu.
+- **Nay "khoanh theo màu":** màu nào ảnh mẫu không có (trời xanh) và da người chỉ nhận một phần ám màu; lá cây vẫn chép đủ. Vùng sáng tối mà ảnh mẫu bạc màu (ảnh phim trời kem) thì mọi màu theo ảnh mẫu.
+- Công thức 105 số; công thức cũ 82 số đã lưu vẫn dùng được, cho ảnh y như trước.
+
+[Chi tiết v148](docs/qa/color-match-regions-v148.md).
+
 ## Makeup: hết lỗi "mặt nạ quá lớn" khi bấm Xong / Lưu / Nhuộm tóc — v147
 
 - Từ v143 khung Makeup trên điện thoại nét theo màn hình (tới 1280 px), nên mặt nạ da vượt giới hạn 1.048.576 điểm của tài liệu. Bấm Xong, Lưu hay Nhuộm tóc báo "Makeup Lab: mặt nạ quá lớn." và không lưu được.

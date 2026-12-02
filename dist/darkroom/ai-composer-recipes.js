@@ -36,7 +36,7 @@
    else if(key==='toneLocalColor'){if(typeof v!=='string'||!/^#[0-9a-f]{6}$/i.test(v))throw error('màu ánh sáng chưa hợp lệ.');out[key]=v.toLowerCase();}
    else if(key==='rayBasePreset')out[key]=identifier(v,'mã preset');
    // Màu ảnh mẫu (v141): 82 con số, không chứa điểm ảnh của ảnh mẫu.
-   else if(key==='rayMatchLook'){if(!Array.isArray(v)||v.length!==82||v[0]!==1||!v.every(n=>typeof n==='number'&&Number.isFinite(n)&&Math.abs(n)<=30))throw error('công thức màu ảnh mẫu chưa hợp lệ.');out[key]=v.slice();}
+   else if(key==='rayMatchLook'){if(!Array.isArray(v)||v.length!==({1:82,2:105})[v[0]]||!v.every(n=>typeof n==='number'&&Number.isFinite(n)&&Math.abs(n)<=30))throw error('công thức màu ảnh mẫu chưa hợp lệ.');out[key]=v.slice();}
    else if(key==='brushStrokes')out[key]=strokes(v,true);
    else if(key==='adjustRegionStrokes')out[key]=strokes(v);
    else if(key==='adjustRegionStack'){if(!Array.isArray(v)||v.length>32)throw error('mỗi thành phần chỉ hỗ trợ tối đa 32 vùng lồng nhau.');out[key]=v.map(s=>params(s,true));}

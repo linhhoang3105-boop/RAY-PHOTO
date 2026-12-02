@@ -39,7 +39,7 @@ test('a social-media screenshot is cropped to the photo: flat status bar, header
 
 test('the recipe carries the reference look: lifted blacks, warm highlights, cool shadows, muted colour',()=>{
  const ref=scene(220,160,film),target=scene(220,160),r=Core.match(ref,target);
- assert.equal(r.value.length,Core.LENGTH);assert.equal(Core.LENGTH,82);
+ assert.equal(r.value.length,Core.LENGTH);assert.equal(Core.LENGTH,105);assert.equal(r.value[0],2);
  const y=r.look.toneY;assert.ok(y[0]>.05,'black point lifted like the film reference: '+y[0]);
  const hi=r.look.neutralB.slice(7,10).reduce((s,v)=>s+v,0)/3,lo=r.look.neutralB.slice(1,4).reduce((s,v)=>s+v,0)/3;assert.ok(hi>lo+.004,'highlights warmer than shadows: '+hi.toFixed(4)+' vs '+lo.toFixed(4));
  assert.ok(r.look.chromaL.reduce((s,v)=>s+v,0)/11<1,'muted like the reference');
@@ -70,7 +70,7 @@ test('skin hues are only nudged, and every value stays inside the safe ranges',(
 test('recipe numbers round-trip, tampered recipes are refused, and the adapter ignores them',()=>{
  const r=Core.match(scene(120,90,film),scene(120,90)),value=r.value,back=Core.encode(Core.decode(value));assert.deepEqual(back,value);
  assert.equal(Core.id(value),Core.id(value.slice()));assert.notEqual(Core.id(value),Core.id(Core.match(scene(120,90,c=>[c[2],c[1],c[0]]),scene(120,90)).value));
- for(const bad of [value.slice(1),[...value.slice(0,5),NaN,...value.slice(6)],[2,...value.slice(1)],[value[0],...value.slice(1,12).reverse(),...value.slice(12)],'x',null])assert.equal(Core.valid(bad),false);
+ for(const bad of [value.slice(1),[...value.slice(0,5),NaN,...value.slice(6)],[1,...value.slice(1)],[3,...value.slice(1)],value.slice(0,82),[...value.slice(0,-1),1.5],[value[0],...value.slice(1,12).reverse(),...value.slice(12)],'x',null])assert.equal(Core.valid(bad),false);
  const target=scene(120,90),same=a=>Buffer.compare(Buffer.from(a.data),Buffer.from(target.data))===0;
  assert.ok(same(apply(target,[...value.slice(0,5),99,...value.slice(6)])),'a broken recipe leaves the photo unchanged');
  assert.ok(same(apply(target,value,0)),'strength 0 leaves the photo unchanged');
@@ -117,4 +117,32 @@ test('Mức giống: Tông pha keeps object colours, Sát ảnh mẫu comes clos
  for(const mode of ['tone','balanced','close']){const r=Core.match(ref,target,{mode});assert.ok(Core.valid(r.value),mode);dist[mode]=zoneDistance(apply(target,r.value),ref);}
  assert.ok(dist.close<dist.balanced&&dist.balanced<dist.tone,JSON.stringify(dist));assert.ok(dist.tone<zoneDistance(target,ref),'even Tông pha moves toward the reference');
  assert.deepEqual(Object.keys(Core.MODES),['tone','balanced','close']);
+});
+
+/* v148: "Ảnh copy hiệu ứng: cây xanh như ảnh mẫu là tốt, nhưng trời và người cũng xanh lè." Ảnh mẫu toàn cây lá (không có
+   trời): trời xanh của ảnh đang sửa và da người giữ màu, chỉ lá cây theo ảnh mẫu (khoanh theo màu). */
+function forest(W,H){
+ const data=new Uint8ClampedArray(W*H*4);
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){const v=y/H,n=(rnd()-.5)*12;let c=v<.55?[30+25*Math.sin(x*.09),70+40*(x%11)/11,25]:[70+20*Math.sin(x*.05),120+30*(1-v),35];
+  if(x>W*.45&&x<W*.55&&v>.3&&v<.75)c=[235,232,222];data.set([...c.map(k=>Math.round(Math.max(0,Math.min(255,k+n)))),255],(y*W+x)*4);}
+ return{data,width:W,height:H};
+}
+const region=(img,x0,x1,y0,y1)=>{let L=0,a=0,b=0,n=0;for(let y=Math.floor(y0*img.height);y<y1*img.height;y++)for(let x=Math.floor(x0*img.width);x<x1*img.width;x++){const i=(y*img.width+x)*4,o=Core.oklab(img.data[i],img.data[i+1],img.data[i+2]);L+=o[0];a+=o[1];b+=o[2];n++;}return[L/n,a/n,b/n];};
+const hueOf=([,a,b])=>(Math.atan2(b,a)*180/Math.PI+360)%360,chromaOf=([,a,b])=>Math.hypot(a,b);
+test('a foliage-only reference keeps a blue sky blue and skin natural, while the foliage takes the reference green',()=>{
+ const ref=forest(220,160),target=scene(220,160),r=Core.match(ref,target),after=apply(target,r.value);
+ assert.equal(r.value.length,105);assert.ok(r.look.gateH[8]<.3&&r.look.gateH[5]>.8,'sky hues gated, foliage open: '+r.look.gateH.map(v=>v.toFixed(2)).join(' '));
+ const skyB=region(target,.1,.9,.02,.25),skyA=region(after,.1,.9,.02,.25);
+ assert.ok(Math.abs(hueOf(skyA)-hueOf(skyB))<12,'sky hue kept: '+hueOf(skyB).toFixed(0)+' → '+hueOf(skyA).toFixed(0));assert.ok(chromaOf(skyA)>chromaOf(skyB)*.75,'sky stays blue, not grey-green');
+ const skinB=region(target,.44,.56,.4,.55),skinA=region(after,.44,.56,.4,.55);assert.ok(Math.abs(hueOf(skinA)-hueOf(skinB))<10,'skin hue kept: '+hueOf(skinB).toFixed(0)+' → '+hueOf(skinA).toFixed(0));
+ const refLeaf=region(ref,.05,.4,.05,.5),leafB=region(target,.05,.4,.4,.6),leafA=region(after,.05,.4,.4,.6),d=(p,q)=>Math.hypot(p[1]-q[1],p[2]-q[2]);
+ assert.ok(d(leafA,refLeaf)<d(leafB,refLeaf),'foliage moves toward the reference green');
+ // Bản v1 (82 số, trước v148) làm trời ngả lục: bản mới giữ trời gần màu gốc hơn hẳn.
+ const v1=[1,...r.value.slice(1,82)],old=apply(target,v1),skyOld=region(old,.1,.9,.02,.25);assert.ok(d(skyA,skyB)<d(skyOld,skyB)*.6,'much less sky shift than the v1 recipe');
+});
+test('older 82-number recipes still load, save and render exactly as before',async()=>{
+ const r=Core.match(scene(120,90,film),scene(120,90)),v1=[1,...r.value.slice(1,82)],ones=[...r.value.slice(0,82),...Array(23).fill(1)];
+ assert.ok(Core.valid(v1));assert.ok(Core.valid(ones));assert.equal(Core.decode(v1).gateH,undefined);
+ const target=scene(120,90);assert.deepEqual(apply(target,v1).data,apply(target,ones).data,'a v1 recipe renders like a v2 recipe whose gates are all open');
+ const R=await rules();assert.deepEqual(R.matchLook(v1),v1);assert.deepEqual(R.matchLook(r.value),r.value);assert.throws(()=>R.matchLook([2,...v1.slice(1)]),/ảnh mẫu/);
 });

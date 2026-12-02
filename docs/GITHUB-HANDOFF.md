@@ -2,7 +2,9 @@
 
 Repo đích: https://github.com/linhhoang3105-boop/RAY-PHOTO
 
-**Bản hiện hành: v147.** Makeup gửi được tài liệu với ảnh dọc / màn lớn: `source/makeup-lab/document-codec.js` `encodeMasks` thu nhỏ đều mặt nạ quá 1.048.576 điểm (trước báo "mặt nạ quá lớn" ở Xong/Lưu/Nhuộm tóc); `lab.js` `detectFaces` dùng `rayAnalysisSize` (`integration.js`: 1050 px điện thoại / 1440 px máy tính, ≤ giới hạn mặt nạ) cho nhận diện và tách da. Xem [makeup-mask-v147.md](qa/makeup-mask-v147.md).
+**Bản hiện hành: v148.** Bắt màu ảnh mẫu khoanh theo màu: `color-match-core.js` công thức v2 105 số (`gateH` 12 dải màu theo lượng màu gốc của ảnh mẫu, sàn `gateFloor`, da `skinGate`; `gateL` 11 mốc sáng theo vùng ảnh mẫu bạc màu; màu trung bình vùng × độ trùng loại màu `hist`; ám ảnh đang sửa chỉ tin với điểm gần xám `soft`; bù độ rực theo phần màu bị đổi), `ray-film-looks.js` `grade` áp cổng cho ám màu và độ rực theo độ sáng; v1 82 số đọc được như cũ (`preset-rules.mjs` `MATCH_LENGTHS`, `ai-composer-recipes.js`). Xem [color-match-regions-v148.md](qa/color-match-regions-v148.md).
+
+**Bản trước: v147.** Makeup gửi được tài liệu với ảnh dọc / màn lớn: `source/makeup-lab/document-codec.js` `encodeMasks` thu nhỏ đều mặt nạ quá 1.048.576 điểm (trước báo "mặt nạ quá lớn" ở Xong/Lưu/Nhuộm tóc); `lab.js` `detectFaces` dùng `rayAnalysisSize` (`integration.js`: 1050 px điện thoại / 1440 px máy tính, ≤ giới hạn mặt nạ) cho nhận diện và tách da. Xem [makeup-mask-v147.md](qa/makeup-mask-v147.md).
 
 **Bản trước: v146.** Xóa người chọn theo người: `remove-selection-core.js` `listPeople`/`personAt`/`chosenPeople`/`choosePeople`; `remove-editor.js` khối `remove-people-pick` (nút `removeFindPeople`, ô `removePeopleChips`, số `.remove-person-badge`, viền vàng trên lớp vùng chọn, chế độ `pick-people`, `findPeople`/`pickPeople`/`togglePerson`, danh sách tự bỏ khi đổi ảnh/lớp/bản vá); `remove-ai.js` tách lại từng tư thế trên khung cắt (người nhỏ trong khung). Xem [pick-people-v146.md](qa/pick-people-v146.md).
 
