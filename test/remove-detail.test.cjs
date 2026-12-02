@@ -57,3 +57,12 @@ test('materialize softens only the generated patch boundary when the AI crop is 
  const hard=alphas(plan),soft=alphas({...plan,softEdge:true});
  assert.deepEqual([...hard],[255]);assert.ok(soft.has(255));assert.ok([...soft].some(a=>a<255),'lifted AI crop gets a feathered boundary');
 });
+test('detail is taken from varied source cells instead of tiling one best-matching cell into stripes',()=>{
+ // Chỉ một dải nền ở mép ảnh trùng màu vùng xóa (như mép đá dưới ảnh vách núi): chọn tham lam lặp một ô nhiều lần thành sọc.
+ let s=9;const r=()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};const RW=240,RH=220,d=new Uint8ClampedArray(RW*RH*4);
+ for(let y=0;y<RH;y++)for(let x=0;x<RW;x++){const g=30*(r()-.5),strip=y>=RH-30&&x<60?0:10;d.set([90+g+strip,90+g+strip,85+g+strip,255],(y*RW+x)*4);}
+ const region={width:RW,height:RH,data:d},w=70,h=90,data=new Uint8ClampedArray(w*h*4);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)data.set([90,90,85,x>=8&&x<w-8&&y>=8&&y<h-8?255:0],(y*w+x)*4);
+ const st=Core.restoreDetail({width:w,height:h,data},region,85,60,4,{seed:3}).detailRestored,greedy=Core.restoreDetail({width:w,height:h,data},region,85,60,4,{seed:3,choices:1,reuse:0}).detailRestored;
+ assert.equal(st.picks,greedy.picks);assert.ok(st.cells>greedy.cells,'distinct cells '+st.cells+' vs '+greedy.cells);assert.ok(st.maxReuse<greedy.maxReuse,'max reuse '+st.maxReuse+' vs '+greedy.maxReuse);
+});

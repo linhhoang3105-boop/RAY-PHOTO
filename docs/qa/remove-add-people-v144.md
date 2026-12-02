@@ -34,6 +34,7 @@ Thử trên ảnh của bạn:
   - Sắc màu lấy theo bản làm mờ, bỏ đốm màu của mô hình.
   - Từng ô nhỏ trong vùng xóa nhận chi tiết mịn (ảnh − bản làm mờ) của ô nền thật quanh đó có màu giống nhất và ở gần nhất, đắp chồng mềm. Đó là thớ cỏ, lá, hạt ảnh của chính tấm ảnh.
   - Không lấy ô có cạnh mạnh hoặc chi tiết gắt (mép ván, lan can, chữ), nên không chép sọc vào cỏ.
+  - Chọn ngẫu nhiên trong vài ô nguồn tốt nhất, ô đã dùng bị tính thêm chi phí. Bản đầu dùng lại một ô đá ở mép dưới ảnh vách núi gần 90 lần, thành vân dệt sọc đều; nay mỗi ô dùng tối đa vài lần.
   - Nền không giống màu thì đắp ít chi tiết.
   - Chỉ chạm vào điểm thuộc vùng xóa. Nền gốc ngoài vùng xóa giữ nguyên từng byte.
   - Tái tạo lại cho kết quả khác (hạt giống mới).
@@ -80,6 +81,7 @@ Thử trên ảnh của bạn:
   - Khung AI lấy từ ảnh gốc, rộng ≥ 2,5 lần vùng xóa, không tràn mép; vật nhỏ không phóng.
   - Mặt nạ được lấy mẫu lại đúng; kết quả đặt đúng chỗ và ghi đúng hệ số phóng.
   - Bù chi tiết: vùng xóa có thớ trở lại, độ sáng của AI giữ, điểm ngoài vùng xóa không đổi, nền nguồn không bị sửa, cùng hạt giống cho cùng kết quả.
+  - Chi tiết lấy từ nhiều ô nguồn khác nhau, không lặp một ô trùng màu nhất thành sọc.
   - Mép mềm chỉ khi khung lấy từ ảnh gốc.
 - `test/people-harmony.test.cjs`:
   - Mép mềm bỏ màu nền cũ, không dày thêm; đường cắt mép ảnh mờ dần; thân người không đổi.

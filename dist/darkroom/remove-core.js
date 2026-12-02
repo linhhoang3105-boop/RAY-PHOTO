@@ -264,10 +264,10 @@
   }
   return out;
  }
- function restoreDetail(patch,region,offX,offY,factor,{seed=1}={}){
+ function restoreDetail(patch,region,offX,offY,factor,{seed=1,fineRadius=null,choices=6,spatial=1600,reuse=60}={}){
   const {width:w,height:h,data}=patch,{width:RW,height:RH}=region;
   if(!data||!(factor>=1.25)||w<4||h<4||region.data?.length!==RW*RH*4)return patch;
-  const r=Math.max(1,Math.round(factor)),rf=Math.max(1,Math.round(factor*.5)),N=RW*RH,comp=new Float32Array(N*3),orig=new Float32Array(N*3),hole=new Uint8Array(N);
+  const r=Math.max(1,Math.round(factor)),rf=fineRadius||Math.max(1,Math.round(factor*.5)),N=RW*RH,comp=new Float32Array(N*3),orig=new Float32Array(N*3),hole=new Uint8Array(N);
   for(let i=0;i<N;i++)for(let c=0;c<3;c++)comp[i*3+c]=orig[i*3+c]=region.data[i*4+c];
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){const k=(y*w+x)*4,X=offX+x,Y=offY+y;if(X<0||Y<0||X>=RW||Y>=RH||data[k+3]<128)continue;const i=Y*RW+X;hole[i]=1;for(let c=0;c<3;c++)comp[i*3+c]=data[k+c];}
   // Phần mờ của ảnh ghép (để lấy sắc màu sạch và so màu ô) và phần mờ nhẹ của ảnh gốc (để tách chi tiết mịn).
@@ -279,22 +279,24 @@
   for(let y=0;y+B<=RH;y+=step)for(let x=0;x+B<=RW;x+=step){
    let ok=true;for(let yy=y;yy<y+B&&ok;yy+=3)for(let xx=x;xx<x+B;xx+=3)if(near[yy*RW+xx]){ok=false;break;}if(!ok)continue;
    let m0=0,m1=0,m2=0,e=0,gr=0,n=0;for(let yy=y;yy<y+B;yy+=2)for(let xx=x;xx<x+B;xx+=2){const i=(yy*RW+xx)*3;m0+=low[i];m1+=low[i+1];m2+=low[i+2];e+=Math.abs(orig[i+1]-fine[i+1]);if(xx+2<x+B&&yy+2<y+B)gr+=Math.abs(low[i+1]-low[i+7])+Math.abs(low[i+1]-low[i+1+RW*6]);n++;}
-   cands.push({x,y,m:[m0/n,m1/n,m2/n],e:e/n,g:gr/n,cx:x+B/2,cy:y+B/2});
+   cands.push({x,y,m:[m0/n,m1/n,m2/n],e:e/n,g:gr/n,cx:x+B/2,cy:y+B/2,cell:Math.floor(x/B)+','+Math.floor(y/B)});
   }
   if(cands.length<6)return patch;
   // Bỏ ô có cạnh mạnh hoặc chi tiết gắt bất thường (để không chép sọc ván gỗ, lan can, chữ vào cỏ/lá).
   const median=arr=>{const a=arr.slice().sort((p,q)=>p-q);return a[a.length>>1]||0;},me=median(cands.map(c=>c.e)),mg=median(cands.map(c=>c.g));
   const pool=cands.filter(c=>c.e<=me*1.8+1&&c.g<=mg*2+2);if(pool.length<6)return patch;
   const acc=new Float32Array(N*3),wsum=new Float32Array(N),win=new Float32Array(B);for(let i=0;i<B;i++)win[i]=Math.sin(Math.PI*(i+.5)/B)**2;
-  let rnd=(seed>>>0)||1;const random=()=>{rnd^=rnd<<13;rnd^=rnd>>>17;rnd^=rnd<<5;return(rnd>>>0)/4294967296;};
+  let rnd=(seed>>>0)||1;const used=new Map();const random=()=>{rnd^=rnd<<13;rnd^=rnd>>>17;rnd^=rnd<<5;return(rnd>>>0)/4294967296;};
   const D=Math.max(w,h),x0=Math.max(0,offX-B),y0=Math.max(0,offY-B),x1=Math.min(RW-B,offX+w),y1=Math.min(RH-B,offY+h);
   for(let ty=y0;ty<=y1;ty+=step)for(let tx=x0;tx<=x1;tx+=step){
    let any=false;for(let yy=ty;yy<ty+B&&!any;yy+=2)for(let xx=tx;xx<tx+B;xx+=2)if(hole[yy*RW+xx]){any=true;break;}if(!any)continue;
    let m0=0,m1=0,m2=0,n=0;for(let yy=ty;yy<ty+B;yy+=2)for(let xx=tx;xx<tx+B;xx+=2){const i=(yy*RW+xx)*3;m0+=low[i];m1+=low[i+1];m2+=low[i+2];n++;}m0/=n;m1/=n;m2/=n;
    // Giống màu + gần chỗ cần bù (kết cấu thường liền mạch theo không gian).
-   let best=null,bd=Infinity,second=null,sd=Infinity;const cx=tx+B/2,cy=ty+B/2;
-   for(const c of pool){const d=(c.m[0]-m0)**2+(c.m[1]-m1)**2+(c.m[2]-m2)**2+600*(((c.cx-cx)**2+(c.cy-cy)**2)/(D*D));if(d<bd){second=best;sd=bd;best=c;bd=d;}else if(d<sd){second=c;sd=d;}}
-   const pick=second&&sd<bd*1.4+6&&random()<.5?second:best,gain=Math.max(.2,Math.min(1,1-(bd-120)/500)); // nền không giống màu: đắp ít chi tiết
+   // Chọn ngẫu nhiên trong vài ô tốt nhất: các ô cạnh nhau không lặp cùng một ô nguồn (lặp sẽ thành vân dệt / sọc đều).
+   const cx=tx+B/2,cy=ty+B/2,top=[];
+   for(const c of pool){const col=(c.m[0]-m0)**2+(c.m[1]-m1)**2+(c.m[2]-m2)**2,d=col+spatial*(((c.cx-cx)**2+(c.cy-cy)**2)/(D*D))+reuse*(used.get(c.cell)||0);if(top.length<choices||d<top[top.length-1].d){top.push({c,d,col});top.sort((p,q)=>p.d-q.d);if(top.length>choices)top.pop();}}
+   const bd=top[0].d,ok=top.filter(t=>t.d<=bd*1.6+40),chosen=ok[Math.floor(random()*ok.length)],pick=chosen.c,gain=Math.max(.2,Math.min(1,1-(chosen.col-120)/500)); // nền không giống màu: đắp ít chi tiết
+   used.set(pick.cell,(used.get(pick.cell)||0)+1); // ô nguồn đã dùng bị tính thêm chi phí: chi tiết không lặp thành sọc
    for(let j=0;j<B;j++)for(let i=0;i<B;i++){const T=(ty+j)*RW+tx+i;if(!hole[T])continue;const S=(pick.y+j)*RW+pick.x+i,wt=win[i]*win[j];wsum[T]+=wt;for(let c=0;c<3;c++)acc[T*3+c]+=wt*gain*(orig[S*3+c]-fine[S*3+c]);}
   }
   const out=new Uint8ClampedArray(data);let touched=0;
@@ -304,7 +306,7 @@
    const Yg=.299*data[k]+.587*data[k+1]+.114*data[k+2],YL=.299*low[i*3]+.587*low[i*3+1]+.114*low[i*3+2],s=wsum[i]>1e-3?1/wsum[i]:0;
    for(let c=0;c<3;c++)out[k+c]=Yg+(low[i*3+c]-YL)+.85*acc[i*3+c]*s;touched++;
   }
-  return{...patch,data:out,detailRestored:{factor:+factor.toFixed(2),block:B,sources:pool.length,pixels:touched}};
+  return{...patch,data:out,detailRestored:{factor:+factor.toFixed(2),block:B,sources:pool.length,pixels:touched,picks:[...used.values()].reduce((a,b)=>a+b,0),cells:used.size,maxReuse:Math.max(0,...used.values())}};
  }
  return{defaults,signature,resultInfo,drawPatch,repair,materialize,footprint,erasePlan,clearSelection,beginCorrection,jobSettings,completed,aiCrop,cropMasks,liftResult,restoreDetail};
 });
