@@ -67,6 +67,38 @@
  function withRepairProtection(state,W,H,paint,repairs){
   const r=raster(state,W,H,paint);if(!repairs||!state.autoMasks?.length)return r;const explicit=raster({...state,autoMasks:[]},W,H,paint),mask=r.mask.slice(),protect=r.protect.slice();for(let i=0;i<mask.length;i++)if(repairs[i]){mask[i]=explicit.mask[i];protect[i]=explicit.protect[i];}return{...r,mask,protect};
  }
+ // v146: "AI tìm người" — AI khoanh từng người và đánh số; người dùng chạm chọn người cần xóa thay vì tự khoanh vùng.
+ // listPeople: mỗi người một mục (khung bao, điểm neo nằm trong người, chỗ đặt số), xếp trái → phải, bỏ mảnh quá nhỏ.
+ function listPeople(people,{minArea=.0012}={}){
+  const out=[];
+  for(const m of (people||[]).filter(valid)){
+   const W=m.width,H=m.height;let n=0,sx=0,sy=0,l=W,t=H,r=-1,b=-1;
+   for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(m.data[y*W+x]>=128){n++;sx+=x;sy+=y;if(x<l)l=x;if(x>r)r=x;if(y<t)t=y;if(y>b)b=y;}
+   if(n<Math.max(24,W*H*minArea))continue;
+   // Điểm neo: điểm thuộc người gần trọng tâm nhất (người cong/ngồi có trọng tâm rơi ra ngoài).
+   const cx=sx/n,cy=sy/n;let ax=Math.round(cx),ay=Math.round(cy);
+   if(m.data[Math.min(H-1,ay)*W+Math.min(W-1,ax)]<128){let bd=Infinity;for(let y=t;y<=b;y++)for(let x=l;x<=r;x++)if(m.data[y*W+x]>=128){const d=(x-cx)**2+(y-cy)**2;if(d<bd){bd=d;ax=x;ay=y;}}}
+   // Chỗ đặt số: giữa phần trên cùng của người (thường là đầu).
+   const band=t+Math.max(1,Math.round((b-t+1)*.08));let bx=0,bn=0;for(let y=t;y<=Math.min(b,band);y++)for(let x=l;x<=r;x++)if(m.data[y*W+x]>=128){bx+=x;bn++;}
+   out.push({id:m.id,mask:m,area:n/(W*H),box:{x:l/W,y:t/H,width:(r-l+1)/W,height:(b-t+1)/H},anchor:{x:(ax+.5)/W,y:(ay+.5)/H},badge:{x:((bn?bx/bn:cx)+.5)/W,y:t/H}});
+  }
+  return out.sort((p,q)=>p.box.x+p.box.width/2-(q.box.x+q.box.width/2)).map((p,i)=>({...p,index:i}));
+ }
+ // Người tại điểm chạm: người phủ điểm đó (người nhỏ hơn thắng khi chồng nhau), hoặc người gần nhất trong bán kính nhỏ.
+ function personAt(list,x,y,radius=.015){
+  let hit=null;for(const p of list||[])if(at(p.mask,x,y)>=.5&&(!hit||p.area<hit.area))hit=p;if(hit)return hit;
+  let best=null,score=0;for(const p of list||[])for(const [dx,dy]of [[-1,0],[1,0],[0,-1],[0,1],[-.7,-.7],[.7,-.7],[-.7,.7],[.7,.7]]){const v=at(p.mask,x+dx*radius,y+dy*radius);if(v>score&&v>=.5){score=v;best=p;}}return best;
+ }
+ // Các người đang được chọn: điểm neo của họ nằm trong vùng xóa hiện tại.
+ function chosenPeople(list,selection){return valid(selection)?(list||[]).filter(p=>at(selection,p.anchor.x,p.anchor.y)>=.4).map(p=>p.id):[];}
+ // Gộp những người được chọn thành một vùng xóa AI (cùng dạng với vùng chạm AI), điểm neo là từng người.
+ function choosePeople(list,ids,id){
+  const chosen=(list||[]).filter(p=>(ids||[]).includes(p.id)&&valid(p.mask));if(!chosen.length)return null;
+  const base=chosen[0].mask,W=base.width,H=base.height,data=new Uint8Array(W*H);
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x,u=(x+.5)/W,v=(y+.5)/H;let value=0;for(const p of chosen){const a=p.mask.width===W&&p.mask.height===H?p.mask.data[i]:Math.round(at(p.mask,u,v)*255);if(a>value)value=a;}data[i]=value;}
+  const points=chosen.map(p=>({...p.anchor}));
+  return{id,width:W,height:H,data,candidate:data.slice(),points,point:points.at(-1),people:chosen.map(p=>p.id)};
+ }
  function signature(m){return valid(m)?m.id:null;}
- return{valid,at,anchors,owners,merge,subtract,completePerson,fringe,component,hasSelection,raster,otherPeople,retainRepair,withRepairProtection,signature};
+ return{valid,at,anchors,owners,merge,subtract,completePerson,fringe,component,hasSelection,raster,otherPeople,retainRepair,withRepairProtection,signature,listPeople,personAt,chosenPeople,choosePeople};
 });

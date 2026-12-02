@@ -2,7 +2,9 @@
 
 Repo đích: https://github.com/linhhoang3105-boop/RAY-PHOTO
 
-**Bản hiện hành: v145.** Makeup Lab không còn vỡ/nhảy khi chạm vào ảnh: `source/makeup-lab/preview.js` `scheduleRender` chỉ dựng khung nhẹ khi `state.sliderDrag` (như V5.90); chạm/vẽ/kéo trên ảnh, Cận mặt, đổi công cụ dựng thẳng ở độ nét đầy đủ; `policy` khi phóng dựng đúng khung phóng (2048/3072), khung nhẹ khi phóng = 420 × mức phóng (tối đa 4). Xem [makeup-touch-v145.md](qa/makeup-touch-v145.md).
+**Bản hiện hành: v146.** Xóa người chọn theo người: `remove-selection-core.js` `listPeople`/`personAt`/`chosenPeople`/`choosePeople`; `remove-editor.js` khối `remove-people-pick` (nút `removeFindPeople`, ô `removePeopleChips`, số `.remove-person-badge`, viền vàng trên lớp vùng chọn, chế độ `pick-people`, `findPeople`/`pickPeople`/`togglePerson`, danh sách tự bỏ khi đổi ảnh/lớp/bản vá); `remove-ai.js` tách lại từng tư thế trên khung cắt (người nhỏ trong khung). Xem [pick-people-v146.md](qa/pick-people-v146.md).
+
+**Bản trước: v145.** Makeup Lab không còn vỡ/nhảy khi chạm vào ảnh: `source/makeup-lab/preview.js` `scheduleRender` chỉ dựng khung nhẹ khi `state.sliderDrag` (như V5.90); chạm/vẽ/kéo trên ảnh, Cận mặt, đổi công cụ dựng thẳng ở độ nét đầy đủ; `policy` khi phóng dựng đúng khung phóng (2048/3072), khung nhẹ khi phóng = 420 × mức phóng (tối đa 4). Xem [makeup-touch-v145.md](qa/makeup-touch-v145.md).
 
 **Bản trước: v144.** Xóa người: `remove-core.js` `aiCrop` (khung AI từ ảnh gốc, ~2,9 lần vùng xóa, 512–1024 px), `cropMasks`, `liftResult` (đặt kết quả vào "ảnh ảo" cùng tỉ lệ khung, `softEdge`, `crop.factor`), `restoreDetail` (giữ độ sáng AI, sắc theo bản làm mờ, chi tiết mịn từ ô nền thật giống màu và gần nhất; chỉ điểm thuộc vùng xóa); `remove-editor.js` `aiRepair`/`withDetail` trong `run`; `inpaint-core.js` nhận `context`. Thêm người: `people-harmony.js` mới (`cleanEdges`, `measure`, `plan`, `apply`), `compose-editor.js` `personImage` làm sạch mép, `harmonized` hòa theo nền quanh chỗ đặt và toàn ảnh, `people-editor.js` thanh `personHarmony` (`harmony`, mặc định 0,65). Xem [remove-add-people-v144.md](qa/remove-add-people-v144.md).
 

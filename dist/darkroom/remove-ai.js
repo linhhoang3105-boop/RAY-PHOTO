@@ -42,10 +42,23 @@
    const result=task.detect(image);let poses,people=[];try{poses=(result.landmarks||[]).map(points=>points.map(q=>({x:q.x,y:q.y})));}finally{result.close?.();task.close();task=null;}
    if(poses.length){
     report('Đang tách viền từng người…');const segResponse=await read(assets.segment||assets.root+'/selfie_multiclass_256x256.tflite');if(!segResponse.ok)throw Error('Chưa tải được mô hình tách người.');
-    task=await vision.ImageSegmenter.createFromOptions(files,{baseOptions:{modelAssetBuffer:new Uint8Array(await segResponse.arrayBuffer()),delegate:'CPU'},runningMode:'IMAGE',outputCategoryMask:true,outputConfidenceMasks:false});let all,W,H;
-    try{const seg=task.segment(image);try{const mask=seg.categoryMask,classes=mask.getAsUint8Array();W=mask.width;H=mask.height;all=new Uint8Array(classes.length);for(let i=0;i<classes.length;i++)all[i]=classes[i]>0?255:0;}finally{seg.close?.();}}finally{task.close();task=null;}
+    task=await vision.ImageSegmenter.createFromOptions(files,{baseOptions:{modelAssetBuffer:new Uint8Array(await segResponse.arrayBuffer()),delegate:'CPU'},runningMode:'IMAGE',outputCategoryMask:true,outputConfidenceMasks:false});let all,W,H,cropped=[];
+    try{const seg=task.segment(image);try{const mask=seg.categoryMask,classes=mask.getAsUint8Array();W=mask.width;H=mask.height;all=new Uint8Array(classes.length);for(let i=0;i<classes.length;i++)all[i]=classes[i]>0?255:0;}finally{seg.close?.();}
+     // v146: người nhỏ trong khung (đứng xa, ngược sáng) mô hình tách người 256 px trên cả ảnh thường không thấy:
+     // tách lại trên khung cắt quanh từng tư thế, rồi gộp vào mặt nạ của đúng người đó.
+     const IW=image.width||W,IH=image.height||H,makeCanvas=typeof OffscreenCanvas!=='undefined'?(w,h)=>new OffscreenCanvas(w,h):typeof document!=='undefined'?(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;}:null;
+     if(makeCanvas)for(const pose of poses){const xs=pose.map(q=>q?.x).filter(Number.isFinite),ys=pose.map(q=>q?.y).filter(Number.isFinite);if(!xs.length){cropped.push(null);continue;}
+      const l=Math.max(0,Math.min(...xs)),r=Math.min(1,Math.max(...xs)),t=Math.max(0,Math.min(...ys)),b=Math.min(1,Math.max(...ys)),w=Math.max(.02,r-l),h=Math.max(.02,b-t);
+      const x0=Math.max(0,Math.floor((l-.3*w-.02)*IW)),x1=Math.min(IW,Math.ceil((r+.3*w+.02)*IW)),y0=Math.max(0,Math.floor((t-.25*h-.02)*IH)),y1=Math.min(IH,Math.ceil((b+.12*h+.02)*IH)),cw=x1-x0,ch=y1-y0;
+      if(cw<16||ch<16||cw*ch>IW*IH*.55){cropped.push(null);continue;}
+      const crop=makeCanvas(cw,ch);try{crop.getContext('2d').drawImage(image,x0,y0,cw,ch,0,0,cw,ch);const seg=task.segment(crop);try{const m=seg.categoryMask,cls=m.getAsUint8Array();cropped.push({x0,y0,cw,ch,mw:m.width,mh:m.height,cls:Uint8Array.from(cls)});}finally{seg.close?.();}}finally{crop.width=crop.height=0;}
+     }}finally{task.close();task=null;}
     const splitPeople=(all,W,H,poses)=>{if(poses.length<2)return poses.map(()=>all);const s=Math.min(1,256/Math.max(W,H)),GW=Math.max(1,Math.round(W*s)),GH=Math.max(1,Math.round(H*s)),owner=new Uint8Array(GW*GH),aspect=W/H;for(let gy=0;gy<GH;gy++)for(let gx=0;gx<GW;gx++){const u=(gx+.5)/GW,v=(gy+.5)/GH;let best=0,bd=Infinity;for(let k=0;k<poses.length;k++)for(const q of poses[k]){if(!Number.isFinite(q?.x)||!Number.isFinite(q?.y))continue;const dx=(u-q.x)*aspect,dy=v-q.y,d=dx*dx+dy*dy;if(d<bd){bd=d;best=k;}}owner[gy*GW+gx]=best;}const masks=poses.map(()=>new Uint8Array(all.length));for(let y=0;y<H;y++){const row=Math.min(GH-1,Math.floor(y*GH/H))*GW;for(let x=0;x<W;x++){const i=y*W+x;if(all[i])masks[owner[row+Math.min(GW-1,Math.floor(x*GW/W))]][i]=all[i];}}return masks;};
     people=splitPeople(all,W,H,poses).map((data,i)=>({width:W,height:H,data,id:'person-'+i}));
+    if(cropped.some(Boolean)){const IW=image.width||W,IH=image.height||H,aspect=W/H,ownerOf=(u,v)=>{let best=0,bd=Infinity;for(let k=0;k<poses.length;k++)for(const q of poses[k]){if(!Number.isFinite(q?.x)||!Number.isFinite(q?.y))continue;const dx=(u-q.x)*aspect,dy=v-q.y,d=dx*dx+dy*dy;if(d<bd){bd=d;best=k;}}return best;};
+     if(poses.length<2&&people[0])people[0]={...people[0],data:people[0].data.slice()};
+     cropped.forEach((c,k)=>{if(!c||!people[k])return;const data=people[k].data,x0=Math.floor(c.x0*W/IW),x1=Math.ceil((c.x0+c.cw)*W/IW),y0=Math.floor(c.y0*H/IH),y1=Math.ceil((c.y0+c.ch)*H/IH);
+      for(let y=Math.max(0,y0);y<Math.min(H,y1);y++)for(let x=Math.max(0,x0);x<Math.min(W,x1);x++){const cx=((x+.5)*IW/W-c.x0)/c.cw,cy=((y+.5)*IH/H-c.y0)/c.ch;if(cx<0||cy<0||cx>=1||cy>=1)continue;if(!c.cls[Math.min(c.mh-1,Math.floor(cy*c.mh))*c.mw+Math.min(c.mw-1,Math.floor(cx*c.mw))])continue;if(poses.length>1&&ownerOf((x+.5)/W,(y+.5)/H)!==k)continue;data[y*W+x]=255;}});}
    }
    // Low-angle selfies can have clear faces but no detectable full-body pose.
    // Use each uncovered face as an independent interactive foreground seed.

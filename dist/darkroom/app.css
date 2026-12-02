@@ -334,3 +334,8 @@ body:is([data-editor-tool="background"],[data-editor-tool="people"],[data-editor
 
 /* One amplitude control for the selected ordinary color recipe. */
 .filter-strength{display:grid;grid-template-columns:auto minmax(90px,1fr) 42px;align-items:center;gap:10px;box-sizing:border-box;min-height:42px;margin:0;padding:0 14px;color:#e6d4aa;font-size:12px}.filter-strength input[type=range]{width:100%;min-width:0;min-height:32px;margin:0;accent-color:#e7c778}.filter-strength output{text-align:right;font-variant-numeric:tabular-nums;color:#f0d38b}.filter-strength.is-disabled{opacity:.55}
+
+/* v146: AI tìm người để xóa — số trên từng người và ô chọn trong bảng */
+.remove-people-pick{margin:0 0 14px}.remove-people-pick #removeFindPeople{width:100%;min-height:44px}.remove-people-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}.remove-people-chips .bbtn{flex:0 0 auto;min-height:36px;padding:6px 12px}.remove-people-chips .bbtn.on{background:#c8424f;border-color:#ffb3b9;color:#fff}
+.remove-people-badges{position:absolute;inset:0;pointer-events:none;z-index:2}.remove-person-badge{position:absolute;transform:translate(-50%,-115%);min-width:32px;height:32px;padding:0 8px;border-radius:16px;border:2px solid #ffd66e;background:#111214d9;color:#ffd66e;font:700 15px/28px var(--sans);text-align:center;pointer-events:auto;touch-action:none;box-shadow:0 2px 8px #0009;white-space:nowrap}.remove-person-badge.on{background:#c8424f;border-color:#fff;color:#fff}
+.remove-person-badge.inside{transform:translate(-50%,12%)}
