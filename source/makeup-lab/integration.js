@@ -65,6 +65,8 @@ if(rayDocumentMode){
  const originalShowPanel=showPanel;
  showPanel=function(name,options){const result=originalShowPanel(name,options);if(name==='makeup')rayAccessSection='makeup';else if(name==='layout'){if(!['ai','looks'].includes(rayAccessSection))rayAccessSection='looks';}else rayAccessSection='';raySyncAccess();return result;};
 }
+// v147: cỡ ảnh dùng để nhận diện mặt và tách da: như V5.90 (điện thoại 1050 px, máy tính 1440 px) và không quá giới hạn mặt nạ của tài liệu.
+function rayAnalysisSize(w,h){const W=Math.max(1,Number(w)||1),H=Math.max(1,Number(h)||1),cap=(typeof rayIsMobile==='function'?rayIsMobile():(globalThis.innerWidth||1024)<720)?1050:1440,k=Math.min(1,cap/Math.max(W,H),Math.sqrt(rayLabCodec.MAX_PIXELS/(W*H)));return[Math.max(1,Math.floor(W*k)),Math.max(1,Math.floor(H*k))];}
 function rayCapture(){
  if(!state.img)return null;
  if(rayDocumentMode&&rayEditingImage&&state.img!==rayEditingImage)throw new Error('Ảnh trong RAY đã đổi. Đóng Makeup rồi mở lại từ ảnh đang chỉnh.');

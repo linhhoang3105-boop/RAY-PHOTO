@@ -28,9 +28,17 @@ function createRayLabDocumentCodec({validateFace,makeCanvas}={}){
   const tab=typeof input.tab==='string'&&input.tab.length<40?input.tab:'finish',side=['both','left','right'].includes(input.side)?input.side:'both',finishRegion=typeof input.finishRegion==='string'&&input.finishRegion.length<40?input.finishRegion:'face';
   return {kind:KIND,version:VERSION,engine:'5.90',...(input.scope===undefined?{}:{scope:input.scope}),width:input.width,height:input.height,faces,selectedId:faces.some(f=>f.id===input.selectedId)?input.selectedId:faces[0]?.id??null,nextFaceId:Number.isInteger(input.nextFaceId)&&input.nextFaceId>0&&input.nextFaceId<1000000?input.nextFaceId:faces.length+1,master:input.master??100,tab,side,finishRegion,segmentation:masks(input.segmentation)};
  }
+ // v147: mặt nạ da đo theo cỡ khung Makeup (điện thoại tới 960×1280 từ v143, máy tính 1440 px) có thể vượt 1.048.576 điểm.
+ // Trước đây Xong / Lưu / Nhuộm tóc báo "mặt nạ quá lớn" và không gửi được. Nay thu nhỏ đều (giữ tỉ lệ) cho vừa: mặt nạ luôn
+ // được vẽ co giãn theo cỡ dựng, nên trang điểm gần như không đổi.
  function encodeMasks(seg){
-  if(!seg)return null;const{width,height}=seg;if(width*height>MAX_PIXELS)fail('mặt nạ quá lớn.');const out={width,height};
-  for(const key of MASK_KEYS){const c=seg[key];if(!c)continue;const d=c.getContext('2d').getImageData(0,0,width,height).data,a=new Uint8Array(width*height);for(let i=0;i<a.length;i++)a[i]=d[i*4+3];out[key]=a;}return masks(out);
+  if(!seg)return null;const W0=seg.width,H0=seg.height;if(!Number.isInteger(W0)||!Number.isInteger(H0)||W0<1||H0<1)fail('mặt nạ quá lớn.');
+  let width=W0,height=H0;if(width*height>MAX_PIXELS){const k=Math.sqrt(MAX_PIXELS/(W0*H0));width=Math.max(1,Math.floor(W0*k));height=Math.max(1,Math.floor(H0*k));while(width*height>MAX_PIXELS){if(width>=height)width--;else height--;}}
+  const scaled=width!==W0||height!==H0,make=typeof makeCanvas==='function'?makeCanvas:(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;},out={width,height};
+  for(const key of MASK_KEYS){const c=seg[key];if(!c)continue;let src=c;
+   if(scaled){src=make(width,height);const g=src.getContext('2d');g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(c,0,0,width,height);}
+   try{const d=src.getContext('2d').getImageData(0,0,width,height).data,a=new Uint8Array(width*height);for(let i=0;i<a.length;i++)a[i]=d[i*4+3];out[key]=a;}finally{if(scaled)src.width=src.height=0;}}
+  return masks(out);
  }
  function decodeMasks(value){
   const src=masks(value);if(!src)return null;if(typeof makeCanvas!=='function')fail('thiếu bộ dựng mặt nạ.');const out={width:src.width,height:src.height};

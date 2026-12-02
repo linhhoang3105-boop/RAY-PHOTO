@@ -1,12 +1,19 @@
 # RAY PHOTO — xưởng ảnh phim
 
-**Bản nguồn đầy đủ v146 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
+**Bản nguồn đầy đủ v147 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
 
 Website hiện tại: [RAY PHOTO](https://pho-cang-photobooth.linhhoang3105.chatgpt.site). Việc cập nhật website cần phát hành qua Sites như mô tả trong hướng dẫn GitHub.
 
 Bản tích hợp trình chỉnh ảnh RAY PHOTO và photobooth Linh Linh – Phố Cảng. Giao diện film tối/ấm, bốn khu Khám phá / Buồng ảnh / Photobooth / Album.
 
 **Trên GitHub Pages** (xuất bản thẳng từ nhánh `main`): app đầy đủ 90 màu ở https://linhhoang3105-boop.github.io/RAY-PHOTO/dist/ và **bản Gọn màu** (25 màu sắc nét, đậm đà) ở https://linhhoang3105-boop.github.io/RAY-PHOTO/gon-mau/. Link gốc https://linhhoang3105-boop.github.io/RAY-PHOTO/ vẫn là tệp `index.html` cũ ở gốc repo. Cả hai link tự cập nhật sau mỗi lần `main` thay đổi; chia sẻ mã màu cần backend riêng nên không có trên Pages. Website ChatGPT Sites vẫn xuất bản riêng.
+## Makeup: hết lỗi "mặt nạ quá lớn" khi bấm Xong / Lưu / Nhuộm tóc — v147
+
+- Từ v143 khung Makeup trên điện thoại nét theo màn hình (tới 1280 px), nên mặt nạ da vượt giới hạn 1.048.576 điểm của tài liệu. Bấm Xong, Lưu hay Nhuộm tóc báo "Makeup Lab: mặt nạ quá lớn." và không lưu được.
+- Nay mặt nạ quá cỡ được thu nhỏ đều cho vừa. Nhận diện mặt và tách da chạy ở cỡ như V5.90 (1050 px trên điện thoại), nên cũng nhẹ hơn.
+
+[Chi tiết v147](docs/qa/makeup-mask-v147.md).
+
 ## Xóa người: AI khoanh sẵn, bạn chạm chọn người — v146
 
 - **AI tìm người để xóa** (đầu tab Xóa người): AI khoanh từng người trong ảnh, viền vàng và đánh số 1, 2, 3…

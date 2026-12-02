@@ -2,7 +2,9 @@
 
 Repo đích: https://github.com/linhhoang3105-boop/RAY-PHOTO
 
-**Bản hiện hành: v146.** Xóa người chọn theo người: `remove-selection-core.js` `listPeople`/`personAt`/`chosenPeople`/`choosePeople`; `remove-editor.js` khối `remove-people-pick` (nút `removeFindPeople`, ô `removePeopleChips`, số `.remove-person-badge`, viền vàng trên lớp vùng chọn, chế độ `pick-people`, `findPeople`/`pickPeople`/`togglePerson`, danh sách tự bỏ khi đổi ảnh/lớp/bản vá); `remove-ai.js` tách lại từng tư thế trên khung cắt (người nhỏ trong khung). Xem [pick-people-v146.md](qa/pick-people-v146.md).
+**Bản hiện hành: v147.** Makeup gửi được tài liệu với ảnh dọc / màn lớn: `source/makeup-lab/document-codec.js` `encodeMasks` thu nhỏ đều mặt nạ quá 1.048.576 điểm (trước báo "mặt nạ quá lớn" ở Xong/Lưu/Nhuộm tóc); `lab.js` `detectFaces` dùng `rayAnalysisSize` (`integration.js`: 1050 px điện thoại / 1440 px máy tính, ≤ giới hạn mặt nạ) cho nhận diện và tách da. Xem [makeup-mask-v147.md](qa/makeup-mask-v147.md).
+
+**Bản trước: v146.** Xóa người chọn theo người: `remove-selection-core.js` `listPeople`/`personAt`/`chosenPeople`/`choosePeople`; `remove-editor.js` khối `remove-people-pick` (nút `removeFindPeople`, ô `removePeopleChips`, số `.remove-person-badge`, viền vàng trên lớp vùng chọn, chế độ `pick-people`, `findPeople`/`pickPeople`/`togglePerson`, danh sách tự bỏ khi đổi ảnh/lớp/bản vá); `remove-ai.js` tách lại từng tư thế trên khung cắt (người nhỏ trong khung). Xem [pick-people-v146.md](qa/pick-people-v146.md).
 
 **Bản trước: v145.** Makeup Lab không còn vỡ/nhảy khi chạm vào ảnh: `source/makeup-lab/preview.js` `scheduleRender` chỉ dựng khung nhẹ khi `state.sliderDrag` (như V5.90); chạm/vẽ/kéo trên ảnh, Cận mặt, đổi công cụ dựng thẳng ở độ nét đầy đủ; `policy` khi phóng dựng đúng khung phóng (2048/3072), khung nhẹ khi phóng = 420 × mức phóng (tối đa 4). Xem [makeup-touch-v145.md](qa/makeup-touch-v145.md).
 

@@ -914,7 +914,8 @@ async function detectFaces(){
  if(!state.aiEnabled){setStatus('Bật AI nhận diện trong bước 01 để quét ảnh.');return;}
  if(!state.img||state.busy||state.loading)return;const scan=++detectScanToken,generation=imageLoadGeneration;state.busy=true;updateActions();setStatus('Đang quét nhiều khuôn mặt và kiểm tra mask…');const original=state.img;
  try{
-  const analysis=newCanvas(state.previewW,state.previewH);analysis.getContext('2d').drawImage(original,0,0,analysis.width,analysis.height);
+  // RAY v147: nhận diện và tách da ở cỡ như V5.90 (điện thoại 1050 px, máy tính 1440 px, ≤ 1.048.576 điểm), không theo khung xem đã nâng lên 1280 / 2048 px khi phóng.
+  const analysisSize=rayAnalysisSize(state.previewW,state.previewH),analysis=newCanvas(analysisSize[0],analysisSize[1]);analysis.getContext('2d').drawImage(original,0,0,analysis.width,analysis.height);
   const mock=location.hostname==='localhost'&&new URLSearchParams(location.search).get('test')==='1'&&window.__RAY_MAKEUP_TEST__;
   const valid=await collectFaceLandmarks(original,analysis,mock,generation,scan);if(!recognitionCurrent(original,generation,scan))return;
   const old=state.faces,used=new Set(),ordered=valid.sort((a,b)=>{const A=faceBounds(a.lm),B=faceBounds(b.lm);return A.l-B.l||A.t-B.t;}),next=[];

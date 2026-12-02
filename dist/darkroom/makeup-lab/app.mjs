@@ -914,7 +914,8 @@ async function detectFaces(){
  if(!state.aiEnabled){setStatus('Bật AI nhận diện trong bước 01 để quét ảnh.');return;}
  if(!state.img||state.busy||state.loading)return;const scan=++detectScanToken,generation=imageLoadGeneration;state.busy=true;updateActions();setStatus('Đang quét nhiều khuôn mặt và kiểm tra mask…');const original=state.img;
  try{
-  const analysis=newCanvas(state.previewW,state.previewH);analysis.getContext('2d').drawImage(original,0,0,analysis.width,analysis.height);
+  // RAY v147: nhận diện và tách da ở cỡ như V5.90 (điện thoại 1050 px, máy tính 1440 px, ≤ 1.048.576 điểm), không theo khung xem đã nâng lên 1280 / 2048 px khi phóng.
+  const analysisSize=rayAnalysisSize(state.previewW,state.previewH),analysis=newCanvas(analysisSize[0],analysisSize[1]);analysis.getContext('2d').drawImage(original,0,0,analysis.width,analysis.height);
   const mock=location.hostname==='localhost'&&new URLSearchParams(location.search).get('test')==='1'&&window.__RAY_MAKEUP_TEST__;
   const valid=await collectFaceLandmarks(original,analysis,mock,generation,scan);if(!recognitionCurrent(original,generation,scan))return;
   const old=state.faces,used=new Set(),ordered=valid.sort((a,b)=>{const A=faceBounds(a.lm),B=faceBounds(b.lm);return A.l-B.l||A.t-B.t;}),next=[];
@@ -8251,9 +8252,17 @@ function createRayLabDocumentCodec({validateFace,makeCanvas}={}){
   const tab=typeof input.tab==='string'&&input.tab.length<40?input.tab:'finish',side=['both','left','right'].includes(input.side)?input.side:'both',finishRegion=typeof input.finishRegion==='string'&&input.finishRegion.length<40?input.finishRegion:'face';
   return {kind:KIND,version:VERSION,engine:'5.90',...(input.scope===undefined?{}:{scope:input.scope}),width:input.width,height:input.height,faces,selectedId:faces.some(f=>f.id===input.selectedId)?input.selectedId:faces[0]?.id??null,nextFaceId:Number.isInteger(input.nextFaceId)&&input.nextFaceId>0&&input.nextFaceId<1000000?input.nextFaceId:faces.length+1,master:input.master??100,tab,side,finishRegion,segmentation:masks(input.segmentation)};
  }
+ // v147: mặt nạ da đo theo cỡ khung Makeup (điện thoại tới 960×1280 từ v143, máy tính 1440 px) có thể vượt 1.048.576 điểm.
+ // Trước đây Xong / Lưu / Nhuộm tóc báo "mặt nạ quá lớn" và không gửi được. Nay thu nhỏ đều (giữ tỉ lệ) cho vừa: mặt nạ luôn
+ // được vẽ co giãn theo cỡ dựng, nên trang điểm gần như không đổi.
  function encodeMasks(seg){
-  if(!seg)return null;const{width,height}=seg;if(width*height>MAX_PIXELS)fail('mặt nạ quá lớn.');const out={width,height};
-  for(const key of MASK_KEYS){const c=seg[key];if(!c)continue;const d=c.getContext('2d').getImageData(0,0,width,height).data,a=new Uint8Array(width*height);for(let i=0;i<a.length;i++)a[i]=d[i*4+3];out[key]=a;}return masks(out);
+  if(!seg)return null;const W0=seg.width,H0=seg.height;if(!Number.isInteger(W0)||!Number.isInteger(H0)||W0<1||H0<1)fail('mặt nạ quá lớn.');
+  let width=W0,height=H0;if(width*height>MAX_PIXELS){const k=Math.sqrt(MAX_PIXELS/(W0*H0));width=Math.max(1,Math.floor(W0*k));height=Math.max(1,Math.floor(H0*k));while(width*height>MAX_PIXELS){if(width>=height)width--;else height--;}}
+  const scaled=width!==W0||height!==H0,make=typeof makeCanvas==='function'?makeCanvas:(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;},out={width,height};
+  for(const key of MASK_KEYS){const c=seg[key];if(!c)continue;let src=c;
+   if(scaled){src=make(width,height);const g=src.getContext('2d');g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(c,0,0,width,height);}
+   try{const d=src.getContext('2d').getImageData(0,0,width,height).data,a=new Uint8Array(width*height);for(let i=0;i<a.length;i++)a[i]=d[i*4+3];out[key]=a;}finally{if(scaled)src.width=src.height=0;}}
+  return masks(out);
  }
  function decodeMasks(value){
   const src=masks(value);if(!src)return null;if(typeof makeCanvas!=='function')fail('thiếu bộ dựng mặt nạ.');const out={width:src.width,height:src.height};
@@ -8344,6 +8353,8 @@ if(rayDocumentMode){
  const originalShowPanel=showPanel;
  showPanel=function(name,options){const result=originalShowPanel(name,options);if(name==='makeup')rayAccessSection='makeup';else if(name==='layout'){if(!['ai','looks'].includes(rayAccessSection))rayAccessSection='looks';}else rayAccessSection='';raySyncAccess();return result;};
 }
+// v147: cỡ ảnh dùng để nhận diện mặt và tách da: như V5.90 (điện thoại 1050 px, máy tính 1440 px) và không quá giới hạn mặt nạ của tài liệu.
+function rayAnalysisSize(w,h){const W=Math.max(1,Number(w)||1),H=Math.max(1,Number(h)||1),cap=(typeof rayIsMobile==='function'?rayIsMobile():(globalThis.innerWidth||1024)<720)?1050:1440,k=Math.min(1,cap/Math.max(W,H),Math.sqrt(rayLabCodec.MAX_PIXELS/(W*H)));return[Math.max(1,Math.floor(W*k)),Math.max(1,Math.floor(H*k))];}
 function rayCapture(){
  if(!state.img)return null;
  if(rayDocumentMode&&rayEditingImage&&state.img!==rayEditingImage)throw new Error('Ảnh trong RAY đã đổi. Đóng Makeup rồi mở lại từ ảnh đang chỉnh.');
