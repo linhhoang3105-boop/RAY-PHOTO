@@ -7,7 +7,7 @@
  if(!Core||!rolls||!window.RayFilmLook)return;
  const host=window.parent!==window?window.parent.BuongToiHost:null,PRESET_ID='anh-mau',NAME='Màu ảnh mẫu';
  const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!=null)node.textContent=text;return node;};
- const toast=(message,error=false)=>{if(host?.toast)host.toast(message,error);else{const n=el('div','my-creative-notice'+(error?' error':''),message);n.setAttribute('role','status');document.body.append(n);setTimeout(()=>n.remove(),6000);}};
+ const toast=(message,error=false)=>{if(host?.toast)host.toast(message,error);else{document.querySelectorAll('.my-creative-notice[data-match]').forEach(n=>n.remove());const n=el('div','my-creative-notice'+(error?' error':''),message);n.dataset.match='1';n.setAttribute('role','status');document.body.append(n);setTimeout(()=>n.remove(),6000);}};
  const busy=()=>!source||!preview||BEAUTY.busy||BODY_AI.busy||window.RayRemove?.busy||window.RayCompose?.busy||window.RayAIComposer?.busy||document.body.classList.contains('ray-video-mode');
 
  /* ---------- Ô trên dải bộ lọc ---------- */
@@ -16,7 +16,9 @@
  add.setAttribute('aria-label','Bắt màu từ một ảnh mẫu bất kỳ');add.title='Chọn ảnh mẫu (ảnh chụp, ảnh lưu từ mạng xã hội, ảnh chụp màn hình). RAY đo màu ngay trên máy.';
  const current=el('button','my-colors-entry my-saved-effect match-current');current.type='button';current.hidden=true;
  const currentImage=el('img');currentImage.alt='';const currentName=el('span','my-effect-name',NAME);current.append(currentImage,currentName);
- items.append(add,current);group.append(el('div','rollhead','Ảnh mẫu'),items);rolls.prepend(group);
+ // v150: ô đổi hướng ánh sáng chép từ ảnh mẫu (mở bộ chỉnh Nắng: kéo chấm sáng, đổi cỡ, xoay).
+ const lightTile=el('button','my-colors-entry match-light-entry','☀\nĐổi ánh sáng');lightTile.type='button';lightTile.hidden=true;lightTile.setAttribute('aria-label','Đổi hướng và cỡ ánh sáng chép từ ảnh mẫu');lightTile.title='Mở bộ chỉnh Nắng: kéo chấm sáng trên ảnh để đổi hướng nắng chiếu tới.';
+ items.append(add,current,lightTile);group.append(el('div','rollhead','Ảnh mẫu'),items);rolls.prepend(group);
  // Nhóm màu (Trầm & sâu, …) chỉ hiện bộ lọc của nhóm đó; ô ảnh mẫu thuộc "Tất cả".
  document.querySelector('.preset-groups')?.addEventListener('click',e=>{const b=e.target.closest('button');if(b)group.hidden=b.textContent.trim()!=='Tất cả';});
 
@@ -26,6 +28,7 @@
  function syncTile(){
   // Nhãn bộ lọc đang chọn: sau hoàn tác/mở nháp, dải bộ lọc chỉ biết "Tùy chỉnh"; đặt lại sau khi nó cập nhật.
   if(active())queueMicrotask(()=>{const tag=document.getElementById('activePreset');if(tag&&active()&&!document.querySelector('.roll.on'))tag.textContent=NAME;});
+  lightTile.hidden=!(active()&&Number(P.nang)>.001);
   current.hidden=!last;if(!last)return;
   if(currentImage.src!==last.thumb)currentImage.src=last.thumb;current.title=NAME+(last.description.length?' · '+last.description.join(' · '):'');
   current.setAttribute('aria-pressed',String(active()&&Core.id(P.rayMatchLook)===Core.id(last.value)));
@@ -47,12 +50,17 @@
  function syncModes(){for(const b of modes.querySelectorAll('button'))b.setAttribute('aria-checked',String(b.dataset.mode===mode));modeHint.textContent=MODES.find(m=>m[0]===mode)[2];}
  for(const [id,label] of MODES){const b=el('button','match-mode',label);b.type='button';b.dataset.mode=id;b.setAttribute('role','radio');b.onclick=()=>{mode=id;try{localStorage.setItem('ray-match-mode',id);}catch{}syncModes();};modes.append(b);}
  syncModes();
+ // v150: chép cả ánh sáng (nắng, ngược sáng) của ảnh mẫu thành lớp Nắng kéo được.
+ const lightRow=el('label','match-light'),lightCheck=el('input'),lightText=el('span',null,'Chép cả ánh sáng của ảnh mẫu (thành lớp Nắng, kéo đổi hướng được)'),lightHint=el('p','match-mode-hint match-light-hint');
+ lightCheck.type='checkbox';lightCheck.id='matchLight';lightCheck.checked=true;try{lightCheck.checked=localStorage.getItem('ray-match-light')!=='off';}catch{}
+ lightCheck.onchange=()=>{try{localStorage.setItem('ray-match-light',lightCheck.checked?'on':'off');}catch{}};lightRow.append(lightCheck,lightText);
  const status=el('p','my-status'),actions=el('div','match-actions');
  const apply=el('button','my-action my-gold','Bắt màu'),other=el('button','my-action','Chọn ảnh khác'),whole=el('button','my-action my-quiet','Lấy cả ảnh');
  for(const b of [apply,other,whole])b.type='button';actions.append(apply,other,whole);
- dialog.append(head,hint,frame,el('p','match-mode-label','Mức giống'),modes,modeHint,status,actions);document.body.append(dialog);
+ dialog.append(head,hint,frame,el('p','match-mode-label','Mức giống'),modes,modeHint,lightRow,lightHint,status,actions);document.body.append(dialog);
  let reference=null,crop={x:0,y:0,w:1,h:1};
  const show=()=>{Object.assign(box.style,{left:crop.x*100+'%',top:crop.y*100+'%',width:crop.w*100+'%',height:crop.h*100+'%'});};
+ function syncLightHint(){if(!reference)return;let light=null;try{light=Core.measureLight(reference.data,reference.width,reference.height,crop);}catch{}lightHint.textContent=light?.found?'Thấy: '+Core.describeLight(light)+'.':'Ảnh mẫu không có nguồn sáng rõ (nắng, ngược sáng): chỉ chép màu.';}
  function setCrop(next){const min=.08,x=Math.max(0,Math.min(1-min,next.x)),y=Math.max(0,Math.min(1-min,next.y));crop={x,y,w:Math.max(min,Math.min(1-x,next.w)),h:Math.max(min,Math.min(1-y,next.h))};show();}
  // Kéo trong khung để dời, kéo góc để đổi cỡ.
  let drag=null;
@@ -60,7 +68,7 @@
  box.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;const dx=(e.clientX-drag.x)/drag.W,dy=(e.clientY-drag.y)/drag.H,s=drag.start;
   if(!drag.corner){setCrop({x:Math.max(0,Math.min(1-s.w,s.x+dx)),y:Math.max(0,Math.min(1-s.h,s.y+dy)),w:s.w,h:s.h});return;}
   let x0=s.x,y0=s.y,x1=s.x+s.w,y1=s.y+s.h;if(drag.corner.includes('w'))x0=Math.min(x1-.08,Math.max(0,s.x+dx));else x1=Math.max(x0+.08,Math.min(1,x1+dx));if(drag.corner.includes('n'))y0=Math.min(y1-.08,Math.max(0,s.y+dy));else y1=Math.max(y0+.08,Math.min(1,y1+dy));setCrop({x:x0,y:y0,w:x1-x0,h:y1-y0});});
- const end=e=>{if(drag&&e.pointerId===drag.id)drag=null;};box.addEventListener('pointerup',end);box.addEventListener('pointercancel',end);
+ const end=e=>{if(drag&&e.pointerId===drag.id){drag=null;syncLightHint();}};box.addEventListener('pointerup',end);box.addEventListener('pointercancel',end);
 
  async function readImage(blob){
   // Ảnh mẫu thu về tối đa 1200 px: đủ để đo màu, nhẹ cho điện thoại.
@@ -73,14 +81,14 @@
   reference=ref;canvas.width=ref.width;canvas.height=ref.height;canvas.getContext('2d').drawImage(ref.canvas,0,0);
   // Ảnh chụp màn hình dọc rất cao: khung vừa chiều cao màn hình, giữ đúng tỉ lệ.
   frame.style.aspectRatio=ref.width+' / '+ref.height;frame.style.width='min(100%, calc(40dvh * '+(ref.width/ref.height).toFixed(4)+'))';
-  const found=Core.detectPhoto(ref.data,ref.width,ref.height);setCrop(found);
+  const found=Core.detectPhoto(ref.data,ref.width,ref.height);setCrop(found);syncLightHint();
   status.textContent=found.found?'Đã tự bỏ chữ và nút của app.':'';status.classList.remove('error');
   apply.disabled=false;if(!dialog.open)dialog.showModal();
  }
  add.onclick=()=>{if(busy()){toast('Mở một ảnh để bắt màu từ ảnh mẫu.',true);return;}file.value='';file.click();};
  file.onchange=async()=>{const chosen=file.files?.[0];if(!chosen)return;try{open(await readImage(chosen));}catch(e){toast(e.message||'Chưa đọc được ảnh mẫu.',true);}};
  other.onclick=()=>{file.value='';file.click();};
- whole.onclick=()=>setCrop({x:0,y:0,w:1,h:1});
+ whole.onclick=()=>{setCrop({x:0,y:0,w:1,h:1});syncLightHint();};
  close.onclick=()=>dialog.close();
  dialog.addEventListener('close',()=>{reference=null;canvas.width=canvas.height=1;});
 
@@ -98,15 +106,18 @@
  }
  function thumbOf(ref,box){const c=el('canvas');c.width=156;c.height=114;const g=c.getContext('2d'),sx=box.x*ref.width,sy=box.y*ref.height,sw=box.w*ref.width,sh=box.h*ref.height,s=Math.max(c.width/sw,c.height/sh),w=c.width/s,h=c.height/s;g.drawImage(ref.canvas,sx+(sw-w)/2,sy+(sh-h)/2,w,h,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.82);}
 
- function choose(value){
+ function choose(value,light=null){
   // Như chọn một bộ lọc: đưa bộ lọc về Gốc rồi bật màu ảnh mẫu; giữ khung ảnh, chỉnh sáng tối và các lớp đã áp.
   const frameName=P.frame;Object.assign(P,gocValues(),{rayMatch:1,rayMatchLook:value.slice(),rayBasePreset:PRESET_ID,frame:frameName});
+  // v150: ánh sáng của ảnh mẫu → lớp Nắng ở đúng hướng (chế độ tự kéo, nên kéo chấm sáng là đổi hướng ngay).
+  if(light){const {x,y,...p}=light;Object.assign(P,p);NK.x=x;NK.y=y;}
   document.querySelectorAll('.roll').forEach(b=>b.classList.remove('on'));
  }
- function applyValue(value,label){
+ function applyValue(value,label,light=null){
   window.RaySession?.showResult?.(false);window.RaySession?.record('Trước khi bắt màu ảnh mẫu');
-  const pick=()=>choose(value);
-  if(window.RayFilterStrength)window.RayFilterStrength.selectPreset({id:PRESET_ID,name:NAME,p:{rayMatch:1}},pick);else pick();
+  const pick=()=>choose(value,light);
+  // Cường độ tổng co/giãn cả màu và nắng chép từ ảnh mẫu.
+  if(window.RayFilterStrength)window.RayFilterStrength.selectPreset({id:PRESET_ID,name:NAME,p:light?{rayMatch:1,nang:light.nang}:{rayMatch:1}},pick);else pick();
   syncControls();queue();window.RaySession?.record(label);
   queueMicrotask(()=>{const tag=document.getElementById('activePreset');if(tag)tag.textContent=NAME;syncTile();});
  }
@@ -114,14 +125,22 @@
   if(!reference)return;if(busy()){status.textContent='Mở một ảnh để bắt màu.';status.classList.add('error');return;}
   apply.disabled=true;status.classList.remove('error');status.textContent='Đang đo màu ảnh mẫu…';
   setTimeout(()=>{try{
-   const result=Core.match(reference,photoPixels(),{crop,mode});
-   last={value:result.value,description:result.description,thumb:thumbOf(reference,crop),mode};
-   applyValue(result.value,'Bắt màu ảnh mẫu');dialog.close();
-   toast('Đã bắt màu ('+MODES.find(m=>m[0]===mode)[1]+')'+(result.description.length?': '+result.description.slice(0,3).join(' · '):'')+'.');
+   const result=Core.match(reference,photoPixels(),{crop,mode}),light=lightCheck.checked?Core.lightParams(result.light):null;
+   last={value:result.value,description:result.description,thumb:thumbOf(reference,crop),mode,light};
+   applyValue(result.value,'Bắt màu ảnh mẫu',light);dialog.close();
+   toast('Đã bắt màu ('+MODES.find(m=>m[0]===mode)[1]+')'+(result.description.length?': '+result.description.slice(0,3).join(' · '):'')+'.'+(light?' Đã chép cả ánh sáng: '+result.lightText+'. Bấm ☀ Đổi ánh sáng để kéo đổi hướng.':''));
   }catch(e){status.textContent=e.message||'Chưa bắt được màu từ ảnh này.';status.classList.add('error');apply.disabled=false;}},30);
  };
- current.onclick=()=>{if(!last||busy())return;applyValue(last.value,'Dùng lại màu ảnh mẫu');};
+ current.onclick=()=>{if(!last||busy())return;applyValue(last.value,'Dùng lại màu ảnh mẫu',last.light);};
+ // Mở bộ chỉnh Nắng với tay chỉnh hiện trên ảnh: chạm/kéo chấm sáng để đổi hướng, kéo viền để đổi cỡ, xoay.
+ function editLight(){
+  if(busy()||!(Number(P.nang)>.001))return;
+  P.nangManual=true;P.lightGuide=true;window.RayControls?.openSection?.('Nắng');
+  syncControls();try{syncNangHandle?.();}catch{}queue();
+  toast('Kéo chấm sáng trên ảnh để đổi hướng nắng chiếu tới; kéo tay chỉnh để đổi cỡ, độ dẹt hoặc xoay. Cường độ nắng ở thanh "Cường độ nắng".');
+ }
+ lightTile.onclick=editLight;
  // Hoàn tác, mở nháp, đổi bộ lọc: ô ảnh mẫu theo đúng trạng thái.
  const originalSync=syncControls;syncControls=function(...args){const result=originalSync.apply(this,args);syncTile();return result;};
- window.RayColorMatch={open:()=>add.click(),applyValue,get last(){return last;},active};
+ window.RayColorMatch={open:()=>add.click(),applyValue,editLight,get last(){return last;},active};
 })();

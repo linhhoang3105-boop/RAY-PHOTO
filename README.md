@@ -1,12 +1,20 @@
 # RAY PHOTO — xưởng ảnh phim
 
-**Bản nguồn đầy đủ v149 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
+**Bản nguồn đầy đủ v150 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
 
 Website hiện tại: [RAY PHOTO](https://pho-cang-photobooth.linhhoang3105.chatgpt.site). Việc cập nhật website cần phát hành qua Sites như mô tả trong hướng dẫn GitHub.
 
 Bản tích hợp trình chỉnh ảnh RAY PHOTO và photobooth Linh Linh – Phố Cảng. Giao diện film tối/ấm, bốn khu Khám phá / Buồng ảnh / Photobooth / Album.
 
 **Trên GitHub Pages** (xuất bản thẳng từ nhánh `main`): app đầy đủ 90 màu ở https://linhhoang3105-boop.github.io/RAY-PHOTO/dist/ và **bản Gọn màu** (25 màu sắc nét, đậm đà) ở https://linhhoang3105-boop.github.io/RAY-PHOTO/gon-mau/. Link gốc https://linhhoang3105-boop.github.io/RAY-PHOTO/ vẫn là tệp `index.html` cũ ở gốc repo. Cả hai link tự cập nhật sau mỗi lần `main` thay đổi; chia sẻ mã màu cần backend riêng nên không có trên Pages. Website ChatGPT Sites vẫn xuất bản riêng.
+## Bắt màu ảnh mẫu chép cả ánh sáng, kéo đổi hướng như Nắng — v150
+
+- Hộp Bắt màu có ô **Chép cả ánh sáng của ảnh mẫu**. RAY tìm nguồn sáng của ảnh mẫu (nắng xiên, ngược sáng), đo hướng, độ tỏa, màu ánh sáng, rồi thêm lớp **Nắng** đúng hướng đó.
+- Ô **☀ Đổi ánh sáng** mở bộ chỉnh Nắng: chạm/kéo chấm sáng để đổi hướng nắng chiếu tới, kéo tay chỉnh để đổi cỡ, độ dẹt, xoay.
+- Ảnh mẫu chỉ có trời sáng đều (không có nguồn sáng rõ) thì chỉ chép màu.
+
+[Chi tiết v150](docs/qa/match-light-v150.md).
+
 ## Xóa người: bớt lỗi "Thiết bị chưa đủ bộ nhớ" trên iPhone — v149
 
 - AI tái tạo nền cần khoảng 460 MB khi chạy. Trước đây trang còn giữ bản ảnh đầy đủ đã vá và bước bù chi tiết dùng hàng trăm MB tạm, nên sau vài lần xóa iPhone báo thiếu bộ nhớ.

@@ -146,3 +146,29 @@ test('older 82-number recipes still load, save and render exactly as before',asy
  const target=scene(120,90);assert.deepEqual(apply(target,v1).data,apply(target,ones).data,'a v1 recipe renders like a v2 recipe whose gates are all open');
  const R=await rules();assert.deepEqual(R.matchLook(v1),v1);assert.deepEqual(R.matchLook(r.value),r.value);assert.throws(()=>R.matchLook([2,...v1.slice(1)]),/ảnh mẫu/);
 });
+
+/* v150: "Copy cả hiệu ứng ánh sáng của ảnh, cho phép thay đổi ánh sáng chiếu đến khi ấn nút (như hiệu ứng nắng)."
+   Đo nguồn sáng của ảnh mẫu → lớp Nắng (vị trí tự kéo) của RAY. */
+function lit(W,H,{sun=null,warm=0,sky=false,ground=false}={}){
+ const data=new Uint8ClampedArray(W*H*4);
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){const v=y/H,u=x/W,n=(rnd()-.5)*8;let base=sky&&v<.45?200:70+30*Math.sin(u*9)*Math.cos(v*7);if(ground&&v>.75&&u>.6)base=225;
+  let g=0;if(sun){const d=Math.hypot(u-sun[0],(v-sun[1])*H/W);g=180*Math.exp(-((d/.22)**2));}
+  const c=[base+g+warm*g/180*30,base+g+warm*g/180*8,base+g-warm*g/180*40].map(k=>k+n);data.set([...c.map(k=>Math.max(0,Math.min(255,Math.round(k)))),255],(y*W+x)*4);}
+ return{data,width:W,height:H};
+}
+test('a reference with a sun glow gives an adjustable light layer at the right place, colour and spread',()=>{
+ const r=lit(240,180,{sun:[.18,.12],warm:1}),l=Core.measureLight(r.data,r.width,r.height);
+ assert.equal(l.found,true);assert.ok(l.x<.35&&l.y<.35,'light from the top left: '+l.x.toFixed(2)+','+l.y.toFixed(2));
+ const p=Core.lightParams(l);assert.equal(p.nangManual,true);assert.ok(p.nang>.1&&p.nang<=.45,'strength '+p.nang);assert.ok(p.nangSat>1,'warm sun → saturated warm light '+p.nangSat);assert.ok(p.nangSize>=.22&&p.nangSize<=1.1);
+ assert.match(Core.describeLight(l),/Nắng ấm từ trên trái/);
+ const white=Core.lightParams(Core.measureLight(lit(240,180,{sun:[.8,.1],warm:-.3}).data,240,180));assert.ok(white&&white.x>.6&&white.nangSat<.6,'neutral light stays white-ish: '+JSON.stringify(white));
+ assert.ok(Core.lightParams(l,{strength:.5}).nang<p.nang,'strength scales the light');
+});
+test('a plain bright sky, an evenly lit scene or a sunlit pavement is not mistaken for a light source',()=>{
+ for(const [name,img] of [['bright sky',lit(240,180,{sky:true})],['flat',lit(240,180)],['sunlit ground',lit(240,180,{ground:true})]]){
+  const l=Core.measureLight(img.data,img.width,img.height);assert.equal(l.found,false,name+': '+JSON.stringify(l));assert.equal(Core.lightParams(l),null);assert.equal(Core.describeLight(l),'');
+ }
+ assert.equal(Core.measureLight(new Uint8ClampedArray(16),2,2),null);
+ // Bắt màu trọn gói trả kèm ánh sáng đo được và mô tả.
+ const m=Core.match(lit(200,150,{sun:[.2,.1],warm:1}),scene(200,150));assert.equal(m.light.found,true);assert.match(m.lightText,/từ trên trái/);
+});

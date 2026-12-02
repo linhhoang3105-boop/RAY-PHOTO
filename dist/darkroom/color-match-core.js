@@ -236,13 +236,58 @@
   return out.slice(0,6);
  }
 
+ /* ---------- 6. Ánh sáng của ảnh mẫu (v150) ----------
+    Tìm nguồn sáng của ảnh mẫu (nắng xiên, ngược sáng, hoàng hôn): trên trường độ sáng làm mờ mạnh, đỉnh sáng có tỏa tròn
+    và nổi hơn hẳn phần còn lại của cùng mép ảnh (trời sáng đều khắp mép trên không phải nguồn sáng). Trả về vị trí (0–1,
+    có thể ở sát mép), độ tỏa, cường độ và màu ánh sáng; app dựng thành lớp Nắng để người dùng kéo đổi hướng. */
+ function measureLight(data,W,H,crop={x:0,y:0,w:1,h:1}){
+  const x0=Math.max(0,Math.floor(crop.x*W)),y0=Math.max(0,Math.floor(crop.y*H)),x1=Math.min(W,Math.ceil((crop.x+crop.w)*W)),y1=Math.min(H,Math.ceil((crop.y+crop.h)*H)),cw=x1-x0,ch=y1-y0;
+  if(cw<8||ch<8)return null;
+  const G=40,gw=cw>=ch?G:Math.max(8,Math.round(G*cw/ch)),gh=ch>=cw?G:Math.max(8,Math.round(G*ch/cw)),N=gw*gh,L=new Float32Array(N),A=new Float32Array(N),B=new Float32Array(N),cnt=new Float32Array(N);
+  const step=Math.max(1,Math.round(Math.sqrt(cw*ch/60000)));
+  for(let y=y0;y<y1;y+=step)for(let x=x0;x<x1;x+=step){const i=(y*W+x)*4;if(data[i+3]<128)continue;const o=oklab(data[i],data[i+1],data[i+2]),g=Math.min(gh-1,Math.floor((y-y0)/ch*gh))*gw+Math.min(gw-1,Math.floor((x-x0)/cw*gw));L[g]+=o[0];A[g]+=o[1];B[g]+=o[2];cnt[g]++;}
+  for(let i=0;i<N;i++)if(cnt[i]){L[i]/=cnt[i];A[i]/=cnt[i];B[i]/=cnt[i];}
+  // Trường sáng tỏa: làm mờ hộp hai lần (bán kính ~1/8 cạnh dài).
+  const blur=(src,r)=>{const tmp=new Float32Array(N),out=new Float32Array(N);for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){let s=0,n=0;for(let k=Math.max(0,x-r);k<=Math.min(gw-1,x+r);k++){s+=src[y*gw+k];n++;}tmp[y*gw+x]=s/n;}for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){let s=0,n=0;for(let k=Math.max(0,y-r);k<=Math.min(gh-1,y+r);k++){s+=tmp[k*gw+x];n++;}out[y*gw+x]=s/n;}return out;};
+  const r=Math.max(2,Math.round(Math.max(gw,gh)/8)),S=blur(blur(L,r),r),sorted=Float32Array.from(S).sort(),q=p=>sorted[Math.min(N-1,Math.floor(p*N))];
+  let peak=0;for(let i=1;i<N;i++)if(S[i]>S[peak])peak=i;
+  const px=peak%gw,py=(peak-px)/gw,D=Math.max(gw,gh),dist=(x,y)=>Math.hypot(x-px,y-py)/D;
+  // Mặt cắt theo khoảng cách tới đỉnh sáng.
+  const ring=(a,b)=>{let s=0,n=0;for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){const d=dist(x,y);if(d>=a&&d<b){s+=S[y*gw+x];n++;}}return n?s/n:null;};
+  const near=ring(0,.1)??S[peak],far=ring(.5,.9)??q(.3),amp=near-far;
+  // Nguồn sáng thật thì nổi hơn hẳn phần mép ảnh cùng phía ở xa nó (trời sáng đều khắp mép trên không phải nguồn sáng).
+  const edgeSide=[];const edge=px<=1||px>=gw-2||py<=1||py>=gh-2;
+  for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){const onSame=(py<=1&&y<=1)||(py>=gh-2&&y>=gh-2)||(px<=1&&x<=1)||(px>=gw-2&&x>=gw-2)||(!edge&&dist(x,y)>=.3&&dist(x,y)<.5);if(onSame&&dist(x,y)>=.35)edgeSide.push(S[y*gw+x]);}
+  edgeSide.sort((p,q)=>p-q);const side=edgeSide.length?edgeSide[Math.floor(edgeSide.length*.5)]:far,point=S[peak]-side;
+  // Độ tỏa: trên trường sáng ít mờ (bán kính ~1/20 cạnh dài), nơi độ nổi quanh nguồn sáng còn một nửa.
+  const S2=blur(blur(L,Math.max(1,Math.round(D/20))),1),ring2=(a,b)=>{let s=0,n=0;for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){const d=dist(x,y);if(d>=a&&d<b){s+=S2[y*gw+x];n++;}}return n?s/n:null;},core=ring2(0,.04)??S2[peak];
+  let half=.6;for(let d=.03;d<=.6;d+=.03){const v=ring2(d,d+.03);if(v!=null&&v<=side+(core-side)*.5){half=d;break;}}
+  // Màu ánh sáng: màu vùng quanh đỉnh sáng so với màu trung bình cả ảnh (OKLab a,b).
+  let la=0,lb=0,ln=0,ma=0,mb=0,mn=0;for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){const i=y*gw+x;if(!cnt[i])continue;ma+=A[i];mb+=B[i];mn++;if(dist(x,y)<Math.max(.08,half*.6)){la+=A[i];lb+=B[i];ln++;}}
+  const da=ln&&mn?la/ln-ma/mn:0,db=ln&&mn?lb/ln-mb/mn:0;
+  // Nguồn sáng hiếm khi ở dưới (thường là mặt đường, cỏ được nắng chiếu): cần nổi rõ hơn mới tính.
+  const low=py>=gh*.7?.35:1,confidence=smooth(.03,.12,amp)*smooth(.12,.28,point)*low;
+  // Đỉnh sát mép: nguồn sáng thường ở ngoài khung; đặt đúng mép để nắng tỏa vào từ phía đó.
+  const nx=px<=1?0:px>=gw-2?1:(px+.5)/gw,ny=py<=1?0:py>=gh-2?1:(py+.5)/gh;
+  return{found:confidence>=.4,confidence,x:nx,y:ny,amplitude:amp,point,spread:half,warm:{a:da,b:db},side:edge?(py<=1?'top':py>=gh-2?'bottom':px<=1?'left':'right'):'inside'};
+ }
+ // Ánh sáng đo được → thông số lớp Nắng của RAY (cường độ, kích cỡ, độ rực màu nắng, vị trí tự kéo).
+ function lightParams(light,{strength=1}={}){
+  if(!light?.found)return null;
+  const k=clamp(strength,0,1.5),warm=light.warm.b+.3*light.warm.a;
+  return{nang:clamp((.08+light.point*.8)*light.confidence*k,.05,.45),nangSize:clamp(light.spread*2.2+.12,.22,1.1),nangSat:clamp(.3+warm*22,.1,1.7),nangAspect:1,nangAngle:0,nangManual:true,x:clamp(light.x,0,1),y:clamp(light.y,0,1)};
+ }
+ const sideName={top:'phía trên',bottom:'phía dưới',left:'bên trái',right:'bên phải',inside:'trong khung'};
+ function describeLight(light){if(!light?.found)return'';const h=light.x<.34?'trái':light.x>.66?'phải':'giữa',v=light.y<.34?'trên':light.y>.66?'dưới':'giữa',warm=light.warm.b+.3*light.warm.a;return(warm>.02?'Nắng ấm':warm<-.005?'Ánh sáng lạnh':'Ánh sáng trắng')+' từ '+(h==='giữa'&&v==='giữa'?'giữa ảnh':v==='giữa'?'bên '+h:h==='giữa'?'phía '+v:v+' '+h);}
+
  /* Bắt màu trọn gói: ảnh mẫu + ảnh đang sửa → công thức (dạng số) và mô tả. */
  function match(ref,target,{crop,tune,mode='balanced'}={}){
   tune={...(MODES[mode]||{}),...tune};
   const box=crop||detectPhoto(ref.data,ref.width,ref.height),refStats=measure(ref.data,ref.width,ref.height,box),targetStats=measure(target.data,target.width,target.height);
   // Ảnh mẫu có người: giữ da nhiều hơn khi ảnh đang sửa cũng có da.
   const look=fit(refStats,targetStats,{skin:targetStats.skin>.08?.6:.45,tune}),value=encode(look);
-  return{value,look:decode(value),crop:box,description:describe(value),stats:{ref:refStats,target:targetStats}};
+  const light=measureLight(ref.data,ref.width,ref.height,box);
+  return{value,look:decode(value),crop:box,description:describe(value),light,lightText:describeLight(light),stats:{ref:refStats,target:targetStats}};
  }
- return{TUNE,MODES,VERSION,LENGTH,LENGTH_V1,QS,oklab,detectPhoto,measure,fit,encode,decode,validate,valid,id,describe,match,hueName};
+ return{measureLight,lightParams,describeLight,TUNE,MODES,VERSION,LENGTH,LENGTH_V1,QS,oklab,detectPhoto,measure,fit,encode,decode,validate,valid,id,describe,match,hueName};
 });
