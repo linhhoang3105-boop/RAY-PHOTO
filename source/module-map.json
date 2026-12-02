@@ -177,6 +177,10 @@
       "type": "classic"
     },
     {
+      "path": "dist/darkroom/people-harmony.js",
+      "type": "classic"
+    },
+    {
       "path": "dist/darkroom/compose-editor.js",
       "type": "classic"
     },
@@ -692,6 +696,7 @@
       "description": "Dựng lớp người/vật, vị trí, xoay/nghiêng và thứ tự che.",
       "sourceFiles": [
         "dist/darkroom/compose-core.js",
+        "dist/darkroom/people-harmony.js",
         "dist/darkroom/compose-editor.js",
         "dist/darkroom/people-editor.js"
       ],

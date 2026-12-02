@@ -179,7 +179,9 @@
      // byte-for-byte intact at source resolution rather than scaling an alpha.
      runs((l,r,t,b)=>{for(let y=t;y<b;y++)for(let x=l;x<r;x++){
       const px=Math.max(0,Math.min(plan.width-1,(x+.5)/sx-g.x-.5)),py=Math.max(0,Math.min(plan.height-1,(y+.5)/sy-g.y-.5)),x0=Math.floor(px),y0=Math.floor(py),x1=Math.min(plan.width-1,x0+1),y1=Math.min(plan.height-1,y0+1),u=px-x0,v=py-y0,k=((y-T)*w+x-L)*4;
-      for(let ch=0;ch<3;ch++)data[k+ch]=(plan.data[(y0*plan.width+x0)*4+ch]*(1-u)+plan.data[(y0*plan.width+x1)*4+ch]*u)*(1-v)+(plan.data[(y1*plan.width+x0)*4+ch]*(1-u)+plan.data[(y1*plan.width+x1)*4+ch]*u)*v;data[k+3]=255;
+      for(let ch=0;ch<3;ch++)data[k+ch]=(plan.data[(y0*plan.width+x0)*4+ch]*(1-u)+plan.data[(y0*plan.width+x1)*4+ch]*u)*(1-v)+(plan.data[(y1*plan.width+x0)*4+ch]*(1-u)+plan.data[(y1*plan.width+x1)*4+ch]*u)*v;
+      // v144: mép vùng tái tạo mềm theo nội suy (trước: cứng theo từng ô ảnh thu nhỏ → răng cưa khi phóng lên ảnh gốc).
+      const a=(plan.data[(y0*plan.width+x0)*4+3]*(1-u)+plan.data[(y0*plan.width+x1)*4+3]*u)*(1-v)+(plan.data[(y1*plan.width+x0)*4+3]*(1-u)+plan.data[(y1*plan.width+x1)*4+3]*u)*v;data[k+3]=plan.softEdge?Math.min(255,Math.round(a*1.6)):255;
      }},part);
     }else runs((l,r,t,b,ox,oy)=>{for(let y=t;y<b;y++)for(let x=l;x<r;){const tile=originalAt(x+ox,y+oy),end=Math.min(r,tile.x+tile.width-ox),start=((y+oy-tile.y)*tile.width+x+ox-tile.x)*4;data.set(tile.data.subarray(start,start+(end-x)*4),((y-T)*w+x-L)*4);x=end;}},part);
     if(plan.correction){
@@ -218,5 +220,91 @@
   return{selection:replay?state.lastSelection:state.strokes,aiSelection:replay?state.lastAiSelection:state.aiSelection,replaceId:state.patches.some(p=>p.id===id)?id:null};
  }
  function completed(state,patch,selection,seed,replaceId){return{...state,patches:[...state.patches.filter(p=>p.id!==replaceId),patch],lastAiSelection:state.aiSelection,aiSelection:null,strokes:[],lastSelection:selection,lastPatchId:patch.id,editingPatchId:null,seed,showMask:false};}
- return{defaults,signature,resultInfo,drawPatch,repair,materialize,footprint,erasePlan,clearSelection,beginCorrection,jobSettings,completed};
+ // v144: AI tái tạo nền trên vùng cắt từ ảnh độ phân giải đầy đủ, ngữ cảnh rộng quanh vùng xóa.
+ // Trước đây cả ảnh bị thu về 960 px (Nhẹ: 640), rồi LaMa chỉ nhìn khung 1,4 lần vùng xóa: vùng xóa chiếm gần nửa khung
+ // nên AI trả mảng mờ lốm đốm, rồi bị phóng ngược lên ảnh gốc 4–6 lần. Nay khung AI rộng ~2,6 lần vùng xóa (ít nhất 512 px
+ // gốc) lấy thẳng từ ảnh gốc; vật nhỏ được tái tạo đúng độ nét gốc, vật lớn có đủ cảnh xung quanh để nối cấu trúc.
+ function aiCrop(mask,sw,sh,W,H,{context=2.9,min=512,max=1024}={}){
+  if(!mask||mask.length!==sw*sh||!(W>0&&H>0))return null;let l=sw,t=sh,r=-1,b=-1;
+  for(let y=0;y<sh;y++)for(let x=0;x<sw;x++)if(mask[y*sw+x]>=.5){if(x<l)l=x;if(x>r)r=x;if(y<t)t=y;if(y>b)b=y;}
+  if(r<0)return null;
+  const hw=(r-l+1)*W/sw,hh=(b-t+1)*H/sh;let side=Math.max(Math.ceil(Math.max(hw,hh)*context),Math.min(min,W,H));
+  const cwN=Math.min(W,side),chN=Math.min(H,side),scale=Math.min(1,max/Math.max(cwN,chN)),gW=Math.max(1,Math.round(W*scale)),gH=Math.max(1,Math.round(H*scale));
+  const width=Math.max(4,Math.min(gW,Math.round(cwN*scale))),height=Math.max(4,Math.min(gH,Math.round(chN*scale))),cx=(l+r+1)/2*gW/sw,cy=(t+b+1)/2*gH/sh;
+  const x=Math.round(Math.max(0,Math.min(gW-width,cx-width/2))),y=Math.round(Math.max(0,Math.min(gH-height,cy-height/2))),fx=W/gW,fy=H/gH;
+  return{x,y,width,height,virtualWidth:gW,virtualHeight:gH,scale,source:{x:x*fx,y:y*fy,width:width*fx,height:height*fy},hole:{width:hw,height:hh}};
+ }
+ // Vùng xóa / vùng giữ / người khác tính ở ảnh thu nhỏ; lấy mẫu lại cho từng điểm của vùng cắt.
+ function cropMasks(crop,{mask,protect,exclude},sw,sh){
+  const {width:w,height:h}=crop,kx=sw/crop.virtualWidth,ky=sh/crop.virtualHeight,n=w*h,out={mask:new Float32Array(n),protect:protect?new Float32Array(n):null,exclude:exclude?new Uint8Array(n):null};
+  const bilinear=(arr,px,py)=>{const x=Math.max(0,Math.min(sw-1,px-.5)),y=Math.max(0,Math.min(sh-1,py-.5)),x0=Math.floor(x),y0=Math.floor(y),x1=Math.min(sw-1,x0+1),y1=Math.min(sh-1,y0+1),u=x-x0,v=y-y0;return(arr[y0*sw+x0]*(1-u)+arr[y0*sw+x1]*u)*(1-v)+(arr[y1*sw+x0]*(1-u)+arr[y1*sw+x1]*u)*v;};
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+   const px=(crop.x+i+.5)*kx,py=(crop.y+j+.5)*ky,k=j*w+i;
+   out.mask[k]=bilinear(mask,px,py)>=.5?1:0;
+   if(protect)out.protect[k]=bilinear(protect,px,py);
+   if(exclude)out.exclude[k]=exclude[Math.min(sh-1,Math.floor(py))*sw+Math.min(sw-1,Math.floor(px))];
+  }
+  return out;
+ }
+ // Kết quả của vùng cắt → bản vá theo toạ độ của "ảnh ảo" cùng tỉ lệ vùng cắt, để materialize ghép đúng chỗ ở ảnh gốc.
+ function liftResult(result,crop){
+  if(!result?.sampling)return result;
+  return{...result,protection:null,softEdge:true,sampling:{width:crop.virtualWidth,height:crop.virtualHeight,x:crop.x+result.sampling.x,y:crop.y+result.sampling.y},crop:{x:crop.x,y:crop.y,width:crop.width,height:crop.height,scale:crop.scale,factor:Math.max(crop.width,crop.height)/512/crop.scale}};
+ }
+ // v144: bù chi tiết cho vùng AI tái tạo khi phải phóng lên ảnh gốc (LaMa chạy ở 512 px).
+ // 1. Màu: nhiễu màu lốm đốm của mô hình được làm mượt (giữ độ sáng, sắc lấy theo bản làm mờ bán kính ~ hệ số phóng).
+ // 2. Chi tiết: từng ô nhỏ trong vùng xóa lấy phần chi tiết cao tần (ảnh − bản làm mờ) của ô nền thật quanh đó có màu
+ //    trung bình giống nhất, đắp chồng mềm (cửa sổ sin²) — thớ cỏ, lá, vân gỗ, hạt ảnh của chính tấm ảnh.
+ // Chỉ chạm vào điểm thuộc vùng xóa (alpha của bản vá); nền gốc ngoài vùng xóa giữ nguyên từng byte.
+ function boxBlur3(src,W,H,r){
+  const out=new Float32Array(src.length),tmp=new Float32Array(src.length);
+  for(let c=0;c<3;c++){
+   for(let y=0;y<H;y++){let s=0,n=0;const row=y*W;for(let k=0;k<=Math.min(W-1,r);k++){s+=src[(row+k)*3+c];n++;}for(let x=0;x<W;x++){tmp[(row+x)*3+c]=s/n;const a=x-r,b=x+r+1;if(a>=0){s-=src[(row+a)*3+c];n--;}if(b<W){s+=src[(row+b)*3+c];n++;}}}
+   for(let x=0;x<W;x++){let s=0,n=0;for(let k=0;k<=Math.min(H-1,r);k++){s+=tmp[(k*W+x)*3+c];n++;}for(let y=0;y<H;y++){out[(y*W+x)*3+c]=s/n;const a=y-r,b=y+r+1;if(a>=0){s-=tmp[(a*W+x)*3+c];n--;}if(b<H){s+=tmp[(b*W+x)*3+c];n++;}}}
+  }
+  return out;
+ }
+ function restoreDetail(patch,region,offX,offY,factor,{seed=1}={}){
+  const {width:w,height:h,data}=patch,{width:RW,height:RH}=region;
+  if(!data||!(factor>=1.25)||w<4||h<4||region.data?.length!==RW*RH*4)return patch;
+  const r=Math.max(1,Math.round(factor)),rf=Math.max(1,Math.round(factor*.5)),N=RW*RH,comp=new Float32Array(N*3),orig=new Float32Array(N*3),hole=new Uint8Array(N);
+  for(let i=0;i<N;i++)for(let c=0;c<3;c++)comp[i*3+c]=orig[i*3+c]=region.data[i*4+c];
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const k=(y*w+x)*4,X=offX+x,Y=offY+y;if(X<0||Y<0||X>=RW||Y>=RH||data[k+3]<128)continue;const i=Y*RW+X;hole[i]=1;for(let c=0;c<3;c++)comp[i*3+c]=data[k+c];}
+  // Phần mờ của ảnh ghép (để lấy sắc màu sạch và so màu ô) và phần mờ nhẹ của ảnh gốc (để tách chi tiết mịn).
+  const low=boxBlur3(boxBlur3(comp,RW,RH,r),RW,RH,r),fine=boxBlur3(orig,RW,RH,rf);
+  const B=Math.max(12,Math.min(40,6*r)),reach=2*r+Math.ceil(B/2);
+  const near=new Uint8Array(N);{const q=[];for(let i=0;i<N;i++)if(hole[i]){near[i]=1;q.push(i);}for(let d=0;d<reach;d++){const next=[];for(const i of q){const x=i%RW,y=(i-x)/RW;for(const j of [x?i-1:-1,x<RW-1?i+1:-1,y?i-RW:-1,y<RH-1?i+RW:-1])if(j>=0&&!near[j]){near[j]=1;next.push(j);}}q.length=0;q.push(...next);}}
+  // Ô nguồn: nằm hẳn trong nền; màu trung bình; năng lượng chi tiết mịn và độ dốc của phần mờ (cạnh lớn như mép ván, lan can).
+  const cands=[],step=Math.max(4,B>>1);
+  for(let y=0;y+B<=RH;y+=step)for(let x=0;x+B<=RW;x+=step){
+   let ok=true;for(let yy=y;yy<y+B&&ok;yy+=3)for(let xx=x;xx<x+B;xx+=3)if(near[yy*RW+xx]){ok=false;break;}if(!ok)continue;
+   let m0=0,m1=0,m2=0,e=0,gr=0,n=0;for(let yy=y;yy<y+B;yy+=2)for(let xx=x;xx<x+B;xx+=2){const i=(yy*RW+xx)*3;m0+=low[i];m1+=low[i+1];m2+=low[i+2];e+=Math.abs(orig[i+1]-fine[i+1]);if(xx+2<x+B&&yy+2<y+B)gr+=Math.abs(low[i+1]-low[i+7])+Math.abs(low[i+1]-low[i+1+RW*6]);n++;}
+   cands.push({x,y,m:[m0/n,m1/n,m2/n],e:e/n,g:gr/n,cx:x+B/2,cy:y+B/2});
+  }
+  if(cands.length<6)return patch;
+  // Bỏ ô có cạnh mạnh hoặc chi tiết gắt bất thường (để không chép sọc ván gỗ, lan can, chữ vào cỏ/lá).
+  const median=arr=>{const a=arr.slice().sort((p,q)=>p-q);return a[a.length>>1]||0;},me=median(cands.map(c=>c.e)),mg=median(cands.map(c=>c.g));
+  const pool=cands.filter(c=>c.e<=me*1.8+1&&c.g<=mg*2+2);if(pool.length<6)return patch;
+  const acc=new Float32Array(N*3),wsum=new Float32Array(N),win=new Float32Array(B);for(let i=0;i<B;i++)win[i]=Math.sin(Math.PI*(i+.5)/B)**2;
+  let rnd=(seed>>>0)||1;const random=()=>{rnd^=rnd<<13;rnd^=rnd>>>17;rnd^=rnd<<5;return(rnd>>>0)/4294967296;};
+  const D=Math.max(w,h),x0=Math.max(0,offX-B),y0=Math.max(0,offY-B),x1=Math.min(RW-B,offX+w),y1=Math.min(RH-B,offY+h);
+  for(let ty=y0;ty<=y1;ty+=step)for(let tx=x0;tx<=x1;tx+=step){
+   let any=false;for(let yy=ty;yy<ty+B&&!any;yy+=2)for(let xx=tx;xx<tx+B;xx+=2)if(hole[yy*RW+xx]){any=true;break;}if(!any)continue;
+   let m0=0,m1=0,m2=0,n=0;for(let yy=ty;yy<ty+B;yy+=2)for(let xx=tx;xx<tx+B;xx+=2){const i=(yy*RW+xx)*3;m0+=low[i];m1+=low[i+1];m2+=low[i+2];n++;}m0/=n;m1/=n;m2/=n;
+   // Giống màu + gần chỗ cần bù (kết cấu thường liền mạch theo không gian).
+   let best=null,bd=Infinity,second=null,sd=Infinity;const cx=tx+B/2,cy=ty+B/2;
+   for(const c of pool){const d=(c.m[0]-m0)**2+(c.m[1]-m1)**2+(c.m[2]-m2)**2+600*(((c.cx-cx)**2+(c.cy-cy)**2)/(D*D));if(d<bd){second=best;sd=bd;best=c;bd=d;}else if(d<sd){second=c;sd=d;}}
+   const pick=second&&sd<bd*1.4+6&&random()<.5?second:best,gain=Math.max(.2,Math.min(1,1-(bd-120)/500)); // nền không giống màu: đắp ít chi tiết
+   for(let j=0;j<B;j++)for(let i=0;i<B;i++){const T=(ty+j)*RW+tx+i;if(!hole[T])continue;const S=(pick.y+j)*RW+pick.x+i,wt=win[i]*win[j];wsum[T]+=wt;for(let c=0;c<3;c++)acc[T*3+c]+=wt*gain*(orig[S*3+c]-fine[S*3+c]);}
+  }
+  const out=new Uint8ClampedArray(data);let touched=0;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   const k=(y*w+x)*4,X=offX+x,Y=offY+y;if(X<0||Y<0||X>=RW||Y>=RH||!hole[Y*RW+X])continue;const i=Y*RW+X;
+   // Độ sáng của AI giữ nguyên; sắc màu theo phần mờ (bỏ đốm màu của mô hình), cộng chi tiết mịn thật của nền.
+   const Yg=.299*data[k]+.587*data[k+1]+.114*data[k+2],YL=.299*low[i*3]+.587*low[i*3+1]+.114*low[i*3+2],s=wsum[i]>1e-3?1/wsum[i]:0;
+   for(let c=0;c<3;c++)out[k+c]=Yg+(low[i*3+c]-YL)+.85*acc[i*3+c]*s;touched++;
+  }
+  return{...patch,data:out,detailRestored:{factor:+factor.toFixed(2),block:B,sources:pool.length,pixels:touched}};
+ }
+ return{defaults,signature,resultInfo,drawPatch,repair,materialize,footprint,erasePlan,clearSelection,beginCorrection,jobSettings,completed,aiCrop,cropMasks,liftResult,restoreDetail};
 });

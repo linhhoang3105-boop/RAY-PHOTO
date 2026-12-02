@@ -17,7 +17,7 @@
   // Kept people are immutable output, but must not become donor context for
   // the removed person. Hide them from the model; composite only `selected`.
   const context=Uint8Array.from(selected,(v,i)=>v||protection?.[i]>.05||image.exclude?.[i]>=128?1:0);
-  const seed=(Number(image.seed)||0)>>>0,flip=!!(seed&1),width=right-left+1,height=bottom-top+1,side=Math.min(Math.max(W,H),Math.max(128,Math.ceil(Math.max(width,height)*(1.4+seed%3*.08)))),
+  const seed=(Number(image.seed)||0)>>>0,flip=!!(seed&1),width=right-left+1,height=bottom-top+1,side=Math.min(Math.max(W,H),Math.max(128,Math.ceil(Math.max(width,height)*(clamp(Number(image.context)||1.4,1.2,4)+seed%3*.08)))),
    rx=Math.round(clamp((left+right+1-side)/2,Math.min(0,W-side),Math.max(0,W-side))),ry=Math.round(clamp((top+bottom+1-side)/2,Math.min(0,H-side),Math.max(0,H-side))),roi={x:rx,y:ry,size:side},step=side/size,n=size*size,tensor=new Float32Array(n*4);let visible=0;
   // Preserve aspect ratio and context. Reflection supplies context at photo
   // edges; its mask is reflected too, so the removed object cannot leak back.

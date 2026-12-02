@@ -1,12 +1,24 @@
 # RAY PHOTO — xưởng ảnh phim
 
-**Bản nguồn đầy đủ v143 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
+**Bản nguồn đầy đủ v144 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
 
 Website hiện tại: [RAY PHOTO](https://pho-cang-photobooth.linhhoang3105.chatgpt.site). Việc cập nhật website cần phát hành qua Sites như mô tả trong hướng dẫn GitHub.
 
 Bản tích hợp trình chỉnh ảnh RAY PHOTO và photobooth Linh Linh – Phố Cảng. Giao diện film tối/ấm, bốn khu Khám phá / Buồng ảnh / Photobooth / Album.
 
 **Trên GitHub Pages** (xuất bản thẳng từ nhánh `main`): app đầy đủ 90 màu ở https://linhhoang3105-boop.github.io/RAY-PHOTO/dist/ và **bản Gọn màu** (25 màu sắc nét, đậm đà) ở https://linhhoang3105-boop.github.io/RAY-PHOTO/gon-mau/. Link gốc https://linhhoang3105-boop.github.io/RAY-PHOTO/ vẫn là tệp `index.html` cũ ở gốc repo. Cả hai link tự cập nhật sau mỗi lần `main` thay đổi; chia sẻ mã màu cần backend riêng nên không có trên Pages. Website ChatGPT Sites vẫn xuất bản riêng.
+## Xóa người chi tiết hơn, người ghép hòa vào ảnh — v144
+
+- **Xóa người:**
+  - AI tái tạo trên khung lấy thẳng từ ảnh gốc, rộng ~2,9 lần vùng xóa. Trước đây AI chạy trên ảnh thu 960 px rồi phóng lên 4–6 lần, khung nhìn chỉ 1,4 lần vùng xóa.
+  - Vùng tái tạo được bù chi tiết thật của nền quanh đó (thớ cỏ, lá, hạt ảnh); bỏ đốm màu của mô hình; mép mềm.
+  - Ảnh cối xay gió: mảng tím lốm đốm thành luống hoa và cỏ nối tiếp.
+- **Thêm người:**
+  - Mép sạch: bỏ màu nền cũ dính ở tóc, tay áo; chỗ người bị mép ảnh cắt ngang mờ dần.
+  - **Hòa với ảnh** (thanh mới, mặc định 65%): người được kéo một phần theo ánh sáng, ám màu, độ tương phản, độ rực và hạt ảnh của cảnh. Ảnh nền không đổi.
+
+[Chi tiết v144](docs/qa/remove-add-people-v144.md).
+
 ## Makeup nét theo màn hình, làm mịn da nhanh hơn — v143
 
 - **Hết vỡ ảnh trong Makeup:**
