@@ -2,7 +2,9 @@
 
 Repo đích: https://github.com/linhhoang3105-boop/RAY-PHOTO
 
-**Bản hiện hành: v142.** `color-match-core.js`: vùng sáng tối theo thứ hạng (`measure` → `zones`: 10 phần, màu trung bình, ám vùng gần trung tính, độ tản), `fit` chép màu từng mốc theo vùng cùng thứ hạng (`TUNE`), `MODES` tone/balanced/close (Mức giống trong hộp, `color-match.js`), cột lề giao diện cần trơn ≥90% (`isUIColumn`), giới hạn dời màu ±0,1. Xem [color-match-v142.md](qa/color-match-v142.md).
+**Bản hiện hành: v143.** Makeup Lab nét theo màn hình: `source/makeup-lab/integration.js` `rayViewWidth`/`rayIsMobile`/`rayMobileCap` (ảnh ngang theo bề rộng màn hình × DPR, ảnh dọc theo 62% chiều cao, trần 1280; đúng cả khi khung Lab chưa có kích thước), canvas ảnh và khung ổn định (`preview.js`) dùng cỡ đó; `lab.js` `rayBoxColumns` cho `v41AgeBoxBlur`/`skinFinishBlur` (trùng từng bit V5.90, nhanh ~1,7×); `startup.js` canvas tạm `willReadFrequently`; `makeup-lab-editor.js` ảnh đã chỉnh 1280 px. Xem [makeup-sharp-v143.md](qa/makeup-sharp-v143.md).
+
+**Bản trước: v142.** `color-match-core.js`: vùng sáng tối theo thứ hạng (`measure` → `zones`: 10 phần, màu trung bình, ám vùng gần trung tính, độ tản), `fit` chép màu từng mốc theo vùng cùng thứ hạng (`TUNE`), `MODES` tone/balanced/close (Mức giống trong hộp, `color-match.js`), cột lề giao diện cần trơn ≥90% (`isUIColumn`), giới hạn dời màu ±0,1. Xem [color-match-v142.md](qa/color-match-v142.md).
 
 **Bản trước: v141.** Bắt màu ảnh mẫu trên máy: `color-match-core.js` (`detectPhoto` bỏ giao diện ảnh chụp màn hình, `measure` OKLab theo 11 dải sáng và 12 dải màu, `fit` dựng công thức dạng màu phim RAY, `encode` 82 số), `film-looks-adapter.js` áp `P.rayMatch`/`P.rayMatchLook`, `color-match.js` ô Ảnh mẫu trên dải Bộ lọc và hộp khung cắt; khóa mới trong `effect-layers.js`, `session.js`, `filter-strength-core.js`, `adjust-scope-core.js`, `preset-rules.mjs` (`matchLook`). Xem [color-match-v141.md](qa/color-match-v141.md).
 

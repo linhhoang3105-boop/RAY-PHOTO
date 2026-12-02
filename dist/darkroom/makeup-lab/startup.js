@@ -6,3 +6,7 @@
    window.addEventListener('error',function(ev){show('Lỗi: '+(ev.message||'không rõ')+(ev.lineno?' (dòng '+ev.lineno+')':''));});
    window.addEventListener('unhandledrejection',function(ev){var r=ev.reason;show('Lỗi: '+(r&&r.message?r.message:String(r)));});})();
   
+  // RAY v143: bộ máy V5.90 dựng makeup bằng nhiều canvas tạm và đọc điểm ảnh liên tục (getImageData). Mặc định
+  // willReadFrequently cho canvas 2D tạm để trình duyệt giữ điểm ảnh trong bộ nhớ thường, không phải đọc ngược từ GPU
+  // mỗi lần. Canvas hiển thị (photoCanvas, guideCanvas) giữ như cũ. Không đổi thuật toán trang điểm.
+  (function(){var get=HTMLCanvasElement.prototype.getContext;if(!get)return;HTMLCanvasElement.prototype.getContext=function(type,options){if(type==='2d'&&this.id!=='photoCanvas'&&this.id!=='guideCanvas'){var o={willReadFrequently:true};if(options)for(var k in options)o[k]=options[k];return get.call(this,type,o);}return get.apply(this,arguments);};})();

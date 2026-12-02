@@ -1,12 +1,25 @@
 # RAY PHOTO — xưởng ảnh phim
 
-**Bản nguồn đầy đủ v142 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
+**Bản nguồn đầy đủ v143 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
 
 Website hiện tại: [RAY PHOTO](https://pho-cang-photobooth.linhhoang3105.chatgpt.site). Việc cập nhật website cần phát hành qua Sites như mô tả trong hướng dẫn GitHub.
 
 Bản tích hợp trình chỉnh ảnh RAY PHOTO và photobooth Linh Linh – Phố Cảng. Giao diện film tối/ấm, bốn khu Khám phá / Buồng ảnh / Photobooth / Album.
 
 **Trên GitHub Pages** (xuất bản thẳng từ nhánh `main`): app đầy đủ 90 màu ở https://linhhoang3105-boop.github.io/RAY-PHOTO/dist/ và **bản Gọn màu** (25 màu sắc nét, đậm đà) ở https://linhhoang3105-boop.github.io/RAY-PHOTO/gon-mau/. Link gốc https://linhhoang3105-boop.github.io/RAY-PHOTO/ vẫn là tệp `index.html` cũ ở gốc repo. Cả hai link tự cập nhật sau mỗi lần `main` thay đổi; chia sẻ mã màu cần backend riêng nên không có trên Pages. Website ChatGPT Sites vẫn xuất bản riêng.
+## Makeup nét theo màn hình, làm mịn da nhanh hơn — v143
+
+- **Hết vỡ ảnh trong Makeup:**
+  - Trước: khung xem dựng 960 px (khi kéo 420 px) rồi phóng lên màn iPhone.
+  - Nay: dựng đúng số điểm ảnh màn hình, ảnh ngang ~1170, ảnh dọc tới 1280.
+  - Lab cũng không còn đo nhầm cỡ màn hình lúc hộp Makeup chưa mở.
+- **Nhanh hơn, kết quả trùng từng bit:**
+  - Hai bước làm mịn da chạy nhanh hơn ~1,7 lần.
+  - Canvas tạm đọc điểm ảnh từ bộ nhớ thường.
+  - Khung nét gấp 1,8 lần số điểm ảnh mà chỉ tốn thêm ~15% thời gian; kéo thanh nhanh như cũ.
+
+[Chi tiết v143](docs/qa/makeup-sharp-v143.md).
+
 ## Bắt màu ảnh mẫu sát hơn, có Mức giống — v142
 
 - **So theo thứ hạng sáng tối:** vùng sáng nhất của ảnh đang sửa lấy màu vùng sáng nhất của ảnh mẫu, kể cả khi ảnh mẫu là ảnh phim tối hơn. Bản v141 ghép nhầm váy kem với cỏ hồng nên gần như không đổi.

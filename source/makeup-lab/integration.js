@@ -1,5 +1,13 @@
 /* Integration boundary only. Cosmetic algorithms in lab.js remain the supplied
  * V5.90 implementation. RAY keeps its source, native dye and other tools. */
+// RAY v143: trên điện thoại khung Makeup dựng đúng số điểm ảnh màn hình (iPhone: ~1170–1280), không phóng ảnh 960 px
+// lên màn 3x làm ảnh nhòe/vỡ. Trần 1280 để giữ tốc độ và bộ nhớ canvas.
+// Lúc Lab nhận ảnh, hộp Makeup có thể chưa mở: khung Lab chưa có kích thước thật (300×150). Đọc bề rộng của trang RAY
+// (cùng nguồn) và kích thước màn hình thật thay vì của khung.
+function rayViewWidth(){let w=window.innerWidth||0;try{if(window.parent&&window.parent!==window)w=Math.max(w,window.parent.innerWidth||0);}catch{}return w||globalThis.screen?.width||0;}
+function rayIsMobile(){return rayViewWidth()<720;}
+// Ảnh ngang hiện theo bề rộng màn hình; ảnh dọc theo khoảng 62% chiều cao màn hình. Trần 1280 điểm ảnh.
+function rayMobileCap(min,width=1,height=1){const dpr=Math.min(3,window.devicePixelRatio||1),across=Math.max(globalThis.screen?.width||0,rayViewWidth()),edge=(width>=height?across:Math.max(across,(globalThis.screen?.height||0)*.62))*dpr;return Math.round(Math.max(min,Math.min(1280,edge)));}
 const rayDocumentMode=window.RAY_LAB_DOCUMENT_MODE===true||new URLSearchParams(location.search).get('ray')==='1';
 const rayLabCodec=createRayLabDocumentCodec({validateFace:rayValidateFace,makeCanvas:(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;}});
 // Quarter turns/crops can place the unused part of a visible face beyond the
@@ -98,7 +106,7 @@ async function rayOpenForRay(image,input=null,options={}){
    // Sharing them avoids a full-size PNG encode and a second image decode.
    Object.assign(state,{img:image,url:null,file:null,width,height,faces:[],nextFaceId:1,selectedId:null,undo:[],redo:[],skinSeg:null,skinSegMessage:'Chưa có phân vùng da',zoom:1,compare:false,loading:false,busy:false,sliderDrag:false,segPromise:null});
    raySourceName=options.name||image.name||'ray-photo.png';rayProjectFilePromise=null;toolViewMemory.clear();hideRecognitionOverlays();
-   const cap=window.innerWidth<720?1050:1440,scale=Math.min(1,cap/Math.max(width,height));state.previewW=Math.max(1,Math.round(width*scale));state.previewH=Math.max(1,Math.round(height*scale));photo.width=guide.width=state.previewW;photo.height=guide.height=state.previewH;holder.hidden=false;$('empty').hidden=true;
+   const cap=rayIsMobile()?rayMobileCap(1050,width,height):1440,scale=Math.min(1,cap/Math.max(width,height));state.previewW=Math.max(1,Math.round(width*scale));state.previewH=Math.max(1,Math.round(height*scale));photo.width=guide.width=state.previewW;photo.height=guide.height=state.previewH;holder.hidden=false;$('empty').hidden=true;
    if(oldURL)URL.revokeObjectURL(oldURL);$('imageInfo').textContent=width+' × '+height+' px';
   }else{
    let blob=image;

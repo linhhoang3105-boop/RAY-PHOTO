@@ -56,7 +56,7 @@
   const key=lookKey();if(look.ref&&look.key===key){look.ready=true;engine?.refreshPreview?.();return;}
   dropLook();const id=++look.job,alive=()=>id===look.job&&job===openEpoch&&openedSource===source;
   await pause();if(!alive())return;
-  const {W,H}=sized(window.innerWidth<720?960:1280),base=drawn(W,H);let edited=null;
+  const {W,H}=sized(1280),base=drawn(W,H);let edited=null; // v143: khung Lab trên điện thoại tới 1280 px
   try{
    edited=renderEdited(base);if(!edited||!alive())return;
    const plain=base.getContext('2d').getImageData(0,0,W,H).data,e=edited.getContext('2d',{willReadFrequently:true}).getImageData(0,0,W,H).data;let changed=false;for(let i=0;i<plain.length;i++)if(Math.abs(plain[i]-e[i])>2){changed=true;break;}

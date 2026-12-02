@@ -117,3 +117,33 @@ test('embedded Lab never starts idle model warm-up or fetches recognition assets
  h.context.location.search='';h.context.RAY_LAB_DOCUMENT_MODE=true;assert.equal(start(),false,'the explicit document-mode flag also prevents idle recognition');
  assert.equal(fetched,0);assert.equal(idle,0);assert.deepEqual(h.errors,[]);
 });
+
+/* v143: "vào makeup toàn bị vỡ ảnh, các thao tác vẫn chậm". Khung Makeup dựng đúng số điểm ảnh của màn hình (kể cả lúc
+   hộp Makeup chưa mở và khung Lab chưa có kích thước), làm mờ da nhanh hơn mà kết quả trùng từng bit với V5.90. */
+test('on a 3x phone the settled Makeup frame matches the screen: landscape ≈ screen width, portrait up to 1280 px',()=>{
+ const screen={width:390,height:844},h=harness({context:{...clock(),innerWidth:390,devicePixelRatio:3,screen}}),policy=h.api.previewPolicy;
+ assert.equal(policy({width:4032,height:3024}).width,1170,'landscape fills the 1170 device-pixel width');
+ assert.equal(policy({width:3024,height:4032}).height,1280,'portrait is bounded at 1280');
+ assert.equal(policy({width:3024,height:4032,interactive:true}).height,420,'dragging stays light');
+ assert.equal(policy({width:800,height:600}).width,800,'never upscales a small photo');
+ assert.equal(policy({width:4032,height:3024,mobile:false}).width,1440,'desktop unchanged');
+ // Hộp Makeup chưa mở: khung Lab 300×150, nhưng trang RAY và màn hình vẫn cho đúng cỡ.
+ const hidden=harness({context:{...clock(),innerWidth:300,innerHeight:150,devicePixelRatio:3,screen}});hidden.context.parent.innerWidth=390;
+ assert.equal(hidden.api.previewPolicy({width:3024,height:4032}).height,1280);
+});
+test('skin blurs read memory row by row and stay bit-identical to the supplied V5.90 functions',()=>{
+ const fs=require('node:fs'),path=require('node:path'),read=n=>fs.readFileSync(path.join(__dirname,'..',n),'utf8');
+ const pick=(src,name)=>{const i=src.indexOf('function '+name+'(');assert.ok(i>=0,name);return src.slice(i,src.indexOf('\n}\n',i)+3);};
+ const ref=read('source/makeup-lab/reference-V5.90.html'),lab=read('source/makeup-lab/lab.js'),A={},B={};
+ vm.runInNewContext(pick(ref,'v41AgeBoxBlur')+pick(ref,'skinFinishBlur')+'this.a=v41AgeBoxBlur;this.f=skinFinishBlur;',A);
+ vm.runInNewContext(pick(lab,'rayBoxColumns')+pick(lab,'v41AgeBoxBlur')+pick(lab,'skinFinishBlur')+'this.a=v41AgeBoxBlur;this.f=skinFinishBlur;',B);
+ let seed=5;const rnd=()=>{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648;};
+ for(const [w,h,r] of [[1,1,1],[5,9,4],[64,48,3],[123,77,30],[300,200,150]]){const input=new Float32Array(w*h).map(()=>rnd()*255);
+  for(const k of ['a','f'])assert.deepEqual(Buffer.from(B[k](input,w,h,r).buffer),Buffer.from(A[k](input,w,h,r).buffer),k+' '+w+'x'+h+' r'+r);}
+});
+test('Makeup sends RAY’s edited photo at the same 1280 px the phone frame can show',()=>{
+ const src=require('node:fs').readFileSync(require('node:path').join(__dirname,'../dist/darkroom/makeup-lab-editor.js'),'utf8');
+ assert.match(src,/const \{W,H\}=sized\(1280\),base=drawn\(W,H\);let edited=null;/);
+ const startup=require('node:fs').readFileSync(require('node:path').join(__dirname,'../dist/darkroom/makeup-lab/startup.js'),'utf8');
+ assert.match(startup,/willReadFrequently:true/,'scratch canvases keep pixels in memory for fast reads');
+});

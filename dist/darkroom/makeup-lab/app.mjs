@@ -795,7 +795,7 @@ async function loadImage(file){if(!file)return;if(!file.type.startsWith('image/'
  if(!img.naturalWidth||!img.naturalHeight)throw new Error('Ảnh không có kích thước hợp lệ.');
  const prev=state.url;state.img=img;state.url=objUrl;state.file=file;state.width=img.naturalWidth;state.height=img.naturalHeight;state.faces=[];state.nextFaceId=1;state.selectedId=null;toolViewMemory.clear();state.undo=[];state.redo=[];state.skinSeg=null;state.skinSegMessage='Chưa có phân vùng da';state.zoom=1;state.compare=false;hideRecognitionOverlays();
  // The image used for detection and preview has the same orientation & aspect as the decoded source.
- const maxDim=window.innerWidth<720?1050:1440,scale=Math.min(1,maxDim/Math.max(state.width,state.height));state.previewW=Math.max(1,Math.round(state.width*scale));state.previewH=Math.max(1,Math.round(state.height*scale));photo.width=guide.width=state.previewW;photo.height=guide.height=state.previewH;holder.hidden=false;$('empty').hidden=true;
+ const maxDim=(typeof rayIsMobile==='function'?rayIsMobile():window.innerWidth<720)?rayMobileCap(1050,state.width,state.height):1440,scale=Math.min(1,maxDim/Math.max(state.width,state.height));state.previewW=Math.max(1,Math.round(state.width*scale));state.previewH=Math.max(1,Math.round(state.height*scale));photo.width=guide.width=state.previewW;photo.height=guide.height=state.previewH;holder.hidden=false;$('empty').hidden=true;
  if(prev)URL.revokeObjectURL(prev);updateFit();renderFaces();renderControls();renderLooks();updateActions();scheduleRender();$('imageInfo').textContent=state.width+' × '+state.height+' px';setStatus('Đã mở ảnh. Bấm “Nhận diện mặt” để kiểm tra đường viền.');return true;
  }catch(e){URL.revokeObjectURL(objUrl);if(generation===imageLoadGeneration)setStatus('Không mở được ảnh: '+e.message,true);return false;}
  finally{if(generation===imageLoadGeneration){state.loading=false;updateActions();}}}
@@ -5193,6 +5193,20 @@ function v41AgeGuides(face,W,H){
 
 // Frequency-based skin-age retouch. Zero is an exact no-op; signed controls
 // alter photographed creases and guided fine details, never facial geometry.
+// RAY v143: lượt dọc đi theo hàng (mỗi cột giữ tổng riêng) thay vì đi dọc từng cột: truy cập bộ nhớ liên tiếp, nhanh hơn
+// nhiều trên điện thoại. Mỗi cột cộng/trừ đúng các số theo đúng thứ tự như bản V5.90 nên kết quả trùng từng bit.
+function rayBoxColumns(tmp,out,w,h,r){
+ const sums=new Float64Array(w);let count=0;
+ for(let k=0;k<=Math.min(h-1,r);k++){const row=k*w;for(let x=0;x<w;x++)sums[x]+=tmp[row+x];count++;}
+ for(let x=0;x<w;x++)out[x]=sums[x]/count;
+ for(let y=1;y<h;y++){
+  const a=y-r-1,b=y+r;
+  if(a>=0){const row=a*w;for(let x=0;x<w;x++)sums[x]-=tmp[row+x];count--;}
+  if(b<h){const row=b*w;for(let x=0;x<w;x++)sums[x]+=tmp[row+x];count++;}
+  const row=y*w;for(let x=0;x<w;x++)out[row+x]=sums[x]/count;
+ }
+ return out;
+}
 function v41AgeBoxBlur(input,w,h,radius){
  const r=Math.max(1,Math.round(radius)),tmp=new Float32Array(input.length),out=new Float32Array(input.length);
  for(let y=0;y<h;y++){
@@ -5203,15 +5217,7 @@ function v41AgeBoxBlur(input,w,h,radius){
    tmp[row+x]=sum/count;
   }
  }
- for(let x=0;x<w;x++){
-  let sum=0,count=0;
-  for(let y=0;y<h;y++){
-   if(y===0){for(let k=0;k<=Math.min(h-1,r);k++){sum+=tmp[k*w+x];count++;}}
-   else{const a=y-r-1,b=y+r;if(a>=0){sum-=tmp[a*w+x];count--;}if(b<h){sum+=tmp[b*w+x];count++;}}
-   out[y*w+x]=sum/count;
-  }
- }
- return out;
+ return rayBoxColumns(tmp,out,w,h,r);
 }
 function v41AgePaintPaths(w,h,box,G,kind){
  const canvas=newCanvas(w,h),m=canvas.getContext('2d',{willReadFrequently:true}),sx=w/(box.x1-box.x0),sy=h/(box.y1-box.y0);
@@ -5307,12 +5313,7 @@ function skinFinishBlur(input,w,h,radius){
   else{const a=x-r-1,b=x+r;if(a>=0){sum-=input[row+a];count--;}if(b<w){sum+=input[row+b];count++;}}
   tmp[row+x]=sum/count;
  }}
- for(let x=0;x<w;x++){let sum=0,count=0;for(let y=0;y<h;y++){
-  if(y===0){for(let k=0;k<=Math.min(h-1,r);k++){sum+=tmp[k*w+x];count++;}}
-  else{const a=y-r-1,b=y+r;if(a>=0){sum-=tmp[a*w+x];count--;}if(b<h){sum+=tmp[b*w+x];count++;}}
-  out[y*w+x]=sum/count;
- }}
- return out;
+ return rayBoxColumns(tmp,out,w,h,r);
 }
 function skinFinishLight(zones,box,w,h,sourceY,sourceWide,skinAlpha){
  const names=SKIN_FINISH_REGIONS,sums=Object.fromEntries(names.map(name=>[name,{w:0,y:0}]));
@@ -8278,6 +8279,14 @@ function createRayLabDocumentCodec({validateFace,makeCanvas}={}){
 
 /* Integration boundary only. Cosmetic algorithms in lab.js remain the supplied
  * V5.90 implementation. RAY keeps its source, native dye and other tools. */
+// RAY v143: trên điện thoại khung Makeup dựng đúng số điểm ảnh màn hình (iPhone: ~1170–1280), không phóng ảnh 960 px
+// lên màn 3x làm ảnh nhòe/vỡ. Trần 1280 để giữ tốc độ và bộ nhớ canvas.
+// Lúc Lab nhận ảnh, hộp Makeup có thể chưa mở: khung Lab chưa có kích thước thật (300×150). Đọc bề rộng của trang RAY
+// (cùng nguồn) và kích thước màn hình thật thay vì của khung.
+function rayViewWidth(){let w=window.innerWidth||0;try{if(window.parent&&window.parent!==window)w=Math.max(w,window.parent.innerWidth||0);}catch{}return w||globalThis.screen?.width||0;}
+function rayIsMobile(){return rayViewWidth()<720;}
+// Ảnh ngang hiện theo bề rộng màn hình; ảnh dọc theo khoảng 62% chiều cao màn hình. Trần 1280 điểm ảnh.
+function rayMobileCap(min,width=1,height=1){const dpr=Math.min(3,window.devicePixelRatio||1),across=Math.max(globalThis.screen?.width||0,rayViewWidth()),edge=(width>=height?across:Math.max(across,(globalThis.screen?.height||0)*.62))*dpr;return Math.round(Math.max(min,Math.min(1280,edge)));}
 const rayDocumentMode=window.RAY_LAB_DOCUMENT_MODE===true||new URLSearchParams(location.search).get('ray')==='1';
 const rayLabCodec=createRayLabDocumentCodec({validateFace:rayValidateFace,makeCanvas:(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;}});
 // Quarter turns/crops can place the unused part of a visible face beyond the
@@ -8376,7 +8385,7 @@ async function rayOpenForRay(image,input=null,options={}){
    // Sharing them avoids a full-size PNG encode and a second image decode.
    Object.assign(state,{img:image,url:null,file:null,width,height,faces:[],nextFaceId:1,selectedId:null,undo:[],redo:[],skinSeg:null,skinSegMessage:'Chưa có phân vùng da',zoom:1,compare:false,loading:false,busy:false,sliderDrag:false,segPromise:null});
    raySourceName=options.name||image.name||'ray-photo.png';rayProjectFilePromise=null;toolViewMemory.clear();hideRecognitionOverlays();
-   const cap=window.innerWidth<720?1050:1440,scale=Math.min(1,cap/Math.max(width,height));state.previewW=Math.max(1,Math.round(width*scale));state.previewH=Math.max(1,Math.round(height*scale));photo.width=guide.width=state.previewW;photo.height=guide.height=state.previewH;holder.hidden=false;$('empty').hidden=true;
+   const cap=rayIsMobile()?rayMobileCap(1050,width,height):1440,scale=Math.min(1,cap/Math.max(width,height));state.previewW=Math.max(1,Math.round(width*scale));state.previewH=Math.max(1,Math.round(height*scale));photo.width=guide.width=state.previewW;photo.height=guide.height=state.previewH;holder.hidden=false;$('empty').hidden=true;
    if(oldURL)URL.revokeObjectURL(oldURL);$('imageInfo').textContent=width+' × '+height+' px';
   }else{
    let blob=image;
@@ -8454,8 +8463,8 @@ if(rayDocumentMode){
  const id=value=>{if(!value||typeof value!=='object'&&typeof value!=='function')return 0;let n=objectIds.get(value);if(!n){n=++nextObjectId;objectIds.set(value,n);}return n;};
  const entries=[],stats={requests:0,coalesced:0,cosmeticPasses:0,cacheHits:0,presented:0,comparisons:0,released:0,lastWidth:0,lastHeight:0,lastMode:''};
  let frame=0,frameKind='',settleTimer=0,revision=0,lastSource=null;
- function policy({width,height,mobile=window.innerWidth<720,interactive=false,zoom=state.zoom||1}={}){
-  const W=Math.max(1,Number(width)||1),H=Math.max(1,Number(height)||1),cap=interactive?(mobile?420:640):zoom>1.25?(mobile?1536:2048):(mobile?960:1440),scale=Math.min(1,cap/Math.max(W,H));
+ function policy({width,height,mobile=rayIsMobile(),interactive=false,zoom=state.zoom||1}={}){
+  const W=Math.max(1,Number(width)||1),H=Math.max(1,Number(height)||1),cap=interactive?(mobile?420:640):zoom>1.25?(mobile?1536:2048):(mobile?rayMobileCap(960,W,H):1440),scale=Math.min(1,cap/Math.max(W,H));
   return{width:Math.max(1,Math.round(W*scale)),height:Math.max(1,Math.round(H*scale)),cap,interactive:!!interactive};
  }
  function release(entry){entry.canvas.width=entry.canvas.height=0;stats.released++;}

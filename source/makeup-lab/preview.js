@@ -7,8 +7,8 @@
  const id=value=>{if(!value||typeof value!=='object'&&typeof value!=='function')return 0;let n=objectIds.get(value);if(!n){n=++nextObjectId;objectIds.set(value,n);}return n;};
  const entries=[],stats={requests:0,coalesced:0,cosmeticPasses:0,cacheHits:0,presented:0,comparisons:0,released:0,lastWidth:0,lastHeight:0,lastMode:''};
  let frame=0,frameKind='',settleTimer=0,revision=0,lastSource=null;
- function policy({width,height,mobile=window.innerWidth<720,interactive=false,zoom=state.zoom||1}={}){
-  const W=Math.max(1,Number(width)||1),H=Math.max(1,Number(height)||1),cap=interactive?(mobile?420:640):zoom>1.25?(mobile?1536:2048):(mobile?960:1440),scale=Math.min(1,cap/Math.max(W,H));
+ function policy({width,height,mobile=rayIsMobile(),interactive=false,zoom=state.zoom||1}={}){
+  const W=Math.max(1,Number(width)||1),H=Math.max(1,Number(height)||1),cap=interactive?(mobile?420:640):zoom>1.25?(mobile?1536:2048):(mobile?rayMobileCap(960,W,H):1440),scale=Math.min(1,cap/Math.max(W,H));
   return{width:Math.max(1,Math.round(W*scale)),height:Math.max(1,Math.round(H*scale)),cap,interactive:!!interactive};
  }
  function release(entry){entry.canvas.width=entry.canvas.height=0;stats.released++;}
