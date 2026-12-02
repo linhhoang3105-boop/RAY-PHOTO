@@ -23,25 +23,35 @@ test('preview policy bounds every phone photo, including below the old 1.6 Mpx t
  const{h}=previewFixture(),policy=h.api.previewPolicy;
  assert.deepEqual(clean(policy({width:750,height:1050,interactive:true})),{width:300,height:420,cap:420,interactive:true});
  assert.equal(policy({width:750,height:1050}).height,960);
- assert.equal(policy({width:1440,height:2048,zoom:2}).height,1536);
+ assert.equal(policy({width:1440,height:2048,zoom:2}).height,2048,'zoomed (Cận mặt) settles at the full zoom canvas like V5.90');
+ assert.equal(policy({width:1440,height:2048,zoom:2,interactive:true}).height,840,'a slider drag while zoomed scales the light frame with the zoom');
+ assert.equal(policy({width:1440,height:2048,zoom:8,interactive:true}).height,1680);
  assert.equal(policy({width:1440,height:2048,mobile:false,interactive:true}).height,640);
  assert.equal(policy({width:1440,height:2048,mobile:false}).height,1440);
- assert.equal(policy({width:1440,height:3072,mobile:false,zoom:2}).height,2048);
+ assert.equal(policy({width:1440,height:3072,mobile:false,zoom:2}).height,3072);
  assert.equal(policy({width:96,height:128,interactive:true}).height,128);
 });
 
-test('latest slider requests coalesce, then one sharp preview settles after release',()=>{
+test('latest slider requests coalesce into one light frame, and releasing the slider renders full detail at once',()=>{
  const{h,time,calls}=previewFixture(),s=h.lab.state;s.sliderDrag=true;
  for(const master of[30,50,80]){s.master=master;h.lab.scheduleRender();}
  assert.equal(time.frames,1);time.frame();assert.deepEqual(calls,[{w:300,h:420,master:80}]);assert.equal(time.timers,0);
- s.sliderDrag=false;h.lab.scheduleRender();time.frame();assert.equal(calls.length,1,'release reuses the last completed interactive result');assert.equal(time.timers,1);
- time.advance(180);assert.equal(time.frames,1);time.frame();assert.deepEqual(calls[1],{w:686,h:960,master:80});
- assert.equal(h.api.previewStats().cosmeticPasses,2);assert.equal(h.api.previewStats().coalesced,2);assert.equal(s.renderPending,false);
+ s.sliderDrag=false;h.lab.scheduleRender();time.frame();assert.deepEqual(calls[1],{w:686,h:960,master:80},'release renders the sharp frame in the next frame');assert.equal(time.timers,0);
+ assert.equal(h.api.previewStats().cosmeticPasses,2);assert.equal(h.api.previewStats().coalesced,2);assert.equal(s.renderPending,false);assert.equal(h.api.previewStats().lastMode,'settled');
+});
+
+test('touching the photo (brush, point drag, face tap), zoom and tool changes never show a low-resolution frame',()=>{
+ const{h,time,calls}=previewFixture(),s=h.lab.state;
+ for(const master of[20,40,60]){s.master=master;h.lab.scheduleRender();time.frame();}
+ assert.deepEqual(calls.map(c=>c.h),[960,960,960],'every touch update is drawn at full detail, as in V5.90');assert.equal(time.timers,0);
+ s.zoom=3;h.lab.photo.width=h.lab.guide.width=1440;h.lab.photo.height=h.lab.guide.height=2016;s.master=70;h.lab.scheduleRender();time.frame();
+ assert.deepEqual(calls.at(-1),{w:1440,h:2016,master:70},'Cận mặt draws the enlarged canvas at its own resolution');
 });
 
 test('new input replaces a queued settled frame and cannot lose the newest settings',()=>{
- const{h,time,calls}=previewFixture(),s=h.lab.state;h.lab.scheduleRender();time.frame();time.advance(180);assert.equal(time.frames,1);
- s.sliderDrag=true;s.master=25;h.lab.scheduleRender();assert.equal(time.frames,1);time.frame();assert.deepEqual(calls.map(c=>[c.h,c.master]),[[420,100],[420,25]]);assert.equal(time.timers,0);assert.equal(s.renderPending,false);
+ const{h,time,calls}=previewFixture(),s=h.lab.state;s.sliderDrag=true;h.lab.scheduleRender();time.frame();
+ s.master=25;h.lab.scheduleRender();assert.equal(time.frames,1);time.frame();assert.deepEqual(calls.map(c=>[c.h,c.master]),[[420,100],[420,25]]);assert.equal(time.timers,0);assert.equal(s.renderPending,false);
+ s.sliderDrag=false;s.master=35;h.lab.scheduleRender();time.frame();assert.deepEqual(calls.at(-1),{w:686,h:960,master:35});
 });
 
 test('tab, side, scroll and guide changes reuse sharp native pixels while guides still redraw',()=>{
@@ -67,7 +77,7 @@ test('preview cache holds at most two canvases, releases evictions and cancels p
  const{h,time,calls}=previewFixture(),created=[],create=h.context.document.createElement;h.context.document.createElement=tag=>{const c=create(tag);if(tag==='canvas'){c.releaseWrites=[];for(const key of['width','height']){const d=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(c),key);Object.defineProperty(c,key,{get(){return d.get.call(c);},set(value){if(value===0)c.releaseWrites.push(key);d.set.call(c,value);},configurable:true});}created.push(c);}return c;};
  for(const master of[40,60,80]){h.lab.state.master=master;h.lab.renderPreview();}
  assert.equal(h.api.previewStats().cacheEntries,2);assert.equal(created.length,3);assert.deepEqual(created[0].releaseWrites.sort(),['height','width']);
- h.lab.state.master=90;h.lab.scheduleRender();time.frame();assert.equal(time.timers,1);h.api.resetPreviewCache();assert.equal(h.api.previewStats().cacheEntries,0);assert.ok(created.every(c=>c.releaseWrites.includes('width')&&c.releaseWrites.includes('height')),'each canvas receives both zero-size release writes (native Canvas substitutes its own defaults)');
+ h.lab.state.sliderDrag=true;h.lab.state.master=90;h.lab.scheduleRender();time.frame();h.lab.state.sliderDrag=false;h.api.resetPreviewCache();assert.equal(h.api.previewStats().cacheEntries,0);assert.ok(created.every(c=>c.releaseWrites.includes('width')&&c.releaseWrites.includes('height')),'each canvas receives both zero-size release writes (native Canvas substitutes its own defaults)');
  const count=calls.length;time.advance(1000);time.frame();assert.equal(calls.length,count);assert.equal(h.lab.state.renderPending,false);
  h.lab.scheduleRender();assert.equal(time.frames,1);h.api.resetPreviewCache();assert.equal(time.frames,0);
 });

@@ -7,8 +7,11 @@
  const id=value=>{if(!value||typeof value!=='object'&&typeof value!=='function')return 0;let n=objectIds.get(value);if(!n){n=++nextObjectId;objectIds.set(value,n);}return n;};
  const entries=[],stats={requests:0,coalesced:0,cosmeticPasses:0,cacheHits:0,presented:0,comparisons:0,released:0,lastWidth:0,lastHeight:0,lastMode:''};
  let frame=0,frameKind='',settleTimer=0,revision=0,lastSource=null;
+ // v145: khung nhẹ (420/640 px) chỉ dùng khi ngón tay đang kéo thanh trượt, như V5.90. Khi phóng to (Cận mặt), khung ổn định
+ // dựng đủ độ nét của ảnh phóng (2048 / 3072 px như ensurePreviewDetail của V5.90), khung nhẹ cũng tăng theo mức phóng.
  function policy({width,height,mobile=rayIsMobile(),interactive=false,zoom=state.zoom||1}={}){
-  const W=Math.max(1,Number(width)||1),H=Math.max(1,Number(height)||1),cap=interactive?(mobile?420:640):zoom>1.25?(mobile?1536:2048):(mobile?rayMobileCap(960,W,H):1440),scale=Math.min(1,cap/Math.max(W,H));
+  const W=Math.max(1,Number(width)||1),H=Math.max(1,Number(height)||1),light=mobile?420:640,zoomed=zoom>1.25,full=mobile?2048:3072;
+  const cap=zoomed?(interactive?Math.min(full,Math.round(light*Math.min(zoom,4))):full):interactive?light:(mobile?rayMobileCap(960,W,H):1440),scale=Math.min(1,cap/Math.max(W,H));
   return{width:Math.max(1,Math.round(W*scale)),height:Math.max(1,Math.round(H*scale)),cap,interactive:!!interactive};
  }
  function release(entry){entry.canvas.width=entry.canvas.height=0;stats.released++;}
@@ -56,11 +59,13 @@
   settleTimer=setTimeout(()=>{settleTimer=0;if(expected!==revision||state.sliderDrag||!state.img)return;frameKind='settled';frame=requestAnimationFrame(()=>{frame=0;frameKind='';state.renderPending=false;if(expected!==revision||state.sliderDrag||!state.img)return;try{paint(false);}catch(error){report(error);}});state.renderPending=true;},180);
  }
  renderPreview=function(){return paint(false);};
+ // v145: chạm/vẽ bút/kéo điểm trên ảnh, Cận mặt, đổi công cụ… dựng ngay ở độ nét đầy đủ (V5.90 cũng vậy). Trước đây mọi lần
+ // dựng lại đều hiện khung 420 px rồi 0,18 giây sau mới hiện khung nét: chạm vào ảnh là ảnh vỡ rồi nhảy.
  scheduleRender=function(){
   stats.requests++;revision++;if(settleTimer)clearTimeout(settleTimer);settleTimer=0;
   if(frame&&frameKind==='settled'){cancelAnimationFrame(frame);frame=0;frameKind='';}
   if(frame){stats.coalesced++;return;}
-  state.renderPending=true;frameKind='interactive';frame=requestAnimationFrame(()=>{frame=0;frameKind='';state.renderPending=false;const expected=revision;try{paint(true);queueSettle(expected);}catch(error){report(error);}});
+  state.renderPending=true;frameKind='request';frame=requestAnimationFrame(()=>{frame=0;frameKind='';state.renderPending=false;const expected=revision,interactive=!!state.sliderDrag;try{paint(interactive);if(interactive)queueSettle(expected);}catch(error){report(error);}});
  };
  Object.assign(window.RayMakeup,{previewPolicy:policy,previewStats:()=>({...stats,cacheEntries:entries.length,pendingFrame:!!frame,pendingSettle:!!settleTimer}),resetPreviewCache:reset,refreshPreview(){reset();if(state.img)scheduleRender();}});
 })();

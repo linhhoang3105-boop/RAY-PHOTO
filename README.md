@@ -1,12 +1,20 @@
 # RAY PHOTO — xưởng ảnh phim
 
-**Bản nguồn đầy đủ v144 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
+**Bản nguồn đầy đủ v145 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
 
 Website hiện tại: [RAY PHOTO](https://pho-cang-photobooth.linhhoang3105.chatgpt.site). Việc cập nhật website cần phát hành qua Sites như mô tả trong hướng dẫn GitHub.
 
 Bản tích hợp trình chỉnh ảnh RAY PHOTO và photobooth Linh Linh – Phố Cảng. Giao diện film tối/ấm, bốn khu Khám phá / Buồng ảnh / Photobooth / Album.
 
 **Trên GitHub Pages** (xuất bản thẳng từ nhánh `main`): app đầy đủ 90 màu ở https://linhhoang3105-boop.github.io/RAY-PHOTO/dist/ và **bản Gọn màu** (25 màu sắc nét, đậm đà) ở https://linhhoang3105-boop.github.io/RAY-PHOTO/gon-mau/. Link gốc https://linhhoang3105-boop.github.io/RAY-PHOTO/ vẫn là tệp `index.html` cũ ở gốc repo. Cả hai link tự cập nhật sau mỗi lần `main` thay đổi; chia sẻ mã màu cần backend riêng nên không có trên Pages. Website ChatGPT Sites vẫn xuất bản riêng.
+## Makeup: chạm vào ảnh không còn vỡ, nhảy — v145
+
+- **Trước:** mỗi lần ảnh dựng lại (vẽ bút, kéo điểm, che khuyết điểm, chọn người, Cận mặt…), Makeup hiện trước một khung 420 px rồi 0,18 giây sau mới hiện khung nét. Chạm vào ảnh là ảnh vỡ rồi nhảy.
+- **Nay:** như V5.90, chỉ khi kéo thanh trượt mới dựng nhẹ. Chạm và vẽ trên ảnh luôn hiện đúng độ nét.
+- **Cận mặt:** dựng đủ độ nét của khung phóng (điện thoại 2048 px), không còn vỡ ô vuông khi phóng.
+
+[Chi tiết v145](docs/qa/makeup-touch-v145.md).
+
 ## Xóa người chi tiết hơn, người ghép hòa vào ảnh — v144
 
 - **Xóa người:**
