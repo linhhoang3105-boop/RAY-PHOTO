@@ -1,12 +1,19 @@
 # RAY PHOTO — xưởng ảnh phim
 
-**Bản nguồn đầy đủ v148 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
+**Bản nguồn đầy đủ v149 trên GitHub.** Chạy dự án bằng `npm ci` rồi `npm run dev:local`. Nguồn editor hiện hành nằm trong `source/editor/`; các engine và module còn lại được chỉ rõ trong [bản đồ module](source/module-map.json). Hai file HTML đã có ở gốc repo được giữ làm bản cũ. [Hướng dẫn riêng cho repo GitHub](docs/GITHUB-HANDOFF.md).
 
 Website hiện tại: [RAY PHOTO](https://pho-cang-photobooth.linhhoang3105.chatgpt.site). Việc cập nhật website cần phát hành qua Sites như mô tả trong hướng dẫn GitHub.
 
 Bản tích hợp trình chỉnh ảnh RAY PHOTO và photobooth Linh Linh – Phố Cảng. Giao diện film tối/ấm, bốn khu Khám phá / Buồng ảnh / Photobooth / Album.
 
 **Trên GitHub Pages** (xuất bản thẳng từ nhánh `main`): app đầy đủ 90 màu ở https://linhhoang3105-boop.github.io/RAY-PHOTO/dist/ và **bản Gọn màu** (25 màu sắc nét, đậm đà) ở https://linhhoang3105-boop.github.io/RAY-PHOTO/gon-mau/. Link gốc https://linhhoang3105-boop.github.io/RAY-PHOTO/ vẫn là tệp `index.html` cũ ở gốc repo. Cả hai link tự cập nhật sau mỗi lần `main` thay đổi; chia sẻ mã màu cần backend riêng nên không có trên Pages. Website ChatGPT Sites vẫn xuất bản riêng.
+## Xóa người: bớt lỗi "Thiết bị chưa đủ bộ nhớ" trên iPhone — v149
+
+- AI tái tạo nền cần khoảng 460 MB khi chạy. Trước đây trang còn giữ bản ảnh đầy đủ đã vá và bước bù chi tiết dùng hàng trăm MB tạm, nên sau vài lần xóa iPhone báo thiếu bộ nhớ.
+- Nay: nhả bộ đệm lớn trong lúc AI chạy. Bù chi tiết dùng ít bộ nhớ hơn khoảng 10 lần. Thiếu bộ nhớ thì tự dọn rồi thử lại một lần; vẫn thiếu thì hướng dẫn lưu ảnh và tải lại trang.
+
+[Chi tiết v149](docs/qa/remove-memory-v149.md).
+
 ## Bắt màu ảnh mẫu: trời và người giữ màu, cây theo ảnh mẫu — v148
 
 - **Trước:** ảnh mẫu toàn cây lá làm trời của ảnh đang sửa ngả xanh lục, mây ngả vàng, mặt người ngả vàng lục. Công thức dời màu theo độ sáng, như nhau cho mọi màu.

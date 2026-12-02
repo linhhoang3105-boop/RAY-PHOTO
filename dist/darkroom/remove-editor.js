@@ -105,25 +105,39 @@
    // Ảnh nhỏ (≤ 1024 px) đã ở độ phân giải gốc: giữ cả ảnh, chỉ nới khung nhìn của AI.
    if(input.width===working.width&&input.height===working.height&&Math.max(input.width,input.height)<=1024){
     let l=input.width,r=-1,t=input.height,b=-1;for(let y=0;y<input.height;y++)for(let x=0;x<input.width;x++)if(input.mask[y*input.width+x]>=.5){if(x<l)l=x;if(x>r)r=x;if(y<t)t=y;if(y>b)b=y;}
-    const result=await window.RayInpaint.repair({...input,context},status),side=r<0?512:Math.min(Math.max(input.width,input.height),Math.ceil(Math.max(r-l+1,b-t+1)*context));
+    const result=await inpaintRetry(()=>({...input,data:input.data.slice(),mask:input.mask.slice(),protect:input.protect?.slice()||null,exclude:input.exclude?.slice()||null,context}),status),side=r<0?512:Math.min(Math.max(input.width,input.height),Math.ceil(Math.max(r-l+1,b-t+1)*context));
     return result?.sampling?{...result,crop:{x:0,y:0,width:input.width,height:input.height,scale:1,factor:side/512}}:result;
    }
    const crop=core.aiCrop(input.mask,input.width,input.height,working.width,working.height,{context});
-   if(!crop)return window.RayInpaint.repair({...input,context},status);
+   if(!crop)return inpaintRetry(()=>({...input,data:input.data.slice(),mask:input.mask.slice(),protect:input.protect?.slice()||null,exclude:input.exclude?.slice()||null,context}),status);
    const native=prepare(working,replaceId),cc=make();
    try{
     cc.width=crop.width;cc.height=crop.height;const g=cc.getContext('2d',{willReadFrequently:true});g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
     g.drawImage(native,crop.source.x,crop.source.y,crop.source.width,crop.source.height,0,0,crop.width,crop.height);
-    const masks=core.cropMasks(crop,input,input.width,input.height),per=crop.virtualWidth/input.width;
-    const result=await window.RayInpaint.repair({data:g.getImageData(0,0,crop.width,crop.height).data,width:crop.width,height:crop.height,...masks,padding:input.padding*per,reference:null,seed:input.seed,context:4},status);
+    const per=crop.virtualWidth/input.width;
+    // v149: bản ảnh đầy đủ đã vá (cùng cỡ ảnh gốc) chỉ cần để cắt khung: nhả ra trong lúc AI chạy (AI cần ~460 MB riêng).
+    discard();
+    const result=await inpaintRetry(()=>({data:g.getImageData(0,0,crop.width,crop.height).data,width:crop.width,height:crop.height,...core.cropMasks(crop,input,input.width,input.height),padding:input.padding*per,reference:null,seed:input.seed,context:4}),status);
     return core.liftResult(result,crop);
-   }finally{cc.width=cc.height=0;} // native là ảnh đã vá trước đó, được giữ trong bộ đệm của trình xóa: không giải phóng.
+   }finally{cc.width=cc.height=0;} // native là ảnh đã vá trước đó, được giữ trong bộ đệm của trình xóa: không giải phóng trực tiếp.
+  }
+  // v149: iPhone báo "chưa đủ bộ nhớ" khi trang đang giữ nhiều ảnh lớn. Lần đầu thiếu bộ nhớ: nhả mọi bộ đệm dựng lại được,
+  // chờ trình duyệt dọn, rồi thử lại một lần với dữ liệu mới (dữ liệu lần trước đã chuyển cho worker).
+  async function inpaintRetry(makeInput,status){
+   try{return await window.RayInpaint.repair(makeInput(),status);}
+   catch(error){
+    if(!/bộ nhớ|memory/i.test(String(error?.message))||token!==job)throw error;
+    status('Thiết bị đang thiếu bộ nhớ: đang dọn bộ đệm rồi thử lại…');clearDocumentCaches();for(const [id,value]of tiles){for(const c of Array.isArray(value)?value:[value])c.width=c.height=0;tiles.delete(id);}
+    await new Promise(resolve=>setTimeout(resolve,700));if(token!==job)throw error;
+    try{return await window.RayInpaint.repair(makeInput(),status);}
+    catch(again){if(/bộ nhớ|memory/i.test(String(again?.message)))throw Error('Thiết bị vẫn thiếu bộ nhớ cho AI tái tạo nền. Vùng tô vẫn giữ. Bấm Lưu ảnh, tải lại trang RAY rồi xóa tiếp, hoặc chọn Vá nền nhanh.');throw again;}
+   }
   }
   // v144: bản vá AI phóng lên ảnh gốc được bù chi tiết thật của nền quanh đó (core.restoreDetail). Bản vá lớn chia ô giữ như cũ.
   function withDetail(patch,result,working,replaceId){
    const factor=result.crop?.factor||1; // LaMa chạy 512 px trên khung cắt: hệ số phóng thật lên ảnh gốc
    if(!(factor>=1.25)||!patch.data||patch.tiles)return patch;
-   const W=working.width,H=working.height,left=Math.round(patch.placement[4]*W),top=Math.round(patch.placement[5]*H),M=Math.max(48,Math.min(600,Math.round(Math.max(patch.width,patch.height)*.6)));
+   const W=working.width,H=working.height,left=Math.round(patch.placement[4]*W),top=Math.round(patch.placement[5]*H),M0=Math.max(48,Math.min(600,Math.round(Math.max(patch.width,patch.height)*.6))),M=Math.max(24,Math.min(M0,Math.floor((Math.sqrt((patch.width-patch.height)**2+4*6e6)-patch.width-patch.height)/4)));// vùng đọc ≤ ~6 triệu điểm (≈ 66 MB tạm)
    const x0=Math.max(0,left-M),y0=Math.max(0,top-M),x1=Math.min(W,left+patch.width+M),y1=Math.min(H,top+patch.height+M),native=prepare(working,replaceId),c=make();
    try{c.width=x1-x0;c.height=y1-y0;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(native,x0,y0,c.width,c.height,0,0,c.width,c.height);
     return core.restoreDetail(patch,{width:c.width,height:c.height,data:g.getImageData(0,0,c.width,c.height).data},left-x0,top-y0,factor,{seed:state.seed+1});}

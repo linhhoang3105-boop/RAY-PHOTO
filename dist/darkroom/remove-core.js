@@ -256,57 +256,68 @@
  // 2. Chi tiết: từng ô nhỏ trong vùng xóa lấy phần chi tiết cao tần (ảnh − bản làm mờ) của ô nền thật quanh đó có màu
  //    trung bình giống nhất, đắp chồng mềm (cửa sổ sin²) — thớ cỏ, lá, vân gỗ, hạt ảnh của chính tấm ảnh.
  // Chỉ chạm vào điểm thuộc vùng xóa (alpha của bản vá); nền gốc ngoài vùng xóa giữ nguyên từng byte.
- function boxBlur3(src,W,H,r){
-  const out=new Float32Array(src.length),tmp=new Float32Array(src.length);
+ // Làm mờ hộp tách hai chiều, ghi vào out (dùng lại tmp). src/out có stride kênh `ch` riêng; tổng chạy nên O(N).
+ function blurInto(src,sch,out,och,tmp,W,H,r){
   for(let c=0;c<3;c++){
-   for(let y=0;y<H;y++){let s=0,n=0;const row=y*W;for(let k=0;k<=Math.min(W-1,r);k++){s+=src[(row+k)*3+c];n++;}for(let x=0;x<W;x++){tmp[(row+x)*3+c]=s/n;const a=x-r,b=x+r+1;if(a>=0){s-=src[(row+a)*3+c];n--;}if(b<W){s+=src[(row+b)*3+c];n++;}}}
-   for(let x=0;x<W;x++){let s=0,n=0;for(let k=0;k<=Math.min(H-1,r);k++){s+=tmp[(k*W+x)*3+c];n++;}for(let y=0;y<H;y++){out[(y*W+x)*3+c]=s/n;const a=y-r,b=y+r+1;if(a>=0){s-=tmp[(a*W+x)*3+c];n--;}if(b<H){s+=tmp[(b*W+x)*3+c];n++;}}}
+   for(let y=0;y<H;y++){let s=0,n=0;const row=y*W;for(let k=0;k<=Math.min(W-1,r);k++){s+=src[(row+k)*sch+c];n++;}for(let x=0;x<W;x++){tmp[(row+x)*3+c]=s/n;const a=x-r,b=x+r+1;if(a>=0){s-=src[(row+a)*sch+c];n--;}if(b<W){s+=src[(row+b)*sch+c];n++;}}}
+   for(let x=0;x<W;x++){let s=0,n=0;for(let k=0;k<=Math.min(H-1,r);k++){s+=tmp[(k*W+x)*3+c];n++;}for(let y=0;y<H;y++){out[(y*W+x)*och+c]=s/n;const a=y-r,b=y+r+1;if(a>=0){s-=tmp[(a*W+x)*3+c];n--;}if(b<H){s+=tmp[(b*W+x)*3+c];n++;}}}
   }
   return out;
  }
+ // v149: tiết kiệm bộ nhớ (iPhone báo "chưa đủ bộ nhớ" sau vài lần xóa): ghép AI vào chính vùng đọc (khôi phục lại sau),
+ // phần mờ tính ở nửa độ phân giải, chi tiết mịn 8 bit, mảng cộng dồn chỉ cỡ bản vá. ~11 byte/điểm thay vì ~110.
  function restoreDetail(patch,region,offX,offY,factor,{seed=1,fineRadius=null,choices=6,spatial=1600,reuse=60}={}){
-  const {width:w,height:h,data}=patch,{width:RW,height:RH}=region;
-  if(!data||!(factor>=1.25)||w<4||h<4||region.data?.length!==RW*RH*4)return patch;
-  const r=Math.max(1,Math.round(factor)),rf=fineRadius||Math.max(1,Math.round(factor*.5)),N=RW*RH,comp=new Float32Array(N*3),orig=new Float32Array(N*3),hole=new Uint8Array(N);
-  for(let i=0;i<N;i++)for(let c=0;c<3;c++)comp[i*3+c]=orig[i*3+c]=region.data[i*4+c];
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const k=(y*w+x)*4,X=offX+x,Y=offY+y;if(X<0||Y<0||X>=RW||Y>=RH||data[k+3]<128)continue;const i=Y*RW+X;hole[i]=1;for(let c=0;c<3;c++)comp[i*3+c]=data[k+c];}
-  // Phần mờ của ảnh ghép (để lấy sắc màu sạch và so màu ô) và phần mờ nhẹ của ảnh gốc (để tách chi tiết mịn).
-  const low=boxBlur3(boxBlur3(comp,RW,RH,r),RW,RH,r),fine=boxBlur3(orig,RW,RH,rf);
-  const B=Math.max(12,Math.min(40,6*r)),reach=2*r+Math.ceil(B/2);
-  const near=new Uint8Array(N);{const q=[];for(let i=0;i<N;i++)if(hole[i]){near[i]=1;q.push(i);}for(let d=0;d<reach;d++){const next=[];for(const i of q){const x=i%RW,y=(i-x)/RW;for(const j of [x?i-1:-1,x<RW-1?i+1:-1,y?i-RW:-1,y<RH-1?i+RW:-1])if(j>=0&&!near[j]){near[j]=1;next.push(j);}}q.length=0;q.push(...next);}}
-  // Ô nguồn: nằm hẳn trong nền; màu trung bình; năng lượng chi tiết mịn và độ dốc của phần mờ (cạnh lớn như mép ván, lan can).
-  const cands=[],step=Math.max(4,B>>1);
-  for(let y=0;y+B<=RH;y+=step)for(let x=0;x+B<=RW;x+=step){
-   let ok=true;for(let yy=y;yy<y+B&&ok;yy+=3)for(let xx=x;xx<x+B;xx+=3)if(near[yy*RW+xx]){ok=false;break;}if(!ok)continue;
-   let m0=0,m1=0,m2=0,e=0,gr=0,n=0;for(let yy=y;yy<y+B;yy+=2)for(let xx=x;xx<x+B;xx+=2){const i=(yy*RW+xx)*3;m0+=low[i];m1+=low[i+1];m2+=low[i+2];e+=Math.abs(orig[i+1]-fine[i+1]);if(xx+2<x+B&&yy+2<y+B)gr+=Math.abs(low[i+1]-low[i+7])+Math.abs(low[i+1]-low[i+1+RW*6]);n++;}
-   cands.push({x,y,m:[m0/n,m1/n,m2/n],e:e/n,g:gr/n,cx:x+B/2,cy:y+B/2,cell:Math.floor(x/B)+','+Math.floor(y/B)});
-  }
-  if(cands.length<6)return patch;
-  // Bỏ ô có cạnh mạnh hoặc chi tiết gắt bất thường (để không chép sọc ván gỗ, lan can, chữ vào cỏ/lá).
-  const median=arr=>{const a=arr.slice().sort((p,q)=>p-q);return a[a.length>>1]||0;},me=median(cands.map(c=>c.e)),mg=median(cands.map(c=>c.g));
-  const pool=cands.filter(c=>c.e<=me*1.8+1&&c.g<=mg*2+2);if(pool.length<6)return patch;
-  const acc=new Float32Array(N*3),wsum=new Float32Array(N),win=new Float32Array(B);for(let i=0;i<B;i++)win[i]=Math.sin(Math.PI*(i+.5)/B)**2;
-  let rnd=(seed>>>0)||1;const used=new Map();const random=()=>{rnd^=rnd<<13;rnd^=rnd>>>17;rnd^=rnd<<5;return(rnd>>>0)/4294967296;};
-  const D=Math.max(w,h),x0=Math.max(0,offX-B),y0=Math.max(0,offY-B),x1=Math.min(RW-B,offX+w),y1=Math.min(RH-B,offY+h);
-  for(let ty=y0;ty<=y1;ty+=step)for(let tx=x0;tx<=x1;tx+=step){
-   let any=false;for(let yy=ty;yy<ty+B&&!any;yy+=2)for(let xx=tx;xx<tx+B;xx+=2)if(hole[yy*RW+xx]){any=true;break;}if(!any)continue;
-   let m0=0,m1=0,m2=0,n=0;for(let yy=ty;yy<ty+B;yy+=2)for(let xx=tx;xx<tx+B;xx+=2){const i=(yy*RW+xx)*3;m0+=low[i];m1+=low[i+1];m2+=low[i+2];n++;}m0/=n;m1/=n;m2/=n;
-   // Giống màu + gần chỗ cần bù (kết cấu thường liền mạch theo không gian).
-   // Chọn ngẫu nhiên trong vài ô tốt nhất: các ô cạnh nhau không lặp cùng một ô nguồn (lặp sẽ thành vân dệt / sọc đều).
-   const cx=tx+B/2,cy=ty+B/2,top=[];
-   for(const c of pool){const col=(c.m[0]-m0)**2+(c.m[1]-m1)**2+(c.m[2]-m2)**2,d=col+spatial*(((c.cx-cx)**2+(c.cy-cy)**2)/(D*D))+reuse*(used.get(c.cell)||0);if(top.length<choices||d<top[top.length-1].d){top.push({c,d,col});top.sort((p,q)=>p.d-q.d);if(top.length>choices)top.pop();}}
-   const bd=top[0].d,ok=top.filter(t=>t.d<=bd*1.6+40),chosen=ok[Math.floor(random()*ok.length)],pick=chosen.c,gain=Math.max(.2,Math.min(1,1-(chosen.col-120)/500)); // nền không giống màu: đắp ít chi tiết
-   used.set(pick.cell,(used.get(pick.cell)||0)+1); // ô nguồn đã dùng bị tính thêm chi phí: chi tiết không lặp thành sọc
-   for(let j=0;j<B;j++)for(let i=0;i<B;i++){const T=(ty+j)*RW+tx+i;if(!hole[T])continue;const S=(pick.y+j)*RW+pick.x+i,wt=win[i]*win[j];wsum[T]+=wt;for(let c=0;c<3;c++)acc[T*3+c]+=wt*gain*(orig[S*3+c]-fine[S*3+c]);}
-  }
-  const out=new Uint8ClampedArray(data);let touched=0;
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-   const k=(y*w+x)*4,X=offX+x,Y=offY+y;if(X<0||Y<0||X>=RW||Y>=RH||!hole[Y*RW+X])continue;const i=Y*RW+X;
-   // Độ sáng của AI giữ nguyên; sắc màu theo phần mờ (bỏ đốm màu của mô hình), cộng chi tiết mịn thật của nền.
-   const Yg=.299*data[k]+.587*data[k+1]+.114*data[k+2],YL=.299*low[i*3]+.587*low[i*3+1]+.114*low[i*3+2],s=wsum[i]>1e-3?1/wsum[i]:0;
-   for(let c=0;c<3;c++)out[k+c]=Yg+(low[i*3+c]-YL)+.85*acc[i*3+c]*s;touched++;
-  }
-  return{...patch,data:out,detailRestored:{factor:+factor.toFixed(2),block:B,sources:pool.length,pixels:touched,picks:[...used.values()].reduce((a,b)=>a+b,0),cells:used.size,maxReuse:Math.max(0,...used.values())}};
+  const {width:w,height:h,data}=patch,{width:RW,height:RH}=region,src=region.data;
+  if(!data||!(factor>=1.25)||w<4||h<4||src?.length!==RW*RH*4)return patch;
+  const r=Math.max(1,Math.round(factor)),rf=fineRadius||Math.max(1,Math.round(factor*.5)),N=RW*RH,hole=new Uint8Array(N);
+  let count=0;for(let y=0;y<h;y++)for(let x=0;x<w;x++){const X=offX+x,Y=offY+y;if(X<0||Y<0||X>=RW||Y>=RH||data[(y*w+x)*4+3]<128)continue;hole[Y*RW+X]=1;count++;}
+  if(!count)return patch;
+  // Ảnh ghép (AI trong vùng xóa) ghi thẳng vào vùng đọc; giữ lại điểm gốc để trả nguyên vùng đọc khi xong.
+  const saved=new Uint8Array(count*3);
+  try{
+   {let k=0;for(let y=0;y<h;y++)for(let x=0;x<w;x++){const X=offX+x,Y=offY+y;if(X<0||Y<0||X>=RW||Y>=RH||!hole[Y*RW+X])continue;const i=(Y*RW+X)*4,j=(y*w+x)*4;for(let c=0;c<3;c++){saved[k++]=src[i+c];src[i+c]=data[j+c];}}}
+   // Phần mờ (sắc sạch, so màu ô) ở nửa độ phân giải khi phóng đủ lớn: lấy mẫu song tuyến tính khi dùng.
+   const s=r>=2?2:1,LW=Math.ceil(RW/s),LH=Math.ceil(RH/s),LN=LW*LH,small=new Float32Array(LN*3),tmpL=new Float32Array(LN*3);
+   if(s===1)for(let i=0;i<N;i++)for(let c=0;c<3;c++)small[i*3+c]=src[i*4+c];
+   else for(let y=0;y<LH;y++)for(let x=0;x<LW;x++){let a=0,b=0,c2=0,n=0;for(let dy=0;dy<2;dy++)for(let dx=0;dx<2;dx++){const X=x*2+dx,Y=y*2+dy;if(X>=RW||Y>=RH)continue;const i=(Y*RW+X)*4;a+=src[i];b+=src[i+1];c2+=src[i+2];n++;}const k=(y*LW+x)*3;small[k]=a/n;small[k+1]=b/n;small[k+2]=c2/n;}
+   const lr=Math.max(1,Math.round(r/s)),lowS=blurInto(blurInto(small,3,new Float32Array(LN*3),3,tmpL,LW,LH,lr),3,small,3,tmpL,LW,LH,lr);
+   const lowAt=(X,Y,out)=>{const fx=Math.max(0,Math.min(LW-1,(X+.5)/s-.5)),fy=Math.max(0,Math.min(LH-1,(Y+.5)/s-.5)),x0=fx|0,y0=fy|0,x1=Math.min(LW-1,x0+1),y1=Math.min(LH-1,y0+1),u=fx-x0,v=fy-y0;for(let c=0;c<3;c++)out[c]=(lowS[(y0*LW+x0)*3+c]*(1-u)+lowS[(y0*LW+x1)*3+c]*u)*(1-v)+(lowS[(y1*LW+x0)*3+c]*(1-u)+lowS[(y1*LW+x1)*3+c]*u)*v;return out;};
+   // Chi tiết mịn = ảnh − bản mờ nhẹ (bán kính rf), 8 bit. Ô nguồn nằm ngoài vùng xóa + rf nên trùng với ảnh gốc.
+   const fine=new Uint8ClampedArray(N*3);{const tmp=new Uint8ClampedArray(N*3);blurInto(src,4,fine,3,tmp,RW,RH,rf);}
+   const B=Math.max(12,Math.min(40,6*r)),reach=2*r+Math.ceil(B/2),near=new Uint8Array(N);
+   {let q=[];for(let i=0;i<N;i++)if(hole[i]){near[i]=1;q.push(i);}for(let d=0;d<reach&&q.length;d++){const next=[];for(const i of q){const x=i%RW,y=(i-x)/RW;if(x&&!near[i-1]){near[i-1]=1;next.push(i-1);}if(x<RW-1&&!near[i+1]){near[i+1]=1;next.push(i+1);}if(y&&!near[i-RW]){near[i-RW]=1;next.push(i-RW);}if(y<RH-1&&!near[i+RW]){near[i+RW]=1;next.push(i+RW);}}q=next;}}
+   const lo=new Float32Array(3),lo2=new Float32Array(3),cands=[],step=Math.max(4,B>>1);
+   for(let y=0;y+B<=RH;y+=step)for(let x=0;x+B<=RW;x+=step){
+    let ok=true;for(let yy=y;yy<y+B&&ok;yy+=3)for(let xx=x;xx<x+B;xx+=3)if(near[yy*RW+xx]){ok=false;break;}if(!ok)continue;
+    let m0=0,m1=0,m2=0,e=0,gr=0,n=0;for(let yy=y;yy<y+B;yy+=2)for(let xx=x;xx<x+B;xx+=2){lowAt(xx,yy,lo);m0+=lo[0];m1+=lo[1];m2+=lo[2];const i=yy*RW+xx;e+=Math.abs(src[i*4+1]-fine[i*3+1]);if(xx+2<x+B&&yy+2<y+B){lowAt(xx+6,yy,lo2);gr+=Math.abs(lo[1]-lo2[1]);lowAt(xx,yy+6,lo2);gr+=Math.abs(lo[1]-lo2[1]);}n++;}
+    cands.push({x,y,m:[m0/n,m1/n,m2/n],e:e/n,g:gr/n,cx:x+B/2,cy:y+B/2,cell:Math.floor(x/B)+','+Math.floor(y/B)});
+   }
+   if(cands.length<6)return patch;
+   // Bỏ ô có cạnh mạnh hoặc chi tiết gắt bất thường (để không chép sọc ván gỗ, lan can, chữ vào cỏ/lá).
+   const median=arr=>{const a=arr.slice().sort((p,q)=>p-q);return a[a.length>>1]||0;},me=median(cands.map(c=>c.e)),mg=median(cands.map(c=>c.g));
+   const pool=cands.filter(c=>c.e<=me*1.8+1&&c.g<=mg*2+2);if(pool.length<6)return patch;
+   const acc=new Float32Array(w*h*3),wsum=new Float32Array(w*h),win=new Float32Array(B);for(let i=0;i<B;i++)win[i]=Math.sin(Math.PI*(i+.5)/B)**2;
+   let rnd=(seed>>>0)||1;const used=new Map();const random=()=>{rnd^=rnd<<13;rnd^=rnd>>>17;rnd^=rnd<<5;return(rnd>>>0)/4294967296;};
+   const D=Math.max(w,h),x0=Math.max(0,offX-B),y0=Math.max(0,offY-B),x1=Math.min(RW-B,offX+w),y1=Math.min(RH-B,offY+h);
+   for(let ty=y0;ty<=y1;ty+=step)for(let tx=x0;tx<=x1;tx+=step){
+    let any=false;for(let yy=ty;yy<ty+B&&!any;yy+=2)for(let xx=tx;xx<tx+B;xx+=2)if(hole[yy*RW+xx]){any=true;break;}if(!any)continue;
+    let m0=0,m1=0,m2=0,n=0;for(let yy=ty;yy<ty+B;yy+=2)for(let xx=tx;xx<tx+B;xx+=2){lowAt(xx,yy,lo);m0+=lo[0];m1+=lo[1];m2+=lo[2];n++;}m0/=n;m1/=n;m2/=n;
+    // Chọn ngẫu nhiên trong vài ô tốt nhất: các ô cạnh nhau không lặp cùng một ô nguồn (lặp sẽ thành vân dệt / sọc đều).
+    const cx=tx+B/2,cy=ty+B/2,top=[];
+    for(const c of pool){const col=(c.m[0]-m0)**2+(c.m[1]-m1)**2+(c.m[2]-m2)**2,d=col+spatial*(((c.cx-cx)**2+(c.cy-cy)**2)/(D*D))+reuse*(used.get(c.cell)||0);if(top.length<choices||d<top[top.length-1].d){top.push({c,d,col});top.sort((p,q)=>p.d-q.d);if(top.length>choices)top.pop();}}
+    const bd=top[0].d,ok=top.filter(t=>t.d<=bd*1.6+40),chosen=ok[Math.floor(random()*ok.length)],pick=chosen.c,gain=Math.max(.2,Math.min(1,1-(chosen.col-120)/500)); // nền không giống màu: đắp ít chi tiết
+    used.set(pick.cell,(used.get(pick.cell)||0)+1); // ô nguồn đã dùng bị tính thêm chi phí: chi tiết không lặp thành sọc
+    for(let j=0;j<B;j++)for(let i=0;i<B;i++){const X=tx+i,Y=ty+j,T=Y*RW+X;if(!hole[T])continue;const S=(pick.y+j)*RW+pick.x+i,P=(Y-offY)*w+X-offX,wt=win[i]*win[j];wsum[P]+=wt;for(let c=0;c<3;c++)acc[P*3+c]+=wt*gain*(src[S*4+c]-fine[S*3+c]);}
+   }
+   const out=new Uint8ClampedArray(data);let touched=0;
+   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const k=(y*w+x)*4,X=offX+x,Y=offY+y;if(X<0||Y<0||X>=RW||Y>=RH||!hole[Y*RW+X])continue;const P=y*w+x;lowAt(X,Y,lo);
+    // Độ sáng của AI giữ nguyên; sắc màu theo phần mờ (bỏ đốm màu của mô hình), cộng chi tiết mịn thật của nền.
+    const Yg=.299*data[k]+.587*data[k+1]+.114*data[k+2],YL=.299*lo[0]+.587*lo[1]+.114*lo[2],sw=wsum[P]>1e-3?1/wsum[P]:0;
+    for(let c=0;c<3;c++)out[k+c]=Yg+(lo[c]-YL)+.85*acc[P*3+c]*sw;touched++;
+   }
+   return{...patch,data:out,detailRestored:{factor:+factor.toFixed(2),block:B,sources:pool.length,pixels:touched,picks:[...used.values()].reduce((a,b)=>a+b,0),cells:used.size,maxReuse:Math.max(0,...used.values())}};
+  }finally{let k=0;for(let y=0;y<h;y++)for(let x=0;x<w;x++){const X=offX+x,Y=offY+y;if(X<0||Y<0||X>=RW||Y>=RH||!hole[Y*RW+X])continue;const i=(Y*RW+X)*4;for(let c=0;c<3;c++)src[i+c]=saved[k++];}}
  }
  return{defaults,signature,resultInfo,drawPatch,repair,materialize,footprint,erasePlan,clearSelection,beginCorrection,jobSettings,completed,aiCrop,cropMasks,liftResult,restoreDetail};
 });

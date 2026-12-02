@@ -34,3 +34,17 @@ test('prior alpha support follows rotated tiled patches and never changes their 
  const e=setup(),old=e.old,op=Photo.operation(96,72,'right'),snapshot={p:{},focus:{cx:.5,cy:.5,rx:.2,ry:.2},sun:{x:.5,y:.1},leak:{x:0,y:0},layers:[],body:[],removal:{...Core.defaults(),patches:[old]}},mapped=Photo.remap(snapshot,96,72,op).removal.patches[0],r=Core.footprint(mapped,72,96,make);assert.equal(r[75*72+42],1);assert.equal(r[25*72+37],0);assert.equal(Core.footprint(old,96,72,make)[30*96+75],1);
  const tiled={...old,tiles:[{x:0,y:0,width:old.width,height:old.height,data:old.data}]};delete tiled.data;assert.deepEqual(Core.footprint(tiled,96,72,make),Core.footprint(old,96,72,make));
 });
+/* v149: iPhone báo "Thiết bị chưa đủ bộ nhớ để AI tái tạo vùng này" sau vài lần xóa. Lần thiếu bộ nhớ đầu tiên: nhả bộ đệm,
+   chờ dọn rồi tự thử lại một lần với dữ liệu mới; lần thứ hai vẫn thiếu thì báo rõ cách gỡ (lưu, tải lại trang). */
+test('a first out-of-memory failure frees caches and retries once with fresh input; a second one explains how to recover',async()=>{
+ const memory='Thiết bị chưa đủ bộ nhớ để AI tái tạo vùng này. Vùng tô vẫn giữ; thử vùng nhỏ hơn hoặc chọn Vá nền nhanh.';
+ for(const failures of [1,2]){
+  const e=setup();let attempts=0,freed=0;const seen=[];
+  e.c.setTimeout=fn=>{fn();return 1;};e.c.clearDocumentCaches=()=>{freed++;};
+  e.c.window.RayInpaint.repair=async request=>{attempts++;seen.push(request);const copy=request.mask.slice();request.data=new Uint8ClampedArray(0);request.mask=new Float32Array(0);if(attempts<=failures)throw Error(memory);return generated({...request,data:new Uint8ClampedArray(96*72*4),mask:copy,width:96,height:72},.6);};
+  e.c.state={...Core.beginCorrection(e.c.state),strokes:[extra],aiSelection:null};const ok=await e.c.run();
+  assert.equal(freed,1,'caches are released before the retry');
+  if(failures===1){assert.equal(ok,true,'the retry succeeds');assert.equal(attempts,2);assert.equal(seen[0]===seen[1],false);assert.equal(seen[1].width,96);assert.ok(e.c.state.patches.some(p=>p.id.startsWith('new-')));}
+  else{assert.equal(ok,false);assert.equal(attempts,2,'only one retry');assert.match(e.c.message,/tải lại trang RAY/);assert.equal(e.c.state.patches[0],e.old,'the earlier repair and the selection are kept');}
+ }
+});

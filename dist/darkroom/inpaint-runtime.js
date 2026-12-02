@@ -29,7 +29,10 @@
  async function infer(prepared,ort,bytes,core,report=()=>{}){
   let session=null,input=null,outputs=null;
   try{
-   report('Đang chuẩn bị AI tái tạo nền…');session=await ort.InferenceSession.create(bytes,{executionProviders:['wasm'],graphOptimizationLevel:'all'});
+   // v149: nhận mô hình trực tiếp hoặc trong hộp {bytes}; với hộp, bản JS được nhả ngay sau khi phiên đã nạp.
+   // Tắt vùng nhớ đệm và kế hoạch bộ nhớ của ORT: đỉnh bộ nhớ thấp hơn một chút, kết quả không đổi.
+   const box=bytes&&!ArrayBuffer.isView(bytes)&&bytes.bytes?bytes:null;
+   report('Đang chuẩn bị AI tái tạo nền…');session=await ort.InferenceSession.create(box?box.bytes:bytes,{executionProviders:['wasm'],graphOptimizationLevel:'all',enableCpuMemArena:false,enableMemPattern:false});if(box)box.bytes=null;bytes=null;
    if(session.inputNames.length!==1||session.inputNames[0]!=='input'||!session.outputNames.includes('output'))throw Error('Mô hình AI chưa đúng định dạng.');
    input=new ort.Tensor('float32',prepared.tensor,[1,4,core.size,core.size]);report('AI đang tái tạo nền và nối chi tiết… Có thể mất vài chục giây.');
    outputs=await session.run({input});const output=outputs.output;
