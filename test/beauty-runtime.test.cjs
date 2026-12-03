@@ -122,7 +122,7 @@ test('a distant face gets one hair-guided crop retry and landmarks map back to t
  }finally{if(previous===undefined)delete global.OffscreenCanvas;else global.OffscreenCanvas=previous;}
 });
 
-function smallHeadFace(cx=.5,cy=.3,size=.04){return Array.from({length:478},(_,i)=>({x:cx+Math.cos(i/478*Math.PI*2)*size/2,y:cy+Math.sin(i/478*Math.PI*2)*size/1.6,z:0}));}
+function smallHeadFace(cx=.5,cy=.3,size=.04,height=size*1.25){return Array.from({length:478},(_,i)=>({x:cx+Math.cos(i/478*Math.PI*2)*size/2,y:cy+Math.sin(i/478*Math.PI*2)*height/2,z:0}));}
 async function headFixture({failCrop=false,enabled=true,faces=[smallHeadFace()],serialized=false}={}){
  const previous=global.OffscreenCanvas,canvases=[],events=[],active=new Set();let resultsClosed=0;
  class Crop{constructor(w,h){this.width=w;this.height=h;this.initialWidth=w;this.initialHeight=h;canvases.push(this);}getContext(){return{drawImage:(...args)=>{this.draw=args;},imageSmoothingQuality:''};}}
@@ -153,13 +153,25 @@ test('a distant head gets sequential local semantics and hair, projected without
 test('optional head inference failure preserves existing hair and releases its result, model and canvas',async()=>{
  const q=await headFixture({failCrop:true});assert.equal(q.out.maps.hair[42],255);assert.equal(q.out.maps.hair[4*20+10],0);assert.equal(q.out.warnings.length,1);assert.match(q.out.warnings[0],/giữ vùng tóc/);assert.equal(q.canvases[0].width,0);assert.equal(q.canvases[0].height,0);assert.deepEqual(q.out.errors,[]);
 });
-test('head refinement stays bounded and skips close portraits or explicitly disabled passes',async()=>{
+test('overlapping medium heads each get local refinement with bounded crops and sequential cleanup',async()=>{
+ const faces=[smallHeadFace(.33,.29,.30,.19),smallHeadFace(.57,.42,.36,.22)],q=await headFixture({faces});
+ assert.equal(q.canvases.length,2,'each person gets a pass even when their clipped crops overlap');assert.equal(q.resultsClosed,6);
+ assert.deepEqual(q.events,['open:segment','close:segment','open:hair','close:hair','open:face','close:face','open:segment','close:segment','open:hair','close:hair']);
+ for(const c of q.canvases){assert.ok(c.initialWidth<=512&&c.initialHeight<=512);assert.ok(c.draw[3]*c.draw[4]<=q.source.width*q.source.height*.8);assert.equal(c.width,0);assert.equal(c.height,0);}
+ assert.ok(q.canvases[1].draw[3]*q.canvases[1].draw[4]>q.source.width*q.source.height*.45,'the nearer head needs a larger bounded context than the old crop limit');
+ assert.notDeepEqual(q.canvases[0].draw.slice(1,5),q.canvases[1].draw.slice(1,5));assert.deepEqual(q.out.errors,[]);assert.deepEqual(q.out.warnings,[]);
+ assert.equal(q.out.maps.skin[89],255);assert.equal(q.out.maps.foreground.reduce((a,b)=>a+b,0),510,'local refinement keeps global skin/person maps');
+});
+test('head refinement stays bounded and skips frame-filling portraits or explicitly disabled passes',async()=>{
  const disabled=await headFixture({enabled:false});assert.equal(disabled.canvases.length,0);assert.equal(disabled.events.length,6);
  const close=await headFixture({faces:[smallHeadFace(.5,.5,.4)]});assert.equal(close.canvases.length,0);assert.equal(close.events.length,6);
+ const giant=await headFixture({faces:[smallHeadFace(.5,.5,.65,.65)]});assert.equal(giant.canvases.length,0);assert.equal(giant.events.length,6);
+ const duplicate=smallHeadFace(.57,.42,.36,.22),same=await headFixture({faces:[duplicate,duplicate]});assert.equal(same.canvases.length,1,'duplicate landmarks do not spend another local pass');
  const group=await headFixture({faces:[smallHeadFace(.15,.2),smallHeadFace(.35,.3),smallHeadFace(.6,.4),smallHeadFace(.85,.6)]});assert.equal(group.canvases.length,3);assert.ok(group.canvases.every(c=>c.width===0&&c.height===0));
 });
-test('serialized worker engine includes the complete distant-head refinement',async()=>{
+test('serialized worker engine includes distant and medium-head refinement',async()=>{
  const q=await headFixture({serialized:true});assert.equal(q.out.maps.hair[4*20+10],255);assert.equal(q.canvases.length,1);
+ const group=await headFixture({serialized:true,faces:[smallHeadFace(.33,.29,.30,.19),smallHeadFace(.57,.42,.36,.22)]});assert.equal(group.canvases.length,2);assert.equal(group.resultsClosed,6);assert.ok(group.canvases.every(c=>c.width===0&&c.height===0));
 });
 
 test('per-person instances split the person map by the nearest body landmarks without pose segmentation masks',async()=>{

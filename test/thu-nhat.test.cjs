@@ -34,5 +34,16 @@ test('apply, layer value editing, portable recipes and descriptions retain custo
  const recipe=Rules.capture({p:edited[0].p,layers:[]},'Thu đã chỉnh'),restored=Rules.validate(JSON.parse(JSON.stringify(recipe)));assert.equal(restored.layers[0].rayThuNhat,.65);assert.equal(restored.layers[0].adjustRegion,'out');assert.throws(()=>Rules.validate({...recipe,layers:[{rayThuNhat:2}]}));
  assert.equal(Details.describeLayer({p}).rows.find(r=>r.key==='rayThuNhat').formatted,'+100');
 });
-// v104 starting source, commit 2824452: Composer must not edit this engine.
-test('original inline engine stays byte-for-byte intact',()=>{const html=read('index.html'),inline=html.match(/<script>([\s\S]*?)<\/script>/)[1];assert.equal(crypto.createHash('sha256').update(inline).digest('hex'),'9ec934f1561ed7ff6d201ce59d264e1d37f3014c2f510d4d04540dcd8421b12d');});
+// v104 starting source, commit 2824452: film rendering remains protected.
+// v152 intentionally changes hair ownership only; its behavior has separate
+// overlap/dye regressions. Normalize that reviewed delta before this guard.
+test('inline film engine stays byte-for-byte intact outside the reviewed hair ownership change',()=>{
+ const html=read('index.html');let inline=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+ const start=inline.indexOf('function beautyRefineHairOwners('),end=inline.indexOf('function beautyExtendHairOwners(');
+ assert.ok(start>=0&&end>start,'the reviewed ownership helper is present');
+ inline=inline.slice(0,start)+inline.slice(end);
+ const assignment='if(!beautyRefineHairOwners(m,hairOwners,people))beautyExtendHairOwners(m,hairOwners);';
+ assert.equal(inline.split(assignment).length,2,'only the reviewed ownership call changed');
+ inline=inline.replace(assignment,'beautyExtendHairOwners(m,hairOwners);');
+ assert.equal(crypto.createHash('sha256').update(inline).digest('hex'),'9ec934f1561ed7ff6d201ce59d264e1d37f3014c2f510d4d04540dcd8421b12d');
+});

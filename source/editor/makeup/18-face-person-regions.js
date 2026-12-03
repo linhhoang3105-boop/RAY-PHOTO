@@ -72,6 +72,99 @@ function beautyKeepHair(found,previous){
   found.maps={...next,hair};
   found.warnings=[...(found.warnings||[]),'Lần quét này chưa tìm rõ tóc; đã giữ vùng tóc của lần quét trước trên cùng ảnh.'];
 }
+function beautyRefineHairOwners(m,owners,people){
+  // Face proximity alone splits a foreground head when it overlaps a smaller
+  // face behind it. Grow from each crown through the actual hair, using the
+  // original photo's color to respect the boundary between touching heads.
+  const image=typeof source!=='undefined'?source:BEAUTY.source;
+  if(!image||typeof document==='undefined'||people.length<2)return false;
+  const W=m.width,H=m.height,scale=Math.min(1,384/Math.max(W,H)),GW=Math.max(1,Math.round(W*scale)),GH=Math.max(1,Math.round(H*scale)),N=GW*GH;
+  let canvas,pixels;
+  try{
+    canvas=document.createElement('canvas');canvas.width=GW;canvas.height=GH;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});if(!ctx)return false;
+    ctx.drawImage(image,0,0,GW,GH);pixels=ctx.getImageData(0,0,GW,GH).data;
+    if(pixels.length!==N*4)return false;
+  }catch{return false;}finally{if(canvas)canvas.width=canvas.height=0;}
+  const hair=new Uint8Array(N),priorOwner=new Uint8Array(N),priorWeight=new Uint8Array(N);
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    const k=y*W+x;if(m.hair[k]<8||m.skin?.[k]>=160)continue;
+    const j=Math.min(GH-1,Math.floor((y+.5)*GH/H))*GW+Math.min(GW-1,Math.floor((x+.5)*GW/W));hair[j]=Math.max(hair[j],m.hair[k]);
+    if(owners[k]&&m.hair[k]>priorWeight[j]){priorWeight[j]=m.hair[k];priorOwner[j]=owners[k];}
+  }
+  const seeds=[];
+  for(let person=0;person<people.length;person++){
+    const g=people[person].g,top=g.top??g.cy-g.h/2,targetY=top-g.h*.25;
+    let seed=-1,best=Infinity;
+    const x0=Math.max(0,Math.floor((g.cx-g.w*.55)*GW)),x1=Math.min(GW,Math.ceil((g.cx+g.w*.55)*GW)),y0=Math.max(0,Math.floor((top-g.h*.7)*GH)),y1=Math.min(GH,Math.ceil((top+g.h*.12)*GH));
+    for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+      const k=y*GW+x;if(hair[k]<96)continue;
+      const dx=((x+.5)/GW-g.cx)/g.w,dy=((y+.5)/GH-targetY)/g.h,d=dx*dx+dy*dy;
+      if(d<best){best=d;seed=k;}
+    }
+    if(seed<0)continue;
+    // A small median patch resists individual highlights and compression noise.
+    const colors=[[],[],[]],sx=seed%GW,sy=Math.floor(seed/GW);
+    for(let y=Math.max(0,sy-1);y<=Math.min(GH-1,sy+1);y++)for(let x=Math.max(0,sx-1);x<=Math.min(GW-1,sx+1);x++){
+      const k=y*GW+x;if(hair[k]<96)continue;for(let c=0;c<3;c++)colors[c].push(pixels[k*4+c]);
+    }
+    seeds.push({k:seed,owner:person+1,color:colors.map(values=>values.sort((a,b)=>a-b)[Math.floor(values.length/2)])});
+  }
+  if(seeds.length<2)return false;
+  const best=new Float32Array(N).fill(Infinity),second=new Float32Array(N).fill(Infinity),firstOwner=new Uint8Array(N),distances=new Float32Array(N),chromaR=new Float32Array(N),chromaB=new Float32Array(N),palette=new Map(seeds.map(s=>[s.owner,s]));
+  for(let k=0;k<N;k++){const p=k*4,sum=pixels[p]+pixels[p+1]+pixels[p+2]+96;chromaR[k]=(pixels[p]-pixels[p+1])/sum;chromaB[k]=(pixels[p+2]-pixels[p+1])/sum;}
+  for(const seed of seeds){const [r,g,b]=seed.color,sum=r+g+b+96;seed.r=(r-g)/sum;seed.b=(b-g)/sum;seed.points=[seed.k];}
+  const appearance=(k,seed)=>{
+    let rgb=0;for(let c=0;c<3;c++)rgb+=(pixels[k*4+c]-seed.color[c])**2;
+    // Chroma keeps a blonde head's dark roots together with its lighter crown.
+    return 600*rgb/(3*65025)+5000*((chromaR[k]-seed.r)**2+(chromaB[k]-seed.b)**2);
+  };
+  const blocked=new Uint8Array(N);
+  for(let k=0;k<N;k++){
+    if(!hair[k])continue;
+    const seed=palette.get(priorOwner[k]);
+    if(priorOwner[k]&&!seed){blocked[k]=1;continue;}
+    if(!seed||hair[k]<96)continue;
+    const own=appearance(k,seed);if(own>18)continue;
+    // Trust additional side locks only when geometry and distinct hair color
+    // agree. A nearer rear face must never seed the foreground's black hair.
+    if(seeds.every(other=>other===seed||appearance(k,other)>own+5))seed.points.push(k);
+  }
+  const nodes=[],scores=[];
+  const push=(node,score)=>{
+    let i=nodes.length;nodes.push(node);scores.push(score);
+    while(i){const p=(i-1)>>1;if(scores[p]<=score)break;nodes[i]=nodes[p];scores[i]=scores[p];i=p;}nodes[i]=node;scores[i]=score;
+  };
+  // Separate shortest paths retain each person's appearance cost exactly;
+  // memory stays bounded by the 384-pixel recognition grid.
+  for(const seed of seeds){
+    distances.fill(Infinity);nodes.length=scores.length=0;
+    for(const k of seed.points)if(!blocked[k]&&distances[k]!==0){distances[k]=0;push(k,0);}
+    while(nodes.length){
+      const k=nodes[0],d=scores[0],last=nodes.pop(),score=scores.pop();
+      if(nodes.length){let i=0;while(i*2+1<nodes.length){let child=i*2+1;if(child+1<nodes.length&&scores[child+1]<scores[child])child++;if(scores[child]>=score)break;nodes[i]=nodes[child];scores[i]=scores[child];i=child;}nodes[i]=last;scores[i]=score;}
+      if(distances[k]!==d)continue;
+      if(d<best[k]){second[k]=best[k];best[k]=d;firstOwner[k]=seed.owner;}else if(d<second[k])second[k]=d;
+      const x=k%GW;
+      for(let dir=0;dir<4;dir++){
+        const next=dir===0?(x?k-1:-1):dir===1?(x+1<GW?k+1:-1):dir===2?(k>=GW?k-GW:-1):(k+GW<N?k+GW:-1);
+        if(next<0||!hair[next]||blocked[next])continue;
+        let edge=0;for(let c=0;c<3;c++)edge+=(pixels[next*4+c]-pixels[k*4+c])**2;
+        const distance=Math.fround(d+1+8*Math.sqrt(edge/(3*65025))+appearance(next,seed)+2*(1-hair[next]/255));
+        if(distance<distances[next]){distances[next]=distance;push(next,distance);}
+      }
+    }
+  }
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    const k=y*W+x;if(!m.hair[k])continue;
+    const j=Math.min(GH-1,Math.floor((y+.5)*GH/H))*GW+Math.min(GW-1,Math.floor((x+.5)*GW/W));
+    // A disconnected lock without a readable crown keeps its existing owner.
+    if(!firstOwner[j]||blocked[j])continue;
+    // Keep the narrow boundary uncertain instead of applying both people's dye.
+    owners[k]=m.skin?.[k]>=160||m.hair[k]<8||second[j]-best[j]<=Math.max(1.5,best[j]*.06)?0:firstOwner[j];
+  }
+  return true;
+}
 function beautyExtendHairOwners(m,owners){
   // Continue a person's color through their connected long hair, without
   // guessing across touching heads or disconnected background detections.
@@ -145,7 +238,7 @@ function beautyAssignPeople(){
       }
     }
   }
-  beautyExtendHairOwners(m,hairOwners);
+  if(!beautyRefineHairOwners(m,hairOwners,people))beautyExtendHairOwners(m,hairOwners);
   hairHits.fill(0);for(let k=0;k<hairOwners.length;k++)if(hairOwners[k]){const owner=hairOwners[k]-1;hairHits[owner]+=m.hair[k]/255;hairPeaks[owner]=Math.max(hairPeaks[owner],m.hair[k]);}
   m.skinOwners=skinOwners;m.hairOwners=hairOwners;
   for(let i=0;i<n;i++){people[i].body=used.has(i);people[i].ready={skin:skinHits[i]>=8,smooth:skinHits[i]>=8,hair:hairHits[i]>=4&&hairPeaks[i]>=32,face:true};}

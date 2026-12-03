@@ -92,14 +92,18 @@ async function engine(assets,loadLibrary=url=>import(url)){
     for(const face of faces){
       if(face.length<468||![10,152,234,454].every(i=>Number.isFinite(face[i]?.x)&&Number.isFinite(face[i]?.y)))continue;
       const points=face.filter(p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y)),left=Math.min(...points.map(p=>p.x))*W,right=Math.max(...points.map(p=>p.x))*W,top=Math.min(...points.map(p=>p.y))*H,bottom=Math.max(...points.map(p=>p.y))*H,fw=right-left,fh=bottom-top;
-      // The full-frame model has too few head pixels in distant portraits.
-      // Inspect a bounded head/shoulder crop, not a second full-size photo.
-      if(fw<6||fh<6||Math.max(fw/W,fh/H)>.22)continue;
+      // Overlapping heads also lose side hair in the full-frame model, even
+      // when their faces are fairly close. Keep a useful head/shoulder crop
+      // while skipping faces and crops that already fill almost the photo.
+      if(fw<6||fh<6||Math.max(fw/W,fh/H)>.55)continue;
       const x=Math.max(0,Math.floor(left-fw*.9)),y=Math.max(0,Math.floor(top-fh*.85)),x1=Math.min(W,Math.ceil(right+fw*.9)),y1=Math.min(H,Math.ceil(bottom+fh*1.2)),width=x1-x,height=y1-y;
-      if(width<2||height<2||width*height>W*H*.45)continue;
-      if(jobs.some(j=>Math.abs((j.x+j.width/2)-(x+width/2))<Math.min(j.width,width)*.3&&Math.abs((j.y+j.height/2)-(y+height/2))<Math.min(j.height,height)*.3))continue;
+      if(width<2||height<2||width*height>W*H*.8)continue;
+      const faceX=(left+right)/2,faceY=(top+bottom)/2;
+      // Clipping two overlapping head crops to the image can give them the
+      // same center. Deduplicate the faces, not their clipped crop rectangles.
+      if(jobs.some(j=>Math.abs(j.faceX-faceX)<Math.min(j.faceWidth,fw)*.3&&Math.abs(j.faceY-faceY)<Math.min(j.faceHeight,fh)*.3))continue;
       const scale=Math.min(4,512/Math.max(width,height)),w=Math.max(2,Math.round(width*scale)),h=Math.max(2,Math.round(height*scale));let canvas;
-      try{canvas=typeof OffscreenCanvas!=='undefined'?new OffscreenCanvas(w,h):document.createElement('canvas');canvas.width=w;canvas.height=h;const c=canvas.getContext('2d');if(!c)throw Error('Không mở được vùng đầu');c.imageSmoothingQuality='high';c.drawImage(image,x,y,width,height,0,0,w,h);jobs.push({x,y,width,height,canvas});}catch{if(canvas)canvas.width=canvas.height=0;}
+      try{canvas=typeof OffscreenCanvas!=='undefined'?new OffscreenCanvas(w,h):document.createElement('canvas');canvas.width=w;canvas.height=h;const c=canvas.getContext('2d');if(!c)throw Error('Không mở được vùng đầu');c.imageSmoothingQuality='high';c.drawImage(image,x,y,width,height,0,0,w,h);jobs.push({x,y,width,height,faceX,faceY,faceWidth:fw,faceHeight:fh,canvas});}catch{if(canvas)canvas.width=canvas.height=0;}
       if(jobs.length===3)break;
     }
     return jobs;
