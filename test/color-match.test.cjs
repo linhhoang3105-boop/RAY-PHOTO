@@ -172,3 +172,21 @@ test('a plain bright sky, an evenly lit scene or a sunlit pavement is not mistak
  // Bắt màu trọn gói trả kèm ánh sáng đo được và mô tả.
  const m=Core.match(lit(200,150,{sun:[.2,.1],warm:1}),scene(200,150));assert.equal(m.light.found,true);assert.match(m.lightText,/từ trên trái/);
 });
+
+/* v151: "Chép ánh nắng bằng công cụ tia sáng, mềm mại và giống ảnh, có nút xoay để điều chỉnh tia nắng." */
+test('copied light can be a soft Tia sáng beam: narrow head at the light source, aimed into the scene, rotatable',()=>{
+ const l=Core.measureLight(lit(240,180,{sun:[.15,.1],warm:1}).data,240,180),W=1200,H=1600,b=Core.beamParams(l,{width:W,height:H});
+ assert.equal(b.p.toneLocalShape,'beam');assert.equal(b.p.toneLocalEnabled,true);assert.equal(b.p.toneLocalMode,'in');assert.ok(b.p.toneLocalFeather>=.8,'very soft edges');
+ assert.ok(b.p.toneLocalEV>.15&&b.p.toneLocalEV<=1.3,'ray brightness '+b.p.toneLocalEV);assert.ok(b.p.toneLocalWarmth>.1,'warm sunlight gives a warm ray');
+ // Đầu tia (u=-1) nằm ở nguồn sáng; tia chiếu xuống, về phía giữa ảnh.
+ const a=b.p.toneLocalAngle*Math.PI/180,headX=(b.f.cx*W-b.f.rx*W*Math.cos(a))/W,headY=(b.f.cy*H-b.f.rx*W*Math.sin(a))/H;
+ assert.ok(Math.abs(headX-l.x)<.03&&Math.abs(headY-l.y)<.03,'head at the light: '+headX.toFixed(2)+','+headY.toFixed(2)+' vs '+l.x.toFixed(2)+','+l.y.toFixed(2));
+ assert.ok(b.p.toneLocalAngle>0&&b.p.toneLocalAngle<90,'from top-left the ray points down-right: '+b.p.toneLocalAngle);
+ assert.ok(b.f.ry*H<b.f.rx*W*.5,'a ray, not a wash over the whole photo');
+ // Vùng sáng của tia theo đúng bộ máy Sáng/tối vùng: trong tia sáng hơn, ngoài tia giữ nguyên.
+ const Tone=require('../dist/darkroom/tone-core.js'),w=120,h=160,m=Tone.regionMask(w,h,b.f,b.p.toneLocalFeather,'in','beam',b.p.toneLocalAngle),cx=Math.round(b.f.cx*w),cy=Math.round(b.f.cy*h);
+ assert.ok(m(cx,cy)>.5,'the middle of the ray is lit');assert.equal(m(w-2,2),0,'the far corner is untouched');
+ // Không có nguồn sáng: không có tia.
+ assert.equal(Core.beamParams(Core.measureLight(lit(240,180,{sky:true}).data,240,180),{width:W,height:H}),null);
+ assert.ok(Core.beamParams(l,{width:W,height:H,strength:.5}).p.toneLocalEV<b.p.toneLocalEV,'strength scales the ray');
+});

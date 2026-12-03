@@ -28,7 +28,7 @@
  function syncTile(){
   // Nhãn bộ lọc đang chọn: sau hoàn tác/mở nháp, dải bộ lọc chỉ biết "Tùy chỉnh"; đặt lại sau khi nó cập nhật.
   if(active())queueMicrotask(()=>{const tag=document.getElementById('activePreset');if(tag&&active()&&!document.querySelector('.roll.on'))tag.textContent=NAME;});
-  lightTile.hidden=!(active()&&Number(P.nang)>.001);
+  lightTile.hidden=!(active()&&(Number(P.nang)>.001||(appliedBeam&&beamActive())));
   current.hidden=!last;if(!last)return;
   if(currentImage.src!==last.thumb)currentImage.src=last.thumb;current.title=NAME+(last.description.length?' · '+last.description.join(' · '):'');
   current.setAttribute('aria-pressed',String(active()&&Core.id(P.rayMatchLook)===Core.id(last.value)));
@@ -53,11 +53,18 @@
  // v150: chép cả ánh sáng (nắng, ngược sáng) của ảnh mẫu thành lớp Nắng kéo được.
  const lightRow=el('label','match-light'),lightCheck=el('input'),lightText=el('span',null,'Chép cả ánh sáng của ảnh mẫu (thành lớp Nắng, kéo đổi hướng được)'),lightHint=el('p','match-mode-hint match-light-hint');
  lightCheck.type='checkbox';lightCheck.id='matchLight';lightCheck.checked=true;try{lightCheck.checked=localStorage.getItem('ray-match-light')!=='off';}catch{}
- lightCheck.onchange=()=>{try{localStorage.setItem('ray-match-light',lightCheck.checked?'on':'off');}catch{}};lightRow.append(lightCheck,lightText);
+ lightCheck.onchange=()=>{try{localStorage.setItem('ray-match-light',lightCheck.checked?'on':'off');}catch{}syncLightStyle();};lightRow.append(lightCheck,lightText);
+ // v151: kiểu ánh sáng chép từ ảnh mẫu: Tia nắng (công cụ Tia sáng, mềm, xoay được) hoặc Quầng nắng (lớp Nắng).
+ const STYLES=[['beam','Tia nắng','Tia sáng mềm từ nguồn sáng chiếu vào cảnh; xoay bằng nút ↻'],['glow','Quầng nắng','Quầng sáng tỏa tròn từ nguồn sáng; kéo chấm sáng để dời']];
+ let lightStyle='beam';try{const saved=localStorage.getItem('ray-match-light-style');if(STYLES.some(m=>m[0]===saved))lightStyle=saved;}catch{}
+ const styles=el('div','match-modes match-light-styles');styles.setAttribute('role','radiogroup');styles.setAttribute('aria-label','Kiểu ánh sáng chép từ ảnh mẫu');
+ function syncLightStyle(){styles.hidden=!lightCheck.checked;for(const b of styles.querySelectorAll('button'))b.setAttribute('aria-checked',String(b.dataset.style===lightStyle));}
+ for(const [id,label,tip] of STYLES){const b=el('button','match-mode',label);b.type='button';b.dataset.style=id;b.title=tip;b.setAttribute('role','radio');b.onclick=()=>{lightStyle=id;try{localStorage.setItem('ray-match-light-style',id);}catch{}syncLightStyle();};styles.append(b);}
+ syncLightStyle();
  const status=el('p','my-status'),actions=el('div','match-actions');
  const apply=el('button','my-action my-gold','Bắt màu'),other=el('button','my-action','Chọn ảnh khác'),whole=el('button','my-action my-quiet','Lấy cả ảnh');
  for(const b of [apply,other,whole])b.type='button';actions.append(apply,other,whole);
- dialog.append(head,hint,frame,el('p','match-mode-label','Mức giống'),modes,modeHint,lightRow,lightHint,status,actions);document.body.append(dialog);
+ dialog.append(head,hint,frame,el('p','match-mode-label','Mức giống'),modes,modeHint,lightRow,styles,lightHint,status,actions);document.body.append(dialog);
  let reference=null,crop={x:0,y:0,w:1,h:1};
  const show=()=>{Object.assign(box.style,{left:crop.x*100+'%',top:crop.y*100+'%',width:crop.w*100+'%',height:crop.h*100+'%'});};
  function syncLightHint(){if(!reference)return;let light=null;try{light=Core.measureLight(reference.data,reference.width,reference.height,crop);}catch{}lightHint.textContent=light?.found?'Thấy: '+Core.describeLight(light)+'.':'Ảnh mẫu không có nguồn sáng rõ (nắng, ngược sáng): chỉ chép màu.';}
@@ -98,7 +105,8 @@
  const gocValues=()=>({...PRESET_RESET,...(ROLLS.find(r=>r.id==='goc')?.p||{})});
  function photoPixels(){
   const saved={...P},out=el('canvas');
-  try{Object.assign(P,gocValues(),{frame:'none',stamp:false});render(out,preview);}
+  // Đo ảnh không kèm tia nắng do lần bắt màu trước đặt (tia người dùng tự vẽ thì giữ).
+  try{Object.assign(P,gocValues(),{frame:'none',stamp:false},appliedBeam&&appliedBeam===beamSignature()?{toneLocalEV:0,toneLocalBrightness:0,toneLocalWarmth:0}:{});render(out,preview);}
   finally{for(const key of Object.keys(P))if(!Object.hasOwn(saved,key))delete P[key];Object.assign(P,saved);}
   const s=Math.min(1,640/Math.max(out.width,out.height)),c=el('canvas');c.width=Math.max(1,Math.round(out.width*s));c.height=Math.max(1,Math.round(out.height*s));
   const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(out,0,0,c.width,c.height);out.width=out.height=0;
@@ -106,18 +114,24 @@
  }
  function thumbOf(ref,box){const c=el('canvas');c.width=156;c.height=114;const g=c.getContext('2d'),sx=box.x*ref.width,sy=box.y*ref.height,sw=box.w*ref.width,sh=box.h*ref.height,s=Math.max(c.width/sw,c.height/sh),w=c.width/s,h=c.height/s;g.drawImage(ref.canvas,sx+(sw-w)/2,sy+(sh-h)/2,w,h,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.82);}
 
+ // Tia sáng do bắt màu đặt (để bắt màu lại không kèm ánh sáng thì gỡ tia cũ, nhưng không đụng tia người dùng tự vẽ).
+ let appliedBeam=null;const beamSignature=()=>JSON.stringify([P.toneLocalShape,P.toneLocalEV,P.toneLocalWarmth,P.toneLocalAngle,F.cx,F.cy,F.rx,F.ry]);
+ const beamActive=()=>P.toneLocalEnabled!==false&&P.toneLocalShape==='beam'&&Number(P.toneLocalEV)>.001&&Number(P.toneLocalOpacity??1)>.001;
  function choose(value,light=null){
   // Như chọn một bộ lọc: đưa bộ lọc về Gốc rồi bật màu ảnh mẫu; giữ khung ảnh, chỉnh sáng tối và các lớp đã áp.
   const frameName=P.frame;Object.assign(P,gocValues(),{rayMatch:1,rayMatchLook:value.slice(),rayBasePreset:PRESET_ID,frame:frameName});
   // v150: ánh sáng của ảnh mẫu → lớp Nắng ở đúng hướng (chế độ tự kéo, nên kéo chấm sáng là đổi hướng ngay).
-  if(light){const {x,y,...p}=light;Object.assign(P,p);NK.x=x;NK.y=y;}
+  // v151: hoặc công cụ Tia sáng (Sáng/tối vùng, hình tia) với khung F và góc xoay.
+  if(light?.beam){Object.assign(P,light.beam.p);Object.assign(F,light.beam.f);appliedBeam=beamSignature();}
+  else{if(appliedBeam&&appliedBeam===beamSignature())Object.assign(P,{toneLocalEV:0,toneLocalBrightness:0,toneLocalWarmth:0,toneLocalShow:false});appliedBeam=null;
+   if(light?.sun){const {x,y,...p}=light.sun;Object.assign(P,p);NK.x=x;NK.y=y;}}
   document.querySelectorAll('.roll').forEach(b=>b.classList.remove('on'));
  }
  function applyValue(value,label,light=null){
   window.RaySession?.showResult?.(false);window.RaySession?.record('Trước khi bắt màu ảnh mẫu');
   const pick=()=>choose(value,light);
   // Cường độ tổng co/giãn cả màu và nắng chép từ ảnh mẫu.
-  if(window.RayFilterStrength)window.RayFilterStrength.selectPreset({id:PRESET_ID,name:NAME,p:light?{rayMatch:1,nang:light.nang}:{rayMatch:1}},pick);else pick();
+  if(window.RayFilterStrength)window.RayFilterStrength.selectPreset({id:PRESET_ID,name:NAME,p:light?.beam?{rayMatch:1,toneLocalEV:light.beam.p.toneLocalEV}:light?.sun?{rayMatch:1,nang:light.sun.nang}:{rayMatch:1}},pick);else pick();
   syncControls();queue();window.RaySession?.record(label);
   queueMicrotask(()=>{const tag=document.getElementById('activePreset');if(tag)tag.textContent=NAME;syncTile();});
  }
@@ -125,16 +139,22 @@
   if(!reference)return;if(busy()){status.textContent='Mở một ảnh để bắt màu.';status.classList.add('error');return;}
   apply.disabled=true;status.classList.remove('error');status.textContent='Đang đo màu ảnh mẫu…';
   setTimeout(()=>{try{
-   const result=Core.match(reference,photoPixels(),{crop,mode}),light=lightCheck.checked?Core.lightParams(result.light):null;
+   const pixels=photoPixels(),result=Core.match(reference,pixels,{crop,mode}),shared=!!window.RayAdjustScopeUI?.localShared?.(),style=lightStyle==='beam'&&!shared?'beam':'glow',beam=lightCheck.checked&&style==='beam'?Core.beamParams(result.light,{width:source.width,height:source.height}):null,sun=lightCheck.checked&&style==='glow'?Core.lightParams(result.light):null,light=beam?{beam}:sun?{sun}:null;
    last={value:result.value,description:result.description,thumb:thumbOf(reference,crop),mode,light};
    applyValue(result.value,'Bắt màu ảnh mẫu',light);dialog.close();
-   toast('Đã bắt màu ('+MODES.find(m=>m[0]===mode)[1]+')'+(result.description.length?': '+result.description.slice(0,3).join(' · '):'')+'.'+(light?' Đã chép cả ánh sáng: '+result.lightText+'. Bấm ☀ Đổi ánh sáng để kéo đổi hướng.':''));
+   toast('Đã bắt màu ('+MODES.find(m=>m[0]===mode)[1]+')'+(result.description.length?': '+result.description.slice(0,3).join(' · '):'')+'.'+(light?' Đã chép cả ánh sáng ('+(beam?'tia nắng':'quầng nắng')+'): '+result.lightText+'. Bấm ☀ Đổi ánh sáng để '+(beam?'xoay, dời tia':'kéo đổi hướng')+'.':''));
   }catch(e){status.textContent=e.message||'Chưa bắt được màu từ ảnh này.';status.classList.add('error');apply.disabled=false;}},30);
  };
  current.onclick=()=>{if(!last||busy())return;applyValue(last.value,'Dùng lại màu ảnh mẫu',last.light);};
  // Mở bộ chỉnh Nắng với tay chỉnh hiện trên ảnh: chạm/kéo chấm sáng để đổi hướng, kéo viền để đổi cỡ, xoay.
  function editLight(){
-  if(busy()||!(Number(P.nang)>.001))return;
+  if(busy())return;
+  if(appliedBeam&&beamActive()){
+   // Tia nắng: mở Sáng/tối vùng, hiện khung tia với nút ↻ để xoay.
+   P.toneLocalShow=true;window.RayControls?.openSection?.('Sáng/tối vùng');window.RayToneUI?.sync?.();syncControls();try{syncOval();}catch{}queue();
+   toast('Kéo tia để dời, kéo nút ↻ để xoay hướng nắng chiếu. "Mềm viền" làm tia mềm hơn, "Phơi sáng vùng" chỉnh độ sáng tia, "Sắc ấm vùng" chỉnh màu nắng.');return;
+  }
+  if(!(Number(P.nang)>.001))return;
   P.nangManual=true;P.lightGuide=true;window.RayControls?.openSection?.('Nắng');
   syncControls();try{syncNangHandle?.();}catch{}queue();
   toast('Kéo chấm sáng trên ảnh để đổi hướng nắng chiếu tới; kéo tay chỉnh để đổi cỡ, độ dẹt hoặc xoay. Cường độ nắng ở thanh "Cường độ nắng".');

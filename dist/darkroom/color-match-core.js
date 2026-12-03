@@ -262,9 +262,9 @@
   // Độ tỏa: trên trường sáng ít mờ (bán kính ~1/20 cạnh dài), nơi độ nổi quanh nguồn sáng còn một nửa.
   const S2=blur(blur(L,Math.max(1,Math.round(D/20))),1),ring2=(a,b)=>{let s=0,n=0;for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){const d=dist(x,y);if(d>=a&&d<b){s+=S2[y*gw+x];n++;}}return n?s/n:null;},core=ring2(0,.04)??S2[peak];
   let half=.6;for(let d=.03;d<=.6;d+=.03){const v=ring2(d,d+.03);if(v!=null&&v<=side+(core-side)*.5){half=d;break;}}
-  // Màu ánh sáng: màu vùng quanh đỉnh sáng so với màu trung bình cả ảnh (OKLab a,b).
-  let la=0,lb=0,ln=0,ma=0,mb=0,mn=0;for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){const i=y*gw+x;if(!cnt[i])continue;ma+=A[i];mb+=B[i];mn++;if(dist(x,y)<Math.max(.08,half*.6)){la+=A[i];lb+=B[i];ln++;}}
-  const da=ln&&mn?la/ln-ma/mn:0,db=ln&&mn?lb/ln-mb/mn:0;
+  // Màu ánh sáng (v151): trên các ô sáng nhất quanh đỉnh (mặt trời, mây được rọi), không lẫn màu trời xanh quanh đó.
+  const around=[];for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){const i=y*gw+x;if(cnt[i]&&dist(x,y)<Math.max(.1,half*.7))around.push(i);}
+  around.sort((p,q)=>L[q]-L[p]);const bright=around.slice(0,Math.max(1,Math.ceil(around.length*.3)));let da=0,db=0;for(const i of bright){da+=A[i];db+=B[i];}if(bright.length){da/=bright.length;db/=bright.length;}
   // Nguồn sáng hiếm khi ở dưới (thường là mặt đường, cỏ được nắng chiếu): cần nổi rõ hơn mới tính.
   const low=py>=gh*.7?.35:1,confidence=smooth(.03,.12,amp)*smooth(.12,.28,point)*low;
   // Đỉnh sát mép: nguồn sáng thường ở ngoài khung; đặt đúng mép để nắng tỏa vào từ phía đó.
@@ -276,6 +276,17 @@
   if(!light?.found)return null;
   const k=clamp(strength,0,1.5),warm=light.warm.b+.3*light.warm.a;
   return{nang:clamp((.08+light.point*.8)*light.confidence*k,.05,.45),nangSize:clamp(light.spread*2.2+.12,.22,1.1),nangSat:clamp(.3+warm*22,.1,1.7),nangAspect:1,nangAngle:0,nangManual:true,x:clamp(light.x,0,1),y:clamp(light.y,0,1)};
+ }
+ // v151: ánh sáng đo được → công cụ Tia sáng của RAY (Sáng/tối vùng, hình tia): đầu hẹp ở nguồn sáng, đuôi loe chiếu vào
+ // giữa cảnh, viền rất mềm; xoay bằng nút ↻. Trả về thông số P và khung F (tâm, nửa dài, nửa rộng đuôi) theo cỡ ảnh đích.
+ function beamParams(light,{width=1,height=1,strength=1}={}){
+  if(!light?.found)return null;
+  const W=Math.max(1,width),H=Math.max(1,height),k=clamp(strength,0,1.5),warm=light.warm.b+.3*light.warm.a,unit=Math.min(W,H);
+  const sx=clamp(light.x,0,1)*W,sy=clamp(light.y,0,1)*H;let dx=.5*W-sx,dy=.58*H-sy,d=Math.hypot(dx,dy);
+  if(d<unit*.15){dx=0;dy=1;d=unit*.15;}else{dx/=d;dy/=d;}
+  const length=clamp(d*1.5+unit*.25,unit*.7,Math.hypot(W,H)*1.4),rx=length/2,half=length*.17;
+  return{p:{toneLocalEnabled:true,toneLocalShape:'beam',toneLocalMode:'in',toneLocalShow:false,toneLocalAngle:Math.round(Math.atan2(dy,dx)*180/Math.PI),toneLocalFeather:.85,toneLocalEV:+clamp((.3+light.point*1.8)*light.confidence*k,.15,1.3).toFixed(3),toneLocalBrightness:.04,toneLocalWarmth:+clamp(.1+warm*9,0,.6).toFixed(3),toneLocalOpacity:1,toneLocalFill:'solid',toneLocalColorAmount:0},
+   f:{cx:(sx+rx*dx)/W,cy:(sy+rx*dy)/H,rx:rx/W,ry:half/H}};
  }
  const sideName={top:'phía trên',bottom:'phía dưới',left:'bên trái',right:'bên phải',inside:'trong khung'};
  function describeLight(light){if(!light?.found)return'';const h=light.x<.34?'trái':light.x>.66?'phải':'giữa',v=light.y<.34?'trên':light.y>.66?'dưới':'giữa',warm=light.warm.b+.3*light.warm.a;return(warm>.02?'Nắng ấm':warm<-.005?'Ánh sáng lạnh':'Ánh sáng trắng')+' từ '+(h==='giữa'&&v==='giữa'?'giữa ảnh':v==='giữa'?'bên '+h:h==='giữa'?'phía '+v:v+' '+h);}
@@ -289,5 +300,5 @@
   const light=measureLight(ref.data,ref.width,ref.height,box);
   return{value,look:decode(value),crop:box,description:describe(value),light,lightText:describeLight(light),stats:{ref:refStats,target:targetStats}};
  }
- return{measureLight,lightParams,describeLight,TUNE,MODES,VERSION,LENGTH,LENGTH_V1,QS,oklab,detectPhoto,measure,fit,encode,decode,validate,valid,id,describe,match,hueName};
+ return{measureLight,lightParams,beamParams,describeLight,TUNE,MODES,VERSION,LENGTH,LENGTH_V1,QS,oklab,detectPhoto,measure,fit,encode,decode,validate,valid,id,describe,match,hueName};
 });
