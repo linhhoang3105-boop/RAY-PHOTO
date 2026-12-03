@@ -2,14 +2,16 @@
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else{root.RayWorkspace=api;api.init();}})(typeof globalThis!=='undefined'?globalThis:this,()=>{
  'use strict';
  function limits(h,tool,width=0){
-  const min=Math.max(64,Math.min(88,h*.13)),max=Math.max(min,Math.min(320,h*.46)),rich=['text','background','people','remove'].includes(tool);
+  const min=Math.max(64,Math.min(88,h*.13)),max=Math.max(min,Math.min(400,h*.52,h-180));
   // Tall portrait screens have spare room above a full-width landscape photo.
   // Spend it on the placement tools; compact and landscape layouts retain
   // their original tray size, and user-resized heights still take precedence.
   const placement=tool==='background'&&h>=560&&(!width||width<=h);
-  // v140: các tab chỉnh chính (Bộ lọc, Điều chỉnh, Nắng, Makeup, Chỉnh dáng…) dùng chung một chiều cao bảng, nên khung ảnh
-  // giữ nguyên cỡ khi đổi tab (trước đây Điều chỉnh/Nắng/Chỉnh dáng cao hơn và ép ảnh nhỏ lại). Nội dung dài thì cuộn trong bảng.
-  return{min,max,normal:!rich&&tool!=='background'?min:Math.min(max,placement?Math.max(220,Math.min(260,h*.32)):Math.max(88,Math.min(136,h*.18)))};
+  // Main tabs share a readable default, large enough for a complete person
+  // card and the next control. The short-screen cap leaves room for the photo;
+  // the original compact minimum remains available by dragging or collapsing.
+  const normal=Math.max(180,Math.min(240,h*.30));
+  return{min,max,normal:Math.min(max,placement?Math.max(normal,Math.max(220,Math.min(260,h*.32))):normal)};
  }
  function fitSize(w,h,spaceWidth,spaceHeight){if(![w,h,spaceWidth,spaceHeight].every(n=>Number.isFinite(n)&&n>0))return null;const k=Math.min(spaceWidth/w,spaceHeight/h);return{width:w*k,height:h*k};}
  function init(){
@@ -20,7 +22,7 @@
   const sizes=new Map(),tool=()=>document.body.dataset.editorTool||'film',slot=(name=tool())=>['text','background','people','remove'].includes(name)?name:'main',measure=()=>{const r=app.getBoundingClientRect();return limits(r.height,tool(),r.width);};let height=null,frame=0;
   function fitPhoto(){if(!source||!wrap)return;const r=wrap.getBoundingClientRect(),size=fitSize(view.width,view.height,r.width,r.height);if(!size)return;view.style.width=size.width+'px';view.style.height=size.height+'px';const original=document.getElementById('sessionOriginal');if(original){original.style.width=size.width+'px';original.style.height=size.height+'px';}syncOval();syncLeakHandle();syncNangHandle();syncBody();window.RayCompose?.syncGeometry?.();window.RayBackgroundEditor?.syncGeometry?.();window.RayPeopleEditor?.syncGeometry?.();window.RayRemove?.syncGeometry?.();}
   function scheduleFit(){if(frame)return;frame=requestAnimationFrame(()=>{frame=0;fitPhoto();});}
-  function update(value,remember=false){const l=measure();height=Math.max(l.min,Math.min(l.max,value??l.normal));if(remember)sizes.set(slot(),height);app.style.setProperty('--editor-controls-height',Math.round(height)+'px');const expanded=height>l.min+30;grip.setAttribute('aria-expanded',String(expanded));grip.setAttribute('aria-label',expanded?'Thu gọn bảng công cụ để xem ảnh':'Mở rộng bảng công cụ');grip.title='Kéo lên hoặc xuống để đổi chiều cao bảng công cụ';label.textContent=expanded?'Thu gọn để xem ảnh':'Mở rộng công cụ';grip.disabled=!source;if(!frame)frame=requestAnimationFrame(()=>{frame=0;fitPhoto();const tabs=document.querySelector('.editor-tabs'),active=tabs?.querySelector('.active');if(active&&tabs.scrollWidth>tabs.clientWidth){const a=active.getBoundingClientRect(),r=tabs.getBoundingClientRect();tabs.scrollLeft+=a.left-r.left-(tabs.clientWidth-a.width)/2;}syncOval();syncLeakHandle();syncNangHandle();syncBody();});}
+  function update(value,remember=false){const l=measure();height=Math.max(l.min,Math.min(l.max,value??l.normal));if(remember)sizes.set(slot(),height);app.style.setProperty('--editor-controls-height',Math.round(height)+'px');app.dataset.controlsCompact=String(height<180);const expanded=height>l.min+30;grip.setAttribute('aria-expanded',String(expanded));grip.setAttribute('aria-label',expanded?'Thu gọn bảng công cụ để xem ảnh':'Mở rộng bảng công cụ');grip.title='Kéo lên hoặc xuống để đổi chiều cao bảng công cụ';label.textContent=expanded?'Thu gọn để xem ảnh':'Mở rộng công cụ';grip.disabled=!source;if(!frame)frame=requestAnimationFrame(()=>{frame=0;fitPhoto();const tabs=document.querySelector('.editor-tabs'),active=tabs?.querySelector('.active');if(active&&tabs.scrollWidth>tabs.clientWidth){const a=active.getBoundingClientRect(),r=tabs.getBoundingClientRect();tabs.scrollLeft+=a.left-r.left-(tabs.clientWidth-a.width)/2;}syncOval();syncLeakHandle();syncNangHandle();syncBody();});}
   function toggle(){const l=measure();update(height>l.min+30?l.min:l.max,true);}
   RayControls.bindDrag(grip,{start(){if(!source)return;return{height:height??measure().normal,moved:false};},move(s,p){if(Math.abs(p.dy)>4)s.moved=true;if(s.moved)update(s.height-p.dy,true);},end(s){if(!s.moved)toggle();}});
   grip.onclick=e=>{if(e.detail===0)toggle();};grip.onkeydown=e=>{if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();update(height+(e.key==='ArrowUp'?24:-24),true);}};

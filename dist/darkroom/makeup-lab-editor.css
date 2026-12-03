@@ -7,3 +7,14 @@
 /* Mục Makeup gọn: ẩn hướng dẫn chọn người của công cụ cũ (Lab có bước nhận diện riêng). */
 .ray-makeup-v590[data-ray-makeup-section="makeup"] #beautyBox>p.hint{display:none!important}
 .ray-makeup-v590 #beautyBox>.ray-makeup-navigation{margin-top:0}
+
+/* Keep the primary choice and hair workflow readable in the native tray. */
+.ray-makeup-navigation{gap:6px;margin:6px 0 10px}
+.ray-makeup-navigation button{min-width:0;min-height:44px;padding:8px 10px;font-size:14px;line-height:1.45;white-space:normal;overflow-wrap:anywhere}
+.film-workspace #beautyBox .bodybtns{display:flex;flex-wrap:wrap;gap:8px}
+.film-workspace #beautyBox .bodybtns .bbtn{flex:1 1 130px;min-width:0;min-height:44px;padding:8px 10px;font-size:13px;line-height:1.45;white-space:normal;letter-spacing:0}
+.film-workspace #beautyHair .beauty-swatch{width:40px;height:40px}
+.film-workspace .beauty-help{margin:14px 0;border:1px solid #59503c;border-radius:7px;padding:0 10px}
+.film-workspace .beauty-help summary{cursor:pointer;min-height:44px;padding:10px 0;color:#e8d6ae;font:13px/1.5 var(--sans);overflow-wrap:anywhere}
+.film-workspace .beauty-help .hint{margin:0 0 12px}
+.ray-makeup-v590[data-ray-makeup-section="makeup"] .beauty-help{display:none}

@@ -653,3 +653,75 @@ body{height:var(--app-height,100dvh);max-height:var(--app-height,100dvh)}
 .stage-footer.toast-error .status-line{background:rgba(92,36,32,.92)!important;border-radius:9px!important;padding:6px 10px!important}
 .stage-footer.toast-error #statusText{white-space:normal;-webkit-line-clamp:2!important;font-size:12px!important;color:#ffd9d4!important}
 
+/* Readable controls: keep names, values and actions visible at narrow widths. */
+.settings-panel button,.settings-panel select{line-height:1.4}
+.settings-panel .control-head,.inline-control-head{font-size:13px;line-height:1.5;gap:8px;align-items:flex-start}
+.control-head>span,.inline-control-head>span{min-width:0;overflow-wrap:break-word}
+.settings-panel .control-head output,.inline-control-head output{flex:0 0 auto;font-size:12px;line-height:1.5;font-variant-numeric:tabular-nums}
+.settings-panel .control-caption,.settings-panel .mini-note,.fin-desc,.fin-hint,.fin-card>header p,.fin-blend-body>.control-caption,.fin-mask>.control-caption,.skin-harmony p,.skin-harmony .harmony-status,.step-parameters{font-size:12px;line-height:1.6;color:#c8bdad}
+.settings-panel .control-group select,.inline-layer-editor select{font-size:13px;min-height:40px}
+.settings-panel .side-select button,.settings-panel .option-pill,.settings-panel .fin-chip,.settings-panel .swatch.named{font-size:12px;line-height:1.4;min-height:36px}
+.settings-panel .option-pill{white-space:normal;overflow-wrap:break-word}
+.settings-panel .fin-card .layout-choices .option-pill,.settings-panel .lash-part-controls .option-pill{font-size:12px!important}
+.settings-panel .fin-card>header h3{font-size:12px;line-height:1.5;letter-spacing:.05em}
+.all-controls .layout-choices .option-pill{flex-basis:calc(33.333% - 6px);min-width:76px}
+.look-list .look-card b{font-size:13px;line-height:1.4;white-space:normal;overflow-wrap:break-word}
+.look-list .look-card small,.looks-note{font-size:12px;line-height:1.5}
+.look-list .look-card{justify-content:flex-start;padding:12px 8px}
+.settings-panel .tool-dock,.settings-panel .tool-dock.dock-inline{display:grid;grid-template-columns:minmax(44px,1fr) repeat(2,minmax(0,1.4fr)) 38px;gap:7px;flex-basis:auto;min-height:0;padding:8px 12px}
+.tool-dock .tool-picker-button{grid-column:1/-1;min-height:38px;padding:8px 10px;font-size:14px;line-height:1.4}
+#currentToolName{overflow:visible;text-overflow:clip;white-space:normal;overflow-wrap:break-word}
+.tool-picker-button>span:last-child{flex:0 0 auto}
+#layerSwitchSlot{justify-content:flex-start;min-width:0;min-height:38px}
+#layerSwitchSlot .layer-switch{gap:6px;font-size:12px;min-height:38px}
+#layerSwitchSlot .layer-switch input{width:18px;height:18px;flex:0 0 18px}
+.tool-dock .dock-icon.steps-dock{width:auto;min-width:0;height:auto;min-height:38px;padding:6px;font-size:12px;line-height:1.4;white-space:normal}
+.tool-dock #btnResetTool{width:38px;height:38px}
+.tool-groups{flex-basis:auto;min-height:40px;align-items:stretch;padding:4px 8px;gap:5px}
+.tool-groups button{min-height:34px;font-size:12px;line-height:1.3;white-space:normal;padding:5px 3px;overflow-wrap:break-word}
+.tool-groups .tg-icon{flex-basis:34px;min-width:34px}
+.quick-tools,.quick-tools.finish-variants{flex-basis:auto;min-height:40px;padding:3px 8px}
+.quick-tools button,.quick-tools.finish-variants button{min-height:34px;font-size:12px;line-height:1.4}
+.panel-nav button{min-width:0;min-height:52px;font-size:12px;line-height:1.3;padding:5px 2px;white-space:normal}
+.panel-nav button span{max-width:100%;overflow-wrap:break-word}
+.settings-panel .steps-recipe-actions button{min-height:36px;font-size:12px}
+.steps-recipe-save>p{position:static;width:auto;height:auto;overflow:visible;clip-path:none;white-space:normal;min-width:0;font-size:12px;line-height:1.5}
+.steps-recipe-save>p:empty{display:none}
+.fin-toggles .toggle{align-items:flex-start;line-height:1.5}
+.fin-toggles .toggle input{flex:0 0 16px;margin-top:2px}
+.fin-toggles .toggle span{font-size:12px!important;min-width:0}
+.dialog-title h2{min-width:0;line-height:1.3;overflow-wrap:break-word}
+.recipe-editor-dialog>.dialog-title{flex-wrap:wrap;gap:8px}
+.recipe-editor-dialog .dialog-title .primary{white-space:normal;line-height:1.4}
+.stage-footer #statusText{font-size:12px!important;max-width:min(calc(100vw - 56px),540px);white-space:normal;-webkit-line-clamp:2!important;line-clamp:2}
+.stage-footer:has(.status-line.open){width:min(560px,calc(100% - 40px))!important;opacity:1}
+.stage-footer .status-line.open{overflow:visible;width:100%;flex:1 1 100%}
+.stage-footer .status-line.open #statusText{display:block;white-space:normal;max-width:none;max-height:min(45dvh,320px);overflow-y:auto;-webkit-line-clamp:unset!important;line-clamp:unset;font-size:13px!important;line-height:1.5!important;border-radius:9px}
+@media(max-width:760px){
+ body.ray-embed{--sheet-h:clamp(264px,40dvh,370px)}
+ .topbar .brand{flex:0 1 auto;min-width:0}
+ .header-actions{flex:0 0 auto}
+ .ray-makeup-access button{font-size:13px;min-width:0;line-height:1.4}
+ .ray-embed .ray-makeup-access button{min-height:40px;padding:5px 3px}
+ .sheet-toggle,.sheet-size-toggle{font-size:12px;line-height:1.4}
+ .toolbar .left-tools{flex-shrink:0}
+ .view-tools{flex-shrink:0}
+ .view-tools .master-strength{flex-basis:auto;flex-shrink:1}
+ .view-tools .master-strength output{font-size:12px}
+ .panel-scroll{scroll-padding:12px 0 24px}
+ .fin-chip{white-space:normal}
+}
+@media(max-width:380px){
+ .controls>.detail-controls.all-controls,.inline-quick-sliders,.inline-more-controls[open],.lash-parts-grid{grid-template-columns:1fr}
+ .fin-card .layout-choices{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .all-controls .layout-choices .option-pill{flex-basis:calc(50% - 6px)}
+ .topbar .brand strong{font-size:13px;letter-spacing:.12em}
+ .toolbar{gap:6px;padding:0 6px}
+ .toolbar .left-tools .mini{min-width:30px;padding:0 7px}
+ .toolbar #btnFocusFace{padding:0 8px}
+ .view-tools .master-strength input{width:44px}
+ .view-tools .master-strength output{min-width:32px}
+ .view-tools #btnCompare{font-size:12px;padding:0 7px}
+}
+@media(min-width:761px){body.sheet-collapsed .settings-panel .tool-dock{display:grid}}
+

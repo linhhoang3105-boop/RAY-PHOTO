@@ -151,3 +151,9 @@ body.ray-lab-immersive[data-view="darkroom"] #darkroomView{height:100dvh;box-siz
 .update-bar span{min-width:0}
 .update-bar button{flex:none;border:0;border-radius:999px;padding:7px 14px;background:#1c1a15;color:#f3e7c4;font:600 12px/1 var(--sans,system-ui,sans-serif);cursor:pointer}
 .update-bar button.update-later{padding:7px 9px;background:transparent;color:#1c1a15;font-size:16px;margin-left:-6px}
+
+/* Let editor headings size to their text; compact landscape keeps the tool name. */
+.editor-bar.module-bar{height:auto;min-height:60px}
+.editor-context #editorTitle{font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.editor-context #editorDescription{line-height:1.5;overflow-wrap:anywhere}
+@media(min-width:761px) and (max-width:1100px){.editor-context #editorDescription{display:none}.editor-identity{gap:16px}.editor-context{padding-left:12px}}
