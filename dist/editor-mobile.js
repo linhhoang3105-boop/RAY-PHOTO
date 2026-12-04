@@ -25,7 +25,7 @@
    if(layers)new win.MutationObserver(syncLayers).observe(layers,{childList:true,attributes:true,attributeFilter:['hidden']});syncLayers();
    moves.push(active=>{more.details.hidden=!active;if(active){tabs.before(row);tabsPlace.to(row);barPlace.to(row);if(layers)layerPlace.to(layerBox);for(const item of buttons)more.content.append(item.node);}else{tabsPlace.restore();barPlace.restore();layerPlace?.restore();for(const item of buttons)item.place.restore();row.remove();}});
   }
-  function update(){doc.body.classList.toggle('ray-mobile-editor',media.matches);for(const move of moves)move(media.matches);for(const m of menus)m.open=false;}
+  function update(){doc.body.classList.toggle('ray-mobile-editor',media.matches);for(const move of moves)move(media.matches);for(const m of menus)m.open=false;win.RayFixedDock?.syncChrome?.();}
   media.addEventListener('change',update);update();
   doc.addEventListener('keydown',e=>{if(e.key==='Escape')for(const m of menus)m.open=false;});
   doc.addEventListener('click',e=>{for(const m of menus)if(!m.contains(e.target))m.open=false;});

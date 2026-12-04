@@ -383,6 +383,10 @@
     {
       "path": "dist/darkroom/ai-composer-ui.js",
       "type": "classic"
+    },
+    {
+      "path": "dist/darkroom/workspace-dock.js",
+      "type": "classic"
     }
   ],
   "modules": [
@@ -508,7 +512,9 @@
         "dist/darkroom/photo-controls.js",
         "dist/darkroom/workspace-layout.js",
         "dist/darkroom/editor-visibility.js",
-        "dist/editor-mobile.js"
+        "dist/editor-mobile.js",
+        "dist/darkroom/workspace-dock.js",
+        "dist/darkroom/workspace-dock.css"
       ],
       "generatedOutputs": [],
       "dependencies": [

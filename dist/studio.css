@@ -157,3 +157,8 @@ body.ray-lab-immersive[data-view="darkroom"] #darkroomView{height:100dvh;box-siz
 .editor-context #editorTitle{font-size:13px;line-height:1.45;overflow-wrap:anywhere}
 .editor-context #editorDescription{line-height:1.5;overflow-wrap:anywhere}
 @media(min-width:761px) and (max-width:1100px){.editor-context #editorDescription{display:none}.editor-identity{gap:16px}.editor-context{padding-left:12px}}
+
+/* The fixed photo workspace keeps its host dimensions when Makeup is opened. */
+body.ray-fixed-editor-host.ray-lab-immersive[data-view="darkroom"] #darkroomView>.editor-bar{display:flex}
+body.ray-fixed-editor-host.ray-lab-immersive[data-view="darkroom"] #darkroomView{padding-top:0}
+@media(min-width:761px){body.ray-fixed-editor-host.ray-lab-immersive[data-view="darkroom"] .rail{display:flex}}

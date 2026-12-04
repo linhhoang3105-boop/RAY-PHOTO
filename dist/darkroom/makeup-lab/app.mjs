@@ -8470,6 +8470,51 @@ if(rayDocumentMode){
  }
 }
 
+/* Presentation boundary: reuse the existing controls in a bounded dock. */
+(()=>{
+ const body=document.body;if(body.dataset.rayLabFixedReady)return;body.dataset.rayLabFixedReady='true';
+ const workspace=document.querySelector('.workspace'),photoPanel=document.querySelector('.photo-panel'),settings=document.querySelector('.settings-panel');
+ if(!workspace||!photoPanel||!settings)return;
+ const make=(tag,className,id)=>{const node=document.createElement(tag);node.className=className;if(id)node.id=id;return node;};
+ const dock=make('section','ray-lab-fixed-dock','rayLabFixedDock'),navigation=make('div','ray-lab-fixed-nav'),commands=make('div','ray-lab-command-strip','rayLabCommandStrip'),content=make('div','ray-lab-fixed-controls');
+ dock.setAttribute('aria-label','Công cụ trang điểm');commands.setAttribute('role','group');commands.setAttribute('aria-label','Các thanh công cụ, cuộn ngang');
+ const topbar=document.querySelector('.topbar'),access=document.getElementById('rayMakeupAccess'),toolbar=document.querySelector('.toolbar'),sheet=document.querySelector('.sheet-head'),groups=document.getElementById('toolGroups'),nav=document.getElementById('panelNav');
+ for(const node of [topbar,access,toolbar,sheet,groups])if(node)commands.append(node);
+ if(nav)navigation.append(nav);content.append(settings);dock.append(navigation,commands,content);body.append(dock);body.classList.add('ray-lab-fixed-shell');
+ // The menu must escape the horizontal strip's clipping boundary.
+ const menu=document.getElementById('moreMenu'),more=document.getElementById('btnMore');if(menu){body.append(menu);menu.classList.add('ray-lab-fixed-menu');}
+ function placeMenu(){
+  if(!menu||menu.hidden||!more)return;const r=more.getBoundingClientRect(),W=window.innerWidth,H=window.innerHeight,w=Math.min(280,W-16);
+  menu.style.width=w+'px';menu.style.left=Math.max(8,Math.min(W-w-8,r.right-w))+'px';menu.style.right='auto';
+  if(r.top>H/2){menu.style.top='auto';menu.style.bottom=Math.max(8,H-r.top+6)+'px';menu.style.maxHeight=Math.max(80,r.top-14)+'px';}
+  else{menu.style.top=Math.max(8,r.bottom+6)+'px';menu.style.bottom='auto';menu.style.maxHeight=Math.max(80,H-r.bottom-14)+'px';}
+ }
+ let signature='';
+ function layout(){
+  if(window.visualViewport&&Math.abs(window.visualViewport.scale-1)>.02){placeMenu();return;}
+  const W=Math.max(1,window.innerWidth),H=Math.max(1,window.visualViewport?.height||window.innerHeight);let info=null;
+  try{if(window.parent!==window&&typeof window.parent.RayFixedDock?.layoutInfo==='function')info=window.parent.RayFixedDock.layoutInfo();}catch{/* A standalone or cross-origin page keeps its own fixed layout. */}
+  let side=!!info?.sideBySide,stageHeight,stageWidth,dockHeight;
+  if(info&&Number.isFinite(info.stageHeight)&&Number.isFinite(info.dockHeight)&&Number.isFinite(info.stageWidth)){
+   stageHeight=info.stageHeight;stageWidth=side?info.stageWidth:W;dockHeight=side?H:info.dockHeight;
+  }else{
+   side=W>=760&&H<=520;const size=side?Math.min(360,W*.4):Math.min(240,Math.max(100,H-120));
+   stageHeight=side?H:H-size;stageWidth=side?W-size:W;dockHeight=side?H:size;
+  }
+  const next=[side,stageHeight,stageWidth,dockHeight,W,H].join(':');if(next!==signature){
+   signature=next;body.classList.toggle('ray-lab-fixed-side',side);
+   const style=document.documentElement.style;style.setProperty('--ray-lab-stage-height',Math.max(1,stageHeight)+'px');style.setProperty('--ray-lab-stage-width',Math.max(1,stageWidth)+'px');style.setProperty('--ray-lab-dock-height',Math.max(1,dockHeight)+'px');style.setProperty('--ray-lab-viewport-height',H+'px');
+  }
+  placeMenu();
+ }
+ const schedule=()=>requestAnimationFrame(layout);window.addEventListener('resize',schedule);window.visualViewport?.addEventListener('resize',schedule);commands.addEventListener('scroll',placeMenu,{passive:true});
+ if(typeof MutationObserver==='function'&&menu)new MutationObserver(placeMenu).observe(menu,{attributes:true,attributeFilter:['hidden']});
+ let parentObserver,parentResize;
+ try{if(window.parent!==window){parentResize=schedule;window.parent.addEventListener('resize',parentResize);if(typeof ResizeObserver==='function'){parentObserver=new ResizeObserver(schedule);const native=window.parent.document.querySelector('.film-workspace');if(native)parentObserver.observe(native);const stage=window.parent.document.querySelector('.stage');if(stage)parentObserver.observe(stage);}}}catch{}
+ window.addEventListener('pagehide',()=>{parentObserver?.disconnect?.();try{if(parentResize)window.parent.removeEventListener('resize',parentResize);}catch{}});
+ layout();
+})();
+
 /* Bounded interactive presentation for the embedded Lab. Cosmetic rendering and
  * full-resolution export still use the supplied V5.90 engines unchanged. */
 (()=>{
