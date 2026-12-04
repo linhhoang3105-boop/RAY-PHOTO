@@ -8093,10 +8093,15 @@ $('btnSheetSize').addEventListener('click',()=>{const on=!document.body.classLis
 function scrollToFinishSection(section){const box=$('panelScroll'),target=$(section==='look'?'fin-status':section==='harmony'?'skinHarmonySection':'fin-'+section);if(!target)return;box.scrollTop+=target.getBoundingClientRect().top-box.getBoundingClientRect().top-12;syncFinishSection();}
 function syncFinishSection(){if(state.tab!=='finish')return;const box=$('panelScroll'),buttons=[...$('controls').querySelectorAll('[data-finish-section]')],edge=box.getBoundingClientRect().top+28;let active=buttons[0];for(const b of buttons){const card=$(b.dataset.finishSection==='harmony'?'skinHarmonySection':'fin-'+b.dataset.finishSection);if(card&&card.getBoundingClientRect().top<=edge)active=b;}for(const b of buttons){const on=b===active;b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','location');else b.removeAttribute('aria-current');}}
 $('panelScroll').addEventListener('scroll',syncFinishSection,{passive:true});
-// V5.80 PHONE LAYOUT OF THE MAKEUP BAR: only the group row and the tool strip stay fixed; the row with the tool name,
-// Bật, Bút vẽ and ↺ scrolls with the sliders (it sits at the top of the list), so the sliders get the room
-{const dock=$('toolDock'),home=dock.parentNode,homeNext=dock.nextSibling,mq=window.matchMedia('(max-width:760px) and (min-height:561px)');
- const place=()=>{const box=$('panelScroll');if(mq.matches){if(dock.parentNode!==box){box.prepend(dock);dock.classList.add('dock-inline');}}else if(dock.parentNode!==home){home.insertBefore(dock,homeNext);dock.classList.remove('dock-inline');}};
+// On portrait phones and short windows, quick choices and detailed actions scroll with
+// the sliders. Only the group and person rows stay above the controls.
+{const dock=$('toolDock'),quick=$('quickTools'),mq=window.matchMedia('(max-width:760px) and (min-height:561px), (max-height:560px)'),moves=[quick,dock].map(node=>{
+ const marker=document.createComment('makeup-tool-home');node.before(marker);return{node,marker};
+});
+ const place=()=>{const box=$('panelScroll');
+  if(mq.matches){for(const {node}of [...moves].reverse())if(node.parentNode!==box)box.prepend(node);dock.classList.add('dock-inline');quick.classList.add('quick-tools-inline');}
+  else{for(const {node,marker}of moves)if(node.parentNode!==marker.parentNode)marker.after(node);dock.classList.remove('dock-inline');quick.classList.remove('quick-tools-inline');}
+ };
  place();mq.addEventListener?mq.addEventListener('change',place):mq.addListener(place);}
 // V5.80 SLIDE TO SEE THE TOOLS (phone): scrolling down inside the panel lifts it so the sliders are in view; back at the
 // top the photo gets its full size again. Only while the panel is at its normal size (not "Mở rộng" / collapsed).
