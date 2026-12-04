@@ -7,10 +7,10 @@
   // Spend it on the placement tools; compact and landscape layouts retain
   // their original tray size, and user-resized heights still take precedence.
   const placement=tool==='background'&&h>=560&&(!width||width<=h);
-  // Main tabs share a readable default, large enough for a complete person
-  // card and the next control. The short-screen cap leaves room for the photo;
-  // the original compact minimum remains available by dragging or collapsing.
-  const normal=Math.max(180,Math.min(240,h*.30));
+  // Main tabs start compact so the complete photo stays large. Expanding or
+  // dragging the tray is an explicit choice remembered across those tabs.
+  // Placement tools retain their larger working area.
+  const normal=['text','background','people','remove'].includes(tool)?Math.max(180,Math.min(240,h*.30)):min;
   return{min,max,normal:Math.min(max,placement?Math.max(normal,Math.max(220,Math.min(260,h*.32))):normal)};
  }
  function fitSize(w,h,spaceWidth,spaceHeight){if(![w,h,spaceWidth,spaceHeight].every(n=>Number.isFinite(n)&&n>0))return null;const k=Math.min(spaceWidth/w,spaceHeight/h);return{width:w*k,height:h*k};}
