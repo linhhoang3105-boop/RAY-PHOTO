@@ -401,6 +401,14 @@
       "type": "classic"
     },
     {
+      "path": "dist/darkroom/ai-light-recovery-review.js",
+      "type": "classic"
+    },
+    {
+      "path": "dist/darkroom/ai-recovery-workspace.js",
+      "type": "classic"
+    },
+    {
       "path": "dist/darkroom/ai-composer-ui.js",
       "type": "classic"
     },
@@ -652,7 +660,9 @@
         "dist/darkroom/light-recovery-adapter.js",
         "dist/darkroom/ai-light-recovery.js",
         "dist/darkroom/light-recovery-restoration.js",
-        "dist/darkroom/ai-light-recovery-recognition.js"
+        "dist/darkroom/ai-light-recovery-recognition.js",
+        "dist/darkroom/ai-light-recovery-review.js",
+        "dist/darkroom/ai-recovery-workspace.js"
       ],
       "generatedOutputs": [],
       "dependencies": [

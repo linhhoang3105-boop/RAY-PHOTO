@@ -80,9 +80,21 @@
  // Semantic regions supply a measured material prototype, not a per-pixel EV stencil.
  // The same observed color therefore has the same response across a missing skin/neck mask.
  function prototype(data,W,H,person,mask){
-  if(!mask)return null;const step=Math.max(1,Math.ceil(Math.sqrt(W*H/4096)));let r=0,g=0,b=0,n=0;
-  for(let y=step>>1;y<H;y+=step)for(let x=step>>1;x<W;x+=step){const i=(y*W+x)*4,a=person(x,y)*mask(x,y)*data[i+3]/255;if(a<.6)continue;r+=data[i]*a;g+=data[i+1]*a;b+=data[i+2]*a;n+=a;}
-  const sum=r+g+b;if(n<3||sum/n<8)return null;return{r:r/sum,g:g/sum,b:b/sum,chroma:(Math.max(r,g,b)-Math.min(r,g,b))/(n*255)};
+  if(!mask)return null;const step=Math.max(1,Math.ceil(Math.sqrt(W*H/4096))),histogram=new Float64Array(256),samples=[];let n=0,total=0;
+  for(let y=step>>1;y<H;y+=step)for(let x=step>>1;x<W;x+=step){
+   const i=(y*W+x)*4,a=person(x,y)*mask(x,y)*data[i+3]/255;if(a<.6)continue;
+   const luma=data[i]*.2126+data[i+1]*.7152+data[i+2]*.0722,bin=Math.round(luma);samples.push({i,a,luma,bin});histogram[bin]+=a;n+=a;total+=(data[i]+data[i+1]+data[i+2])*a;
+  }
+  if(n<3||total/n<8)return null;
+  const percentile=q=>{let sum=0;for(let i=0;i<256;i++){sum+=histogram[i];if(sum>=n*q)return i;}return 255;},lo=percentile(.1),hi=percentile(.9);
+  let r=0,g=0,b=0,weight=0,luma=0,linearLuma=0,chroma=0;
+  for(const sample of samples){if(sample.bin<lo||sample.bin>hi)continue;const {i,a}=sample,R=data[i],G=data[i+1],B=data[i+2],sum=R+G+B;if(sum<8)continue;
+   // Average chromaticity rather than brightness-weighted RGB: exposure does
+   // not erase the material evidence. Trim the darkest/brightest deciles.
+   r+=R/sum*a;g+=G/sum*a;b+=B/sum*a;weight+=a;luma+=sample.luma/255*a;linearLuma+=(LINEAR[R]*.2126+LINEAR[G]*.7152+LINEAR[B]*.0722)*a;chroma+=(Math.max(R,G,B)-Math.min(R,G,B))/255*a;
+  }
+  if(weight<2)return null;r/=weight;g/=weight;b/=weight;
+  return{r,g,b,chroma:chroma/weight,relativeChroma:(Math.max(r,g,b)-Math.min(r,g,b))/Math.max(.001,r,g,b),luma:luma/weight,linearLuma:linearLuma/weight,lumaSpread:(hi-lo)/255};
  }
  function imageGuide(data,W,H){
   const scale=Math.min(1,512/Math.max(W,H)),width=Math.max(1,Math.round(W*scale)),height=Math.max(1,Math.round(H*scale)),rgb=new Float32Array(width*height*3),count=new Uint32Array(width*height),X=new Int32Array(W);
@@ -156,10 +168,13 @@
    // genuinely soft optical edge; a sharp-edge score alone would leave a rim.
    const endpoint=(1-smooth(.01,.05,Math.min(estimate,1-estimate)))*smooth(.02,.08,separation),edge=Math.max(endpoint,smooth(.12,.32,maxGradient/Math.max(.0001,totalGradient)));
    const trust=smooth(.0012,.025,separation)*(1-smooth(.003,.025,residual))*edge*smooth(.55,.85,confidence);
-   if(trust<.05)continue;const index=y*w+x,next=raw[index]+(estimate-raw[index])*trust;if(Math.abs(next-raw[index])>.0001){out[index]=next;changed=true;}
+   // Image evidence may remove contaminated background from a permission, but
+   // cannot grant new permission. Warm textured sea/flare beside dark hair can
+   // resemble a mixed foreground sample and otherwise gain a false flash rim.
+   if(trust<.05)continue;const index=y*w+x,next=Math.min(raw[index],raw[index]+(estimate-raw[index])*trust);if(Math.abs(next-raw[index])>.0001){out[index]=next;changed=true;}
   }
   if(!changed)return at;
-  const margin=(radius+2)*W/w;return gridSampler(out,w,h,W,H,{x0:Math.max(0,Math.floor(box.x0-margin)),y0:Math.max(0,Math.floor(box.y0-margin)),x1:Math.min(W-1,Math.ceil(box.x1+margin)),y1:Math.min(H-1,Math.ceil(box.y1+margin))});
+  const refined=gridSampler(out,w,h,W,H,box),limited=(x,y)=>Math.min(at(x,y),refined(x,y));limited.bounds=at.bounds;return limited;
  }
  function prepareRaw(plan,data,W,H){
   const geometry=JSON.stringify(plan.people.map(p=>[p.permission,p.skinRegion,p.hairRegion,p.confidence])),key=W+':'+H+':'+geometry+':'+fingerprint(data);
@@ -170,18 +185,26 @@
   });prepared={key,people};return people.map((saved,i)=>({...plan.people[i],...saved}));
  }
  function prepare(plan,data,W,H,reference=null){
-  if(!reference)return prepareRaw(plan,data,W,H);
+  if(!reference){const people=prepareRaw(plan,data,W,H);if(Math.max(W,H)<=512)return people;return people.map(p=>{const raw=p.at,permission=Scope.weight(p.permission,W,H),at=(x,y)=>Math.min(permission(x,y),raw(x,y));at.bounds=permission.bounds;return{...p,at};});}
   const w=reference.width,h=reference.height,people=prepareRaw(plan,reference.data,w,h);
   if(W===w&&H===h)return people;
-  return people.map(p=>{const raw=p.at,at=(x,y)=>raw((x+.5)*w/W-.5,(y+.5)*h/H-.5);if(raw.bounds){const b=raw.bounds;at.bounds={x0:Math.floor(b.x0*W/w)-1,y0:Math.floor(b.y0*H/h)-1,x1:Math.ceil((b.x1+1)*W/w),y1:Math.ceil((b.y1+1)*H/h)};}return{...p,at};});
+  return people.map(p=>{const raw=p.at,permission=Scope.weight(p.permission,W,H),at=(x,y)=>Math.min(permission(x,y),raw((x+.5)*w/W-.5,(y+.5)*h/H-.5));at.bounds=permission.bounds;return{...p,at};});
  }
  function similarity(r,g,b,color){return color?Math.exp(-((r-color.r)**2+(g-color.g)**2+(b-color.b)**2)/.004):0;}
+ function linearSample(v){const x=clamp(v,0,255),i=Math.min(254,Math.floor(x));return LINEAR[i]+(LINEAR[i+1]-LINEAR[i])*(x-i);}
+ function materialLuminance(r,g,b){return linearSample(r)*.2126+linearSample(g)*.7152+linearSample(b)*.0722;}
+ function intensityLikelihood(luma,color){if(!color)return 0;const delta=Math.log2((luma+.00008)/(color.linearLuma+.00008)),spread=1.2+.6*smooth(.03,.20,color.lumaSpread);return Math.exp(-.5*(delta/spread)**2);}
  function materialResponse(person,r,g,b,luma,dark){
   const sum=r+g+b,cr=sum?r/sum:1/3,cg=sum?g/sum:1/3,cb=sum?b/sum:1/3;
-  const skin=similarity(cr,cg,cb,person.skinColor)*smooth(.02,.09,person.skinColor?.chroma||0),different=!person.skinColor||!person.hairColor||Math.hypot(person.skinColor.r-person.hairColor.r,person.skinColor.g-person.hairColor.g,person.skinColor.b-person.hairColor.b)>.04;
-  const hair=different?similarity(cr,cg,cb,person.hairColor)*(1-smooth(.12,.32,luma)):0,chroma=(Math.max(r,g,b)-Math.min(r,g,b))/255;
+  const observed=person.skinColor||person.hairColor?materialLuminance(r,g,b):0,skinColor=person.skinColor,hairColor=person.hairColor;
+  // A reliable low-exposure skin sample must not be treated as neutral fabric
+  // merely because its absolute RGB channel difference is small. Its observed
+  // relative color and luminance also stop a much darker coat matching skin.
+  const skin=skinColor?similarity(cr,cg,cb,skinColor)*intensityLikelihood(observed,skinColor)*(.35+.65*smooth(.03,.20,skinColor.relativeChroma))*smooth(.008,.035,skinColor.luma):0;
+  const different=!skinColor||!hairColor||Math.hypot(skinColor.r-hairColor.r,skinColor.g-hairColor.g,skinColor.b-hairColor.b)>.04||Math.abs(Math.log2((skinColor.linearLuma+.00008)/(hairColor.linearLuma+.00008)))>1.2;
+  const hair=different?similarity(cr,cg,cb,hairColor)*intensityLikelihood(observed,hairColor)*(1-smooth(.12,.32,luma))*(1-skin):0,chroma=(Math.max(r,g,b)-Math.min(r,g,b))/255;
   const blackNeutral=(1-smooth(.12,.28,luma))*(1-smooth(.025,.10,chroma));
-  return clamp(dark+skin*(1-dark)*.65)*(1-hair*.70)*(1-.94*blackNeutral);
+  return clamp(dark+skin*(1-dark)*.80)*(1-hair*.70)*(1-.94*blackNeutral*(1-.98*skin));
  }
  function debugMaps(debug,W,H){if(!debug)return null;for(const key of ['field','coverage','effectiveEV','budgetEV','material','protection'])debug[key]=new Float32Array(W*H);return debug;}
  function restore(image,plan,{amount,area,debug,reference}){

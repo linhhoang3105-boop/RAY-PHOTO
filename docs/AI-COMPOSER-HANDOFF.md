@@ -2,6 +2,26 @@
 
 Mã nguồn AI nằm trong repo RAY PHOTO cùng các engine, model và kiểm thử của toàn bộ dự án. Claude hoặc một công cụ phát triển khác có thể tiếp tục sửa các file này bằng workflow Git thông thường; hướng dẫn chạy độc lập nằm trong [SOURCE-HANDOFF.md](SOURCE-HANDOFF.md).
 
+## Light Recovery v2 — v157
+
+Nhóm **Cứu sáng** mới là thuật toán opt-in, tách khỏi các kiểu phối màu cũ. UI lấy sáu kiểu qua `Core.getRecoveryStyles()`; mặc định `recovery-auto-v2`, một phương án với thứ tự noise → veil → light → detail. `Core.styles`/`getVisibleStyles()` lịch sử và preset thường vẫn giữ nguyên. Mở recipe cũ không thích ứng không tự chuyển renderer; 24 frozen RGBA legacy đã được đối chiếu từng byte.
+
+Bảy module mới nằm trong `dist/darkroom/`, được khai báo tại `source/module-map.json` và tải theo thứ tự trong template:
+
+| File | Trách nhiệm |
+|---|---|
+| `light-recovery-core.js` | Descriptor v2, field độc lập mask, vật liệu, linear delta và giới hạn EV/biên |
+| `light-recovery-adapter.js` | Chỉ bật v2 khi có descriptor; giữ đường pixel legacy |
+| `light-recovery-restoration.js` | Noise có giới hạn bộ nhớ; tái dùng native Clarity cho veil/detail với quyền tác động riêng |
+| `ai-light-recovery.js` | Analyze/generate/scale/adapt và một plan chất lượng, không random tone |
+| `ai-light-recovery-recognition.js` | Hoàn thiện Mesh qua crop nguồn bằng model có sẵn, không dựng khuôn mặt |
+| `ai-light-recovery-review.js` | Đo sau prefix và QC proxy thật; không gọi nhận diện |
+| `ai-recovery-workspace.js` | Đọc đúng điểm chèn qua `RayLayers.renderSnapshot`, cache theo ảnh/geometry/baseline và đóng tài nguyên |
+
+Hai thanh chính dùng `Runtime.setControls`: cường độ 0–100% và độ sáng −100…+100 với offset thích ứng tối đa ±0,7 EV. Chúng tính lại từ cùng snapshot/guidance, không thay field/mask hoặc chạy lại nhận diện; 0% trả trạng thái trước nhóm. Runtime QC tối đa hai lần đánh giá, giảm/tắt đúng stage không an toàn thay vì blur ảnh hoặc tăng Feather. Sửa permission dùng giao dịch Region Paint/Adjust Scope và `RaySession.suspendTransient`; recipe chỉ có descriptor/vector có giới hạn, không pixel/raster/embedding. Color Engine, Makeup Engine và model không bị viết lại.
+
+Đọc [đặc tả đầy đủ](specs/RAY_AI_Light_Recovery_v2_Natural_Flash_Anti_Halo.md), [audit M0](qa/light-recovery-v2-baseline.md), [M1 anti-halo](qa/light-recovery-v2-m1-validation.md), [M2 restoration](qa/light-recovery-v2-m2-restoration.md), [M3 tích hợp](qa/light-recovery-v2-m3-review.md) và [M4 bằng chứng/giới hạn](qa/light-recovery-v2-m4-validation.md) trước khi sửa. Bằng chứng ảnh thật và trạng thái kiểm tra cuối nằm ở M4; không coi bản nâng cấp là đã khôi phục mọi mặt hoặc mọi dữ liệu tối. Các mục phiên bản phía dưới là lịch sử của pipeline cũ, không dùng chúng để thay đổi hành vi v2 ngoài descriptor opt-in.
+
 ## Phạm vi v117
 
 Chỉ chỉnh công thức và giao diện AI Composer. Toàn bộ màu trong Bộ lọc thường, ID, thứ tự và thông số gốc của chúng được giữ nguyên. Engine pixel, Makeup, tóc, chỉnh dáng và Photobooth không được viết lại trong thay đổi này.

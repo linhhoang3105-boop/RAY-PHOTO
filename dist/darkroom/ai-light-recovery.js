@@ -43,10 +43,10 @@
  }
  // A narrow ridge needs support along its axis and a real bright source. A white
  // object/edge or an isolated bright face pixel is insufficient evidence of flare.
- function flareEvidence(data,W,H,scene,foreground){
-  if(!foreground||scene.p99<.88)return 0;const k=Math.min(1,256/Math.max(W,H)),w=Math.max(2,Math.round(W*k)),h=Math.max(2,Math.round(H*k));if(w<30||h<30)return 0;
+ function flareEvidence(data,W,H,scene,foreground,faces){
+  if(!foreground||!faces.length||scene.p99<.88)return 0;const k=Math.min(1,256/Math.max(W,H)),w=Math.max(2,Math.round(W*k)),h=Math.max(2,Math.round(H*k));if(w<30||h<30)return 0;
   const at=(x,y)=>{const i=(Math.min(H-1,Math.max(0,Math.floor((y+.5)*H/h)))*W+Math.min(W-1,Math.max(0,Math.floor((x+.5)*W/w))))*4;return lum(data[i],data[i+1],data[i+2]);};let hits=0,eligible=0,energy=0;
-  for(let y=13;y<h-13;y+=2)for(let x=13;x<w-13;x+=2){if(foreground.at((x+.5)/w,(y+.5)/h)<.4)continue;const L=at(x,y);if(L<.18||L>.91)continue;eligible++;let best=0;
+  for(let y=13;y<h-13;y+=2)for(let x=13;x<w-13;x+=2){const u=(x+.5)/w,v=(y+.5)/h;if(foreground.at(u,v)<.4||!faces.some(r=>((u-r.focus.cx)/(r.focus.rx*1.5))**2+((v-r.focus.cy)/(r.focus.ry*1.5))**2<=1))continue;const L=at(x,y);if(L<.18||L>.91)continue;eligible++;let best=0;
    for(const [dx,dy]of [[1,0],[0,1],[1,1],[1,-1]]){const a=at(x-dy*4,y+dx*4),b=at(x+dy*4,y-dx*4),excess=L-(a+b)/2,along=Math.min(at(x+dx*10,y+dy*10),at(x-dx*10,y-dy*10));if(excess>.045&&along>L-.075)best=Math.max(best,smooth(.045,.18,excess)*(1-smooth(.075,.16,Math.abs(L-along))));}
    if(best>.1){hits++;energy+=best;}
   }
@@ -77,10 +77,16 @@
    }
   }
   const faceMean=measurements.length?measurements.reduce((n,m)=>n+m.mean,0)/measurements.length:Number(base.subjectBrightness)||scene.mean,faceSpan=measurements.length?Math.max(...measurements.map(m=>m.p90-m.p10)):scene.p90-scene.p10,background=Number(base.backgroundBrightness)||scene.robustMean,sourceConfidence=measurements.length?measurements.reduce((n,m)=>n+m.confidence,0)/measurements.length:people[0]?.confidence||0;
-  const brightSource=scene.p99>.86&&scene.p95-scene.p50>.12,veil=smooth(.08,.24,scene.blackPoint)*(1-smooth(.10,.25,scene.localContrast))*(brightSource?.8:.25),noise=smooth(.008,.04,scene.lumaNoise+scene.chromaNoise),scores={backlight:smooth(.10,.34,background-faceMean)*sourceConfidence,severeShadow:(1-smooth(.06,.22,measurements.length?Math.min(...measurements.map(m=>m.p50)):scene.p50))*smooth(.3,.7,scene.p90),veil,flareStreak:flareEvidence(data,W,H,scene,fg),lowLightNoise:(1-smooth(.15,.4,scene.p50))*noise,mixedLight:smooth(.2,.5,faceSpan)*sourceConfidence,trueBlur:(1-scene.sharpness)*(1-noise)*scene.edgeConfidence,clippingRisk:clamp(Math.max(scene.clipR,scene.clipG,scene.clipB)*12),recognitionConfidence:sourceConfidence};
+  const brightSource=scene.p99>.86&&scene.p95-scene.p50>.12,veil=smooth(.08,.24,scene.blackPoint)*(1-smooth(.10,.25,scene.localContrast))*(brightSource?.8:.25),noise=smooth(.008,.04,scene.lumaNoise+scene.chromaNoise),scores={backlight:smooth(.10,.34,background-faceMean)*sourceConfidence,severeShadow:(1-smooth(.06,.22,measurements.length?Math.min(...measurements.map(m=>m.p50)):scene.p50))*smooth(.3,.7,scene.p90),veil,flareStreak:flareEvidence(data,W,H,scene,fg,measurements),lowLightNoise:(1-smooth(.15,.4,scene.p50))*noise,mixedLight:smooth(.2,.5,faceSpan)*sourceConfidence,trueBlur:(1-scene.sharpness)*(1-noise)*scene.edgeConfidence,clippingRisk:clamp(Math.max(scene.clipR,scene.clipG,scene.clipB)*12),recognitionConfidence:sourceConfidence};
   const focus=measurements.map(m=>m.focus),cx=focus.length?focus.reduce((n,f)=>n+f.cx,0)/focus.length:groupBounds?(groupBounds.x0+groupBounds.x1)/2:.5,cy=focus.length?focus.reduce((n,f)=>n+f.cy+f.ry*.8,0)/focus.length:groupBounds?groupBounds.y0+(groupBounds.y1-groupBounds.y0)*.32:.4,rx=focus.length?clamp(Math.max(...focus.map(f=>Math.abs(f.cx-cx)+f.rx*3)),.06,.95):groupBounds?clamp((groupBounds.x1-groupBounds.x0)*.7,.10,.95):.65,ry=focus.length?clamp(Math.max(...focus.map(f=>Math.abs(f.cy-cy)+f.ry*4.5)),.10,.95):groupBounds?clamp((groupBounds.y1-groupBounds.y0)*.72,.12,.95):.75;
   // Scene recovery is independent of the silhouette. A low-key bright-source scene stays restrained.
-  const sceneNeed=clamp(Math.log2(Math.max(.0005,linear(.27)) / Math.max(.0005,linear(scene.p50)))*.24,0,brightSource?.22:.65)*(1-noise*.7),sceneEV=(!people.length||background<.23&&faceMean<.23)?sceneNeed:0;
+  const sceneNeed=clamp(Math.log2(Math.max(.0005,linear(.27)) / Math.max(.0005,linear(scene.p50)))*.24,0,brightSource?.22:.65)*(1-noise*.7);
+  // Ambient underexposure can leave faces a little brighter than the background.
+  // A restrained scene lift then reaches missing detections without inventing a
+  // person mask. Bright backgrounds and backlight keep their existing treatment.
+  const ambientGate=(1-smooth(.52,.60,scene.p90))*(1-smooth(.27,.30,scene.p50))*(1-smooth(.29,.32,scene.robustMean))*(1-smooth(.10,.35,scores.backlight));
+  const ambientEV=people.length?clamp(Math.log2(Math.max(.0005,linear(.30))/Math.max(.0005,linear(scene.p50)))*.55,0,.35)*ambientGate*(1-noise*.45):0;
+  const sceneEV=Math.max((!people.length||background<.23&&faceMean<.23)?sceneNeed:0,ambientEV);
   const descriptor={version:2,stage:'light',field:{cx,cy:clamp(cy),rx,ry,angle:0,softness:.7},people,sceneEV,flashEV:0,maxEV:2.4,mode:'natural',warmth:0,brightnessEV:.7*(1-noise*.65)*(1-scores.clippingRisk*.75)};
   const warnings=[];if(!measurements.length)warnings.push('no-people');if(boxes.length&&!measurements.length||hasPerson&&!boxes.length||faces.length>10)warnings.push('weak-mask');if(scene.p10<=8/255)warnings.push('lost-shadows');if(Math.max(scene.clipR,scene.clipG,scene.clipB)>.005)warnings.push('clipped-source');if(scores.trueBlur>.35)warnings.push('uncertain-blur');
   const metricNames=['p05','p10','p50','p90','p95','p99','robustMean','shadowCoverage','highlightCoverage','clipR','clipG','clipB','lumaNoise','chromaNoise','noiseConfidence','edgeStrength','edgeConfidence','blackPoint','localContrast'];
@@ -108,11 +114,29 @@
   const keys=['mean','median','p10','p50','p95','p99','shadows','highlights','clippedHighlights','clippedShadows','skinCoverage','skinLuma','skinWarmth','subjectCoverage','subjectBrightness','backgroundBrightness','texture','colorfulness','warmCast','tintCast','dynamicRange','dominantHue','recognition','fingerprint'],analysis=Object.fromEntries(keys.filter(k=>a[k]!==undefined).map(k=>[k,a[k]]));analysis.lightRecovery=copy(lr);
   return[{version:1,id:'ray-recovery-v2-'+a.fingerprint+'-'+style,style,seed:seed>>>0,title:styles.find(s=>s.id===style).name,basePreset:{id:'goc',name:'Giữ màu gốc'},analysis,components}];
  }
- function scale(plan,intensity=100,brightness=0){const out=copy(plan),amount=clamp(Number(intensity)/100),offset=clamp(Number(brightness)/100,-1,1);out.components=out.components.map(c=>({...c,enabled:c.enabled!==false&&amount>0,p:{...c.p,rayRecoveryAmount:clamp(Number(c.p.rayRecoveryAmount??1))*amount,rayRecoveryBrightness:clamp((Number(c.p.rayRecoveryBrightness)||0)+offset,-1,1)}}));return out;}
+ function scale(plan,intensity=100,brightness=0){const out=copy(plan),amount=clamp(Number(intensity)/100),offset=clamp(Number(brightness)/100,-1,1);out.components=out.components.map(c=>({...c,enabled:c.enabled!==false&&amount>0,p:{...c.p,rayRecoveryAmount:clamp(Number(c.p.rayRecoveryAmount??1))*amount,rayRecoveryBrightness:clamp((Number(c.p.rayRecoveryBrightness)||0)+(c.p.rayRecovery?.stage==='light'?offset:0),-1,1)}}));return out;}
  function adapt(recipe,a,{seed=recipe.seed}={}){
-  const next=generate(a,{style:recipe.style,seed})[0],fresh=new Map(next.components.map(c=>[c.id,c]));next.components=recipe.components.flatMap(old=>{const current=fresh.get(old.id);if(!current)return old.targetIntent?.adaptive===false?[copy(old)]:[];const out=copy(current);out.title=old.title;out.enabled=old.enabled!==false;const base=old.targetIntent?.baseline?.p;
+  const next=generate(a,{style:recipe.style,seed})[0],fresh=new Map(next.components.map(c=>[c.id,c])),saved=new Map(recipe.components.map(c=>[c.id,c])),known=['recovery-noise','recovery-veil','recovery-light','recovery-detail'],samePhoto=recipe.analysis?.fingerprint===a.fingerprint;
+  let oldProposal=null;try{oldProposal=new Set(generate({...recipe.analysis,version:1,empty:false},{style:recipe.style,seed:recipe.seed})[0].components.map(c=>c.id));}catch{/* Missing old analysis cannot prove a component was never removed. */}
+  function transfer(old,current){
+   if(old.targetIntent?.adaptive===false)return copy(old);const out=copy(current),base=old.targetIntent?.baseline?.p;out.title=old.title;out.enabled=old.enabled!==false;
    for(const key of ['rayRecoveryAmount','rayRecoveryBrightness'])if(Number.isFinite(old.p?.[key])&&Number.isFinite(base?.[key]))out.p[key]=clamp(out.p[key]+old.p[key]-base[key],key==='rayRecoveryBrightness'?-1:0,1);
-   if(old.targetIntent?.adaptive===false)return[copy(old)];for(const [k,v]of Object.entries(old.p||{}))if(k.startsWith('adjustRegion'))out.p[k]=copy(v);return[out];});return next;
+   const d=out.p.rayRecovery,was=old.p?.rayRecovery,reference=base?.rayRecovery;
+   if(d&&was&&reference){
+    for(const [key,min,max]of [['sceneEV',-.7,.7],['flashEV',0,3],['maxEV',0,4],['warmth',-1,1],['brightnessEV',0,.7]])if(Number.isFinite(was[key])&&Number.isFinite(reference[key]))d[key]=clamp(d[key]+was[key]-reference[key],min,max);
+    for(const [key,min,max]of [['cx',0,1],['cy',0,1],['rx',.01,2],['ry',.01,2],['angle',-180,180],['softness',0,1]])if(Number.isFinite(was.field?.[key])&&Number.isFinite(reference.field?.[key]))d.field[key]=clamp(d.field[key]+was.field[key]-reference.field[key],min,max);
+    if(d.restoration&&was.restoration&&reference.restoration){for(const key of ['strength'])d.restoration[key]=clamp(d.restoration[key]+was.restoration[key]-reference.restoration[key]);for(const key of ['preserveGrain','scope'])if(was.restoration[key]!==reference.restoration[key])d.restoration[key]=was.restoration[key];}
+    // Per-person choices are photo-specific, not an identity inferred across images.
+    if(samePhoto)for(const p of d.people){const f=a.lightRecovery.measurements.find(r=>r.id===p.id)?.focus,record=f?(recipe.analysis.lightRecovery?.measurements||[]).map(r=>({r,d:Math.hypot((r.focus.cx-f.cx)/Math.max(.008,f.rx),(r.focus.cy-f.cy)/Math.max(.008,f.ry))})).filter(x=>x.d<1).sort((x,y)=>x.d-y.d)[0]?.r:null,id=record?.id||p.id,oldPerson=was.people.find(r=>r.id===id),oldBase=reference.people.find(r=>r.id===id);if(!oldPerson||!oldBase)continue;p.ev=clamp(p.ev+oldPerson.ev-oldBase.ev,0,4);p.confidence=clamp(p.confidence+oldPerson.confidence-oldBase.confidence);for(const key of ['permission','skinRegion','hairRegion'])if(JSON.stringify(oldPerson[key])!==JSON.stringify(oldBase[key])&&oldPerson[key])p[key]=copy(oldPerson[key]);}
+    if(samePhoto)for(const p of was.people)if(p.id.startsWith('manual-')&&!d.people.some(q=>q.id===p.id)&&d.people.length<10)d.people.push(copy(p));out.p.rayRecovery=getEngine().validate(d);
+   }
+   for(const [k,v]of Object.entries(old.p||{}))if(k.startsWith('adjustRegion'))out.p[k]=copy(v);return out;
+  }
+  // Preserve a deliberate custom ordering. Otherwise insert newly-needed passes
+  // into their physical order, while never reviving a pass removed from a proposal.
+  const ranks=recipe.components.filter(c=>known.includes(c.id)).map(c=>known.indexOf(c.id)),ordered=recipe.components.every(c=>known.includes(c.id))&&ranks.every((n,i)=>!i||n>=ranks[i-1]);
+  const list=ordered?next.components.map(c=>saved.has(c.id)?transfer(saved.get(c.id),c):oldProposal&&!oldProposal.has(c.id)?copy(c):null).filter(Boolean):recipe.components.flatMap(old=>fresh.has(old.id)?[transfer(old,fresh.get(old.id))]:old.targetIntent?.adaptive===false||!known.includes(old.id)?[copy(old)]:[]);
+  if(ordered)for(const old of recipe.components)if(!fresh.has(old.id)&&(old.targetIntent?.adaptive===false||!known.includes(old.id)))list.push(copy(old));next.components=list;return next;
  }
  return{VERSION:2,styles:styles.map(s=>({...s})),isStyle,metrics,analyze,generate,scale,adapt};
 });

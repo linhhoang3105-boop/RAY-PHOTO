@@ -46,6 +46,14 @@
    try{setState(state);if(!decorate){P.frame='none';P.stamp=false;}if(!retouch)BEAUTY.peek=BODY.peek=true;return originalRender(target,src);}
    finally{setState(saved);BEAUTY.peek=beautyPeek;BODY.peek=bodyPeek;}
   }
+  // Read-only insertion-point render: deliberately bypass later composition/UI wrappers.
+  api.renderSnapshot=(target,src,snapshot,{retouch=true,decorate=false}={})=>{
+   if(!snapshot?.p||!snapshot.focus||!snapshot.sun||!snapshot.leak)throw Error('Thiếu trạng thái ảnh để kiểm tra cứu sáng.');
+   const saved=capture(),beautyPeek=BEAUTY.peek,bodyPeek=BODY.peek,stack=Array.isArray(snapshot.layers)?snapshot.layers:[];let base=null;
+   const exact=(to,from)=>{for(const key of Object.keys(to))if(!Object.hasOwn(from,key))delete to[key];Object.assign(to,from);};
+   try{base=renderApplied(src,stack,(out,input,state,first)=>pass(out,input,state,retouch&&first,false),makeCanvas);pass(target,base||src,snapshot,retouch&&!base,decorate);return target;}
+   finally{if(base)base.width=base.height=0;exact(P,saved.p);exact(F,saved.focus);exact(NK,saved.sun);exact(LK,saved.leak);BEAUTY.peek=beautyPeek;BODY.peek=bodyPeek;}
+  };
   function discardCache(){cache.clear();window.RayAdjustScope?.invalidate();}
   api.invalidate=discardCache;
   api.updateScope=()=>{const next=scopeTargets(layers,P.adjustRegionTargets,window.RayAdjustScope.settings(P));if(next===layers)return false;layers=next;discardCache();return true;};

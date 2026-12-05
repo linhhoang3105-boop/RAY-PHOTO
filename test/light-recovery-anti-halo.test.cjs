@@ -91,3 +91,22 @@ test('a slightly shifted subject permission is checked against the real image ed
   assert.ok(outside.at(-1)<.10,'a certain background edge must not receive a visible flash band after a '+shift+'px mask offset');
  }
 });
+
+test('image-guided refinement cannot grant flash permission to textured warm background beside dark hair',()=>{
+ for(const [W,H]of[[128,160],[384,512],[768,1024]]){
+  const permission={adjustRegion:'in',adjustRegionShape:'rect',adjustRegionX:.5,adjustRegionY:.55,adjustRegionRX:.24,adjustRegionRY:.4,adjustRegionFeather:.08},skinRegion={...permission,adjustRegionY:.3,adjustRegionRY:.14},desc=descriptor([{id:'p',permission,skinRegion,ev:2.16,confidence:.95,noise:0}]),im=image(W,H),k=Math.min(1,512/Math.max(W,H)),w=Math.round(W*k),h=Math.round(H*k),raw=Scope.weight(permission,w,h),at=(x,y)=>raw((x+.5)*w/W-.5,(y+.5)*h/H-.5);
+  desc.field={cx:.5,cy:.5,rx:2,ry:2,angle:0,softness:1};
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const a=at(x,y),wave=Math.round(30*Math.sin(y/H*48)+25*Math.sin(x/W*64)),background=[145+wave,125+wave,100+wave],subject=y/H<.48?[30,25,20]:[8,10,9];im.data.set([...background.map((v,c)=>Math.round(v*(1-a)+subject[c]*a)),255],(y*W+x)*4);}
+  const debug={},out=run(im,desc,{debug});let protectedPixels=0;
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const n=y*W+x,a=at(x,y);assert.ok(debug.coverage[n]<=a+1e-6,'material/edge evidence cannot enlarge the supplied permission');if(a===0){protectedPixels++;assert.deepEqual(out.data.slice(n*4,n*4+4),im.data.slice(n*4,n*4+4),'warm water beyond a hair/body permission must keep its original pixels');}}
+  assert.ok(protectedPixels>W*H*.4);assert.ok(logEV(im.data,out.data,(Math.floor(H*.3)*W+Math.floor(W*.5))*4)>.5,'useful dark skin fill remains');
+ }
+});
+
+test('a frozen 512px guide cannot spill beyond the native vector permission on full-resolution export',()=>{
+ const permission={adjustRegion:'in',adjustRegionShape:'freehand',adjustRegionFeather:0,adjustRegionStrokes:[{mode:'lasso',size:.004,points:[[.251,.2],[.747,.2],[.747,.801],[.251,.801],[.251,.2]]}]},desc=descriptor([{id:'p',permission,ev:1.5,confidence:.95,noise:0}]);desc.guidanceKey='fixed-guide-native-permission';desc.field={cx:.5,cy:.5,rx:2,ry:2,angle:0,softness:1};
+ Light.setSource({id:'new source'});run(image(384,512,[80,65,50]),desc);
+ const im=image(960,1280,[80,65,50]),at=Scope.weight(permission,960,1280),debug={},out=run(im,desc,{debug});let inside=0;
+ for(let y=0;y<im.height;y++)for(let x=0;x<im.width;x++){const n=y*im.width+x,a=at(x,y);assert.ok(debug.coverage[n]<=a+1e-6,'export sampling cannot enlarge the native vector permission');if(a===0)assert.deepEqual(out.data.slice(n*4,n*4+4),im.data.slice(n*4,n*4+4),'frozen preview alpha must not leak into the protected full-resolution background');else if(a>.99&&logEV(im.data,out.data,n*4)>.2)inside++;}
+ assert.ok(inside>im.width*im.height*.15,'full-resolution fill is retained inside the permission');Light.setSource(null);
+});

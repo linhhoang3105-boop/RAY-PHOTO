@@ -52,6 +52,7 @@
   }
   function available({begin=false}={}){
    observeSource();
+   if(host.transient?.())return false;
    if(!photo){state.error='Mở một ảnh trước khi dùng AI Composer.';state.status=state.error;emit();return false;}
    if(!ownership())return false;
    if(host.busy?.()){state.status='Đợi bước chỉnh ảnh đang xử lý xong rồi dùng AI Composer.';emit();return false;}
@@ -118,7 +119,7 @@
    recoveryKey=key;recoveryCache=null;const inputBase=clone(base),sameInput=()=>image===photo&&image===host.getSource()&&geometry===sourceGeometry(image)&&recoveryKey===key;
    const pending=(async()=>{
     await analyzePhoto(image,job,true);if(!sameInput())return null;
-    const pixels=typeof host.readWorkingImage==='function'?await host.readWorkingImage(image,inputBase):pixelsCache;if(!sameInput())return null;
+    const pixels=typeof host.readWorkingImage==='function'?await host.readWorkingImage(image,inputBase,recognitionCache):pixelsCache;if(!sameInput())return null;
     if(!pixels?.data||!pixels.width||!pixels.height)throw Error('Chưa đọc được ảnh đang chỉnh để cứu sáng.');
     const recognition=Object.hasOwn(pixels,'recognition')?pixels.recognition:recognitionCache;
     const result=core.analyze(pixels.data,pixels.width,pixels.height,{...(recognition||{}),...(pixels.detail?{detail:pixels.detail}:{}),lightRecovery:true});
@@ -180,6 +181,11 @@
   function setBrightness(value){
    value=Number(value);if(!Number.isFinite(value)||!isRecovery(currentPlan()?.style))return false;
    value=Math.max(-100,Math.min(100,value));return edit(()=>{state.brightness=value;});
+  }
+  function setControls(patch){
+   if(!patch||typeof patch!=='object'||Array.isArray(patch)||!Object.keys(patch).length||Object.keys(patch).some(key=>!['intensity','brightness'].includes(key)))return false;
+   const next={};for(const [key,value]of Object.entries(patch)){if(typeof value!=='number'||!Number.isFinite(value)||key==='brightness'&&!isRecovery(currentPlan()?.style))return false;next[key]=Math.max(key==='brightness'?-100:0,Math.min(100,value));}
+   return edit(()=>Object.assign(state,next));
   }
   function checked(plan){
    if(!plan.components.length)return plan;
@@ -252,7 +258,7 @@
    }catch(error){if(still(job,image)){Object.assign(state,prior);restoreSession(session);}return fail(error,job,image);}
   }
   function sync(){const same=observeSource();if(!same){emit();return false;}return ownership();}
-  return{get state(){return snapshot();},snapshot,compose,reroll:()=>compose(state.style),select,setIntensity,setBrightness,setComponent,setMix,toggle,remove,compare,apply,cancel,recipe,loadRecipe,sync};
+  return{get state(){return snapshot();},snapshot,compose,reroll:()=>compose(state.style),select,setIntensity,setBrightness,setControls,setComponent,setMix,toggle,remove,compare,apply,cancel,recipe,loadRecipe,sync};
  }
  return{create};
 });

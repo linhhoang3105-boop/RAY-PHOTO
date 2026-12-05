@@ -3,7 +3,7 @@
  'use strict';
  const host=window.parent!==window?window.parent.BuongToiHost:null,history=new RayEditHistory.Timeline(80);
  const app=document.querySelector('.film-workspace'),stage=document.getElementById('stage');
- let originalFile=null,documentKey=null,stageBase=null,appliedKey='',activeTool='film',timer=0,saveTimer=0,restoring=false,revision=0,saving=Promise.resolve(),savedRevision=-1,savedDocumentKey=null,savedSnapshotKey=null;
+ let originalFile=null,documentKey=null,stageBase=null,appliedKey='',activeTool='film',timer=0,saveTimer=0,restoring=false,revision=0,saving=Promise.resolve(),savedRevision=-1,savedDocumentKey=null,savedSnapshotKey=null,transient=0;
  const resumeKey='ray-photo-active-draft';let recovery=null;
  const album=window.RayAlbumStore?.create(indexedDB);let createdAt=Date.now(),restoringFile=false;
  const names={film:'Màu phim',adjust:'Điều chỉnh',sun:'Nắng',beauty:'Trang điểm',body:'Chỉnh dáng',background:'Thay nền',text:'Chữ trên ảnh',people:'Ghép người',remove:'Xóa người và vá nền',all:'Điều chỉnh'};
@@ -65,7 +65,7 @@
  function peek(on){if(!source)return;if(on){originalCanvas.width=preview.width;originalCanvas.height=preview.height;originalCanvas.getContext('2d').drawImage(source,0,0,originalCanvas.width,originalCanvas.height);}originalCanvas.hidden=!on;view.style.visibility=on?'hidden':'';stage.classList.toggle('session-peeking',on);}
  compare.addEventListener('pointerdown',e=>{if(!source)return;peek(true);compare.setPointerCapture(e.pointerId);e.preventDefault();});for(const type of ['pointerup','pointercancel','lostpointercapture'])compare.addEventListener(type,()=>peek(false));window.addEventListener('blur',()=>peek(false));
  function update(){
-  const enabled=!!source,aiBusy=BEAUTY.busy||BODY_AI.busy||(window.RayCompose?.busy||window.RayRemove?.busy);undo.disabled=!enabled||aiBusy||!history.canUndo;redo.disabled=!enabled||aiBusy||!history.canRedo;apply.disabled=cancel.disabled=save.disabled=compare.disabled=!enabled||BEAUTY.busy||BODY_AI.busy||(window.RayCompose?.busy||window.RayRemove?.busy);
+  const enabled=!!source,aiBusy=transient>0||BEAUTY.busy||BODY_AI.busy||(window.RayCompose?.busy||window.RayRemove?.busy);undo.disabled=!enabled||aiBusy||!history.canUndo;redo.disabled=!enabled||aiBusy||!history.canRedo;apply.disabled=cancel.disabled=save.disabled=compare.disabled=!enabled||aiBusy;
   const viewing=app.classList.contains('is-result-preview'),info=window.RayRemove?.resultInfo,removing=enabled&&!!window.RayRemove?.busy,hasResult=enabled&&viewing&&!!info?.count;
   app.classList.toggle('has-remove-result',hasResult);app.classList.toggle('remove-processing',removing);status.dataset.removeKind=hasResult?info.kind:'';
   rebuild.hidden=!hasResult||!info.canRebuild;rebuild.disabled=!enabled||aiBusy;stopRemove.hidden=!removing;stopRemove.disabled=!removing;
@@ -73,13 +73,21 @@
   const layerCount=window.RayLayers?.count||0;status.textContent=!enabled?'Mở ảnh để bắt đầu':removing?window.RayRemove.message:hasResult?info.label:viewing?'Đã áp dụng · '+(layerCount?layerCount+' lớp':'Xem ảnh'):capture().key===appliedKey?(layerCount?'Đã giữ '+layerCount+' lớp · Chỉnh tiếp':'Đã áp dụng · '+history.cursor+' bước'):names[activeTool]||'Chỉnh ảnh';
  }
  function record(label=names[activeTool]){
-  clearTimeout(timer);timer=0;if(restoring||!source||BEAUTY.busy||BODY_AI.busy||(window.RayCompose?.busy||window.RayRemove?.busy))return false;
+  clearTimeout(timer);timer=0;if(transient||restoring||!source||BEAUTY.busy||BODY_AI.busy||(window.RayCompose?.busy||window.RayRemove?.busy))return false;
   const changed=history.push(capture(),label);if(changed){revision++;scheduleSave();}update();return changed;
  }
- function schedule(label){if(restoring||!source)return;clearTimeout(timer);timer=setTimeout(()=>record(label),350);update();}
- function stepUndo(){showResult(false);record();const s=history.undo();if(s){restore(s);stageBase=s;appliedKey=s.key;scheduleSave();}}
- function stepRedo(){showResult(false);record();const s=history.redo();if(s){restore(s);stageBase=s;appliedKey=s.key;scheduleSave();}}
+ function schedule(label){if(transient||restoring||!source)return;clearTimeout(timer);timer=setTimeout(()=>record(label),350);update();}
+ // A native mask editor may temporarily borrow P without making a document edit.
+ // Its caller restores P before releasing the last token; queued draft jobs must
+ // check the gate again when they run, rather than trusting their enqueue time.
+ function suspendTransient(){
+  if(!transient)record();transient++;clearTimeout(timer);timer=0;clearTimeout(saveTimer);saveTimer=0;update();let released=false;
+  return()=>{if(released)return false;released=true;transient--;if(!transient){update();scheduleSave();}return true;};
+ }
+ function stepUndo(){if(transient)return false;showResult(false);record();const s=history.undo();if(s){restore(s);stageBase=s;appliedKey=s.key;scheduleSave();}}
+ function stepRedo(){if(transient)return false;showResult(false);record();const s=history.redo();if(s){restore(s);stageBase=s;appliedKey=s.key;scheduleSave();}}
  function applyStep(){
+  if(window.RaySession?.transient)return false;
   if(!source||BEAUTY.busy||BODY_AI.busy||(window.RayCompose?.busy||window.RayRemove?.busy))return;
   if(activeTool==='remove'&&window.RayRemove?.pending){const image=source,id=documentKey;return window.RayRemove.applySelection().then(ok=>{if(!ok){notify(window.RayRemove.message,true);return false;}if(source!==image||documentKey!==id||activeTool!=='remove')return false;return applyStep();});}
   const keepBodyTools=activeTool==='body';
@@ -92,7 +100,7 @@
   const appliedDocument=documentKey,committedKey=stageBase.key;
   return saveDraft(false).then(saved=>{if(saved&&keepBodyTools&&activeTool==='body'&&documentKey===appliedDocument&&capture().key===committedKey)notify('Đã giữ chỉnh dáng. Có thể chỉnh tiếp; bấm Lưu ảnh để tải về.');return saved;});
  }
- function cancelStep(){if(!stageBase||!source)return;clearTimeout(timer);restore(stageBase);record('Hủy bước '+(names[activeTool]||''));appliedKey=stageBase.key;update();scheduleSave();}
+ function cancelStep(){if(transient||!stageBase||!source)return;clearTimeout(timer);restore(stageBase);record('Hủy bước '+(names[activeTool]||''));appliedKey=stageBase.key;update();scheduleSave();}
  function notify(text,error=false){if(host?.toast)host.toast(text,error);else{status.textContent=text;status.classList.toggle('error',error);}}
  function serialize(){return{version:1,history:history.serialize(),current:capture(),stageBase,appliedKey,tool:activeTool,section:window.RayControls?.captureSelection(),resultPreview:app.classList.contains('is-result-preview'),colorEditing:window.RayMyPresets?.editingState?.()||null,media:window.RayVideoEditor?.capture?.()||null,bodyRecognition:window.RayBodyPose?.capture?.()||null};}
  async function localSave(payload){
@@ -101,12 +109,12 @@
   await new Promise((resolve,reject)=>{const tx=db.transaction('drafts','readwrite');tx.objectStore('drafts').put(payload);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();
  }
  function rememberDraft(id){try{localStorage.setItem(resumeKey,id);}catch{}try{sessionStorage.setItem(resumeKey,id);}catch{}}
- function scheduleSave(){clearTimeout(saveTimer);if(!restoringFile)saveTimer=setTimeout(()=>saveDraft(false),300);}
+ function scheduleSave(){clearTimeout(saveTimer);if(!transient&&!restoringFile)saveTimer=setTimeout(()=>saveDraft(false),300);}
  let lastPoster=null;
  function saveDraft(showMessage=false){
-  clearTimeout(saveTimer);if(!source||!originalFile||restoringFile)return Promise.resolve(false);record();clearTimeout(saveTimer);
+  clearTimeout(saveTimer);if(transient||!source||!originalFile||restoringFile)return Promise.resolve(false);record();clearTimeout(saveTimer);
   saving=saving.catch(()=>{}).then(async()=>{
-   if(!source||!originalFile)return false;const key=documentKey,rev=revision;
+   if(transient||!source||!originalFile)return false;const key=documentKey,rev=revision;
    if(savedDocumentKey===key&&savedRevision===rev&&savedSnapshotKey===capture().key){if(showMessage)notify('Đã lưu bản nháp đầy đủ trên thiết bị.');return true;}
    const state=serialize(),advanced=window.RayAccess?.isAdvancedSnapshot(capture())||false;
    const payload={id:key,name:originalFile.name||'Ảnh của bạn',sourceFile:originalFile,poster:lastPoster,state,origin:'draft',mime:originalFile.type||'image/jpeg',updated:Date.now(),created:createdAt,steps:history.cursor,advancedDraft:advanced};
@@ -122,6 +130,7 @@
  }
  async function ensureSaved(){for(let attempt=0;attempt<3;attempt++){const ok=await saveDraft(false);if(ok&&savedDocumentKey===documentKey&&savedRevision===revision&&savedSnapshotKey===capture().key)return true;}throw new Error('Chưa bảo toàn được nháp đầy đủ. Hãy giải phóng dung lượng rồi bấm Lưu nháp; bản đang chỉnh vẫn ở đây.');}
  async function forkDraft(state,label='Bản cơ bản',options={}){
+  if(transient)throw new Error('Hoàn tất hoặc hủy sửa vùng trước khi tạo bản nháp.');
   const id=globalThis.crypto?.randomUUID?.()||'draft-'+Date.now().toString(36)+Math.random().toString(36).slice(2),now=Date.now();
   const payload={id,name:label+' · '+(originalFile.name||'Ảnh của bạn'),sourceFile:originalFile,poster:null,state,origin:'draft',mime:originalFile.type||'image/jpeg',updated:now,created:now,steps:state.history.cursor,parentId:documentKey,advancedDraft:!!(options.advancedDraft||options.premiumDraft),variant:options.variant||'basic'};
   await(host?.saveDraft?host.saveDraft(payload):localSave(payload));return id;
@@ -129,6 +138,7 @@
 
  function reset(file,options={}){restoringFile=!!options.restoring;createdAt=options.draftCreated||Date.now();lastPoster=null;P.brushStrokes=[];P.lightGuide=false;window.RayFilterStrength?.onSourceReset();clearTimeout(timer);clearTimeout(saveTimer);app.classList.remove('is-result-preview');cancel.hidden=apply.hidden=false;resume.hidden=true;recovery?.remove();recovery=null;window.RayBrows?.restore(null);window.RayLayers?.restore([]);window.RayPhotoEdit?.reset();window.RayMakeupLab?.reset?.();window.RayRemove?.reset();window.RayCompose?.reset();window.RayBodyContour?.clear();window.RayBodyLines?.clear();window.RayDoodle?.clear();Object.assign(P,window.RayAdjustScope?.defaults);originalFile=file;documentKey=options.draftId||globalThis.crypto?.randomUUID?.()||'draft-'+Date.now().toString(36)+Math.random().toString(36).slice(2);revision++;activeTool=document.body.dataset.editorTool||'film';stageBase=capture();history.reset(stageBase);appliedKey=stageBase.key;update();scheduleSave();queue();}
  function beforeReplace(){
+  if(transient)return saving;
   if(window.RayCompose?.busy)window.RayCompose.cancel();if(window.RayRemove?.busy)window.RayRemove.cancel();
   if(!source||!originalFile)return saving;
   record();clearTimeout(saveTimer);saveTimer=0;
@@ -173,7 +183,7 @@
  for(const id of ['beautyScan','bodyAiScan']){const b=document.getElementById(id),handler=b.onclick;b.onclick=async function(e){if((window.RayCompose?.busy||window.RayRemove?.busy))return;const result=handler.call(this,e);update();await result;record('Nhận diện khuôn mặt / cơ thể');update();};}
  window.addEventListener('keydown',e=>{if(document.getElementById('rayIntro')?.open||!(e.ctrlKey||e.metaKey)||/INPUT|TEXTAREA/.test(e.target.tagName)&&e.target.type!=='range')return;const k=e.key.toLowerCase();if(k==='z'||k==='y'){e.preventDefault();e.stopImmediatePropagation();k==='y'||e.shiftKey?stepRedo():stepUndo();}},{capture:true});
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&source)saveDraft(false);});window.addEventListener('pagehide',()=>{if(source)saveDraft(false);});
- window.RaySession={get documentKey(){return documentKey;},refresh:update,removeProgress(text){if(window.RayRemove?.busy){status.classList.remove('error');status.textContent=text;}},contextChanged(){revision++;scheduleSave();},snapshot:capture,keyOf,ensureSaved,forkDraft,restoreSnapshot:restore,record,reset,beforeReplace,restoreDraft:(state,id)=>restoreDraft(state,id),serialize,saveDraft,undo:stepUndo,redo:stepRedo,apply:applyStep,cancel:cancelStep,showResult,
-  beforeToolChange(tool){if(tool===activeTool)return;if(source){record(names[activeTool]);stageBase=capture();appliedKey=stageBase.key;}activeTool=tool;update();}};
+ window.RaySession={get documentKey(){return documentKey;},get transient(){return transient>0;},suspendTransient,refresh:update,removeProgress(text){if(window.RayRemove?.busy){status.classList.remove('error');status.textContent=text;}},contextChanged(){if(transient)return false;revision++;scheduleSave();},snapshot:capture,keyOf,ensureSaved,forkDraft,restoreSnapshot:restore,record,reset,beforeReplace,restoreDraft:(state,id)=>restoreDraft(state,id),serialize,saveDraft,undo:stepUndo,redo:stepRedo,apply:applyStep,cancel:cancelStep,showResult,
+  beforeToolChange(tool){if(transient)return false;if(tool===activeTool)return;if(source){record(names[activeTool]);stageBase=capture();appliedKey=stageBase.key;}activeTool=tool;update();}};
  update();offerRecovery();
 })();

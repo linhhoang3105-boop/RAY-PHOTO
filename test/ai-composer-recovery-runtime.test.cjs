@@ -81,3 +81,13 @@ test('working-image changes and source geometry revisions invalidate recovery an
 test('working-image recognition overrides original coordinates only for the new recovery analysis',async()=>{
  const working={maps:null,faces:[]},f=fixture({working:()=>({data:new Uint8ClampedArray([88,70,60,255]),width:1,height:1,recognition:working})});assert.equal(await f.controller.compose(ids[0]),true);assert.ok(f.calls.analyze[0].opts.maps,'legacy source analysis keeps original recognition');assert.equal(f.calls.analyze[1].opts.maps,null);assert.deepEqual(f.calls.analyze[1].opts.faces,[]);assert.equal(f.calls.analyze[1].opts.lightRecovery,true);
 });
+
+test('atomic controls validate both axes before one paint and preserve legacy setter behavior',async()=>{
+ const f=fixture();await f.controller.compose(ids[0]);const before=f.paints;assert.equal(f.controller.setControls({intensity:45,brightness:-30}),true);assert.equal(f.paints,before+1);assert.equal(f.controller.state.intensity,45);assert.equal(f.controller.state.brightness,-30);const saved=f.color;
+ for(const patch of [{intensity:50,brightness:NaN},{intensity:'50'},{unknown:1},{},null])assert.equal(f.controller.setControls(patch),false);assert.deepEqual(f.color,saved);assert.equal(f.paints,before+1);
+ const legacy=fixture();await legacy.controller.compose('natural');assert.equal(legacy.controller.setControls({brightness:2}),false);assert.equal(legacy.controller.setControls({intensity:33}),true);assert.equal(legacy.controller.setIntensity(50),true);assert.equal(legacy.controller.state.intensity,50);
+});
+
+test('temporary native mask parameters cannot release Composer ownership through a rejected slider update',async()=>{
+ const f=fixture();await f.controller.compose(ids[0]);const before=f.color,canonical=f.controller.state.variants;let transient=true;f.host.transient=()=>transient;f.mutate(color=>color.p.temporaryMask=true);assert.equal(f.controller.setControls({intensity:45,brightness:20}),false);assert.deepEqual(f.controller.state.variants,canonical);f.mutate(color=>{delete color.p.temporaryMask;});transient=false;assert.equal(f.controller.setBrightness(-20),true);f.controller.setControls({intensity:100,brightness:0});assert.deepEqual(f.color,before);
+});
