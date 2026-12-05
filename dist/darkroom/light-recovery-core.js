@@ -1,8 +1,8 @@
 /* Versioned photographic light recovery. Masks grant coverage; they never define the lamp. */
 (function(root,factory){
- const api=factory(typeof module==='object'&&module.exports?require('./adjust-scope-core.js'):root.RayAdjustScope);
+ const api=factory(typeof module==='object'&&module.exports?require('./adjust-scope-core.js'):root.RayAdjustScope,()=>typeof module==='object'&&module.exports?require('./light-recovery-restoration.js'):root.RayLightRecoveryRestoration);
  if(typeof module==='object'&&module.exports)module.exports=api;else root.RayLightRecovery=api;
-})(typeof globalThis!=='undefined'?globalThis:this,Scope=>{
+})(typeof globalThis!=='undefined'?globalThis:this,(Scope,getRestoration)=>{
  'use strict';
  const defaults={rayRecovery:null,rayRecoveryAmount:1,rayRecoveryBrightness:0};
  const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
@@ -34,8 +34,8 @@
   return out;
  }
  function validate(value){
-  keys(value,['version','stage','field','people','sceneEV','flashEV','maxEV','mode','warmth','brightnessEV']);
-  if(value.version!==2||value.stage!=='light'||!Array.isArray(value.people)||value.people.length>10)fail();
+  keys(value,['version','stage','field','people','sceneEV','flashEV','maxEV','mode','warmth','brightnessEV','restoration','guidanceKey']);
+  if(value.version!==2||!['light','noise','veil','detail'].includes(value.stage)||!Array.isArray(value.people)||value.people.length>10)fail();
   keys(value.field,['cx','cy','rx','ry','angle','softness']);
   const f=value.field,field={cx:number(f.cx,0,1),cy:number(f.cy,0,1),rx:number(f.rx,.01,2),ry:number(f.ry,.01,2),angle:number(f.angle??0,-180,180),softness:number(f.softness??.75,0,1)},ids=new Set(),budget={points:0};
   const people=Array.from(value.people,p=>{
@@ -46,7 +46,11 @@
    return person;
   });
   const mode=value.mode??'natural';if(!['natural','hard','soft'].includes(mode))fail();
-  return{version:2,stage:'light',field,people,sceneEV:number(value.sceneEV??0,-.7,.7),flashEV:number(value.flashEV??0,0,3),maxEV:number(value.maxEV??2,0,4),mode,warmth:number(value.warmth??0,-1,1),brightnessEV:number(value.brightnessEV??.7,0,.7)};
+  const out={version:2,stage:value.stage,field,people,sceneEV:number(value.sceneEV??0,-.7,.7),flashEV:number(value.flashEV??0,0,3),maxEV:number(value.maxEV??2,0,4),mode,warmth:number(value.warmth??0,-1,1),brightnessEV:number(value.brightnessEV??.7,0,.7)};
+  if(value.guidanceKey!==undefined){if(typeof value.guidanceKey!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(value.guidanceKey))fail();out.guidanceKey=value.guidanceKey;}
+  if(value.stage==='light'){if(value.restoration!==undefined)fail();}
+  else{const helper=getRestoration();if(typeof helper?.validate!=='function')throw new Error('Chưa tải công cụ phục hồi ảnh.');out.restoration=helper.validate(value.restoration);if(out.restoration.stage!==value.stage)fail();}
+  return out;
  }
  function field(f,u,v,aspect=1){
   const ratio=Number.isFinite(aspect)&&aspect>0?aspect:1,a=(f.angle||0)*Math.PI/180,c=Math.cos(a),s=Math.sin(a),dx=(u-f.cx)*ratio,dy=v-f.cy;
@@ -65,7 +69,7 @@
  }
  function expose(rgb,ev){const scale=exposureScale(Math.max(...rgb),ev);return rgb.map(v=>clamp(v*scale));}
  const active=p=>!!p?.rayRecovery&&p.rayRecovery.version===2&&Number(p.rayRecoveryAmount??1)>0;
- let prepared=null;
+ let prepared=null,sourceToken=null,geometryToken='';const references=[];
  function fingerprint(data){const input=data.byteOffset%4===0?new Uint32Array(data.buffer,data.byteOffset,data.length/4):data;let a=0x811c9dc5|0,b=0x9e3779b9|0;for(let i=0;i<input.length;i++){const v=input[i];a=Math.imul(a^v,16777619);b=Math.imul(((b<<5)|(b>>>27))^v,0x85ebca6b);}return(a>>>0).toString(36)+'.'+(b>>>0).toString(36);}
  function sampling(params,W,H){
   const scale=Math.min(1,512/Math.max(W,H)),w=Math.max(1,Math.round(W*scale)),h=Math.max(1,Math.round(H*scale)),raw=Scope.weight(params,w,h);
@@ -85,7 +89,22 @@
   for(let x=0;x<W;x++)X[x]=Math.min(width-1,Math.floor(x*width/W));
   for(let y=0;y<H;y++){const row=Math.min(height-1,Math.floor(y*height/H))*width;for(let x=0;x<W;x++){const i=(y*W+x)*4;if(!data[i+3])continue;const k=row+X[x],q=k*3;rgb[q]+=data[i]/255;rgb[q+1]+=data[i+1]/255;rgb[q+2]+=data[i+2]/255;count[k]++;}}
   for(let k=0;k<count.length;k++)if(count[k])for(let c=0;c<3;c++)rgb[k*3+c]/=count[k];
-  return{width,height,rgb};
+  return{width,height,rgb,count};
+ }
+ function referenceFor(plan,image){
+  if(!plan.guidanceKey)return null;
+  const index=references.findIndex(r=>r.key===plan.guidanceKey);
+  if(index>=0){const [entry]=references.splice(index,1);references.push(entry);return entry;}
+  let width=image.width,height=image.height,data;
+  if(Math.max(width,height)<=512)data=new Uint8ClampedArray(image.data);
+  else{const guide=imageGuide(image.data,width,height);width=guide.width;height=guide.height;data=new Uint8ClampedArray(width*height*4);for(let i=0;i<width*height;i++){for(let c=0;c<3;c++)data[i*4+c]=Math.round(guide.rgb[i*3+c]*255);data[i*4+3]=guide.count[i]?255:0;}}
+  const entry={key:plan.guidanceKey,width,height,data};references.push(entry);while(references.length>3)references.shift();return entry;
+ }
+ function referenceSampler(reference,W,H){
+  const w=reference.width,h=reference.height,data=reference.data,A=new Int32Array(W),B=new Int32Array(W),F=new Float64Array(W);
+  for(let x=0;x<W;x++){const u=clamp((x+.5)*w/W-.5,0,w-1);A[x]=Math.floor(u);B[x]=Math.min(w-1,A[x]+1);F[x]=u-A[x];}
+  let previous=-1,top=0,bottom=0,fy=0;
+  return(x,y,out)=>{if(y!==previous){const v=clamp((y+.5)*h/H-.5,0,h-1);top=Math.floor(v)*w;bottom=Math.min(h-1,Math.floor(v)+1)*w;fy=v-Math.floor(v);previous=y;}const a=(top+A[x])*4,b=(top+B[x])*4,c=(bottom+A[x])*4,d=(bottom+B[x])*4,fx=F[x];for(let k=0;k<3;k++)out[k]=(data[a+k]*(1-fx)+data[b+k]*fx)*(1-fy)+(data[c+k]*(1-fx)+data[d+k]*fx)*fy;return out;};
  }
  function guideColor(guide,x,y,average=false){
   const {width:W,height:H,rgb}=guide,ix=clamp(Math.round(x),0,W-1),iy=clamp(Math.round(y),0,H-1),i=(iy*W+ix)*3;
@@ -142,13 +161,19 @@
   if(!changed)return at;
   const margin=(radius+2)*W/w;return gridSampler(out,w,h,W,H,{x0:Math.max(0,Math.floor(box.x0-margin)),y0:Math.max(0,Math.floor(box.y0-margin)),x1:Math.min(W-1,Math.ceil(box.x1+margin)),y1:Math.min(H-1,Math.ceil(box.y1+margin))});
  }
- function prepare(plan,data,W,H){
+ function prepareRaw(plan,data,W,H){
   const geometry=JSON.stringify(plan.people.map(p=>[p.permission,p.skinRegion,p.hairRegion,p.confidence])),key=W+':'+H+':'+geometry+':'+fingerprint(data);
   if(prepared?.key===key)return prepared.people.map((saved,i)=>({...plan.people[i],...saved}));
   const guide=plan.people.length?imageGuide(data,W,H):null,people=plan.people.map(p=>{
    const at=refinePermission(sampling(p.permission,W,H),guide,W,H,p.confidence),skin=p.skinRegion?sampling(p.skinRegion,W,H):null,hair=p.hairRegion?sampling(p.hairRegion,W,H):null,skinColor=prototype(data,W,H,at,skin),hairColor=prototype(data,W,H,at,hair);
    return{at,skinColor,hairColor};
   });prepared={key,people};return people.map((saved,i)=>({...plan.people[i],...saved}));
+ }
+ function prepare(plan,data,W,H,reference=null){
+  if(!reference)return prepareRaw(plan,data,W,H);
+  const w=reference.width,h=reference.height,people=prepareRaw(plan,reference.data,w,h);
+  if(W===w&&H===h)return people;
+  return people.map(p=>{const raw=p.at,at=(x,y)=>raw((x+.5)*w/W-.5,(y+.5)*h/H-.5);if(raw.bounds){const b=raw.bounds;at.bounds={x0:Math.floor(b.x0*W/w)-1,y0:Math.floor(b.y0*H/h)-1,x1:Math.ceil((b.x1+1)*W/w),y1:Math.ceil((b.y1+1)*H/h)};}return{...p,at};});
  }
  function similarity(r,g,b,color){return color?Math.exp(-((r-color.r)**2+(g-color.g)**2+(b-color.b)**2)/.004):0;}
  function materialResponse(person,r,g,b,luma,dark){
@@ -159,13 +184,33 @@
   return clamp(dark+skin*(1-dark)*.65)*(1-hair*.70)*(1-.94*blackNeutral);
  }
  function debugMaps(debug,W,H){if(!debug)return null;for(const key of ['field','coverage','effectiveEV','budgetEV','material','protection'])debug[key]=new Float32Array(W*H);return debug;}
- function apply(image,descriptor,{amount=1,brightness=0,area=null,debug=null}={}){
+ function restore(image,plan,{amount,area,debug,reference}){
+  const helper=getRestoration();if(typeof helper?.apply!=='function')throw new Error('Chưa tải công cụ phục hồi ảnh.');
+  const W=image.width,H=image.height,kind=plan.restoration.scope,people=kind==='people'?prepare(plan,image.data,W,H,reference):null;
+  const f=plan.field,angle=f.angle*Math.PI/180,cs=Math.cos(angle),sn=Math.sin(angle),aspect=W/H,sigma=.35+.55*f.softness,power=-.5/(sigma*sigma);
+  const coverage=(x,y)=>{
+   const user=area?clamp(Number(area(x,y))||0):1;if(!user)return 0;
+   if(kind==='scene')return user;
+   if(kind==='people'){let sum=0;for(const p of people){const b=p.at.bounds;if(!b||x>=b.x0&&x<=b.x1&&y>=b.y0&&y<=b.y1)sum+=clamp(p.at(x,y));}return user*Math.min(1,sum);}
+   const dx=((x+.5)/W-f.cx)*aspect,dy=(y+.5)/H-f.cy,u=(dx*cs+dy*sn)/(f.rx*aspect),v=(-dx*sn+dy*cs)/f.ry;return user*Math.exp((u*u+v*v)*power);
+  };
+  // Restoration owns the linear delta composite, just as the light pass does.
+  // Passing one effective permission avoids a second alpha blend by this engine.
+  return helper.apply(image,plan.restoration,{amount,area:coverage,debug,reference});
+ }
+ function apply(image,descriptor,{amount=1,brightness=0,area=null,debug=null,draft=false}={}){
   amount=clamp(Number(amount)||0);brightness=clamp(Number(brightness)||0,-1,1);
   if(!descriptor||!amount)return image;
   const plan=validate(descriptor),W=image?.width,H=image?.height,d=image?.data;
   if(!Number.isInteger(W)||!Number.isInteger(H)||W<1||H<1||!d||d.length!==W*H*4)fail();
   if(!Scope?.weight)throw new Error('Chưa tải công cụ vùng cứu sáng.');
-  const maps=debugMaps(debug,W,H),people=prepare(plan,d,W,H);
+  // The first active pass freezes a small pre-processing guide for the whole group.
+  const reference=referenceFor(plan,image);
+  // Interactive previews omit expensive residual work; the retained guide is still
+  // captured before any later pass. Release/export render the complete recipe.
+  if(draft===true&&(plan.stage==='noise'||plan.stage==='detail'))return image;
+  if(plan.stage!=='light')return restore(image,plan,{amount,area,debug,reference});
+  const maps=debugMaps(debug,W,H),people=prepare(plan,d,W,H,reference),readReference=reference?referenceSampler(reference,W,H):null,referenceRGB=new Float64Array(3);
   const brightnessShift=brightness*plan.brightnessEV,sceneEV=clamp((plan.sceneEV+(people.length?0:brightnessShift))*amount,-plan.maxEV,plan.maxEV);
   if(!people.length&&!sceneEV&&!maps)return image;
   const alpha=new Float64Array(people.length),exposure=new Float64Array(people.length),aspect=W/H;
@@ -174,14 +219,15 @@
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){
    const n=y*W+x,i=n*4;if(!d[i+3])continue;
    const allowed=area?clamp(Number(area(x,y))||0):1;if(allowed===0&&!maps)continue;
-   const R=LINEAR[d[i]],G=LINEAR[d[i+1]],B=LINEAR[d[i+2]],peak=Math.max(R,G,B),luma=(d[i]*.2126+d[i+1]*.7152+d[i+2]*.0722)/255;
+   const R=LINEAR[d[i]],G=LINEAR[d[i+1]],B=LINEAR[d[i+2]],peak=Math.max(R,G,B);
+   const materialRGB=readReference?readReference(x,y,referenceRGB):null,mr=materialRGB?materialRGB[0]:d[i],mg=materialRGB?materialRGB[1]:d[i+1],mb=materialRGB?materialRGB[2]:d[i+2],luma=(mr*.2126+mg*.7152+mb*.0722)/255;
    const dx=X[x]*aspect,dy=(y+.5)/H-plan.field.cy,fx=(dx*cs+dy*sn)/(plan.field.rx*aspect),fy=(-dx*sn+dy*cs)/plan.field.ry;
    const lamp=Math.exp((fx*fx+fy*fy)*fieldPower),signal=smooth(.004,.04,luma),darkMaterial=.08+.92*smooth(.025,.30,luma),sceneScale=sceneEV?exposureScale(peak,sceneEV):1,basePeak=peak*sceneScale;
    if(maps)maps.field[n]=lamp;if(allowed===0)continue;
    let total=0,matSum=0;
    for(let j=0;j<people.length;j++){
     const p=people[j],box=p.at.bounds,a=box&&(x<box.x0||x>box.x1||y<box.y0||y>box.y1)?0:clamp(p.at(x,y));alpha[j]=a;if(!a){exposure[j]=0;continue;}
-    const response=materialResponse(p,d[i],d[i+1],d[i+2],luma,darkMaterial),snr=1/(1+(p.noise/Math.max(.025,luma)*3)**2);
+    const response=materialResponse(p,mr,mg,mb,luma,darkMaterial),snr=1/(1+(p.noise/Math.max(.025,luma)*3)**2);
     const energy=(p.ev+plan.flashEV+brightnessShift)*amount,ev=energy*lamp*response*signal*snr*p.confidence;
     exposure[j]=clamp(ev,-plan.maxEV,Math.max(0,plan.maxEV-Math.max(0,sceneEV)));total+=a;matSum+=a*response;
    }
@@ -202,5 +248,7 @@
   }
   return image;
  }
- return{VERSION:2,defaults,validate,field,expose,active,apply,clearCache(){prepared=null;}};
+ function clearCache(){prepared=null;references.length=0;try{getRestoration()?.clearCache?.();}catch{}}
+ function setSource(source,geometry=''){if(source===sourceToken&&geometry===geometryToken)return;sourceToken=source;geometryToken=geometry;clearCache();}
+ return{VERSION:2,defaults,validate,field,expose,active,apply,clearCache,setSource};
 });

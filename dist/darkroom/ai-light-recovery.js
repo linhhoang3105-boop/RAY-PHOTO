@@ -41,9 +41,20 @@
  function faceBoxes(faces){
   const out=[];for(const face of faces||[]){const pts=(Array.isArray(face)?face:[]).filter(p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y)&&p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1);if(pts.length<4)continue;const xs=pts.map(p=>p.x),ys=pts.map(p=>p.y),w=Math.max(...xs)-Math.min(...xs),h=Math.max(...ys)-Math.min(...ys);if(w<.006||h<.006)continue;const f={cx:(Math.max(...xs)+Math.min(...xs))/2,cy:(Math.max(...ys)+Math.min(...ys))/2,rx:w*.52,ry:h*.52};if(!out.some(q=>Math.hypot((q.cx-f.cx)/Math.max(q.rx,f.rx),(q.cy-f.cy)/Math.max(q.ry,f.ry))<.8))out.push(f);if(out.length===10)break;}return out;
  }
+ // A narrow ridge needs support along its axis and a real bright source. A white
+ // object/edge or an isolated bright face pixel is insufficient evidence of flare.
+ function flareEvidence(data,W,H,scene,foreground){
+  if(!foreground||scene.p99<.88)return 0;const k=Math.min(1,256/Math.max(W,H)),w=Math.max(2,Math.round(W*k)),h=Math.max(2,Math.round(H*k));if(w<30||h<30)return 0;
+  const at=(x,y)=>{const i=(Math.min(H-1,Math.max(0,Math.floor((y+.5)*H/h)))*W+Math.min(W-1,Math.max(0,Math.floor((x+.5)*W/w))))*4;return lum(data[i],data[i+1],data[i+2]);};let hits=0,eligible=0,energy=0;
+  for(let y=13;y<h-13;y+=2)for(let x=13;x<w-13;x+=2){if(foreground.at((x+.5)/w,(y+.5)/h)<.4)continue;const L=at(x,y);if(L<.18||L>.91)continue;eligible++;let best=0;
+   for(const [dx,dy]of [[1,0],[0,1],[1,1],[1,-1]]){const a=at(x-dy*4,y+dx*4),b=at(x+dy*4,y-dx*4),excess=L-(a+b)/2,along=Math.min(at(x+dx*10,y+dy*10),at(x-dx*10,y-dy*10));if(excess>.045&&along>L-.075)best=Math.max(best,smooth(.045,.18,excess)*(1-smooth(.075,.16,Math.abs(L-along))));}
+   if(best>.1){hits++;energy+=best;}
+  }
+  return eligible>12?smooth(.008,.08,hits/eligible)*clamp(energy/Math.max(1,hits)):0;
+ }
  function analyze(data,W,H,{maps=null,faces=[],base={}}={}){
   const scene=metrics(data,W,H),fg=plane(maps,'foreground'),skin=plane(maps,'skin'),hair=plane(maps,'hair'),boxes=faceBoxes(faces),scale=Math.min(1,384/Math.max(W,H)),w=Math.max(2,Math.round(W*scale)),h=Math.max(2,Math.round(H*scale)),people=[],measurements=[];
-  let foregroundCount=0;for(let y=0;y<h;y++)for(let x=0;x<w;x++)foregroundCount+=fg?.at((x+.5)/w,(y+.5)/h)||0;
+  let foregroundCount=0,semanticSupport=0;for(let y=0;y<h;y++)for(let x=0;x<w;x++){const u=(x+.5)/w,v=(y+.5)/h,p=fg?.at(u,v)||0;foregroundCount+=p;semanticSupport+=p*Math.max(skin?.at(u,v)||0,hair?.at(u,v)||0);}
   const hasPerson=!!fg&&foregroundCount>w*h*.002&&foregroundCount<w*h*.97,credibleFaces=hasPerson?boxes.filter(f=>(fg.at(f.cx,f.cy)+fg.at(f.cx,f.cy+f.ry*.4))/2>.45):[];
   for(const [index,f]of credibleFaces.entries()){
    const permission=new Float32Array(w*h),skinValues=new Float32Array(w*h),hairValues=new Float32Array(w*h);
@@ -54,13 +65,24 @@
    const record={id,permission:region,ev,confidence,noise:clamp(m.lumaNoise+m.chromaNoise)},skinRegion=vector(skinValues,w,h,.32),hairRegion=vector(hairValues,w,h,.25);if(skinRegion)record.skinRegion=skinRegion;if(hairRegion)record.hairRegion=hairRegion;people.push(record);
    measurements.push({id,focus:copy(f),mean:m.mean,p10:m.p10,p50:m.p50,p90:m.p90,p95:m.p95,channelP95:m.channelP95,noise:m.lumaNoise,chromaNoise:m.chromaNoise,confidence});
   }
-  const faceMean=measurements.length?measurements.reduce((n,m)=>n+m.mean,0)/measurements.length:scene.mean,faceSpan=measurements.length?Math.max(...measurements.map(m=>m.p90-m.p10)):scene.p90-scene.p10,background=Number(base.backgroundBrightness)||scene.robustMean,sourceConfidence=people.length?measurements.reduce((n,m)=>n+m.confidence,0)/people.length:0;
-  const brightSource=scene.p99>.86&&scene.p95-scene.p50>.12,veil=smooth(.08,.24,scene.blackPoint)*(1-smooth(.10,.25,scene.localContrast))*(brightSource?.8:.25),noise=smooth(.008,.04,scene.lumaNoise+scene.chromaNoise),scores={backlight:smooth(.10,.34,background-faceMean)*sourceConfidence,severeShadow:(1-smooth(.06,.22,measurements.length?Math.min(...measurements.map(m=>m.p50)):scene.p50))*smooth(.3,.7,scene.p90),veil,flareStreak:0,lowLightNoise:(1-smooth(.15,.4,scene.p50))*noise,mixedLight:smooth(.2,.5,faceSpan)*sourceConfidence,trueBlur:(1-scene.sharpness)*(1-noise)*scene.edgeConfidence,clippingRisk:clamp(Math.max(scene.clipR,scene.clipG,scene.clipB)*12),recognitionConfidence:sourceConfidence};
-  const focus=measurements.map(m=>m.focus),cx=focus.length?focus.reduce((n,f)=>n+f.cx,0)/focus.length:.5,cy=focus.length?focus.reduce((n,f)=>n+f.cy+f.ry*.8,0)/focus.length:.4,rx=focus.length?clamp(Math.max(...focus.map(f=>Math.abs(f.cx-cx)+f.rx*3)),.06,.95):.65,ry=focus.length?clamp(Math.max(...focus.map(f=>Math.abs(f.cy-cy)+f.ry*4.5)),.10,.95):.75;
+  let groupBounds=null;
+  if(!people.length&&hasPerson&&foregroundCount>w*h*.04&&semanticSupport>w*h*.001){
+   const permission=new Float32Array(w*h),skinValues=new Float32Array(w*h),hairValues=new Float32Array(w*h);let x0=w,y0=h,x1=0,y1=0;
+   for(let y=0;y<h;y++)for(let x=0;x<w;x++){const u=(x+.5)/w,v=(y+.5)/h,j=y*w+x,p=fg.at(u,v);permission[j]=p;skinValues[j]=p*(skin?.at(u,v)||0);hairValues[j]=p*(hair?.at(u,v)||0);if(p>.6){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x+1);y1=Math.max(y1,y+1);}}
+   const region=vector(permission,w,h),m=metrics(data,W,H,(u,v)=>fg.at(u,v));
+   if(region&&x1>x0&&y1>y0){
+    // A measured foreground group is not a detected face. Give it one restrained
+    // broad fill, never individual face ellipses or skin-derived face identities.
+    const target=Math.min(.34,Math.max(m.p50,m.p90*.65)),ev=clamp(Math.log2(Math.max(.0005,linear(target))/Math.max(.0005,linear(m.p50))),0,.85)*smooth(.006,.04,m.p50)*(1-smooth(.01,.05,m.lumaNoise+m.chromaNoise)*.65),p={id:'subject-group',permission:region,ev,confidence:.55,noise:clamp(m.lumaNoise+m.chromaNoise)},skinRegion=vector(skinValues,w,h,.32),hairRegion=vector(hairValues,w,h,.25);if(skinRegion)p.skinRegion=skinRegion;if(hairRegion)p.hairRegion=hairRegion;people.push(p);groupBounds={x0:x0/w,y0:y0/h,x1:x1/w,y1:y1/h};
+   }
+  }
+  const faceMean=measurements.length?measurements.reduce((n,m)=>n+m.mean,0)/measurements.length:Number(base.subjectBrightness)||scene.mean,faceSpan=measurements.length?Math.max(...measurements.map(m=>m.p90-m.p10)):scene.p90-scene.p10,background=Number(base.backgroundBrightness)||scene.robustMean,sourceConfidence=measurements.length?measurements.reduce((n,m)=>n+m.confidence,0)/measurements.length:people[0]?.confidence||0;
+  const brightSource=scene.p99>.86&&scene.p95-scene.p50>.12,veil=smooth(.08,.24,scene.blackPoint)*(1-smooth(.10,.25,scene.localContrast))*(brightSource?.8:.25),noise=smooth(.008,.04,scene.lumaNoise+scene.chromaNoise),scores={backlight:smooth(.10,.34,background-faceMean)*sourceConfidence,severeShadow:(1-smooth(.06,.22,measurements.length?Math.min(...measurements.map(m=>m.p50)):scene.p50))*smooth(.3,.7,scene.p90),veil,flareStreak:flareEvidence(data,W,H,scene,fg),lowLightNoise:(1-smooth(.15,.4,scene.p50))*noise,mixedLight:smooth(.2,.5,faceSpan)*sourceConfidence,trueBlur:(1-scene.sharpness)*(1-noise)*scene.edgeConfidence,clippingRisk:clamp(Math.max(scene.clipR,scene.clipG,scene.clipB)*12),recognitionConfidence:sourceConfidence};
+  const focus=measurements.map(m=>m.focus),cx=focus.length?focus.reduce((n,f)=>n+f.cx,0)/focus.length:groupBounds?(groupBounds.x0+groupBounds.x1)/2:.5,cy=focus.length?focus.reduce((n,f)=>n+f.cy+f.ry*.8,0)/focus.length:groupBounds?groupBounds.y0+(groupBounds.y1-groupBounds.y0)*.32:.4,rx=focus.length?clamp(Math.max(...focus.map(f=>Math.abs(f.cx-cx)+f.rx*3)),.06,.95):groupBounds?clamp((groupBounds.x1-groupBounds.x0)*.7,.10,.95):.65,ry=focus.length?clamp(Math.max(...focus.map(f=>Math.abs(f.cy-cy)+f.ry*4.5)),.10,.95):groupBounds?clamp((groupBounds.y1-groupBounds.y0)*.72,.12,.95):.75;
   // Scene recovery is independent of the silhouette. A low-key bright-source scene stays restrained.
   const sceneNeed=clamp(Math.log2(Math.max(.0005,linear(.27)) / Math.max(.0005,linear(scene.p50)))*.24,0,brightSource?.22:.65)*(1-noise*.7),sceneEV=(!people.length||background<.23&&faceMean<.23)?sceneNeed:0;
   const descriptor={version:2,stage:'light',field:{cx,cy:clamp(cy),rx,ry,angle:0,softness:.7},people,sceneEV,flashEV:0,maxEV:2.4,mode:'natural',warmth:0,brightnessEV:.7*(1-noise*.65)*(1-scores.clippingRisk*.75)};
-  const warnings=[];if(!people.length)warnings.push('no-people');if(boxes.length&&!people.length||hasPerson&&!boxes.length)warnings.push('weak-mask');if(scene.p10<=8/255)warnings.push('lost-shadows');if(Math.max(scene.clipR,scene.clipG,scene.clipB)>.005)warnings.push('clipped-source');if(scores.trueBlur>.35)warnings.push('uncertain-blur');
+  const warnings=[];if(!measurements.length)warnings.push('no-people');if(boxes.length&&!measurements.length||hasPerson&&!boxes.length||faces.length>10)warnings.push('weak-mask');if(scene.p10<=8/255)warnings.push('lost-shadows');if(Math.max(scene.clipR,scene.clipG,scene.clipB)>.005)warnings.push('clipped-source');if(scores.trueBlur>.35)warnings.push('uncertain-blur');
   const metricNames=['p05','p10','p50','p90','p95','p99','robustMean','shadowCoverage','highlightCoverage','clipR','clipG','clipB','lumaNoise','chromaNoise','noiseConfidence','edgeStrength','edgeConfidence','blackPoint','localContrast'];
   return{version:2,metrics:Object.fromEntries(metricNames.map(k=>[k,scene[k]])),scores,descriptor:getEngine().validate(descriptor),measurements,warnings};
  }
@@ -70,10 +92,19 @@
  }
  function generate(a,{style='recovery-auto-v2',seed=1}={}){
   if(!isStyle(style)||a?.lightRecovery?.version!==2)throw Error('Cần phân tích cứu sáng v2 cho ảnh hiện tại.');const lr=a.lightRecovery,d=copy(lr.descriptor),mode=style==='recovery-flash-v2'?'hard':style==='recovery-sunset-v2'?'soft':'natural';d.mode=mode;
+  d.guidanceKey='recovery-'+a.fingerprint+'-'+style+'-'+(seed>>>0);
   if(mode==='hard'){d.field.rx*=.88;d.field.ry*=.92;d.field.softness=.42;}if(mode==='soft'){d.field.rx=Math.min(1.5,d.field.rx*1.20);d.field.ry=Math.min(1.5,d.field.ry*1.12);d.field.softness=.88;d.warmth=clamp(Number(a.warmCast)||0,0,.15)*.4;}
   if(style==='recovery-veil-v2'){for(const p of d.people)p.ev*=.45;d.sceneEV*=.35;}if(style==='recovery-detail-v2'){for(const p of d.people)p.ev*=.35;d.sceneEV*=.45;}
-  const need=Math.max(0,...d.people.map(p=>p.ev));d.flashEV=(mode==='hard'?.22:mode==='soft'?.12:0)*clamp(need)*(1-lr.scores.lowLightNoise*.75);d.sceneEV=Math.max(0,d.sceneEV);const components=[];
+  const need=Math.max(0,...d.people.map(p=>p.ev));d.flashEV=(mode==='hard'?.22:mode==='soft'?.12:0)*clamp(need)*(1-lr.scores.lowLightNoise*.75);d.sceneEV=Math.max(0,d.sceneEV);const components=[],m=lr.metrics,s=lr.scores,noiseEvidence=smooth(.004,.024,m.lumaNoise+m.chromaNoise)*m.noiseConfidence,veilEvidence=Math.max(s.veil,s.flareStreak*.75),detailWanted=style==='recovery-detail-v2'||style==='recovery-auto-v2'||style==='recovery-backlight-v2';
+  function restoration(stage,strength,scope='scene'){
+   const desc={...copy(d),stage,sceneEV:0,flashEV:0,warmth:0,brightnessEV:0,people:scope==='people'?copy(d.people).map(p=>({...p,ev:0})):[],restoration:{version:2,stage,strength:clamp(strength),lumaNoise:m.lumaNoise,chromaNoise:m.chromaNoise,confidence:stage==='noise'?m.noiseConfidence:stage==='veil'?veilEvidence:m.edgeConfidence,preserveGrain:false,blur:s.trueBlur,clippingRisk:s.clippingRisk,scope}};
+   return component('recovery-'+stage,stage==='noise'?'Giảm nhiễu vùng tối':stage==='veil'?'Giảm màn sáng mù':'Chi tiết còn có',stage==='veil'?'light':'texture',desc,stage==='noise'?'Giảm nhiễu màu và nhiễu sáng theo vùng phẳng, giữ biên và màu nguồn.':stage==='veil'?'Ước lượng bằng bộ khử mờ RAY; correction tuyến tính có giới hạn, không cân trắng hoặc tối nền ngoài vùng.':'Dùng Chi tiết RAY ở mức theo tín hiệu, bảo vệ cực trị cục bộ; không dựng lại dữ liệu đã mất.');
+  }
+  if(!a.empty&&noiseEvidence>.08)components.push(restoration('noise',clamp(.25+noiseEvidence*.65,0,.85)));
+  if(!a.empty&&veilEvidence>.28&&s.lowLightNoise<.7)components.push(restoration('veil',clamp(veilEvidence*(style==='recovery-veil-v2'?.8:.55),0,.65),d.people.length?'people':'field'));
   if(!a.empty&&(d.sceneEV>.00001||d.people.some(p=>p.ev>.00001)||d.flashEV>.00001))components.push(component('recovery-light',mode==='natural'?'Ánh sáng tự nhiên':mode==='hard'?'Flash máy ảnh':'Flash mềm','light',d,'Một trường sáng liên tục, quyền tác động từng người và ngân sách EV chung; giữ màu và vùng đen.'));
+  const qualityNeed=Math.max(need,d.sceneEV,noiseEvidence,veilEvidence),detailStrength=(style==='recovery-detail-v2'?.72:.38)*m.edgeConfidence*(1-noiseEvidence*.75)*(1-s.trueBlur*.85)*(1-s.clippingRisk*.5);
+  if(!a.empty&&detailWanted&&(qualityNeed>.05||style==='recovery-detail-v2')&&detailStrength>.07&&s.trueBlur<.85)components.push(restoration('detail',detailStrength));
   const keys=['mean','median','p10','p50','p95','p99','shadows','highlights','clippedHighlights','clippedShadows','skinCoverage','skinLuma','skinWarmth','subjectCoverage','subjectBrightness','backgroundBrightness','texture','colorfulness','warmCast','tintCast','dynamicRange','dominantHue','recognition','fingerprint'],analysis=Object.fromEntries(keys.filter(k=>a[k]!==undefined).map(k=>[k,a[k]]));analysis.lightRecovery=copy(lr);
   return[{version:1,id:'ray-recovery-v2-'+a.fingerprint+'-'+style,style,seed:seed>>>0,title:styles.find(s=>s.id===style).name,basePreset:{id:'goc',name:'Giữ màu gốc'},analysis,components}];
  }

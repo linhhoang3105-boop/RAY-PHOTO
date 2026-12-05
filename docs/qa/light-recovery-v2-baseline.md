@@ -1,12 +1,14 @@
 # RAY Light Recovery v2 — Mốc 0: audit trước khi đổi thuật toán
 
+**Cập nhật 05/12/2026:** người dùng đã cung cấp ảnh A4 sáu người (1206×811), ảnh tập thể lớn thiếu sáng (1085×729) và ảnh cô gái bên biển hoàng hôn (960×1280). Hai ca B/C nay có ảnh thật để audit; ảnh gốc cô gái bên cây nấm (ca A) vẫn chưa có. Ba tệp còn lại là screenshot tham khảo phong cách. Phần số liệu tổng hợp ban đầu bên dưới được giữ nguyên theo thời điểm 04/12; audit ảnh thật được ghi riêng sau khi render và kiểm tra, không thay dữ liệu lịch sử.
+
 ## Baseline và giới hạn bằng chứng
 
 - Nhánh thử nghiệm: `work/ai-light-recovery-v2`.
 - Baseline cục bộ: `96da2dc3d8ff15646fac85717f3ca3e48f3ee92b` (checkpoint giao diện). Bản `main` đã phát hành trước đó: `a5ab14a4d1b34b4e2b70041550cfd6bbc13b0f57`.
 - Audit không thay engine. Harness chạy renderer native từ HTML đã assemble, cùng các adapter Tone, Light, Clarity và Adjust Scope; Makeup và chỉnh dáng được tắt để cô lập ánh sáng.
 - Đã đọc toàn bộ đặc tả v2.0, `AGENTS.md`, manifest nguồn, bản đồ module, AI Composer handoff và các fixture/test hiện hữu.
-- **Chưa có ba ảnh gốc A/B/C của đặc tả.** Tệp hiện có là tài liệu và screenshot giao diện. Các số dưới đây là render fixture tổng hợp, không phải kết luận về nguyên nhân trên `IMG_6691`, ảnh biển hoặc `IMG_6726`. Chưa nghiệm thu ảnh thật, người đánh giá hay thiết bị iPhone.
+- **Ở thời điểm audit tổng hợp 04/12 chưa có ba ảnh gốc A/B/C của đặc tả.** Các số trong phần audit tổng hợp dưới đây không phải kết luận về nguyên nhân trên `IMG_6691`, ảnh biển hoặc `IMG_6726`. Xem cập nhật 05/12 ở đầu tài liệu; chưa nghiệm thu người đánh giá hay thiết bị iPhone.
 
 ## Mapping symbol, đơn vị và thứ tự thực tế
 
