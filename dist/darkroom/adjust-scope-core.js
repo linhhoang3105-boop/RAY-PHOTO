@@ -8,7 +8,7 @@
  const scoped=p=>regional(p)||(p.adjustRegionStack||[]).some(regional);
  const settings=p=>({...Object.fromEntries(Object.entries(controls).map(([key,value])=>[key,p[key]??value])),...(p.adjustRegionShape==='freehand'?{adjustRegionStrokes:p.adjustRegionStrokes||[]}:{} )});
  const geometry=p=>({cx:Number(p.adjustRegionX??.5),cy:Number(p.adjustRegionY??.5),rx:Number(p.adjustRegionRX??.32),ry:Number(p.adjustRegionRY??.32)});
- function neutral(p){const out={...p,adjustRegion:'all',adjustRegionStack:[],brushStrokes:[]};for(const key of effects)out[key]=0;return out;}
+ function neutral(p){const out={...p,adjustRegion:'all',adjustRegionStack:[],brushStrokes:[]};if(Object.hasOwn(out,'rayRecovery'))Object.assign(out,{rayRecovery:null,rayRecoveryAmount:1,rayRecoveryBrightness:0});for(const key of effects)out[key]=0;return out;}
  function restore(p,saved){for(const key of Object.keys(p))if(!Object.hasOwn(saved,key))delete p[key];Object.assign(p,saved);}
  function weight(p,W,H){
   // Each coverage reads per pixel; rows(y,count,out) fills whole rows with the same values.
@@ -76,6 +76,7 @@
  // (bề mặt bóng) không thuộc nhóm này; mọi hiệu ứng không gian hay theo vị trí khác phải bằng 0.
  const POINTWISE=new Set(['temp','tint','split','contrast','sat','lift','filmExp','toneExposure','toneBrightness','toneHighlights','toneShadows','toneWhites','toneBlacks']);
  function pointwise(p){
+  if(p.rayRecovery?.version===2)return false;
   for(const key of effects){if(!(Math.abs(Number(p[key])||0)>1e-9)||POINTWISE.has(key))continue;if(key.startsWith('toneLocal')&&p.toneLocalMode==='all')continue;return false;}
   if(Array.isArray(p.brushStrokes)&&p.brushStrokes.length&&Math.abs(Number(p.brushEV)||0)>1e-9)return false;
   return !p.rgAtmos||p.rgAtmos==='off';
@@ -95,6 +96,9 @@
  }
  // identity(src): true only when the neutral render provably returns src unchanged (checked by the caller).
  function renderScoped(target,src,p,render,make,cache,identity=null,crop=false){
+  // The v2 pass consumes permission and user coverage once, in linear RGB.
+  // Keep scoped()/weight() semantics for its adapter; do not blend its alpha again in sRGB.
+  if(p.rayRecovery?.version===2)return render(target,src);
   if(!scoped(p)||target.classList?.contains('roll-thumb'))return render(target,src);
   const saved={...p};let base=cache?.get?.(src),owned=false,border=null;
   try{

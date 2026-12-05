@@ -1,14 +1,15 @@
 /* Full Composer recipes stay device-local; portable JSON contains tools and vectors, never photos or AI raster masks. */
-(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.RayAIComposerRecipes=api;})(typeof globalThis!=='undefined'?globalThis:this,()=>{
+(function(root,factory){const api=factory(()=>typeof module==='object'&&module.exports?require('./light-recovery-core.js'):root.RayLightRecovery);if(typeof module==='object'&&module.exports)module.exports=api;else root.RayAIComposerRecipes=api;})(typeof globalThis!=='undefined'?globalThis:this,getRecovery=>{
  'use strict';
  const KIND='ray-ai-composer',VERSION=1,MAX_BYTES=8*1024*1024,MAX_COMPONENTS=32,database='ray-photo-ai-composer';
  const styles=['signature','auto-beauty','backlight','restore-detail','film-recovery','natural','cinematic','golden-hour','vintage-film','editorial','soft-dream','moody','creative'];
+ const recoveryStyles=['recovery-auto-v2','recovery-backlight-v2','recovery-veil-v2','recovery-flash-v2','recovery-sunset-v2','recovery-detail-v2'];
  const roles=['global','subject','background','light','texture','skin','hair','preset','grade'];
  const ranges={rayThuNhat:[0,1.5],rayNangPho:[0,1.5],rayMatch:[0,1.5],temp:[-1,1],tint:[-1,1],split:[-1,1],contrast:[-1,1],sat:[-1,1],lift:[0,1],halation:[0,1],grain:[0,1],vignette:[0,1],leak:[0,1],dust:[0,1],ca:[0,1],flash:[0,1],haltint:[-1,1],glow:[0,1],nang:[0,1],filmExp:[0,1],sharp:[0,1],kinh:[0,1],spark:[0,1],paper:[0,1],gloss:[0,1],soft:[0,1],ptex:[0,1],film:[0,1],printClear:[0,1],dehaze:[0,1],detail:[0,1],fill:[0,1],bgBlur:[0,1],motion:[0,1],motionAngle:[-180,180],toneExposure:[-2,2],toneBrightness:[-1,1],toneHighlights:[-1,1],toneShadows:[-1,1],toneWhites:[-1,1],toneBlacks:[-1,1],leakAngle:[-180,180],leakBandWidth:[.04,1],leakHue:[-45,75],leakSat:[0,2],nangSat:[0,2],nangSize:[.15,1.4],nangAspect:[.25,4],nangAngle:[-180,180],leakAspect:[.25,4],seed:[0,4294967295],focusAngle:[-180,180],toneLocalEV:[-2,2],toneLocalBrightness:[-1,1],toneLocalWarmth:[-1,1],toneLocalColorAmount:[0,1],toneLocalOpacity:[0,1],toneLocalFeather:[0,1],toneLocalThickness:[.000001,4],toneLocalCurve:[-1,1],toneLocalAngle:[-180,180],brushEV:[-2,2],brushSize:[.015,.5],brushSoftness:[0,1],adjustRegionX:[-4,5],adjustRegionY:[-4,5],adjustRegionRX:[.001,16],adjustRegionRY:[.001,16],adjustRegionAngle:[-180,180],adjustRegionFeather:[0,1],adjustRegionThickness:[.000001,8],adjustRegionCurve:[-1,1]};
  const options={sparkMode:['fine','coarse'],leakShape:['circle','patch','oval'],rgAtmos:['off','in','out'],toneLocalMode:['all','in','out'],toneLocalShape:['ellipse','rect','beam','line','curve'],toneLocalFill:['solid','outline'],brushMode:['paint','erase'],adjustRegion:['all','in','out'],adjustRegionShape:['ellipse','rect','beam','curve','line','freehand'],adjustRegionPaintMode:['paint','erase','lasso']};
  const bools=['toneLocalEnabled','toneLocalShow','lightGuide','nangManual','leakManual','brushShowMask','adjustRegionShow','adjustRegionPlaced','adjustRegionDrawing'];
  const regionKeys=[...Object.keys(ranges).filter(k=>k.startsWith('adjustRegion')),'adjustRegion','adjustRegionShape','adjustRegionStrokes'];
- const parameterKeys=[...Object.keys(ranges),...Object.keys(options),...bools,'toneLocalColor','rayMatchLook','rayBasePreset','brushStrokes','adjustRegionStrokes','adjustRegionStack'];
+ const parameterKeys=[...Object.keys(ranges),...Object.keys(options),...bools,'toneLocalColor','rayMatchLook','rayBasePreset','brushStrokes','adjustRegionStrokes','adjustRegionStack','rayRecovery','rayRecoveryAmount','rayRecoveryBrightness'];
  const forbidden=new Set(['__proto__','prototype','constructor']);
  const error=message=>new Error('Công thức AI: '+message);
  function plain(value){if(!value||typeof value!=='object'||Array.isArray(value))return false;const proto=Object.getPrototypeOf(value);return proto===null||Object.getPrototypeOf(proto)===null&&typeof proto.constructor==='function'&&proto.constructor.name==='Object';}
@@ -31,6 +32,9 @@
   keys(value,regional?regionKeys:parameterKeys);const out={};
   for(const [key,v]of Object.entries(value)){
    if(ranges[key]){out[key]=num(v,...ranges[key]);if(key==='seed'&&!Number.isInteger(v))throw error('hạt ngẫu nhiên chưa hợp lệ.');}
+   else if(key==='rayRecovery')out[key]=v===null?null:recoveryDescriptor(v);
+   else if(key==='rayRecoveryAmount')out[key]=num(v,0,1);
+   else if(key==='rayRecoveryBrightness')out[key]=num(v,-1,1);
    else if(options[key])out[key]=one(v,options[key]);
    else if(bools.includes(key))out[key]=boolean(v);
    else if(key==='toneLocalColor'){if(typeof v!=='string'||!/^#[0-9a-f]{6}$/i.test(v))throw error('màu ánh sáng chưa hợp lệ.');out[key]=v.toLowerCase();}
@@ -62,6 +66,16 @@
   if(out.targetIntent.role!==role)throw error('vai trò vùng chỉnh không khớp thành phần.');return out;
  }
  const summaryKeys=['mean','median','shadows','highlights','clippedHighlights','clippedShadows','skinCoverage','subjectBrightness','backgroundBrightness','texture','dynamicRange','colorfulness','warmCast','tintCast','p10','p50','p95','p99','skinLuma','skinWarmth','subjectCoverage','lightX','lightY','lightConfidence','dominantHue'];
+ function recoveryDescriptor(value){const engine=getRecovery();if(typeof engine?.validate!=='function')throw error('mô-đun cứu sáng chưa sẵn sàng.');return engine.validate(value);}
+ function lightRecovery(value){
+  keys(value,['version','metrics','scores','descriptor','measurements','warnings']);if(value.version!==2)throw error('phiên bản cứu sáng chưa được hỗ trợ.');
+  const metricKeys=['p05','p10','p50','p90','p95','p99','robustMean','shadowCoverage','highlightCoverage','clipR','clipG','clipB','lumaNoise','chromaNoise','noiseConfidence','edgeStrength','edgeConfidence','blackPoint','localContrast'],scoreKeys=['backlight','severeShadow','veil','flareStreak','lowLightNoise','mixedLight','trueBlur','clippingRisk','recognitionConfidence'];
+  const bounded=(input,fields)=>{keys(input,fields);return Object.fromEntries(fields.map(key=>[key,num(input[key],0,1)]));},metrics=bounded(value.metrics,metricKeys),scores=bounded(value.scores,scoreKeys);
+  if(!Array.isArray(value.measurements)||value.measurements.length>10||!Array.isArray(value.warnings)||value.warnings.length>5)throw error('phân tích cứu sáng vượt giới hạn.');
+  const ids=new Set(),measurements=value.measurements.map(input=>{const fields=['mean','p10','p50','p90','p95','channelP95','noise','chromaNoise','confidence'];keys(input,['id','focus',...fields]);const id=identifier(input.id,'mã vùng cứu sáng');if(id.length>64||ids.has(id))throw error('mã vùng cứu sáng bị trùng hoặc quá dài.');ids.add(id);keys(input.focus,['cx','cy','rx','ry']);const out={id,focus:{cx:num(input.focus.cx,0,1),cy:num(input.focus.cy,0,1),rx:num(input.focus.rx,.001,1),ry:num(input.focus.ry,.001,1)},...Object.fromEntries(fields.map(key=>[key,num(input[key],0,1)]))};if(out.p10>out.p50||out.p50>out.p90||out.p90>out.p95)throw error('percentile cứu sáng chưa hợp lệ.');return out;});
+  const warnings=value.warnings.map(warning=>one(warning,['no-people','weak-mask','lost-shadows','clipped-source','uncertain-blur']));if(new Set(warnings).size!==warnings.length)throw error('cảnh báo cứu sáng bị trùng.');
+  return{version:2,metrics,scores,descriptor:recoveryDescriptor(value.descriptor),measurements,warnings};
+ }
  function extraSkin(value){
   const metrics=['mean','p10','p90','channelP95','texture','noise','warmCast','tintCast','confidence'];keys(value,['focus','region',...metrics]);keys(value.focus,['cx','cy','rx','ry']);const out={focus:{cx:num(value.focus.cx,0,1),cy:num(value.focus.cy,0,1),rx:num(value.focus.rx,.001,1),ry:num(value.focus.ry,.001,1)}};for(const key of metrics)out[key]=num(value[key],['warmCast','tintCast'].includes(key)?-1:0,1);if(out.p10>out.p90)throw error('phân tích da ngoài mặt chưa hợp lệ.');keys(value.region,regionKeys);out.region=params(value.region);if(out.region.adjustRegion!=='in'||out.region.adjustRegionShape!=='freehand')throw error('vùng da ngoài mặt cần đường bao bên trong.');return out;
  }
@@ -78,17 +92,18 @@
   const optional=['clouds','vegetation','terrain'];keys(value,['version','sky','land',...optional]);if(value.version!==1)throw error('phân vùng màu chưa được hỗ trợ.');const out={version:1},fields=['confidence','coverage','mean','p10','p90','highlightCoverage','colorfulness','warmCast','tintCast'];
   for(const name of ['sky','land',...optional.filter(name=>Object.hasOwn(value,name))]){const input=value[name];if(input===null){out[name]=null;continue;}keys(input,[...fields,'focus','p']);const zone={};for(const key of fields)zone[key]=num(input[key],['warmCast','tintCast'].includes(key)?-1:0,1);if(zone.p10>zone.p90)throw error('sáng tối vùng màu chưa hợp lệ.');keys(input.focus,['cx','cy','rx','ry']);zone.focus={cx:num(input.focus.cx,0,1),cy:num(input.focus.cy,0,1),rx:num(input.focus.rx,.001,1),ry:num(input.focus.ry,.001,1)};keys(input.p,[...regionKeys,'adjustRegionStack']);zone.p=params(input.p);if(zone.p.adjustRegion!=='in')throw error('vùng màu cần mặt nạ bên trong.');out[name]=zone;}return out;
  }
- function summary(value){keys(value,[...summaryKeys,'recognition','fingerprint','recovery','palette']);const out={};for(const [k,v]of Object.entries(value)){if(k==='palette')out[k]=palette(v);else if(k==='recovery')out[k]=recovery(v);else if(summaryKeys.includes(k))out[k]=num(v,['warmCast','tintCast','skinWarmth'].includes(k)?-1:0,1);else out[k]=text(v,k==='recognition'?'nguồn nhận diện':'mã phân tích',k==='recognition'?80:128);}return out;}
+ function summary(value){keys(value,[...summaryKeys,'recognition','fingerprint','recovery','palette','lightRecovery']);const out={};for(const [k,v]of Object.entries(value)){if(k==='lightRecovery')out[k]=lightRecovery(v);else if(k==='palette')out[k]=palette(v);else if(k==='recovery')out[k]=recovery(v);else if(summaryKeys.includes(k))out[k]=num(v,['warmCast','tintCast','skinWarmth'].includes(k)?-1:0,1);else out[k]=text(v,k==='recognition'?'nguồn nhận diện':'mã phân tích',k==='recognition'?80:128);}return out;}
  function preset(value){keys(value,['id','name']);return{id:identifier(value.id,'mã preset'),name:text(value.name,'tên preset',120)};}
  const bytes=value=>new TextEncoder().encode(typeof value==='string'?value:JSON.stringify(value)).length;
  function validate(value){
-  keys(value,['kind','version','name','style','seed','intensity','components','basePreset','analysis']);if(value.kind!==KIND||value.version!==VERSION)throw error('phiên bản chưa được hỗ trợ.');if(!Array.isArray(value.components)||value.components.length>MAX_COMPONENTS)throw error('hỗ trợ tối đa '+MAX_COMPONENTS+' thành phần.');
+  keys(value,['kind','version','name','style','seed','intensity','brightness','components','basePreset','analysis']);if(value.kind!==KIND||value.version!==VERSION)throw error('phiên bản chưa được hỗ trợ.');if(!Array.isArray(value.components)||value.components.length>MAX_COMPONENTS)throw error('hỗ trợ tối đa '+MAX_COMPONENTS+' thành phần.');
   const seed=num(value.seed,0,4294967295);if(!Number.isInteger(seed))throw error('hạt ngẫu nhiên chưa hợp lệ.');
-  const out={kind:KIND,version:VERSION,name:text(value.name,'tên công thức',80),style:one(value.style,styles),seed,intensity:num(value.intensity,0,100),basePreset:preset(value.basePreset),components:value.components.map(component)};
+  const out={kind:KIND,version:VERSION,name:text(value.name,'tên công thức',80),style:one(value.style,[...styles,...recoveryStyles]),seed,intensity:num(value.intensity,0,100),basePreset:preset(value.basePreset),components:value.components.map(component)};
+  if(recoveryStyles.includes(out.style))out.brightness=value.brightness===undefined?0:num(value.brightness,-100,100);else if(value.brightness!==undefined)throw error('độ sáng cứu sáng chỉ dùng cho kiểu mới.');
   const ids=new Set();for(const item of out.components){if(ids.has(item.id))throw error('mã thành phần bị trùng.');ids.add(item.id);}
   if(value.analysis!==undefined)out.analysis=summary(value.analysis);if(bytes(out)>MAX_BYTES)throw error('vượt dung lượng lưu trên thiết bị; các chỉnh sửa đang mở vẫn được giữ.');return out;
  }
- function create(plan,{name=plan?.title||'Công thức AI',intensity=100}={}){if(!plain(plan))throw error('phương án phối chưa hợp lệ.');return validate({kind:KIND,version:VERSION,name,style:plan.style,seed:plan.seed,intensity,components:plan.components,basePreset:plan.basePreset,...(plan.analysis?{analysis:plan.analysis}:{})});}
+ function create(plan,{name=plan?.title||'Công thức AI',intensity=100,brightness=0}={}){if(!plain(plan))throw error('phương án phối chưa hợp lệ.');return validate({kind:KIND,version:VERSION,name,style:plan.style,seed:plan.seed,intensity,...(recoveryStyles.includes(plan.style)?{brightness}:{}),components:plan.components,basePreset:plan.basePreset,...(plan.analysis?{analysis:plan.analysis}:{})});}
  const encode=value=>JSON.stringify(validate(value),null,2);
  function decode(value){if(typeof value!=='string'||bytes(value)>MAX_BYTES)throw error('tệp JSON quá lớn hoặc chưa hợp lệ.');let input;try{input=JSON.parse(value.replace(/^\uFEFF/,''));}catch{throw error('chưa đọc được tệp JSON.');}return validate(input);}
  function storageError(value){if(value?.name==='QuotaExceededError')return error('thiết bị đã đầy. Công thức đang chỉnh vẫn còn; bạn có thể xuất JSON về máy.');return value instanceof Error?value:error('chưa mở được kho trên thiết bị. Công thức đang chỉnh vẫn được giữ.');}
@@ -106,5 +121,5 @@
    return run('readwrite',(s,done)=>{const r=s.get(next.id);r.onsuccess=()=>{const value={...next,created:r.result?.created??next.created},write=s.put(value);write.onsuccess=()=>done({...value,recipe:validate(value.recipe)});};});
   }};
  }
- return{KIND,VERSION,MAX_BYTES,MAX_COMPONENTS,database,styles:styles.slice(),limits:Object.fromEntries(Object.entries(ranges).map(([k,v])=>[k,v.slice()])),parameterKeys:parameterKeys.slice(),validate,create,pickParameters,encode,decode,store};
+ return{KIND,VERSION,MAX_BYTES,MAX_COMPONENTS,database,styles:styles.slice(),recoveryStyles:recoveryStyles.slice(),limits:{...Object.fromEntries(Object.entries(ranges).map(([k,v])=>[k,v.slice()])),rayRecoveryAmount:[0,1],rayRecoveryBrightness:[-1,1]},parameterKeys:parameterKeys.slice(),validate,create,pickParameters,encode,decode,store};
 });

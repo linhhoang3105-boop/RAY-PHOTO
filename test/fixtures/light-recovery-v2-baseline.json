@@ -1,0 +1,189 @@
+{
+  "baseline": "96da2dc3d8ff15646fac85717f3ca3e48f3ee92b",
+  "kind": "M0 actual native renderer synthetic baseline; originals A/B/C absent",
+  "sources": {
+    "dist/darkroom/ai-composer-core.js": "86ce7a25f5c73c1e418049cb8ec8653bd15e21328e692758fb6432a669ea83c0",
+    "dist/darkroom/ai-composer-regions.js": "0dc870291db2f43fca3d48af646e1a92f3c6eefeabf3d22780064427728f9960",
+    "dist/darkroom/ai-composer-recipes.js": "7d558aa4788a8c47aeba8eb2647e1b91f39e197c62e0bc180a03b04b9fe99e68",
+    "dist/darkroom/tone-core.js": "4da1fc504ef3f34802b1a9bab312751cdd61ed64ee038f1ab0ba0029a189bd76",
+    "dist/darkroom/light-core.js": "540f42a21450d2493a6cf139ff2d22af27f9a274cbff0d99d6d0fc13e4fbe531",
+    "dist/darkroom/clarity-core.js": "74bca0c3232fe78cd933d8e48a1a9a9cc1f5d0d3b72e24fc10b4a71dc9bc1467",
+    "dist/darkroom/clarity-adapter.js": "f35f26b2d4e97459a6aa9bf30ebf8f60b194d5e1ae544a037213db2ff868d4a7",
+    "dist/darkroom/adjust-scope-core.js": "c74cb04295520f0a417d0090b308937b302a05f2ca17830e6048ce3eb01397aa",
+    "dist/darkroom/region-paint-core.js": "27c5dd3593e4d83aee889bf29193e7948745785d12fb125a318333c2c43b8200",
+    "dist/darkroom/effect-layers.js": "2db2d5edc75c5cc04fad5e31a28cf0653cff638b7e31205d0cd6c04fde6adc71",
+    "dist/darkroom/index.html": "f4f89d4fd8e380fe2c3e097f94fd82a0df7e13b4c78d0aa1e528583e70cfff16"
+  },
+  "renders": {
+    "mixed-face-black-logo-signature-full.png": {
+      "size": [
+        240,
+        320
+      ],
+      "rgbaSHA256": "9b181b6534d4af2107d90a2f55191c3d6ab0c8b9e0b714e88fd1fc4475cd18a2"
+    },
+    "mixed-face-black-logo-backlight-full.png": {
+      "size": [
+        240,
+        320
+      ],
+      "rgbaSHA256": "dc680bd016befb1b5fcd9fed590922b9adecf87a8e114c0a83a53cf9cf14bfb3"
+    },
+    "mixed-face-black-logo-film-recovery-full.png": {
+      "size": [
+        240,
+        320
+      ],
+      "rgbaSHA256": "965c68bd8429106c3a5c4d375bc053f0d91e3fce21124c6c62c5d06e862dbb9e"
+    },
+    "mixed-face-black-logo-restore-detail-full.png": {
+      "size": [
+        240,
+        320
+      ],
+      "rgbaSHA256": "cdaa30de1766c7fdeb7d589f13bf6207531e458f04e6a2715a0f9f8d80847c7e"
+    },
+    "white-mask-shift3-restore-detail-full.png": {
+      "size": [
+        96,
+        128
+      ],
+      "rgbaSHA256": "4e6124a62c97647007986c87918ba6a8fd3cc14ce3cac5e12f102d0916df4ff6"
+    },
+    "hard-edge-backlight-signature-full.png": {
+      "size": [
+        120,
+        90
+      ],
+      "rgbaSHA256": "6cfcbf4a9e18489705a92798c8950c7461b0ae458b2fd20b006de7c9c503c693"
+    },
+    "six-person-group-film-recovery-full.png": {
+      "size": [
+        192,
+        144
+      ],
+      "rgbaSHA256": "25e50ebec654b0bf1cb54c0bc72947aa40ed5c51259d0e74bde851c6b51d57f3"
+    },
+    "white-mask-shift3-backlight-full.png": {
+      "size": [
+        96,
+        128
+      ],
+      "rgbaSHA256": "9404f61542ea2ca299505747becdc4c590e5a8087364afa30e98f0218f8f19e5"
+    },
+    "soft-black-aligned-signature-full.png": {
+      "size": [
+        96,
+        128
+      ],
+      "rgbaSHA256": "172440591561b431d8d727d594f439d2c6cc9fff7bb27cb37b3d44a93d38d144"
+    },
+    "soft-black-mask-shift3-film-recovery-full.png": {
+      "size": [
+        96,
+        128
+      ],
+      "rgbaSHA256": "04016cbfef0345430d6c5f5338617c49e7b39000b73911e53a2f7959678ea048"
+    },
+    "soft-black-aligned-film-recovery-full.png": {
+      "size": [
+        96,
+        128
+      ],
+      "rgbaSHA256": "fa2c6ad0b9b0987d56d230b3e1cd3524c3b19a0821c2151c72d2d2f4671cdbce"
+    },
+    "six-person-group-signature-full.png": {
+      "size": [
+        192,
+        144
+      ],
+      "rgbaSHA256": "0e6d19522e30fa1be03f740c3c3e29f3e63068c685f799582c343ae53006e57f"
+    },
+    "white-mask-shift3-film-recovery-full.png": {
+      "size": [
+        96,
+        128
+      ],
+      "rgbaSHA256": "434b955922f07fdb132e226926435d882bee72353ea9efeaf450b4857da2e302"
+    },
+    "soft-black-aligned-backlight-full.png": {
+      "size": [
+        96,
+        128
+      ],
+      "rgbaSHA256": "788fa3d97178f957ca4db8879938de6206d273a2522514297a66e8b60a103c5e"
+    },
+    "hard-edge-backlight-restore-detail-full.png": {
+      "size": [
+        120,
+        90
+      ],
+      "rgbaSHA256": "63dc5a5d068be597faeee9860d0209efb0355520511842d690c23ac2a802d30b"
+    },
+    "soft-black-mask-shift3-signature-full.png": {
+      "size": [
+        96,
+        128
+      ],
+      "rgbaSHA256": "4b0f3a50b4e2b341f7d943f4adde50fce486aae28f7226e3e84d68c837a9d0c3"
+    },
+    "six-person-group-backlight-full.png": {
+      "size": [
+        192,
+        144
+      ],
+      "rgbaSHA256": "a08bfa14f292e2c6a339990ec23e8b684f8ea97987c660f8ff10c2f0fcfded11"
+    },
+    "hard-edge-backlight-backlight-full.png": {
+      "size": [
+        120,
+        90
+      ],
+      "rgbaSHA256": "1afacc0b6b6e5540864f7e51c9764c9d828199ef29449a549dfc38222845689b"
+    },
+    "soft-black-aligned-restore-detail-full.png": {
+      "size": [
+        96,
+        128
+      ],
+      "rgbaSHA256": "81a06263b17a9d6dfbc62355b5ffcb6bff75597ae5bb63ed8da271725617a65b"
+    },
+    "six-person-group-restore-detail-full.png": {
+      "size": [
+        192,
+        144
+      ],
+      "rgbaSHA256": "6f6c882ff917d1c96664ec417afab594bd4caba8179381fb1d84a1c2b458a346"
+    },
+    "white-mask-shift3-signature-full.png": {
+      "size": [
+        96,
+        128
+      ],
+      "rgbaSHA256": "716aa9d4a93af5692593ad3e04facbdfcb0abca3e0a61b34e44770f6f9c3c3c5"
+    },
+    "soft-black-mask-shift3-restore-detail-full.png": {
+      "size": [
+        96,
+        128
+      ],
+      "rgbaSHA256": "c1317470a5983415144fca2b02056c334ecea086080e9cae3321cd756cff7916"
+    },
+    "hard-edge-backlight-film-recovery-full.png": {
+      "size": [
+        120,
+        90
+      ],
+      "rgbaSHA256": "46341adc3fcd5333efcecf879a9c44672f44a2a0b072e09fce41aa2deec69a24"
+    },
+    "soft-black-mask-shift3-backlight-full.png": {
+      "size": [
+        96,
+        128
+      ],
+      "rgbaSHA256": "77f51b722a388facdd741be681376fa67c8bb7edefbcbfb7e5d83eec9522b91b"
+    }
+  },
+  "reproduce": "node scripts/qa/light-recovery-baseline.cjs --output /tmp/ray-light-recovery-baseline --verify",
+  "fixtures": "Procedural synthetic fixtures only; user originals A/B/C were not available."
+}

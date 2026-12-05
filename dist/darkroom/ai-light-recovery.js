@@ -1,0 +1,87 @@
+/* Opt-in Composer v2 decisions. Histograms use normalized sRGB; exposure uses linear RGB.
+   Only bounded measurements, native vector permissions and lamp geometry leave analysis. */
+(function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./region-paint-core.js'):root.RayRegionPaint,()=>typeof module==='object'&&module.exports?require('./light-recovery-core.js'):root.RayLightRecovery);if(typeof module==='object'&&module.exports)module.exports=api;else root.RayAILightRecovery=api;})(typeof globalThis!=='undefined'?globalThis:this,(Paint,getEngine)=>{
+ 'use strict';
+ const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,Number.isFinite(v)?v:a)),copy=v=>JSON.parse(JSON.stringify(v)),linear=v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4,lum=(r,g,b)=>(.2126*r+.7152*g+.0722*b)/255;
+ const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
+ const styles=[
+  {id:'recovery-auto-v2',name:'AI tự cứu sáng',description:'Đo ánh sáng, giữ màu gốc và tự giới hạn theo dữ liệu còn có trong ảnh.'},
+  {id:'recovery-backlight-v2',name:'Ngược sáng mạnh',description:'Mở vùng tối có tín hiệu, giữ vùng sáng và trang phục đen.'},
+  {id:'recovery-veil-v2',name:'Khử mờ ánh sáng',description:'Giảm màn sáng mù có bằng chứng trước khi bù sáng nhẹ.'},
+  {id:'recovery-flash-v2',name:'Flash máy ảnh',description:'Đèn gần trục máy, tập trung theo trường sáng riêng, giữ hậu cảnh.'},
+  {id:'recovery-sunset-v2',name:'Flash mềm hoàng hôn',description:'Đèn rộng và mềm, giữ ánh sáng ấm hiện có của cảnh.'},
+  {id:'recovery-detail-v2',name:'Cứu chi tiết',description:'Ưu tiên giảm nhiễu và kết cấu thật; không dựng lại chi tiết đã mất.'}
+ ];
+ const isStyle=id=>styles.some(s=>s.id===id),median=a=>{if(!a.length)return 0;a.sort((x,y)=>x-y);return a[Math.floor(a.length/2)];};
+ function plane(m,name){
+  const data=m?.[name],W=m?.width,H=m?.height;if(!data||!Number.isInteger(W)||!Number.isInteger(H)||W<1||H<1||data.length!==W*H)return null;
+  let divisor=data instanceof Uint8Array||data instanceof Uint8ClampedArray?255:1;if(divisor===1)for(let j=0;j<data.length;j+=Math.max(1,Math.floor(data.length/256)))if(data[j]>1){divisor=255;break;}
+  return{at(u,v){return clamp(data[Math.min(H-1,Math.max(0,Math.floor(v*H)))*W+Math.min(W-1,Math.max(0,Math.floor(u*W)))]/divisor);}};
+ }
+ function metrics(data,W,H,weight=()=>1){
+  const bins=new Float64Array(256),maxBins=new Float64Array(256),residual=[],chroma=[],gradients=[],edgeRatios=[];let count=0,total=0,shadow=0,high=0,rclip=0,gclip=0,bclip=0,flat=0,edge=0,structured=0,contrast=0;
+  const at=(x,y)=>{const i=(Math.max(0,Math.min(H-1,y))*W+Math.max(0,Math.min(W-1,x)))*4;return lum(data[i],data[i+1],data[i+2]);},step=Math.max(1,Math.ceil(Math.sqrt(W*H/180000)));
+  for(let y=0;y<H;y+=step)for(let x=0;x<W;x+=step){const i=(y*W+x)*4,w=clamp(weight((x+.5)/W,(y+.5)/H))*data[i+3]/255;if(w<.02)continue;
+   const r=data[i],g=data[i+1],b=data[i+2],l=lum(r,g,b),L=at(x-1,y),R=at(x+1,y),U=at(x,y-1),D=at(x,y+1),gx=(R-L)/2,gy=(D-U)/2,grad=Math.hypot(gx,gy),base=(L+R+U+D)/4;
+   count+=w;total+=l*w;bins[Math.round(l*255)]+=w;maxBins[Math.max(r,g,b)]+=w;shadow+=(l<.15?w:0);high+=(l>.85?w:0);rclip+=(r>=250?w:0);gclip+=(g>=250?w:0);bclip+=(b>=250?w:0);contrast+=Math.max(Math.abs(l-base),grad)*w;
+   if(w>.6){if(grad>.015)gradients.push(grad);if(x>0&&y>0&&x<W-1&&y<H-1&&grad<.035&&Math.abs(R-L)<.07&&Math.abs(D-U)<.07){flat++;residual.push(Math.abs(l-base));const rg=(r-g)/255,bg=(b-g)/255,rg0=[i-4,i+4,i-W*4,i+W*4].reduce((n,k)=>n+(data[k]-data[k+1])/255,0)/4,bg0=[i-4,i+4,i-W*4,i+W*4].reduce((n,k)=>n+(data[k+2]-data[k+1])/255,0)/4;chroma.push((Math.abs(rg-rg0)+Math.abs(bg-bg0))/2);}
+    if(x>3&&y>3&&x<W-4&&y<H-4&&grad>.025){edge++;const g3x=(at(x+3,y)-at(x-3,y))/6,g3y=(at(x,y+3)-at(x,y-3))/6,dot=gx*g3x+gy*g3y;if(dot>0&&dot>Math.hypot(g3x,g3y)*grad*.65){structured++;edgeRatios.push(grad/Math.max(.001,Math.hypot(g3x,g3y)));}}
+   }
+  }
+  const percentile=(q,h=bins)=>{let n=0;for(let j=0;j<256;j++){n+=h[j];if(n>=count*q)return j/255;}return 0;};
+  const p05=percentile(.05),p10=percentile(.1),p50=percentile(.5),p90=percentile(.9),p95=percentile(.95),p99=percentile(.99);let trimmed=0,trimWeight=0;for(let j=Math.ceil(p10*255);j<=Math.floor(p90*255);j++){trimmed+=j/255*bins[j];trimWeight+=bins[j];}
+  const lumaNoise=clamp(median(residual)*1.25),chromaNoise=clamp(median(chroma)*1.25),edgeStrength=clamp(median(gradients)*8),edgeConfidence=clamp(structured/Math.max(8,edge))*smooth(.0005,.02,edge/Math.max(1,count));
+  return{p05,p10,p50,p90,p95,p99,robustMean:trimWeight?trimmed/trimWeight:0,shadowCoverage:count?shadow/count:0,highlightCoverage:count?high/count:0,clipR:count?rclip/count:0,clipG:count?gclip/count:0,clipB:count?bclip/count:0,lumaNoise,chromaNoise,noiseConfidence:clamp(flat/Math.max(32,count*.2))*smooth(.001,.02,lumaNoise+chromaNoise),edgeStrength,edgeConfidence,sharpness:smooth(1.08,2.5,median(edgeRatios)),blackPoint:p05,localContrast:count?clamp(contrast/count*6):0,mean:count?total/count:0,channelP95:percentile(.95,maxBins)};
+ }
+ function vector(values,W,H,feather=.18){
+  if(!Paint?.contours)return null;const paths=Paint.contours({width:W,height:H,data:values},.5).filter(p=>p.length>=4&&Math.abs(p.reduce((n,a,i)=>{const b=p[(i+1)%p.length];return n+a[0]*b[1]-b[0]*a[1];},0))>.0001).slice(0,8),points=[];let x0=1,y0=1,x1=0,y1=0;
+  for(const path of paths){const budget=Math.max(12,Math.floor(900/paths.length)),loop=path.filter((_,i)=>i%Math.max(1,Math.ceil(path.length/budget))===0).map(p=>p.map(v=>+clamp(v).toFixed(6)));if(loop.length<3)continue;for(const p of loop){x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);}loop.push(loop[0].slice());if(points.length)points.push(loop[0].slice(),...loop.slice(1),points[0].slice());else points.push(...loop);}
+  if(points.length<4)return null;return{adjustRegion:'in',adjustRegionShape:'freehand',adjustRegionX:(x0+x1)/2,adjustRegionY:(y0+y1)/2,adjustRegionRX:Math.max(.001,(x1-x0)/2),adjustRegionRY:Math.max(.001,(y1-y0)/2),adjustRegionAngle:0,adjustRegionFeather:feather,adjustRegionStrokes:[{mode:'lasso',size:.004,points}]};
+ }
+ function faceBoxes(faces){
+  const out=[];for(const face of faces||[]){const pts=(Array.isArray(face)?face:[]).filter(p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y)&&p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1);if(pts.length<4)continue;const xs=pts.map(p=>p.x),ys=pts.map(p=>p.y),w=Math.max(...xs)-Math.min(...xs),h=Math.max(...ys)-Math.min(...ys);if(w<.006||h<.006)continue;const f={cx:(Math.max(...xs)+Math.min(...xs))/2,cy:(Math.max(...ys)+Math.min(...ys))/2,rx:w*.52,ry:h*.52};if(!out.some(q=>Math.hypot((q.cx-f.cx)/Math.max(q.rx,f.rx),(q.cy-f.cy)/Math.max(q.ry,f.ry))<.8))out.push(f);if(out.length===10)break;}return out;
+ }
+ function analyze(data,W,H,{maps=null,faces=[],base={}}={}){
+  const scene=metrics(data,W,H),fg=plane(maps,'foreground'),skin=plane(maps,'skin'),hair=plane(maps,'hair'),boxes=faceBoxes(faces),scale=Math.min(1,384/Math.max(W,H)),w=Math.max(2,Math.round(W*scale)),h=Math.max(2,Math.round(H*scale)),people=[],measurements=[];
+  let foregroundCount=0;for(let y=0;y<h;y++)for(let x=0;x<w;x++)foregroundCount+=fg?.at((x+.5)/w,(y+.5)/h)||0;
+  const hasPerson=!!fg&&foregroundCount>w*h*.002&&foregroundCount<w*h*.97,credibleFaces=hasPerson?boxes.filter(f=>(fg.at(f.cx,f.cy)+fg.at(f.cx,f.cy+f.ry*.4))/2>.45):[];
+  for(const [index,f]of credibleFaces.entries()){
+   const permission=new Float32Array(w*h),skinValues=new Float32Array(w*h),hairValues=new Float32Array(w*h);
+   const ownership=(u,v)=>{let best=Infinity,winner=-1;for(let j=0;j<credibleFaces.length;j++){const q=credibleFaces[j],d=((u-q.cx)/Math.max(.04,q.rx*2.2))**2+((v-q.cy)/Math.max(.12,q.ry*6))**2;if(d<best){best=d;winner=j;}}return winner===index?1:0;};
+   for(let y=0;y<h;y++)for(let x=0;x<w;x++){const u=(x+.5)/w,v=(y+.5)/h,j=y*w+x,p=fg.at(u,v)*ownership(u,v);permission[j]=p;skinValues[j]=p*(skin?.at(u,v)||0);hairValues[j]=p*(hair?.at(u,v)||0);}
+   const region=vector(permission,w,h);if(!region)continue;const m=metrics(data,W,H,(u,v)=>{const radius=((u-f.cx)/Math.max(.004,f.rx*.78))**2+((v-f.cy)/Math.max(.004,f.ry*.78))**2;return radius<1?fg.at(u,v)*Math.max(.7,skin?.at(u,v)||0):0;});
+   const confidence=clamp(.78+.17*fg.at(f.cx,f.cy)),signal=smooth(.008,.055,m.p10),noiseScore=smooth(.008,.045,m.lumaNoise+m.chromaNoise),target=clamp(m.p90*.72+scene.robustMean*.15,.26,scene.robustMean<.14?.32:.43),maxEV=(.35+2.05*confidence)*signal*(1-.65*noiseScore),ev=clamp(Math.log2(Math.max(.0005,linear(target))/Math.max(.0005,linear(m.p50))),0,maxEV),id='person-'+index;
+   const record={id,permission:region,ev,confidence,noise:clamp(m.lumaNoise+m.chromaNoise)},skinRegion=vector(skinValues,w,h,.32),hairRegion=vector(hairValues,w,h,.25);if(skinRegion)record.skinRegion=skinRegion;if(hairRegion)record.hairRegion=hairRegion;people.push(record);
+   measurements.push({id,focus:copy(f),mean:m.mean,p10:m.p10,p50:m.p50,p90:m.p90,p95:m.p95,channelP95:m.channelP95,noise:m.lumaNoise,chromaNoise:m.chromaNoise,confidence});
+  }
+  const faceMean=measurements.length?measurements.reduce((n,m)=>n+m.mean,0)/measurements.length:scene.mean,faceSpan=measurements.length?Math.max(...measurements.map(m=>m.p90-m.p10)):scene.p90-scene.p10,background=Number(base.backgroundBrightness)||scene.robustMean,sourceConfidence=people.length?measurements.reduce((n,m)=>n+m.confidence,0)/people.length:0;
+  const brightSource=scene.p99>.86&&scene.p95-scene.p50>.12,veil=smooth(.08,.24,scene.blackPoint)*(1-smooth(.10,.25,scene.localContrast))*(brightSource?.8:.25),noise=smooth(.008,.04,scene.lumaNoise+scene.chromaNoise),scores={backlight:smooth(.10,.34,background-faceMean)*sourceConfidence,severeShadow:(1-smooth(.06,.22,measurements.length?Math.min(...measurements.map(m=>m.p50)):scene.p50))*smooth(.3,.7,scene.p90),veil,flareStreak:0,lowLightNoise:(1-smooth(.15,.4,scene.p50))*noise,mixedLight:smooth(.2,.5,faceSpan)*sourceConfidence,trueBlur:(1-scene.sharpness)*(1-noise)*scene.edgeConfidence,clippingRisk:clamp(Math.max(scene.clipR,scene.clipG,scene.clipB)*12),recognitionConfidence:sourceConfidence};
+  const focus=measurements.map(m=>m.focus),cx=focus.length?focus.reduce((n,f)=>n+f.cx,0)/focus.length:.5,cy=focus.length?focus.reduce((n,f)=>n+f.cy+f.ry*.8,0)/focus.length:.4,rx=focus.length?clamp(Math.max(...focus.map(f=>Math.abs(f.cx-cx)+f.rx*3)),.06,.95):.65,ry=focus.length?clamp(Math.max(...focus.map(f=>Math.abs(f.cy-cy)+f.ry*4.5)),.10,.95):.75;
+  // Scene recovery is independent of the silhouette. A low-key bright-source scene stays restrained.
+  const sceneNeed=clamp(Math.log2(Math.max(.0005,linear(.27)) / Math.max(.0005,linear(scene.p50)))*.24,0,brightSource?.22:.65)*(1-noise*.7),sceneEV=(!people.length||background<.23&&faceMean<.23)?sceneNeed:0;
+  const descriptor={version:2,stage:'light',field:{cx,cy:clamp(cy),rx,ry,angle:0,softness:.7},people,sceneEV,flashEV:0,maxEV:2.4,mode:'natural',warmth:0,brightnessEV:.7*(1-noise*.65)*(1-scores.clippingRisk*.75)};
+  const warnings=[];if(!people.length)warnings.push('no-people');if(boxes.length&&!people.length||hasPerson&&!boxes.length)warnings.push('weak-mask');if(scene.p10<=8/255)warnings.push('lost-shadows');if(Math.max(scene.clipR,scene.clipG,scene.clipB)>.005)warnings.push('clipped-source');if(scores.trueBlur>.35)warnings.push('uncertain-blur');
+  const metricNames=['p05','p10','p50','p90','p95','p99','robustMean','shadowCoverage','highlightCoverage','clipR','clipG','clipB','lumaNoise','chromaNoise','noiseConfidence','edgeStrength','edgeConfidence','blackPoint','localContrast'];
+  return{version:2,metrics:Object.fromEntries(metricNames.map(k=>[k,scene[k]])),scores,descriptor:getEngine().validate(descriptor),measurements,warnings};
+ }
+ function component(id,title,role,descriptor,reason){
+  const d=getEngine().validate(descriptor),focus={cx:d.field.cx,cy:d.field.cy,rx:d.field.rx,ry:d.field.ry},p={rayRecovery:d,rayRecoveryAmount:1,rayRecoveryBrightness:0},sun={x:.5,y:.1},leak={x:.08,y:.08},targetIntent={role,adaptive:true,regionSource:d.people.length?'ai':'all'};
+  targetIntent.baseline={p:copy(p),focus:copy(focus),sun:copy(sun),leak:copy(leak)};return{id,title,role,enabled:true,p,focus,sun,leak,reason,targetIntent};
+ }
+ function generate(a,{style='recovery-auto-v2',seed=1}={}){
+  if(!isStyle(style)||a?.lightRecovery?.version!==2)throw Error('Cần phân tích cứu sáng v2 cho ảnh hiện tại.');const lr=a.lightRecovery,d=copy(lr.descriptor),mode=style==='recovery-flash-v2'?'hard':style==='recovery-sunset-v2'?'soft':'natural';d.mode=mode;
+  if(mode==='hard'){d.field.rx*=.88;d.field.ry*=.92;d.field.softness=.42;}if(mode==='soft'){d.field.rx=Math.min(1.5,d.field.rx*1.20);d.field.ry=Math.min(1.5,d.field.ry*1.12);d.field.softness=.88;d.warmth=clamp(Number(a.warmCast)||0,0,.15)*.4;}
+  if(style==='recovery-veil-v2'){for(const p of d.people)p.ev*=.45;d.sceneEV*=.35;}if(style==='recovery-detail-v2'){for(const p of d.people)p.ev*=.35;d.sceneEV*=.45;}
+  const need=Math.max(0,...d.people.map(p=>p.ev));d.flashEV=(mode==='hard'?.22:mode==='soft'?.12:0)*clamp(need)*(1-lr.scores.lowLightNoise*.75);d.sceneEV=Math.max(0,d.sceneEV);const components=[];
+  if(!a.empty&&(d.sceneEV>.00001||d.people.some(p=>p.ev>.00001)||d.flashEV>.00001))components.push(component('recovery-light',mode==='natural'?'Ánh sáng tự nhiên':mode==='hard'?'Flash máy ảnh':'Flash mềm','light',d,'Một trường sáng liên tục, quyền tác động từng người và ngân sách EV chung; giữ màu và vùng đen.'));
+  const keys=['mean','median','p10','p50','p95','p99','shadows','highlights','clippedHighlights','clippedShadows','skinCoverage','skinLuma','skinWarmth','subjectCoverage','subjectBrightness','backgroundBrightness','texture','colorfulness','warmCast','tintCast','dynamicRange','dominantHue','recognition','fingerprint'],analysis=Object.fromEntries(keys.filter(k=>a[k]!==undefined).map(k=>[k,a[k]]));analysis.lightRecovery=copy(lr);
+  return[{version:1,id:'ray-recovery-v2-'+a.fingerprint+'-'+style,style,seed:seed>>>0,title:styles.find(s=>s.id===style).name,basePreset:{id:'goc',name:'Giữ màu gốc'},analysis,components}];
+ }
+ function scale(plan,intensity=100,brightness=0){const out=copy(plan),amount=clamp(Number(intensity)/100),offset=clamp(Number(brightness)/100,-1,1);out.components=out.components.map(c=>({...c,enabled:c.enabled!==false&&amount>0,p:{...c.p,rayRecoveryAmount:clamp(Number(c.p.rayRecoveryAmount??1))*amount,rayRecoveryBrightness:clamp((Number(c.p.rayRecoveryBrightness)||0)+offset,-1,1)}}));return out;}
+ function adapt(recipe,a,{seed=recipe.seed}={}){
+  const next=generate(a,{style:recipe.style,seed})[0],fresh=new Map(next.components.map(c=>[c.id,c]));next.components=recipe.components.flatMap(old=>{const current=fresh.get(old.id);if(!current)return old.targetIntent?.adaptive===false?[copy(old)]:[];const out=copy(current);out.title=old.title;out.enabled=old.enabled!==false;const base=old.targetIntent?.baseline?.p;
+   for(const key of ['rayRecoveryAmount','rayRecoveryBrightness'])if(Number.isFinite(old.p?.[key])&&Number.isFinite(base?.[key]))out.p[key]=clamp(out.p[key]+old.p[key]-base[key],key==='rayRecoveryBrightness'?-1:0,1);
+   if(old.targetIntent?.adaptive===false)return[copy(old)];for(const [k,v]of Object.entries(old.p||{}))if(k.startsWith('adjustRegion'))out.p[k]=copy(v);return[out];});return next;
+ }
+ return{VERSION:2,styles:styles.map(s=>({...s})),isStyle,metrics,analyze,generate,scale,adapt};
+});

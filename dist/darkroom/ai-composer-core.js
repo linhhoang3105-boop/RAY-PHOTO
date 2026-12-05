@@ -1,5 +1,5 @@
 /* Offline image analysis and orchestration plans. All rendering remains in RAY's existing engines. */
-(function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./region-paint-core.js'):root.RayRegionPaint,typeof module==='object'&&module.exports?require('./ai-composer-regions.js'):root.RayAIComposerRegions);if(typeof module==='object'&&module.exports)module.exports=api;else root.RayAIComposerCore=api;})(typeof globalThis!=='undefined'?globalThis:this,(Paint,Regions)=>{
+(function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./region-paint-core.js'):root.RayRegionPaint,typeof module==='object'&&module.exports?require('./ai-composer-regions.js'):root.RayAIComposerRegions,()=>typeof module==='object'&&module.exports?require('./ai-light-recovery.js'):root.RayAILightRecovery);if(typeof module==='object'&&module.exports)module.exports=api;else root.RayAIComposerCore=api;})(typeof globalThis!=='undefined'?globalThis:this,(Paint,Regions,getRecovery)=>{
  'use strict';
  const clamp=(n,a=0,b=1)=>Math.max(a,Math.min(b,Number.isFinite(Number(n))?Number(n):a)),copy=v=>JSON.parse(JSON.stringify(v)),lum=(r,g,b)=>(r*.2126+g*.7152+b*.0722)/255;
  const styles=[
@@ -149,7 +149,7 @@
   return{toneLocalEnabled:true,toneLocalMode:'all',toneLocalShape:'ellipse',toneLocalOpacity:1,toneLocalShow:false,toneLocalEV:0,toneLocalColor:color,toneLocalColorAmount:+amount.toFixed(4)};
  }
  const rescueStyle=style=>style==='backlight'||style==='restore-detail'||style==='film-recovery';
- function analyze(data,W,H,{maps=null,faces=[],detail=null}={}){
+ function analyze(data,W,H,{maps=null,faces=[],detail=null,lightRecovery=false}={}){
   if(!Number.isInteger(W)||!Number.isInteger(H)||W<1||H<1||!data||data.length!==W*H*4)throw Error('Ảnh phân tích không hợp lệ.');
   const foreground=normalizedPlane(maps,'foreground'),skin=normalizedPlane(maps,'skin'),region=describeRegion(foreground,faces),histogram=new Array(256).fill(0),hue=new Array(12).fill(0),step=Math.max(1,Math.ceil(Math.sqrt(W*H/120000)));
   let count=0,sum=0,shadows=0,highlights=0,clippedHighlights=0,clippedShadows=0,skinWeight=0,skinL=0,skinWarm=0,subjectWeight=0,subjectL=0,bgWeight=0,bgL=0,chroma=0,warm=0,tint=0,texture=0,textureN=0,brightX=0,brightY=0,brightW=0,hash=2166136261;
@@ -166,7 +166,7 @@
   const percentile=q=>{if(!count)return 0;let cumulative=0;for(let i=0;i<256;i++){cumulative+=histogram[i];if(cumulative>=count*q)return i/255;}return 1;},mean=count?sum/count:0,p10=percentile(.1),p50=percentile(.5),p95=percentile(.95),p99=percentile(.99),dynamicRange=clamp(p95-p10),lightX=brightW?brightX/brightW:.5,lightY=brightW?brightY/brightW:.08,confidence=clamp(dynamicRange*1.2)*clamp(Math.hypot(lightX-.5,lightY-.5)*3);
   const result={version:1,width:W,height:H,fingerprint:((hash^W^Math.imul(H,31))>>>0).toString(16).padStart(8,'0'),histogram,mean,median:p50,p10,p50,p95,p99,shadows:count?shadows/count:0,highlights:count?highlights/count:0,clippedHighlights:count?clippedHighlights/count:0,clippedShadows:count?clippedShadows/count:0,colorfulness:count?chroma/count:0,warmCast:count?clamp(warm/count,-1,1):0,tintCast:count?clamp(tint/count,-1,1):0,skinCoverage:count?skinWeight/count:0,skinLuma:skinWeight?skinL/skinWeight:mean,skinWarmth:skinWeight?clamp(skinWarm/skinWeight,-1,1):0,texture:textureN?clamp(texture/textureN):0,dynamicRange,subjectCoverage:count?subjectWeight/count:0,subjectBrightness:subjectWeight?subjectL/subjectWeight:mean,backgroundBrightness:bgWeight?bgL/bgWeight:mean,recognition:region.source,region,light:{x:lightX,y:lightY,angle:Math.atan2(.5-lightY,.5-lightX)*180/Math.PI,confidence},dominantHue:hue.indexOf(Math.max(...hue))/12,empty:!count};
   const d=detail?.data&&Number.isInteger(detail.width)&&Number.isInteger(detail.height)&&detail.data.length===detail.width*detail.height*4?detail:{data,width:W,height:H};result.recovery=recoveryAnalysis(d.data,d.width,d.height,faces,skin,foreground,region,normalizedPlane(maps,'hair'),maps?.personGuided===true);if(maps?.personGuided===true)result.recovery.personGuided=true;
-  result.palette=Regions?.analyze(data,W,H,{foreground,skin,hair:normalizedPlane(maps,'hair'),faces:result.recovery.faces,region})||{version:1,sky:null,land:null};return result;
+  result.palette=Regions?.analyze(data,W,H,{foreground,skin,hair:normalizedPlane(maps,'hair'),faces:result.recovery.faces,region})||{version:1,sky:null,land:null};if(lightRecovery)result.lightRecovery=getRecovery().analyze(d.data,d.width,d.height,{maps,faces,base:result});return result;
  }
  const INTENTS={
   'film-recovery':{temp:.06,tint:-.06,contrast:.16,sat:.26,lift:.02,grain:.015,glow:0,depth:.06,mood:0},
@@ -659,6 +659,7 @@
  }
  function generate(analysis,{style='auto-beauty',seed=1,count=4,presets=[],keepNeutralComponents=false,directions=null}={}){
   if(!analysis||analysis.version!==1||!finite(analysis.mean))throw Error('Cần phân tích ảnh trước khi tự phối.');
+  if(getRecovery()?.isStyle(style))return getRecovery().generate(analysis,{style,seed});
   if(style==='film-recovery')return filmRecovery(analysis,{seed,count,presets,keepNeutralComponents});
   if(style==='signature')return signature(analysis,{seed,count,presets,keepNeutralComponents});
   if(!INTENTS[style])throw Error('Phong cách AI Composer không hợp lệ.');
@@ -754,8 +755,9 @@
   }
   return a.empty?plans.map(plan=>scale(plan,0)):plans;
  }
- function scale(plan,intensity=100){if(!plan||!Array.isArray(plan.components))throw Error('Công thức AI không hợp lệ.');const out=copy(plan),amount=clamp(Number(intensity)/100);out.components=out.components.map(c=>({...c,enabled:c.enabled!==false&&amount>0,p:scaledParams(c.p,amount)}));return out;}
+ function scale(plan,intensity=100,brightness=0){if(!plan||!Array.isArray(plan.components))throw Error('Công thức AI không hợp lệ.');if(getRecovery()?.isStyle(plan.style))return getRecovery().scale(plan,intensity,brightness);const out=copy(plan),amount=clamp(Number(intensity)/100);out.components=out.components.map(c=>({...c,enabled:c.enabled!==false&&amount>0,p:scaledParams(c.p,amount)}));return out;}
  function adapt(recipe,newAnalysis,{seed,presets=[]}={}){
+  if(getRecovery()?.isStyle(recipe?.style))return getRecovery().adapt(recipe,newAnalysis,{seed:seed??recipe.seed});
   if(!recipe||!Array.isArray(recipe.components)||!INTENTS[recipe.style])throw Error('Công thức AI không hợp lệ.');
   const catalog=Array.isArray(presets)?presets:[],preferred=catalog.find(r=>r.id===recipe.basePreset?.id),list=preferred?[preferred]:catalog,previous=recipe.analysis||{},regionComponent=recipe.components.find(c=>c.role==='subject'||c.role==='background'),baseRegion=regionComponent?.targetIntent?.baseline||regionComponent;
   const referenceRegion=copy(baseRegion?.p||newAnalysis.region.p);if(rescueStyle(recipe.style))for(const key of Object.keys(referenceRegion))if(!key.startsWith('adjustRegion')||key==='adjustRegionStack')delete referenceRegion[key];
@@ -798,5 +800,5 @@
   return {...generated,id:'ray-ai-'+newAnalysis.fingerprint+'-'+recipe.style+'-'+chosenSeed,seed:chosenSeed,title:recipe.title||generated.title,basePreset:copy(recipe.basePreset||generated.basePreset),components};
  }
 
- return {VERSION:1,styles,STYLES:styles,styleCuration:copy(styleCuration),getVisibleStyles,needsPersonRefinement,analyze,generate,scale,adapt,mixParameters,effectKeys:EFFECTS.slice(),parameterRanges:copy({...NUM,...OPTIONAL})};
+ return {VERSION:1,styles,STYLES:styles,styleCuration:copy(styleCuration),getVisibleStyles,getRecoveryStyles:()=>copy(getRecovery()?.styles||[]),isRecoveryStyle:id=>!!getRecovery()?.isStyle(id),needsPersonRefinement,analyze,generate,scale,adapt,mixParameters,effectKeys:EFFECTS.slice(),parameterRanges:copy({...NUM,...OPTIONAL})};
 });

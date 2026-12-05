@@ -1,0 +1,206 @@
+/* Versioned photographic light recovery. Masks grant coverage; they never define the lamp. */
+(function(root,factory){
+ const api=factory(typeof module==='object'&&module.exports?require('./adjust-scope-core.js'):root.RayAdjustScope);
+ if(typeof module==='object'&&module.exports)module.exports=api;else root.RayLightRecovery=api;
+})(typeof globalThis!=='undefined'?globalThis:this,Scope=>{
+ 'use strict';
+ const defaults={rayRecovery:null,rayRecoveryAmount:1,rayRecoveryBrightness:0};
+ const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+ const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
+ const fail=()=>{throw new Error('Thông số cứu sáng v2 không hợp lệ.');};
+ const plain=v=>{if(!v||typeof v!=='object'||Array.isArray(v))return false;const p=Object.getPrototypeOf(v);return p===null||Object.getPrototypeOf(p)===null&&typeof p.constructor==='function'&&p.constructor.name==='Object';};
+ function keys(v,list){if(!plain(v))fail();for(const [k,d]of Object.entries(Object.getOwnPropertyDescriptors(v)))if(!list.includes(k)||d.get||d.set)fail();}
+ function number(v,a,b){if(typeof v!=='number'||!Number.isFinite(v)||v<a||v>b)fail();return v;}
+ const coordinate=['adjustRegionX','adjustRegionY'],radius=['adjustRegionRX','adjustRegionRY'];
+ const scopeKeys=['adjustRegion','adjustRegionShape',...coordinate,...radius,'adjustRegionAngle','adjustRegionFeather','adjustRegionThickness','adjustRegionCurve','adjustRegionStrokes','adjustRegionStack'];
+ function scope(value,budget,stack=false){
+  keys(value,scopeKeys);if(!['in',...(stack?['out']:[])].includes(value.adjustRegion))fail();
+  const shape=value.adjustRegionShape||'ellipse';if(!['ellipse','rect','beam','curve','line','freehand'].includes(shape))fail();
+  const out={adjustRegion:value.adjustRegion,adjustRegionShape:shape};
+  for(const key of coordinate)if(value[key]!==undefined)out[key]=number(value[key],-4,5);
+  for(const key of radius)if(value[key]!==undefined)out[key]=number(value[key],.001,16);
+  for(const [key,a,b]of [['adjustRegionAngle',-180,180],['adjustRegionFeather',0,1],['adjustRegionThickness',.000001,8],['adjustRegionCurve',-1,1]])if(value[key]!==undefined)out[key]=number(value[key],a,b);
+  if(value.adjustRegionStrokes!==undefined){
+   if(!Array.isArray(value.adjustRegionStrokes)||value.adjustRegionStrokes.length>256)fail();
+   out.adjustRegionStrokes=Array.from(value.adjustRegionStrokes,stroke=>{
+    keys(stroke,['mode','size','points','open']);if(!['paint','erase','lasso'].includes(stroke.mode)||!Array.isArray(stroke.points)||!stroke.points.length||stroke.points.length>2048)fail();
+    budget.points+=stroke.points.length;if(budget.points>20000)fail();
+    const result={mode:stroke.mode,size:number(stroke.size,.000001,4),points:Array.from(stroke.points,p=>{if(!Array.isArray(p)||p.length!==2)fail();return[number(p[0],-16,17),number(p[1],-16,17)];})};
+    if(stroke.open!==undefined){if(typeof stroke.open!=='boolean'||stroke.mode!=='lasso')fail();result.open=stroke.open;}return result;
+   });
+  }
+  if(shape==='freehand'&&!out.adjustRegionStrokes?.length)fail();
+  if(value.adjustRegionStack!==undefined){if(stack||!Array.isArray(value.adjustRegionStack)||value.adjustRegionStack.length>16)fail();out.adjustRegionStack=Array.from(value.adjustRegionStack,s=>scope(s,budget,true));}
+  return out;
+ }
+ function validate(value){
+  keys(value,['version','stage','field','people','sceneEV','flashEV','maxEV','mode','warmth','brightnessEV']);
+  if(value.version!==2||value.stage!=='light'||!Array.isArray(value.people)||value.people.length>10)fail();
+  keys(value.field,['cx','cy','rx','ry','angle','softness']);
+  const f=value.field,field={cx:number(f.cx,0,1),cy:number(f.cy,0,1),rx:number(f.rx,.01,2),ry:number(f.ry,.01,2),angle:number(f.angle??0,-180,180),softness:number(f.softness??.75,0,1)},ids=new Set(),budget={points:0};
+  const people=Array.from(value.people,p=>{
+   keys(p,['id','permission','skinRegion','hairRegion','ev','confidence','noise']);
+   if(typeof p.id!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,63}$/.test(p.id)||ids.has(p.id))fail();ids.add(p.id);
+   const person={id:p.id,permission:scope(p.permission,budget),ev:number(p.ev,0,4),confidence:number(p.confidence,0,1),noise:number(p.noise,0,1)};
+   for(const key of ['skinRegion','hairRegion'])if(p[key]!==undefined)person[key]=scope(p[key],budget);
+   return person;
+  });
+  const mode=value.mode??'natural';if(!['natural','hard','soft'].includes(mode))fail();
+  return{version:2,stage:'light',field,people,sceneEV:number(value.sceneEV??0,-.7,.7),flashEV:number(value.flashEV??0,0,3),maxEV:number(value.maxEV??2,0,4),mode,warmth:number(value.warmth??0,-1,1),brightnessEV:number(value.brightnessEV??.7,0,.7)};
+ }
+ function field(f,u,v,aspect=1){
+  const ratio=Number.isFinite(aspect)&&aspect>0?aspect:1,a=(f.angle||0)*Math.PI/180,c=Math.cos(a),s=Math.sin(a),dx=(u-f.cx)*ratio,dy=v-f.cy;
+  const x=(dx*c+dy*s)/(f.rx*ratio),y=(-dx*s+dy*c)/f.ry,sigma=.35+.55*clamp(f.softness??.75);
+  return Math.exp(-.5*(x*x+y*y)/(sigma*sigma));
+ }
+ const LINEAR=new Float64Array(256);for(let i=0;i<256;i++){const s=i/255;LINEAR[i]=s<=.04045?s/12.92:((s+.055)/1.055)**2.4;}
+ const gamma=v=>v<=.0031308?v*12.92:1.055*Math.pow(v,1/2.4)-.055;
+ // A source-dependent shoulder has exact identity at EV=0 and preserves RGB ratios.
+ function exposureScale(peak,ev){
+  if(Math.abs(ev)<1e-12)return 1;
+  const gain=2**ev,cap=peak>=.999999?1:.985,knee=Math.max(.72,peak),raw=peak*gain;
+  let scale=gain;
+  if(ev>0&&raw>knee){const room=Math.max(0,cap-knee),shown=room>0?knee+room*(-Math.expm1(-(raw-knee)/room)):peak;scale=peak>0?Math.max(peak,shown)/peak:1;}
+  return scale;
+ }
+ function expose(rgb,ev){const scale=exposureScale(Math.max(...rgb),ev);return rgb.map(v=>clamp(v*scale));}
+ const active=p=>!!p?.rayRecovery&&p.rayRecovery.version===2&&Number(p.rayRecoveryAmount??1)>0;
+ let prepared=null;
+ function fingerprint(data){const input=data.byteOffset%4===0?new Uint32Array(data.buffer,data.byteOffset,data.length/4):data;let a=0x811c9dc5|0,b=0x9e3779b9|0;for(let i=0;i<input.length;i++){const v=input[i];a=Math.imul(a^v,16777619);b=Math.imul(((b<<5)|(b>>>27))^v,0x85ebca6b);}return(a>>>0).toString(36)+'.'+(b>>>0).toString(36);}
+ function sampling(params,W,H){
+  const scale=Math.min(1,512/Math.max(W,H)),w=Math.max(1,Math.round(W*scale)),h=Math.max(1,Math.round(H*scale)),raw=Scope.weight(params,w,h);
+  const at=(x,y)=>raw((x+.5)*w/W-.5,(y+.5)*h/H-.5);
+  if(raw.bounds){const b=raw.bounds;at.bounds={x0:Math.floor(b.x0*W/w)-1,y0:Math.floor(b.y0*H/h)-1,x1:Math.ceil((b.x1+1)*W/w),y1:Math.ceil((b.y1+1)*H/h)};}
+  return at;
+ }
+ // Semantic regions supply a measured material prototype, not a per-pixel EV stencil.
+ // The same observed color therefore has the same response across a missing skin/neck mask.
+ function prototype(data,W,H,person,mask){
+  if(!mask)return null;const step=Math.max(1,Math.ceil(Math.sqrt(W*H/4096)));let r=0,g=0,b=0,n=0;
+  for(let y=step>>1;y<H;y+=step)for(let x=step>>1;x<W;x+=step){const i=(y*W+x)*4,a=person(x,y)*mask(x,y)*data[i+3]/255;if(a<.6)continue;r+=data[i]*a;g+=data[i+1]*a;b+=data[i+2]*a;n+=a;}
+  const sum=r+g+b;if(n<3||sum/n<8)return null;return{r:r/sum,g:g/sum,b:b/sum,chroma:(Math.max(r,g,b)-Math.min(r,g,b))/(n*255)};
+ }
+ function imageGuide(data,W,H){
+  const scale=Math.min(1,512/Math.max(W,H)),width=Math.max(1,Math.round(W*scale)),height=Math.max(1,Math.round(H*scale)),rgb=new Float32Array(width*height*3),count=new Uint32Array(width*height),X=new Int32Array(W);
+  for(let x=0;x<W;x++)X[x]=Math.min(width-1,Math.floor(x*width/W));
+  for(let y=0;y<H;y++){const row=Math.min(height-1,Math.floor(y*height/H))*width;for(let x=0;x<W;x++){const i=(y*W+x)*4;if(!data[i+3])continue;const k=row+X[x],q=k*3;rgb[q]+=data[i]/255;rgb[q+1]+=data[i+1]/255;rgb[q+2]+=data[i+2]/255;count[k]++;}}
+  for(let k=0;k<count.length;k++)if(count[k])for(let c=0;c<3;c++)rgb[k*3+c]/=count[k];
+  return{width,height,rgb};
+ }
+ function guideColor(guide,x,y,average=false){
+  const {width:W,height:H,rgb}=guide,ix=clamp(Math.round(x),0,W-1),iy=clamp(Math.round(y),0,H-1),i=(iy*W+ix)*3;
+  if(!average)return[rgb[i],rgb[i+1],rgb[i+2]];
+  let r=rgb[i]*2,g=rgb[i+1]*2,b=rgb[i+2]*2,n=2;
+  for(const [xx,yy]of [[ix-1,iy],[ix+1,iy],[ix,iy-1],[ix,iy+1]])if(xx>=0&&xx<W&&yy>=0&&yy<H){const k=(yy*W+xx)*3;r+=rgb[k];g+=rgb[k+1];b+=rgb[k+2];n++;}
+  return[r/n,g/n,b/n];
+ }
+ function gridSampler(data,w,h,W,H,bounds){
+  const at=(x,y)=>{const u=clamp((x+.5)*w/W-.5,0,w-1),v=clamp((y+.5)*h/H-.5,0,h-1),x0=Math.floor(u),y0=Math.floor(v),x1=Math.min(w-1,x0+1),y1=Math.min(h-1,y0+1),fx=u-x0,fy=v-y0;return(data[y0*w+x0]*(1-fx)+data[y0*w+x1]*fx)*(1-fy)+(data[y1*w+x0]*(1-fx)+data[y1*w+x1]*fx)*fy;};
+  at.bounds=bounds;return at;
+ }
+ // Only the uncertain transition is guided. Foreground/background color evidence may
+ // move that transition inside its bounded band; it never changes the lamp or blurs RGB.
+ function refinePermission(at,guide,W,H,confidence){
+  if(confidence<.6)return at;
+  const w=guide.width,h=guide.height,raw=new Float32Array(w*h),sample=(x,y)=>raw[clamp(Math.round(y),0,h-1)*w+clamp(Math.round(x),0,w-1)],box=at.bounds||{x0:0,y0:0,x1:W-1,y1:H-1};
+  const left=Math.max(0,Math.floor(box.x0*w/W)-1),right=Math.min(w-1,Math.ceil((box.x1+1)*w/W)),top=Math.max(0,Math.floor(box.y0*h/H)-1),bottom=Math.min(h-1,Math.ceil((box.y1+1)*h/H));
+  for(let y=top;y<=bottom;y++)for(let x=left;x<=right;x++)raw[y*w+x]=clamp(at((x+.5)*W/w-.5,(y+.5)*H/h-.5));
+  const radius=clamp(Math.round(Math.min((box.x1-box.x0+1)*w/W,(box.y1-box.y0+1)*h/H)*.06),3,8),out=raw.slice();let changed=false;
+  for(let y=Math.max(0,top-radius);y<=Math.min(h-1,bottom+radius);y++)for(let x=Math.max(0,left-radius);x<=Math.min(w-1,right+radius);x++){
+   const gx=sample(x+radius,y)-sample(x-radius,y),gy=sample(x,y+radius)-sample(x,y-radius),length=Math.hypot(gx,gy);if(length<.04)continue;
+   const nx=gx/length,ny=gy/length;let reach=radius+2;
+   // Corners can require a longer normal ray to reach an uncontaminated core.
+   // Extend the evidence lookup, never the refinement band or the lamp.
+   while(reach<radius*3+3&&(sample(x+nx*reach,y+ny*reach)<.85||sample(x-nx*reach,y-ny*reach)>.15))reach++;
+   let fx=x+nx*reach,fy=y+ny*reach,bx=x-nx*reach,by=y-ny*reach;
+   if(sample(bx,by)>.15)continue;
+   let foreground=sample(fx,fy)>=.85?guideColor(guide,fx,fy,true):null,background=guideColor(guide,bx,by,true);
+   const distance=(a,b)=>(a[0]-b[0])**2+(a[1]-b[1])**2+(a[2]-b[2])**2;
+   if(!foreground||distance(foreground,background)<.025){
+    // At a contour corner its normal may reach a mask core that is still mixed
+    // with the photographed background. Look within a bounded inward cone.
+    const q=Math.SQRT1_2,directions=[[nx,ny],[(nx-ny)*q,(ny+nx)*q],[(nx+ny)*q,(ny-nx)*q]],fg=[],bg=[{color:background,x:bx,y:by}];
+    for(const [vx,vy]of directions)for(const r of [reach,reach*1.5]){
+     const ax=x+vx*r,ay=y+vy*r,ox=x-vx*r,oy=y-vy*r;
+     if(sample(ax,ay)>=.85)fg.push({color:guideColor(guide,ax,ay,true),x:ax,y:ay});
+     if(sample(ox,oy)<=.15)bg.push({color:guideColor(guide,ox,oy,true),x:ox,y:oy});
+    }
+    let best=foreground?distance(foreground,background):0;for(const f of fg)for(const b of bg){const separation=distance(f.color,b.color);if(separation>best){best=separation;foreground=f.color;background=b.color;fx=f.x;fy=f.y;bx=b.x;by=b.y;}}
+   }
+   if(!foreground)continue;
+   const pixel=guideColor(guide,x,y),dr=foreground[0]-background[0],dg=foreground[1]-background[1],db=foreground[2]-background[2],separation=dr*dr+dg*dg+db*db;
+   if(separation<.0012)continue;
+   const estimate=clamp(((pixel[0]-background[0])*dr+(pixel[1]-background[1])*dg+(pixel[2]-background[2])*db)/separation),residual=(pixel[0]-background[0]-estimate*dr)**2+(pixel[1]-background[1]-estimate*dg)**2+(pixel[2]-background[2]-estimate*db)**2;
+   let totalGradient=0,maxGradient=0,previous=guideColor(guide,bx,by);const steps=Math.max(1,Math.ceil(Math.hypot(fx-bx,fy-by)));
+   for(let k=1;k<=steps;k++){const t=k/steps,next=guideColor(guide,bx+(fx-bx)*t,by+(fy-by)*t),gradient=Math.hypot(next[0]-previous[0],next[1]-previous[1],next[2]-previous[2]);totalGradient+=gradient;maxGradient=Math.max(maxGradient,gradient);previous=next;}
+   // A clear match to an independently observed endpoint remains useful on a
+   // genuinely soft optical edge; a sharp-edge score alone would leave a rim.
+   const endpoint=(1-smooth(.01,.05,Math.min(estimate,1-estimate)))*smooth(.02,.08,separation),edge=Math.max(endpoint,smooth(.12,.32,maxGradient/Math.max(.0001,totalGradient)));
+   const trust=smooth(.0012,.025,separation)*(1-smooth(.003,.025,residual))*edge*smooth(.55,.85,confidence);
+   if(trust<.05)continue;const index=y*w+x,next=raw[index]+(estimate-raw[index])*trust;if(Math.abs(next-raw[index])>.0001){out[index]=next;changed=true;}
+  }
+  if(!changed)return at;
+  const margin=(radius+2)*W/w;return gridSampler(out,w,h,W,H,{x0:Math.max(0,Math.floor(box.x0-margin)),y0:Math.max(0,Math.floor(box.y0-margin)),x1:Math.min(W-1,Math.ceil(box.x1+margin)),y1:Math.min(H-1,Math.ceil(box.y1+margin))});
+ }
+ function prepare(plan,data,W,H){
+  const geometry=JSON.stringify(plan.people.map(p=>[p.permission,p.skinRegion,p.hairRegion,p.confidence])),key=W+':'+H+':'+geometry+':'+fingerprint(data);
+  if(prepared?.key===key)return prepared.people.map((saved,i)=>({...plan.people[i],...saved}));
+  const guide=plan.people.length?imageGuide(data,W,H):null,people=plan.people.map(p=>{
+   const at=refinePermission(sampling(p.permission,W,H),guide,W,H,p.confidence),skin=p.skinRegion?sampling(p.skinRegion,W,H):null,hair=p.hairRegion?sampling(p.hairRegion,W,H):null,skinColor=prototype(data,W,H,at,skin),hairColor=prototype(data,W,H,at,hair);
+   return{at,skinColor,hairColor};
+  });prepared={key,people};return people.map((saved,i)=>({...plan.people[i],...saved}));
+ }
+ function similarity(r,g,b,color){return color?Math.exp(-((r-color.r)**2+(g-color.g)**2+(b-color.b)**2)/.004):0;}
+ function materialResponse(person,r,g,b,luma,dark){
+  const sum=r+g+b,cr=sum?r/sum:1/3,cg=sum?g/sum:1/3,cb=sum?b/sum:1/3;
+  const skin=similarity(cr,cg,cb,person.skinColor)*smooth(.02,.09,person.skinColor?.chroma||0),different=!person.skinColor||!person.hairColor||Math.hypot(person.skinColor.r-person.hairColor.r,person.skinColor.g-person.hairColor.g,person.skinColor.b-person.hairColor.b)>.04;
+  const hair=different?similarity(cr,cg,cb,person.hairColor)*(1-smooth(.12,.32,luma)):0,chroma=(Math.max(r,g,b)-Math.min(r,g,b))/255;
+  const blackNeutral=(1-smooth(.12,.28,luma))*(1-smooth(.025,.10,chroma));
+  return clamp(dark+skin*(1-dark)*.65)*(1-hair*.70)*(1-.94*blackNeutral);
+ }
+ function debugMaps(debug,W,H){if(!debug)return null;for(const key of ['field','coverage','effectiveEV','budgetEV','material','protection'])debug[key]=new Float32Array(W*H);return debug;}
+ function apply(image,descriptor,{amount=1,brightness=0,area=null,debug=null}={}){
+  amount=clamp(Number(amount)||0);brightness=clamp(Number(brightness)||0,-1,1);
+  if(!descriptor||!amount)return image;
+  const plan=validate(descriptor),W=image?.width,H=image?.height,d=image?.data;
+  if(!Number.isInteger(W)||!Number.isInteger(H)||W<1||H<1||!d||d.length!==W*H*4)fail();
+  if(!Scope?.weight)throw new Error('Chưa tải công cụ vùng cứu sáng.');
+  const maps=debugMaps(debug,W,H),people=prepare(plan,d,W,H);
+  const brightnessShift=brightness*plan.brightnessEV,sceneEV=clamp((plan.sceneEV+(people.length?0:brightnessShift))*amount,-plan.maxEV,plan.maxEV);
+  if(!people.length&&!sceneEV&&!maps)return image;
+  const alpha=new Float64Array(people.length),exposure=new Float64Array(people.length),aspect=W/H;
+  const theta=plan.field.angle*Math.PI/180,cs=Math.cos(theta),sn=Math.sin(theta),sigma=.35+.55*plan.field.softness,fieldPower=-.5/(sigma*sigma),X=new Float64Array(W);
+  for(let x=0;x<W;x++)X[x]=(x+.5)/W-plan.field.cx;
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+   const n=y*W+x,i=n*4;if(!d[i+3])continue;
+   const allowed=area?clamp(Number(area(x,y))||0):1;if(allowed===0&&!maps)continue;
+   const R=LINEAR[d[i]],G=LINEAR[d[i+1]],B=LINEAR[d[i+2]],peak=Math.max(R,G,B),luma=(d[i]*.2126+d[i+1]*.7152+d[i+2]*.0722)/255;
+   const dx=X[x]*aspect,dy=(y+.5)/H-plan.field.cy,fx=(dx*cs+dy*sn)/(plan.field.rx*aspect),fy=(-dx*sn+dy*cs)/plan.field.ry;
+   const lamp=Math.exp((fx*fx+fy*fy)*fieldPower),signal=smooth(.004,.04,luma),darkMaterial=.08+.92*smooth(.025,.30,luma),sceneScale=sceneEV?exposureScale(peak,sceneEV):1,basePeak=peak*sceneScale;
+   if(maps)maps.field[n]=lamp;if(allowed===0)continue;
+   let total=0,matSum=0;
+   for(let j=0;j<people.length;j++){
+    const p=people[j],box=p.at.bounds,a=box&&(x<box.x0||x>box.x1||y<box.y0||y>box.y1)?0:clamp(p.at(x,y));alpha[j]=a;if(!a){exposure[j]=0;continue;}
+    const response=materialResponse(p,d[i],d[i+1],d[i+2],luma,darkMaterial),snr=1/(1+(p.noise/Math.max(.025,luma)*3)**2);
+    const energy=(p.ev+plan.flashEV+brightnessShift)*amount,ev=energy*lamp*response*signal*snr*p.confidence;
+    exposure[j]=clamp(ev,-plan.maxEV,Math.max(0,plan.maxEV-Math.max(0,sceneEV)));total+=a;matSum+=a*response;
+   }
+   const divisor=Math.max(1,total),coverage=total/divisor;let evSum=0,personScale=1;
+   for(let j=0;j<people.length;j++)if(alpha[j]){
+    const a=alpha[j]/divisor;evSum+=a*exposure[j];personScale+=a*(exposureScale(basePeak,exposure[j])-1);
+   }
+   const totalScale=sceneScale*personScale;let rr=R*totalScale,gg=G*totalScale,bb=B*totalScale;
+   if(plan.warmth&&coverage&&evSum>0){
+    // Restrain a requested lamp tint to the added light, keeping source luminance.
+    const ar=rr-R*sceneScale,ag=gg-G*sceneScale,ab=bb-B*sceneScale,t=plan.warmth*.055,cr=ar*(1+t),cg=ag,cb=ab*(1-t),before=ar*.2126+ag*.7152+ab*.0722,after=cr*.2126+cg*.7152+cb*.0722,k=after>0?before/after:1;
+    rr=R*sceneScale+cr*k;gg=G*sceneScale+cg*k;bb=B*sceneScale+cb*k;
+   }
+   if(plan.warmth&&Math.max(rr,gg,bb)>.985&&peak<.999999){let guard=1;if(rr>R)guard=Math.min(guard,Math.max(0,.985-R)/(rr-R));if(gg>G)guard=Math.min(guard,Math.max(0,.985-G)/(gg-G));if(bb>B)guard=Math.min(guard,Math.max(0,.985-B)/(bb-B));rr=R+(rr-R)*guard;gg=G+(gg-G)*guard;bb=B+(bb-B)*guard;}
+   rr=R+(rr-R)*allowed;gg=G+(gg-G)*allowed;bb=B+(bb-B)*allowed;
+   if(maps){const before=R*.2126+G*.7152+B*.0722,after=rr*.2126+gg*.7152+bb*.0722;maps.field[n]=lamp;maps.coverage[n]=coverage*allowed;maps.budgetEV[n]=(sceneEV+evSum)*allowed;maps.effectiveEV[n]=Math.log2((after+1e-8)/(before+1e-8));maps.material[n]=total?matSum/total:0;maps.protection[n]=signal;}
+   if(Math.abs(rr-R)>1e-12)d[i]=Math.round(clamp(gamma(clamp(rr)))*255);if(Math.abs(gg-G)>1e-12)d[i+1]=Math.round(clamp(gamma(clamp(gg)))*255);if(Math.abs(bb-B)>1e-12)d[i+2]=Math.round(clamp(gamma(clamp(bb)))*255);
+  }
+  return image;
+ }
+ return{VERSION:2,defaults,validate,field,expose,active,apply,clearCache(){prepared=null;}};
+});
