@@ -2,7 +2,9 @@
 
 Repo đích: https://github.com/linhhoang3105-boop/RAY-PHOTO
 
-**Bản hiện hành: v157.** AI Light Recovery v2 có trường sáng và phản hồi vật liệu độc lập với mask, xử lý giảm nhiễu/veil/chi tiết có giới hạn, tự kiểm tra proxy và thanh Cường độ/Độ sáng dùng lại nhận diện. Bảng công cụ cố định giữ nguyên diện tích ảnh trên cả bản đầy đủ và Gọn màu. Công thức cũ đi theo renderer cũ; không thay Color Engine hoặc Makeup Engine. Xem [kiểm chứng M3](qa/light-recovery-v2-m3-review.md), [kiểm chứng M4 và giới hạn thực tế](qa/light-recovery-v2-m4-validation.md), [bố cục ảnh cố định](qa/fixed-workspace-v156.md).
+**Bản hiện hành: v158.** Sửa mục tiêu đo sáng quá thấp, phân biệt sáu lựa chọn, mở trường đèn tới cổ/tay và dùng màu ánh sáng RAY cho sắc xanh/hồng; giữ báo cáo QC thật. Xem [kiểm chứng v158](qa/light-recovery-v158-metering.md).
+
+**Bản trước: v157.** AI Light Recovery v2 có trường sáng và phản hồi vật liệu độc lập với mask, xử lý giảm nhiễu/veil/chi tiết có giới hạn, tự kiểm tra proxy và thanh Cường độ/Độ sáng dùng lại nhận diện. Bảng công cụ cố định giữ nguyên diện tích ảnh trên cả bản đầy đủ và Gọn màu. Công thức cũ đi theo renderer cũ; không thay Color Engine hoặc Makeup Engine. Xem [kiểm chứng M3](qa/light-recovery-v2-m3-review.md), [kiểm chứng M4 và giới hạn thực tế](qa/light-recovery-v2-m4-validation.md), [bố cục ảnh cố định](qa/fixed-workspace-v156.md).
 
 **Bản trước: v151.** Chép ánh sáng bằng Tia sáng: `color-match-core.js` `beamParams` (đầu tia ở nguồn sáng, hướng về giữa cảnh, `toneLocalShape:'beam'`, `toneLocalFeather` 0,85, `toneLocalEV`/`toneLocalWarmth` theo ánh sáng, khung `F` theo cỡ ảnh đích), màu ánh sáng đo trên ô sáng nhất quanh nguồn; `color-match.js` kiểu Tia nắng / Quầng nắng, `appliedBeam` để gỡ tia cũ, ô ☀ mở `RayControls.openSection('Sáng/tối vùng')` với `toneLocalShow`. Xem [match-beam-v151.md](qa/match-beam-v151.md).
 

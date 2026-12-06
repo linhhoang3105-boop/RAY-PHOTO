@@ -33,7 +33,7 @@ test('a sufficiently exposed scene needs no neutral recovery layer and noise zer
 test('ambient low light receives a restrained scene lift even when faces are brighter than the dark background',()=>{
  const f=group({faceRGB:[85,78,65],bodyRGB:[95,100,93],backgroundRGB:[64,60,55]});f.options.faces=f.options.faces.slice(0,4);
  const a=Core.analyze(f.data,f.W,f.H,{...f.options,lightRecovery:true}),d=a.lightRecovery.descriptor;
- assert.ok(a.backgroundBrightness>.23);assert.ok(a.lightRecovery.measurements.every(m=>m.p50>.30));assert.equal(d.people.length,4,'missing faces are not fabricated');assert.ok(d.sceneEV>.15&&d.sceneEV<=.35);
+ assert.ok(a.backgroundBrightness>.23);assert.ok(a.lightRecovery.measurements.every(m=>m.p50>.30));assert.equal(d.people.length,4,'missing faces are not fabricated');assert.ok(d.sceneEV>.45&&d.sceneEV<=.7);
  const image={width:f.W,height:f.H,data:f.data.slice()},debug={};require('../dist/darkroom/light-recovery-core.js').apply(image,d,{debug});
  assert.equal(f.options.maps.foreground[0],0);assert.ok(Math.abs(debug.effectiveEV[0]-d.sceneEV)<.0001,'the ambient lift is independent of silhouette coverage');
  const oldField=JSON.stringify(d.field);Core.scale(Core.generate(a,{style:'recovery-auto-v2'})[0],50);assert.equal(JSON.stringify(d.field),oldField);
@@ -71,12 +71,45 @@ test('bright wave ridges outside the measured face are not evidence of flare ove
  const a=Core.analyze(data,W,H,{maps:{width:W,height:H,foreground,skin,hair},faces:[[{x:80/W,y:70/H},{x:110/W,y:70/H},{x:110/W,y:110/H},{x:80/W,y:110/H}]],lightRecovery:true});assert.equal(a.lightRecovery.measurements.length,1);assert.equal(a.lightRecovery.scores.flareStreak,0);assert.equal(Core.generate(a,{style:'recovery-auto-v2'})[0].components.some(c=>c.id==='recovery-veil'),false);
 });
 test('adapt keeps manual light controls and same-photo person exclusions without reviving removed passes',()=>{
- const f=group(),a=Core.analyze(f.data,f.W,f.H,{...f.options,lightRecovery:true}),p=Core.generate(a,{style:'recovery-auto-v2',seed:8})[0],old=JSON.parse(JSON.stringify(p)),light=old.components.find(c=>c.id==='recovery-light');light.p.rayRecovery.warmth=.3;light.p.rayRecovery.field.softness=.4;light.p.rayRecovery.people[0].confidence=0;light.enabled=false;
- const out=Core.adapt(old,a),next=out.components.find(c=>c.id==='recovery-light');assert.equal(next.enabled,false);assert.ok(Math.abs(next.p.rayRecovery.warmth-.3)<1e-10);assert.ok(Math.abs(next.p.rayRecovery.field.softness-.4)<1e-10);assert.equal(next.p.rayRecovery.people[0].confidence,0);
+ const f=group(),a=Core.analyze(f.data,f.W,f.H,{...f.options,lightRecovery:true}),p=Core.generate(a,{style:'recovery-auto-v2',seed:8})[0],old=JSON.parse(JSON.stringify(p)),light=old.components.find(c=>c.id==='recovery-light');light.p.rayRecovery.warmth=.3;light.p.rayRecovery.field.softness=.4;light.p.rayRecovery.people[0].confidence=0;light.p.rayRecovery.people[0].balance={color:'#ff5588',amount:.12};light.enabled=false;
+ const out=Core.adapt(old,a),next=out.components.find(c=>c.id==='recovery-light');assert.equal(next.enabled,false);assert.ok(Math.abs(next.p.rayRecovery.warmth-.3)<1e-10);assert.ok(Math.abs(next.p.rayRecovery.field.softness-.4)<1e-10);assert.equal(next.p.rayRecovery.people[0].confidence,0);assert.deepEqual(next.p.rayRecovery.people[0].balance,{color:'#ff5588',amount:.12});
  const deleted={...old,components:old.components.filter(c=>c.id!=='recovery-light')};assert.equal(Core.adapt(deleted,a).components.some(c=>c.id==='recovery-light'),false);
 });
 test('adapting a clean recipe adds newly needed denoise, but an explicitly removed denoise stays removed',()=>{
  const f=group(),clean=Core.analyze(f.data,f.W,f.H,{...f.options,lightRecovery:true}),p=Core.generate(clean,{style:'recovery-auto-v2',seed:3})[0];assert.equal(p.components.some(c=>c.id==='recovery-noise'),false);
  let n=23;for(let i=0;i<f.data.length;i+=4){n=(Math.imul(n,1664525)+1013904223)>>>0;const v=(n>>>16)%21-10;for(let k=0;k<3;k++)f.data[i+k]=Math.max(0,Math.min(255,f.data[i+k]+v));}const noisy=Core.analyze(f.data,f.W,f.H,{...f.options,lightRecovery:true}),adapted=Core.adapt(p,noisy);assert.ok(adapted.components.some(c=>c.id==='recovery-noise'));
  const removed={...adapted,components:adapted.components.filter(c=>c.id!=='recovery-noise')};assert.equal(Core.adapt(removed,noisy).components.some(c=>c.id==='recovery-noise'),false);
+});
+
+function renderRecoveryFixture(f,plan){
+ const Light=require('../dist/darkroom/light-recovery-core.js'),image={width:f.W,height:f.H,data:f.data.slice()};Light.setSource({fixture:plan.style});
+ for(const c of plan.components)if(c.enabled!==false)Light.apply(image,c.p.rayRecovery,{amount:c.p.rayRecoveryAmount,brightness:c.p.rayRecoveryBrightness});
+ return image;
+}
+function faceResponse(f,a,image){
+ const lin=v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4},Y=(d,i)=>.2126*lin(d[i])+.7152*lin(d[i+1])+.0722*lin(d[i+2]);
+ return a.lightRecovery.measurements.map(m=>{const q=m.focus;let old=0,next=0;for(let y=0;y<f.H;y++)for(let x=0;x<f.W;x++)if(((x/f.W-q.cx)/(q.rx*.7))**2+((y/f.H-q.cy)/(q.ry*.7))**2<=1){const i=(y*f.W+x)*4;old+=Y(f.data,i);next+=Y(image.data,i);}return Math.log2((next+1e-8)/(old+1e-8));});
+}
+test('all six recovery choices make a visible bounded change to a faded underexposed group, with distinct priorities',()=>{
+ const f=group({count:3,faceRGB:[75,67,61],bodyRGB:[64,70,67],backgroundRGB:[82,78,74]});
+ // A real scan frame is bright, while faces and the photographed scene remain dim.
+ for(let y=0;y<f.H;y++)for(let x=0;x<f.W;x++)if(x<2||y<2||x>=f.W-2||y>=f.H-2)f.data.set([250,250,250,255],(y*f.W+x)*4);
+ const a=Core.analyze(f.data,f.W,f.H,{...f.options,lightRecovery:true}),hashes=new Set();assert.ok(a.lightRecovery.metrics.p99>.9);
+ for(const {id:style}of Core.getRecoveryStyles()){
+  const plan=Core.generate(a,{style,seed:19})[0],image=renderRecoveryFixture(f,plan),response=faceResponse(f,a,image);let absolute=0,clips=0;
+  for(let i=0;i<f.data.length;i+=4){for(let c=0;c<3;c++)absolute+=Math.abs(image.data[i+c]-f.data[i+c]);if(Math.max(...f.data.slice(i,i+3))<255&&Math.max(...image.data.slice(i,i+3))>=255)clips++;}
+  assert.ok(response.every(ev=>ev>.60&&ev<2.2),style+' must visibly lift the measured faces instead of following their dim P90');assert.ok(absolute/(f.W*f.H*3)>12,style+' must do more than a sub-byte pass');assert.equal(clips,0);
+  hashes.add(require('node:crypto').createHash('sha256').update(image.data).digest('hex'));assert.deepEqual(renderRecoveryFixture(f,Core.scale(plan,0)).data,f.data,'zero intensity retains the exact original');
+ }
+ assert.equal(hashes.size,6,'the backlight and auto choices must not be duplicate render plans');
+});
+test('failed face recognition still meters a dark scene with usable headroom instead of reducing recovery to near zero',()=>{
+ const f=group({count:3,faceRGB:[75,67,61],bodyRGB:[64,70,67],backgroundRGB:[82,78,74],withFaces:false}),a=Core.analyze(f.data,f.W,f.H,{lightRecovery:true});
+ assert.equal(a.lightRecovery.measurements.length,0);assert.equal(a.lightRecovery.descriptor.people.length,0);assert.ok(a.lightRecovery.descriptor.sceneEV>.45&&a.lightRecovery.descriptor.sceneEV<=.7);
+ const p=Core.generate(a,{style:'recovery-auto-v2'})[0],image=renderRecoveryFixture(f,p);let absolute=0;for(let i=0;i<f.data.length;i+=4)for(let c=0;c<3;c++)absolute+=Math.abs(image.data[i+c]-f.data[i+c]);assert.ok(absolute/(f.W*f.H*3)>12);
+});
+test('shared metering preserves relative face values instead of assigning each dim face the same output target',()=>{
+ const f=group({count:3,faceRGB:[75,67,61],bodyRGB:[64,70,67],backgroundRGB:[82,78,74]});
+ for(let y=41;y<68;y++)for(let x=0;x<f.W;x++)if(f.options.maps.skin[y*f.W+x]){const person=Math.floor(x/(f.W/3)),shift=[-6,0,6][person],i=(y*f.W+x)*4;for(let c=0;c<3;c++)f.data[i+c]+=shift;}
+ const a=Core.analyze(f.data,f.W,f.H,{...f.options,lightRecovery:true}),ev=a.lightRecovery.descriptor.people.map(p=>p.ev);assert.ok(Math.max(...ev)-Math.min(...ev)<1e-8,'common illumination preserves observed complexion differences');
 });

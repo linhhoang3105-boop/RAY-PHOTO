@@ -1,6 +1,6 @@
 /* Opt-in Composer v2 decisions. Histograms use normalized sRGB; exposure uses linear RGB.
    Only bounded measurements, native vector permissions and lamp geometry leave analysis. */
-(function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./region-paint-core.js'):root.RayRegionPaint,()=>typeof module==='object'&&module.exports?require('./light-recovery-core.js'):root.RayLightRecovery);if(typeof module==='object'&&module.exports)module.exports=api;else root.RayAILightRecovery=api;})(typeof globalThis!=='undefined'?globalThis:this,(Paint,getEngine)=>{
+(function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./region-paint-core.js'):root.RayRegionPaint,()=>typeof module==='object'&&module.exports?require('./light-recovery-core.js'):root.RayLightRecovery,()=>typeof module==='object'&&module.exports?require('./ai-composer-core.js'):root.RayAIComposerCore);if(typeof module==='object'&&module.exports)module.exports=api;else root.RayAILightRecovery=api;})(typeof globalThis!=='undefined'?globalThis:this,(Paint,getEngine,getNativeCore)=>{
  'use strict';
  const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,Number.isFinite(v)?v:a)),copy=v=>JSON.parse(JSON.stringify(v)),linear=v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4,lum=(r,g,b)=>(.2126*r+.7152*g+.0722*b)/255;
  const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
@@ -19,11 +19,11 @@
   return{at(u,v){return clamp(data[Math.min(H-1,Math.max(0,Math.floor(v*H)))*W+Math.min(W-1,Math.max(0,Math.floor(u*W)))]/divisor);}};
  }
  function metrics(data,W,H,weight=()=>1){
-  const bins=new Float64Array(256),maxBins=new Float64Array(256),residual=[],chroma=[],gradients=[],edgeRatios=[];let count=0,total=0,shadow=0,high=0,rclip=0,gclip=0,bclip=0,flat=0,edge=0,structured=0,contrast=0;
+  const bins=new Float64Array(256),maxBins=new Float64Array(256),residual=[],chroma=[],gradients=[],edgeRatios=[];let count=0,total=0,shadow=0,high=0,rclip=0,gclip=0,bclip=0,flat=0,edge=0,structured=0,contrast=0,warm=0,tint=0;
   const at=(x,y)=>{const i=(Math.max(0,Math.min(H-1,y))*W+Math.max(0,Math.min(W-1,x)))*4;return lum(data[i],data[i+1],data[i+2]);},step=Math.max(1,Math.ceil(Math.sqrt(W*H/180000)));
   for(let y=0;y<H;y+=step)for(let x=0;x<W;x+=step){const i=(y*W+x)*4,w=clamp(weight((x+.5)/W,(y+.5)/H))*data[i+3]/255;if(w<.02)continue;
    const r=data[i],g=data[i+1],b=data[i+2],l=lum(r,g,b),L=at(x-1,y),R=at(x+1,y),U=at(x,y-1),D=at(x,y+1),gx=(R-L)/2,gy=(D-U)/2,grad=Math.hypot(gx,gy),base=(L+R+U+D)/4;
-   count+=w;total+=l*w;bins[Math.round(l*255)]+=w;maxBins[Math.max(r,g,b)]+=w;shadow+=(l<.15?w:0);high+=(l>.85?w:0);rclip+=(r>=250?w:0);gclip+=(g>=250?w:0);bclip+=(b>=250?w:0);contrast+=Math.max(Math.abs(l-base),grad)*w;
+   count+=w;total+=l*w;warm+=(r-b)/255*w;tint+=((r+b)/2-g)/255*w;bins[Math.round(l*255)]+=w;maxBins[Math.max(r,g,b)]+=w;shadow+=(l<.15?w:0);high+=(l>.85?w:0);rclip+=(r>=250?w:0);gclip+=(g>=250?w:0);bclip+=(b>=250?w:0);contrast+=Math.max(Math.abs(l-base),grad)*w;
    if(w>.6){if(grad>.015)gradients.push(grad);if(x>0&&y>0&&x<W-1&&y<H-1&&grad<.035&&Math.abs(R-L)<.07&&Math.abs(D-U)<.07){flat++;residual.push(Math.abs(l-base));const rg=(r-g)/255,bg=(b-g)/255,rg0=[i-4,i+4,i-W*4,i+W*4].reduce((n,k)=>n+(data[k]-data[k+1])/255,0)/4,bg0=[i-4,i+4,i-W*4,i+W*4].reduce((n,k)=>n+(data[k+2]-data[k+1])/255,0)/4;chroma.push((Math.abs(rg-rg0)+Math.abs(bg-bg0))/2);}
     if(x>3&&y>3&&x<W-4&&y<H-4&&grad>.025){edge++;const g3x=(at(x+3,y)-at(x-3,y))/6,g3y=(at(x,y+3)-at(x,y-3))/6,dot=gx*g3x+gy*g3y;if(dot>0&&dot>Math.hypot(g3x,g3y)*grad*.65){structured++;edgeRatios.push(grad/Math.max(.001,Math.hypot(g3x,g3y)));}}
    }
@@ -31,7 +31,7 @@
   const percentile=(q,h=bins)=>{let n=0;for(let j=0;j<256;j++){n+=h[j];if(n>=count*q)return j/255;}return 0;};
   const p05=percentile(.05),p10=percentile(.1),p50=percentile(.5),p90=percentile(.9),p95=percentile(.95),p99=percentile(.99);let trimmed=0,trimWeight=0;for(let j=Math.ceil(p10*255);j<=Math.floor(p90*255);j++){trimmed+=j/255*bins[j];trimWeight+=bins[j];}
   const lumaNoise=clamp(median(residual)*1.25),chromaNoise=clamp(median(chroma)*1.25),edgeStrength=clamp(median(gradients)*8),edgeConfidence=clamp(structured/Math.max(8,edge))*smooth(.0005,.02,edge/Math.max(1,count));
-  return{p05,p10,p50,p90,p95,p99,robustMean:trimWeight?trimmed/trimWeight:0,shadowCoverage:count?shadow/count:0,highlightCoverage:count?high/count:0,clipR:count?rclip/count:0,clipG:count?gclip/count:0,clipB:count?bclip/count:0,lumaNoise,chromaNoise,noiseConfidence:clamp(flat/Math.max(32,count*.2))*smooth(.001,.02,lumaNoise+chromaNoise),edgeStrength,edgeConfidence,sharpness:smooth(1.08,2.5,median(edgeRatios)),blackPoint:p05,localContrast:count?clamp(contrast/count*6):0,mean:count?total/count:0,channelP95:percentile(.95,maxBins)};
+  return{p05,p10,p50,p90,p95,p99,robustMean:trimWeight?trimmed/trimWeight:0,shadowCoverage:count?shadow/count:0,highlightCoverage:count?high/count:0,clipR:count?rclip/count:0,clipG:count?gclip/count:0,clipB:count?bclip/count:0,lumaNoise,chromaNoise,noiseConfidence:clamp(flat/Math.max(32,count*.2))*smooth(.001,.02,lumaNoise+chromaNoise),edgeStrength,edgeConfidence,sharpness:smooth(1.08,2.5,median(edgeRatios)),blackPoint:p05,localContrast:count?clamp(contrast/count*6):0,mean:count?total/count:0,warmCast:count?clamp(warm/count,-1,1):0,tintCast:count?clamp(tint/count,-1,1):0,channelP95:percentile(.95,maxBins)};
  }
  function vector(values,W,H,feather=.18){
   if(!Paint?.contours)return null;const paths=Paint.contours({width:W,height:H,data:values},.5).filter(p=>p.length>=4&&Math.abs(p.reduce((n,a,i)=>{const b=p[(i+1)%p.length];return n+a[0]*b[1]-b[0]*a[1];},0))>.0001).slice(0,8),points=[];let x0=1,y0=1,x1=0,y1=0;
@@ -63,7 +63,7 @@
    const region=vector(permission,w,h);if(!region)continue;const m=metrics(data,W,H,(u,v)=>{const radius=((u-f.cx)/Math.max(.004,f.rx*.78))**2+((v-f.cy)/Math.max(.004,f.ry*.78))**2;return radius<1?fg.at(u,v)*Math.max(.7,skin?.at(u,v)||0):0;});
    const confidence=clamp(.78+.17*fg.at(f.cx,f.cy)),signal=smooth(.008,.055,m.p10),noiseScore=smooth(.008,.045,m.lumaNoise+m.chromaNoise),target=clamp(m.p90*.72+scene.robustMean*.15,.26,scene.robustMean<.14?.32:.43),maxEV=(.35+2.05*confidence)*signal*(1-.65*noiseScore),ev=clamp(Math.log2(Math.max(.0005,linear(target))/Math.max(.0005,linear(m.p50))),0,maxEV),id='person-'+index;
    const record={id,permission:region,ev,confidence,noise:clamp(m.lumaNoise+m.chromaNoise)},skinRegion=vector(skinValues,w,h,.32),hairRegion=vector(hairValues,w,h,.25);if(skinRegion)record.skinRegion=skinRegion;if(hairRegion)record.hairRegion=hairRegion;people.push(record);
-   measurements.push({id,focus:copy(f),mean:m.mean,p10:m.p10,p50:m.p50,p90:m.p90,p95:m.p95,channelP95:m.channelP95,noise:m.lumaNoise,chromaNoise:m.chromaNoise,confidence});
+   measurements.push({id,focus:copy(f),mean:m.mean,p10:m.p10,p50:m.p50,p90:m.p90,p95:m.p95,channelP95:m.channelP95,noise:m.lumaNoise,chromaNoise:m.chromaNoise,confidence,warmCast:m.warmCast,tintCast:m.tintCast});
   }
   let groupBounds=null;
   if(!people.length&&hasPerson&&foregroundCount>w*h*.04&&semanticSupport>w*h*.001){
@@ -78,16 +78,28 @@
   }
   const faceMean=measurements.length?measurements.reduce((n,m)=>n+m.mean,0)/measurements.length:Number(base.subjectBrightness)||scene.mean,faceSpan=measurements.length?Math.max(...measurements.map(m=>m.p90-m.p10)):scene.p90-scene.p10,background=Number(base.backgroundBrightness)||scene.robustMean,sourceConfidence=measurements.length?measurements.reduce((n,m)=>n+m.confidence,0)/measurements.length:people[0]?.confidence||0;
   const brightSource=scene.p99>.86&&scene.p95-scene.p50>.12,veil=smooth(.08,.24,scene.blackPoint)*(1-smooth(.10,.25,scene.localContrast))*(brightSource?.8:.25),noise=smooth(.008,.04,scene.lumaNoise+scene.chromaNoise),scores={backlight:smooth(.10,.34,background-faceMean)*sourceConfidence,severeShadow:(1-smooth(.06,.22,measurements.length?Math.min(...measurements.map(m=>m.p50)):scene.p50))*smooth(.3,.7,scene.p90),veil,flareStreak:flareEvidence(data,W,H,scene,fg,measurements),lowLightNoise:(1-smooth(.15,.4,scene.p50))*noise,mixedLight:smooth(.2,.5,faceSpan)*sourceConfidence,trueBlur:(1-scene.sharpness)*(1-noise)*scene.edgeConfidence,clippingRisk:clamp(Math.max(scene.clipR,scene.clipG,scene.clipB)*12),recognitionConfidence:sourceConfidence};
-  const focus=measurements.map(m=>m.focus),cx=focus.length?focus.reduce((n,f)=>n+f.cx,0)/focus.length:groupBounds?(groupBounds.x0+groupBounds.x1)/2:.5,cy=focus.length?focus.reduce((n,f)=>n+f.cy+f.ry*.8,0)/focus.length:groupBounds?groupBounds.y0+(groupBounds.y1-groupBounds.y0)*.32:.4,rx=focus.length?clamp(Math.max(...focus.map(f=>Math.abs(f.cx-cx)+f.rx*3)),.06,.95):groupBounds?clamp((groupBounds.x1-groupBounds.x0)*.7,.10,.95):.65,ry=focus.length?clamp(Math.max(...focus.map(f=>Math.abs(f.cy-cy)+f.ry*4.5)),.10,.95):groupBounds?clamp((groupBounds.y1-groupBounds.y0)*.72,.12,.95):.75;
+  const focus=measurements.map(m=>m.focus),cx=focus.length?focus.reduce((n,f)=>n+f.cx,0)/focus.length:groupBounds?(groupBounds.x0+groupBounds.x1)/2:.5,cy=focus.length?focus.reduce((n,f)=>n+f.cy+f.ry*.8,0)/focus.length:groupBounds?groupBounds.y0+(groupBounds.y1-groupBounds.y0)*.32:.4,rx=focus.length?clamp(Math.max(...focus.map(f=>Math.abs(f.cx-cx)+f.rx*3)),.28,.95):groupBounds?clamp((groupBounds.x1-groupBounds.x0)*.7,.10,.95):.65,ry=focus.length?clamp(Math.max(...focus.map(f=>Math.abs(f.cy-cy)+f.ry*4.5)),.48,.95):groupBounds?clamp((groupBounds.y1-groupBounds.y0)*.72,.12,.95):.75;
   // Scene recovery is independent of the silhouette. A low-key bright-source scene stays restrained.
   const sceneNeed=clamp(Math.log2(Math.max(.0005,linear(.27)) / Math.max(.0005,linear(scene.p50)))*.24,0,brightSource?.22:.65)*(1-noise*.7);
   // Ambient underexposure can leave faces a little brighter than the background.
   // A restrained scene lift then reaches missing detections without inventing a
   // person mask. Bright backgrounds and backlight keep their existing treatment.
-  const ambientGate=(1-smooth(.52,.60,scene.p90))*(1-smooth(.27,.30,scene.p50))*(1-smooth(.29,.32,scene.robustMean))*(1-smooth(.10,.35,scores.backlight));
-  const ambientEV=people.length?clamp(Math.log2(Math.max(.0005,linear(.30))/Math.max(.0005,linear(scene.p50)))*.55,0,.35)*ambientGate*(1-noise*.45):0;
+  const ambientGate=(1-smooth(.58,.76,scene.p90))*(1-smooth(.32,.44,scene.p50))*(1-smooth(.35,.45,scene.robustMean))*(1-smooth(.10,.35,scores.backlight));
+  // Meter the scene's actual exposure deficit, including when recognition fails.
+  // P90 rejects broad bright backgrounds; an isolated white scan border does
+  // not suppress recovery. A common EV preserves relative material/skin values.
+  const ambientEV=clamp(Math.log2(Math.max(.0005,linear(.38))/Math.max(.0005,linear(scene.p50)))*.85,0,.7)*ambientGate*(1-noise*.30);
   const sceneEV=Math.max((!people.length||background<.23&&faceMean<.23)?sceneNeed:0,ambientEV);
-  const descriptor={version:2,stage:'light',field:{cx,cy:clamp(cy),rx,ry,angle:0,softness:.7},people,sceneEV,flashEV:0,maxEV:2.4,mode:'natural',warmth:0,brightnessEV:.7*(1-noise*.65)*(1-scores.clippingRisk*.75)};
+  const groupMiddle=median(measurements.map(m=>m.p50)),subjectEvidence=Math.max(ambientGate,scores.backlight,(1-smooth(.16,.28,groupMiddle))*sourceConfidence);
+  const commonNeed=measurements.length?clamp(Math.log2(Math.max(.0005,linear(.43))/Math.max(.0005,linear(groupMiddle))),0,4)*subjectEvidence:0;
+  for(const p of people){const m=measurements.find(m=>m.id===p.id);if(!m)continue;
+   const signal=smooth(.008,.055,m.p10),noiseScore=smooth(.008,.045,m.noise+m.chromaNoise),ceiling=(.35+3.65*p.confidence)*signal*(1-.65*noiseScore);
+   // The old per-face P90 target alone follows an underexposed face downward.
+   // Add the same bounded illumination deficit to the group, after scene lift;
+   // never normalize different complexions to one per-face output value.
+   p.ev=Math.max(p.ev,clamp(Math.max(0,commonNeed-sceneEV),0,ceiling));
+  }
+  const descriptor={version:2,stage:'light',field:{cx,cy:clamp(cy),rx,ry,angle:0,softness:.7},people,sceneEV,flashEV:0,maxEV:4,mode:'natural',warmth:0,brightnessEV:.7*(1-noise*.65)*(1-scores.clippingRisk*.75)};
   const warnings=[];if(!measurements.length)warnings.push('no-people');if(boxes.length&&!measurements.length||hasPerson&&!boxes.length||faces.length>10)warnings.push('weak-mask');if(scene.p10<=8/255)warnings.push('lost-shadows');if(Math.max(scene.clipR,scene.clipG,scene.clipB)>.005)warnings.push('clipped-source');if(scores.trueBlur>.35)warnings.push('uncertain-blur');
   const metricNames=['p05','p10','p50','p90','p95','p99','robustMean','shadowCoverage','highlightCoverage','clipR','clipG','clipB','lumaNoise','chromaNoise','noiseConfidence','edgeStrength','edgeConfidence','blackPoint','localContrast'];
   return{version:2,metrics:Object.fromEntries(metricNames.map(k=>[k,scene[k]])),scores,descriptor:getEngine().validate(descriptor),measurements,warnings};
@@ -100,13 +112,20 @@
   if(!isStyle(style)||a?.lightRecovery?.version!==2)throw Error('Cần phân tích cứu sáng v2 cho ảnh hiện tại.');const lr=a.lightRecovery,d=copy(lr.descriptor),mode=style==='recovery-flash-v2'?'hard':style==='recovery-sunset-v2'?'soft':'natural';d.mode=mode;
   d.guidanceKey='recovery-'+a.fingerprint+'-'+style+'-'+(seed>>>0);
   if(mode==='hard'){d.field.rx*=.88;d.field.ry*=.92;d.field.softness=.42;}if(mode==='soft'){d.field.rx=Math.min(1.5,d.field.rx*1.20);d.field.ry=Math.min(1.5,d.field.ry*1.12);d.field.softness=.88;d.warmth=clamp(Number(a.warmCast)||0,0,.15)*.4;}
-  if(style==='recovery-veil-v2'){for(const p of d.people)p.ev*=.45;d.sceneEV*=.35;}if(style==='recovery-detail-v2'){for(const p of d.people)p.ev*=.35;d.sceneEV*=.45;}
-  const need=Math.max(0,...d.people.map(p=>p.ev));d.flashEV=(mode==='hard'?.22:mode==='soft'?.12:0)*clamp(need)*(1-lr.scores.lowLightNoise*.75);d.sceneEV=Math.max(0,d.sceneEV);const components=[],m=lr.metrics,s=lr.scores,noiseEvidence=smooth(.004,.024,m.lumaNoise+m.chromaNoise)*m.noiseConfidence,veilEvidence=Math.max(s.veil,s.flareStreak*.75),detailWanted=style==='recovery-detail-v2'||style==='recovery-auto-v2'||style==='recovery-backlight-v2';
+  if(style==='recovery-backlight-v2'){for(const p of d.people)if(p.ev>.00001)p.ev=Math.min(d.maxEV,p.ev*1.25+.08);d.sceneEV*=.85;}
+  if(style==='recovery-veil-v2'){for(const p of d.people)p.ev*=.90;d.sceneEV*=.95;}if(style==='recovery-detail-v2'){for(const p of d.people)p.ev*=.85;d.sceneEV*=.95;}
+  const need=Math.max(0,...d.people.map(p=>p.ev)),lampNeeded=need>.00001;d.flashEV=(lampNeeded?(mode==='hard'?.50+.45*clamp(need,0,4):mode==='soft'?.28+.28*clamp(need,0,4):.80*Math.max(0,need-1.2)):0)*(1-lr.scores.lowLightNoise*.55);d.sceneEV=Math.max(0,d.sceneEV);const components=[],m=lr.metrics,s=lr.scores,noiseEvidence=smooth(.004,.024,m.lumaNoise+m.chromaNoise)*m.noiseConfidence,veilEvidence=Math.max(s.veil,s.flareStreak*.75),detailWanted=style==='recovery-detail-v2'||style==='recovery-auto-v2'||style==='recovery-backlight-v2';
+  const native=getNativeCore?.();
+  for(const p of d.people){const face=lr.measurements.find(m=>m.id===p.id),energy=p.ev+d.sceneEV+d.flashEV;
+   if(!p.skinRegion||!face||face.confidence<.75||!Number.isFinite(face.warmCast)||!Number.isFinite(face.tintCast)||typeof native?.skinBalance!=='function')continue;
+   const correction=native.skinBalance(face,energy,.45);
+   if(correction?.toneLocalColorAmount>.03)p.balance={color:correction.toneLocalColor,amount:Math.min(.3,correction.toneLocalColorAmount)};
+  }
   function restoration(stage,strength,scope='scene'){
    const desc={...copy(d),stage,sceneEV:0,flashEV:0,warmth:0,brightnessEV:0,people:scope==='people'?copy(d.people).map(p=>({...p,ev:0})):[],restoration:{version:2,stage,strength:clamp(strength),lumaNoise:m.lumaNoise,chromaNoise:m.chromaNoise,confidence:stage==='noise'?m.noiseConfidence:stage==='veil'?veilEvidence:m.edgeConfidence,preserveGrain:false,blur:s.trueBlur,clippingRisk:s.clippingRisk,scope}};
    return component('recovery-'+stage,stage==='noise'?'Giảm nhiễu vùng tối':stage==='veil'?'Giảm màn sáng mù':'Chi tiết còn có',stage==='veil'?'light':'texture',desc,stage==='noise'?'Giảm nhiễu màu và nhiễu sáng theo vùng phẳng, giữ biên và màu nguồn.':stage==='veil'?'Ước lượng bằng bộ khử mờ RAY; correction tuyến tính có giới hạn, không cân trắng hoặc tối nền ngoài vùng.':'Dùng Chi tiết RAY ở mức theo tín hiệu, bảo vệ cực trị cục bộ; không dựng lại dữ liệu đã mất.');
   }
-  if(!a.empty&&noiseEvidence>.08)components.push(restoration('noise',clamp(.25+noiseEvidence*.65,0,.85)));
+  if(!a.empty&&noiseEvidence>.08)components.push(restoration('noise',clamp((.25+noiseEvidence*.65)*(style==='recovery-detail-v2'?1.15:1),0,.85)));
   if(!a.empty&&veilEvidence>.28&&s.lowLightNoise<.7)components.push(restoration('veil',clamp(veilEvidence*(style==='recovery-veil-v2'?.8:.55),0,.65),d.people.length?'people':'field'));
   if(!a.empty&&(d.sceneEV>.00001||d.people.some(p=>p.ev>.00001)||d.flashEV>.00001))components.push(component('recovery-light',mode==='natural'?'Ánh sáng tự nhiên':mode==='hard'?'Flash máy ảnh':'Flash mềm','light',d,'Một trường sáng liên tục, quyền tác động từng người và ngân sách EV chung; giữ màu và vùng đen.'));
   const qualityNeed=Math.max(need,d.sceneEV,noiseEvidence,veilEvidence),detailStrength=(style==='recovery-detail-v2'?.72:.38)*m.edgeConfidence*(1-noiseEvidence*.75)*(1-s.trueBlur*.85)*(1-s.clippingRisk*.5);
@@ -127,7 +146,7 @@
     for(const [key,min,max]of [['cx',0,1],['cy',0,1],['rx',.01,2],['ry',.01,2],['angle',-180,180],['softness',0,1]])if(Number.isFinite(was.field?.[key])&&Number.isFinite(reference.field?.[key]))d.field[key]=clamp(d.field[key]+was.field[key]-reference.field[key],min,max);
     if(d.restoration&&was.restoration&&reference.restoration){for(const key of ['strength'])d.restoration[key]=clamp(d.restoration[key]+was.restoration[key]-reference.restoration[key]);for(const key of ['preserveGrain','scope'])if(was.restoration[key]!==reference.restoration[key])d.restoration[key]=was.restoration[key];}
     // Per-person choices are photo-specific, not an identity inferred across images.
-    if(samePhoto)for(const p of d.people){const f=a.lightRecovery.measurements.find(r=>r.id===p.id)?.focus,record=f?(recipe.analysis.lightRecovery?.measurements||[]).map(r=>({r,d:Math.hypot((r.focus.cx-f.cx)/Math.max(.008,f.rx),(r.focus.cy-f.cy)/Math.max(.008,f.ry))})).filter(x=>x.d<1).sort((x,y)=>x.d-y.d)[0]?.r:null,id=record?.id||p.id,oldPerson=was.people.find(r=>r.id===id),oldBase=reference.people.find(r=>r.id===id);if(!oldPerson||!oldBase)continue;p.ev=clamp(p.ev+oldPerson.ev-oldBase.ev,0,4);p.confidence=clamp(p.confidence+oldPerson.confidence-oldBase.confidence);for(const key of ['permission','skinRegion','hairRegion'])if(JSON.stringify(oldPerson[key])!==JSON.stringify(oldBase[key])&&oldPerson[key])p[key]=copy(oldPerson[key]);}
+    if(samePhoto)for(const p of d.people){const f=a.lightRecovery.measurements.find(r=>r.id===p.id)?.focus,record=f?(recipe.analysis.lightRecovery?.measurements||[]).map(r=>({r,d:Math.hypot((r.focus.cx-f.cx)/Math.max(.008,f.rx),(r.focus.cy-f.cy)/Math.max(.008,f.ry))})).filter(x=>x.d<1).sort((x,y)=>x.d-y.d)[0]?.r:null,id=record?.id||p.id,oldPerson=was.people.find(r=>r.id===id),oldBase=reference.people.find(r=>r.id===id);if(!oldPerson||!oldBase)continue;p.ev=clamp(p.ev+oldPerson.ev-oldBase.ev,0,4);p.confidence=clamp(p.confidence+oldPerson.confidence-oldBase.confidence);for(const key of ['permission','skinRegion','hairRegion'])if(JSON.stringify(oldPerson[key])!==JSON.stringify(oldBase[key])&&oldPerson[key])p[key]=copy(oldPerson[key]);if(JSON.stringify(oldPerson.balance)!==JSON.stringify(oldBase.balance)){if(oldPerson.balance)p.balance=copy(oldPerson.balance);else delete p.balance;}}
     if(samePhoto)for(const p of was.people)if(p.id.startsWith('manual-')&&!d.people.some(q=>q.id===p.id)&&d.people.length<10)d.people.push(copy(p));out.p.rayRecovery=getEngine().validate(d);
    }
    for(const [k,v]of Object.entries(old.p||{}))if(k.startsWith('adjustRegion'))out.p[k]=copy(v);return out;

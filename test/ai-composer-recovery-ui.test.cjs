@@ -64,3 +64,12 @@ test('advanced edits preserve disabled passes and only explicit restore can brin
 test('Escape drains the original native drag while its history gate is held, so late pointer moves cannot alter restored P',async()=>{
  const h=ui({drag:true});await compose(h);const before=h.capture();await h.textButton('Sửa vùng người trên ảnh').click();await h.flush();h.dispatch('pointerdown',{target:h.layer,pointerId:7});await h.layer.emit('pointerdown',{pointerId:7,pointerType:'mouse',clientX:10,clientY:10,button:0});await h.layer.emit('pointermove',{pointerId:7,clientX:20,clientY:20});h.dispatch('keydown',{key:'Escape'});assert.equal(h.h.RaySession.transient,false);assert.deepEqual(h.capture(),before);await h.layer.emit('pointermove',{pointerId:7,clientX:40,clientY:30});await h.layer.emit('pointerup',{pointerId:7,clientX:40,clientY:30});assert.deepEqual(h.capture(),before);assert.equal(h.stats.release,1);
 });
+
+test('brightness is unavailable for an empty recovery result and measured native colour balance stays editable without another scan',async()=>{
+ const h=ui(),controller=await compose(h),plan=copy(controller.state.variants[0]),component=plan.components.find(c=>c.p.rayRecovery?.stage==='light'),person=component.p.rayRecovery.people[0];
+ person.balance={color:'#ff5588',amount:.12};component.targetIntent.baseline.p.rayRecovery.people[0].balance=copy(person.balance);
+ await controller.loadRecipe(h.h.RayAIComposerRecipes.create(plan,{intensity:100,brightness:0}),{adapt:false});await h.flush();
+ const before=copy(h.stats),input=h.input('Cân sắc da');assert.ok(input);input.value='50';input.oninput();await h.flush();
+ assert.ok(Math.abs(light(controller).p.rayRecovery.people[0].balance.amount-.06)<1e-12);assert.equal(h.stats.working,before.working);assert.equal(h.stats.qc,before.qc);
+ const empty=copy(controller.state.variants[0]);empty.components=[];await controller.loadRecipe(h.h.RayAIComposerRecipes.create(empty),{adapt:false});await h.flush();assert.equal(h.input('Độ sáng cứu sáng').disabled,true);
+});

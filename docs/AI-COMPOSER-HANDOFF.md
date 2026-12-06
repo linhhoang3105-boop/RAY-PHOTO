@@ -1,5 +1,7 @@
 # Tiếp tục phát triển RAY AI Composer
 
+Bản v158 sửa đo sáng quá yếu và thêm cân sắc da bằng `skinBalance`/Tone LUT hiện hữu. Descriptor v2 có tùy chọn `person.balance={color,amount≤0.3}`; phép đo mặt có `warmCast`/`tintCast` tùy chọn. Công thức không có các trường này giữ nguyên nhánh render. Xem [bằng chứng v158](qa/light-recovery-v158-metering.md).
+
 Mã nguồn AI nằm trong repo RAY PHOTO cùng các engine, model và kiểm thử của toàn bộ dự án. Claude hoặc một công cụ phát triển khác có thể tiếp tục sửa các file này bằng workflow Git thông thường; hướng dẫn chạy độc lập nằm trong [SOURCE-HANDOFF.md](SOURCE-HANDOFF.md).
 
 ## Light Recovery v2 — v157

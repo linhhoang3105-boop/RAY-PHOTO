@@ -800,5 +800,5 @@
   return {...generated,id:'ray-ai-'+newAnalysis.fingerprint+'-'+recipe.style+'-'+chosenSeed,seed:chosenSeed,title:recipe.title||generated.title,basePreset:copy(recipe.basePreset||generated.basePreset),components};
  }
 
- return {VERSION:1,styles,STYLES:styles,styleCuration:copy(styleCuration),getVisibleStyles,getRecoveryStyles:()=>copy(getRecovery()?.styles||[]),isRecoveryStyle:id=>!!getRecovery()?.isStyle(id),needsPersonRefinement,analyze,generate,scale,adapt,mixParameters,effectKeys:EFFECTS.slice(),parameterRanges:copy({...NUM,...OPTIONAL})};
+ return {VERSION:1,styles,STYLES:styles,styleCuration:copy(styleCuration),getVisibleStyles,getRecoveryStyles:()=>copy(getRecovery()?.styles||[]),isRecoveryStyle:id=>!!getRecovery()?.isStyle(id),needsPersonRefinement,skinBalance,analyze,generate,scale,adapt,mixParameters,effectKeys:EFFECTS.slice(),parameterRanges:copy({...NUM,...OPTIONAL})};
 });

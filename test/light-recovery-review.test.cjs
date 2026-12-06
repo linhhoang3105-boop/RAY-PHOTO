@@ -33,6 +33,18 @@ test('post-veil metering preserves the same target and geometry within a bounded
 test('a brightening request with almost no actual face response is reported instead of silently increasing EV',()=>{
  const plan=fixture(),before=image(),after={...before,data:new Uint8ClampedArray(before.data)},result=Review.check(plan,before,after);assert.equal(result.metrics.underfilled,true);assert.equal(result.plan,null);assert.match(result.status,/chưa đủ tín hiệu/);
 });
+test('subvisual changes on a dark source are reported honestly without raising gain or disabling safe stages',()=>{
+ const plan=fixture(),before=image(),after={...before,data:new Uint8ClampedArray(before.data)};plan.components[0].p.rayRecovery.people[0].ev=.03;for(let i=0;i<after.data.length;i+=4)for(let c=0;c<3;c++)after.data[i+c]++;
+ const saved=JSON.stringify(plan),result=Review.check(plan,before,after);assert.equal(result.metrics.meanAbsRGBBytes,1);assert.equal(result.metrics.maxAbsRGBBytes,1);assert.equal(result.metrics.changedPixels,before.width*before.height);assert.equal(result.metrics.nearIdentity,true);assert.equal(result.metrics.needsRecovery,true);assert.ok(result.metrics.expectedExposureEV>.25);assert.match(result.status,/chưa tạo được thay đổi rõ/);assert.equal(result.plan,null);assert.deepEqual(result.metrics.flags,[]);assert.equal(JSON.stringify(plan),saved);
+});
+test('a valid tiny correction on an adequately exposed source is not reported as failed recovery',()=>{
+ const plan=fixture(),before=image([140,130,120]),after={...before,data:new Uint8ClampedArray(before.data)};plan.components[0].p.rayRecovery.people[0].ev=.03;plan.analysis.lightRecovery.metrics={p50:130/255,robustMean:130/255};plan.analysis.lightRecovery.measurements[0].p50=130/255;for(let i=0;i<after.data.length;i+=4)for(let c=0;c<3;c++)after.data[i+c]++;
+ const result=Review.check(plan,before,after);assert.equal(result.metrics.nearIdentity,true);assert.equal(result.metrics.needsRecovery,false);assert.equal(result.metrics.expectedExposureEV,0);assert.match(result.status,/chưa cần bù sáng/);assert.doesNotMatch(result.status,/chưa tạo được/);assert.equal(result.plan,null);assert.deepEqual(result.metrics.flags,[]);
+});
+test('a useful face fill is recognized even when its small area barely changes the whole-frame average',()=>{
+ const plan=fixture(),d=plan.components[0].p.rayRecovery,before=image(),after={...before,data:new Uint8ClampedArray(before.data)};d.people[0].permission={...d.people[0].permission,adjustRegionRX:.08,adjustRegionRY:.10};d.people[0].skinRegion=d.people[0].permission;plan.analysis.lightRecovery.measurements[0].focus={cx:.5,cy:.5,rx:.05,ry:.07};Engine.apply(after,d);
+ const result=Review.check(plan,before,after);assert.ok(result.metrics.meanAbsRGBBytes<1.5);assert.ok(result.metrics.medianFaceEV>.15);assert.equal(result.metrics.nearIdentity,false);assert.doesNotMatch(result.status,/chưa tạo được/);assert.equal(result.plan,null);assert.deepEqual(result.metrics.flags,[]);
+});
 test('an unchanged empty proposal and tiny proxies are safe, while mismatched sizes are rejected',()=>{
- const p={components:[]},before=image(),result=Review.check(p,before,before);assert.equal(result.plan,null);assert.deepEqual(result.metrics.flags,[]);const one={width:1,height:1,data:new Uint8ClampedArray([40,40,40,255])};assert.doesNotThrow(()=>Review.check(fixture(),one,one));assert.throws(()=>Review.check(p,before,one));
+ const p={components:[]},before=image(),result=Review.check(p,before,before);assert.equal(result.plan,null);assert.deepEqual(result.metrics.flags,[]);assert.match(result.status,/chưa cần hoặc chưa đủ dữ liệu/);const one={width:1,height:1,data:new Uint8ClampedArray([40,40,40,255])};assert.doesNotThrow(()=>Review.check(fixture(),one,one));assert.throws(()=>Review.check(p,before,one));
 });

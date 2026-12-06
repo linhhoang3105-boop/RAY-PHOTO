@@ -78,6 +78,7 @@
    state.active=true;state.comparing=false;if(!keepApplied)state.applied=false;return true;
   }
   function readyStatus(prefix='Đã phối ảnh'){
+   if(isRecovery(currentPlan()?.style)&&!currentPlan().components.some(c=>c.enabled!==false))return 'Ảnh chưa cần hoặc chưa đủ dữ liệu để áp dụng cứu sáng tự động. Có thể chỉnh độ sáng hoặc khoanh vùng.';
    return prefix+(state.analysis?.recognition==='estimated'?' · vùng xử lý đang được ước lượng từ ảnh.':' · có thể chỉnh từng thành phần.');
   }
   const needsPersonRefinement=a=>typeof core.needsPersonRefinement==='function'?!!core.needsPersonRefinement(a):(a.recovery?.faces||[]).some(f=>f.confidence>.7&&f.mean<.22&&f.p90<.4&&Number(a.backgroundBrightness)-f.mean>.10);
@@ -136,14 +137,14 @@
    state.intensity=100;state.brightness=0;
   }
   async function checkRecovery(plan,analysis,image,job){
-   if(typeof host.checkRecovery!=='function')return plan;let current=plan;
+   if(typeof host.checkRecovery!=='function')return{plan,status:''};let current=plan,status='';
    for(let iteration=0;iteration<2;iteration++){
     const result=await host.checkRecovery(clone(current),clone(base),clone(analysis),{iteration,isCurrent:()=>still(job,image)});if(!guard(job,image))return null;
-    if(result?.status){state.status=String(result.status);emit();}
+    if(result?.status){state.status=status=String(result.status);emit();}
     if(!result?.plan)break;
     const next=checked(result.plan);if(stable(next)===stable(current))break;current=next;
    }
-   return current;
+   return{plan:current,status};
   }
   function fail(error,job,image){
    if(!still(job,image)){if(image!==host.getSource()||geometry!==sourceGeometry(image)){observeSource();emit();}return false;}
@@ -158,10 +159,10 @@
     const analysis=recovery?await analyzeRecovery(image,job):await analyzePhoto(image,job,true);if(!guard(job,image))return false;
     const seed=(state.seed+1)>>>0,count=recovery?1:Math.max(3,Math.min(5,Math.round(Number(host.variantCount)||4))),generated=core.generate(analysis,{style,seed,count,presets:host.presets?.()||[]});
     if(!Array.isArray(generated)||(recovery?generated.length!==1:generated.length<3||generated.length>5))throw Error('AI chưa tạo đủ phương án phối ảnh.');
-    if(recovery){const plan=await checkRecovery(generated[0],analysis,image,job);if(!guard(job,image)||!plan)return false;generated[0]=plan;}
+    let reviewStatus='';if(recovery){const reviewed=await checkRecovery(generated[0],analysis,image,job);if(!guard(job,image)||!reviewed?.plan)return false;generated[0]=reviewed.plan;reviewStatus=reviewed.status;}
     const variants=uniqueEffects(generated);
     Object.assign(state,{style,seed,variants:clone(variants),selected:0,analysis:clone(analysis)});
-    paint();state.busy=false;state.status=readyStatus();emit();return true;
+    paint();state.busy=false;state.status=recovery&&currentPlan().components.some(c=>c.enabled!==false)?reviewStatus||readyStatus():readyStatus();emit();return true;
    }catch(error){if(still(job,image)){Object.assign(state,prior);restoreSession(session);}return fail(error,job,image);}
   }
   function edit(action){

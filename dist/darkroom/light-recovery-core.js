@@ -1,8 +1,8 @@
 /* Versioned photographic light recovery. Masks grant coverage; they never define the lamp. */
 (function(root,factory){
- const api=factory(typeof module==='object'&&module.exports?require('./adjust-scope-core.js'):root.RayAdjustScope,()=>typeof module==='object'&&module.exports?require('./light-recovery-restoration.js'):root.RayLightRecoveryRestoration);
+ const api=factory(typeof module==='object'&&module.exports?require('./adjust-scope-core.js'):root.RayAdjustScope,()=>typeof module==='object'&&module.exports?require('./light-recovery-restoration.js'):root.RayLightRecoveryRestoration,()=>typeof module==='object'&&module.exports?require('./tone-core.js'):root.RayTone);
  if(typeof module==='object'&&module.exports)module.exports=api;else root.RayLightRecovery=api;
-})(typeof globalThis!=='undefined'?globalThis:this,(Scope,getRestoration)=>{
+})(typeof globalThis!=='undefined'?globalThis:this,(Scope,getRestoration,getTone)=>{
  'use strict';
  const defaults={rayRecovery:null,rayRecoveryAmount:1,rayRecoveryBrightness:0};
  const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
@@ -39,10 +39,11 @@
   keys(value.field,['cx','cy','rx','ry','angle','softness']);
   const f=value.field,field={cx:number(f.cx,0,1),cy:number(f.cy,0,1),rx:number(f.rx,.01,2),ry:number(f.ry,.01,2),angle:number(f.angle??0,-180,180),softness:number(f.softness??.75,0,1)},ids=new Set(),budget={points:0};
   const people=Array.from(value.people,p=>{
-   keys(p,['id','permission','skinRegion','hairRegion','ev','confidence','noise']);
+   keys(p,['id','permission','skinRegion','hairRegion','ev','confidence','noise','balance']);
    if(typeof p.id!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,63}$/.test(p.id)||ids.has(p.id))fail();ids.add(p.id);
    const person={id:p.id,permission:scope(p.permission,budget),ev:number(p.ev,0,4),confidence:number(p.confidence,0,1),noise:number(p.noise,0,1)};
    for(const key of ['skinRegion','hairRegion'])if(p[key]!==undefined)person[key]=scope(p[key],budget);
+   if(p.balance!==undefined){keys(p.balance,['color','amount']);if(typeof p.balance.color!=='string'||!/^#[0-9a-f]{6}$/i.test(p.balance.color))fail();person.balance={color:p.balance.color.toLowerCase(),amount:number(p.balance.amount,0,.3)};}
    return person;
   });
   const mode=value.mode??'natural';if(!['natural','hard','soft'].includes(mode))fail();
@@ -206,6 +207,13 @@
   const blackNeutral=(1-smooth(.12,.28,luma))*(1-smooth(.025,.10,chroma));
   return clamp(dark+skin*(1-dark)*.80)*(1-hair*.70)*(1-.94*blackNeutral*(1-.98*skin));
  }
+ // Reuse RAY's native per-channel exposure curves. Tables are 3 KiB/person,
+ // and are only built for an explicitly versioned, bounded colour balance.
+ function balanceTables(person){
+  if(!(person.balance?.amount>0)||!person.skinColor)return null;
+  const tone=getTone();if(typeof tone?.exposureLUT!=='function')throw new Error('Chưa tải công cụ màu ánh sáng RAY.');
+  return[1,3,5].map(offset=>tone.exposureLUT((parseInt(person.balance.color.slice(offset,offset+2),16)/255-.5)*2*person.balance.amount));
+ }
  function debugMaps(debug,W,H){if(!debug)return null;for(const key of ['field','coverage','effectiveEV','budgetEV','material','protection'])debug[key]=new Float32Array(W*H);return debug;}
  function restore(image,plan,{amount,area,debug,reference}){
   const helper=getRestoration();if(typeof helper?.apply!=='function')throw new Error('Chưa tải công cụ phục hồi ảnh.');
@@ -236,7 +244,7 @@
   const maps=debugMaps(debug,W,H),people=prepare(plan,d,W,H,reference),readReference=reference?referenceSampler(reference,W,H):null,referenceRGB=new Float64Array(3);
   const brightnessShift=brightness*plan.brightnessEV,sceneEV=clamp((plan.sceneEV+(people.length?0:brightnessShift))*amount,-plan.maxEV,plan.maxEV);
   if(!people.length&&!sceneEV&&!maps)return image;
-  const alpha=new Float64Array(people.length),exposure=new Float64Array(people.length),aspect=W/H;
+  const alpha=new Float64Array(people.length),exposure=new Float64Array(people.length),aspect=W/H,balances=people.map(balanceTables),hasBalance=balances.some(Boolean);
   const theta=plan.field.angle*Math.PI/180,cs=Math.cos(theta),sn=Math.sin(theta),sigma=.35+.55*plan.field.softness,fieldPower=-.5/(sigma*sigma),X=new Float64Array(W);
   for(let x=0;x<W;x++)X[x]=(x+.5)/W-plan.field.cx;
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){
@@ -263,6 +271,21 @@
     // Restrain a requested lamp tint to the added light, keeping source luminance.
     const ar=rr-R*sceneScale,ag=gg-G*sceneScale,ab=bb-B*sceneScale,t=plan.warmth*.055,cr=ar*(1+t),cg=ag,cb=ab*(1-t),before=ar*.2126+ag*.7152+ab*.0722,after=cr*.2126+cg*.7152+cb*.0722,k=after>0?before/after:1;
     rr=R*sceneScale+cr*k;gg=G*sceneScale+cg*k;bb=B*sceneScale+cb*k;
+   }
+   if(hasBalance&&coverage&&signal>0){
+    // Colour is computed on each unmasked lit contribution before ownership is
+    // mixed. Permission is consumed once, never reapplied to a lit pixel.
+    const sum=mr+mg+mb,cr=sum?mr/sum:1/3,cg=sum?mg/sum:1/3,cb=sum?mb/sum:1/3,observed=materialLuminance(mr,mg,mb);let dr=0,dg=0,db=0;
+    for(let j=0;j<people.length;j++)if(alpha[j]&&balances[j]&&exposure[j]>1e-8){
+     const p=people[j],skin=similarity(cr,cg,cb,p.skinColor)*intensityLikelihood(observed,p.skinColor),weight=alpha[j]/divisor*skin*lamp*amount*p.confidence*(1-smooth(.72,.95,luma));if(weight<1e-7)continue;
+     const gain=sceneScale*exposureScale(basePeak,exposure[j]),pr=R*gain,pg=G*gain,pb=B*gain,tables=balances[j];
+     let qr=linearSample(tables[0][Math.round(clamp(gamma(pr))*255)]),qg=linearSample(tables[1][Math.round(clamp(gamma(pg))*255)]),qb=linearSample(tables[2][Math.round(clamp(gamma(pb))*255)]);
+     const oldY=pr*.2126+pg*.7152+pb*.0722,newY=qr*.2126+qg*.7152+qb*.0722,k=newY>1e-12?oldY/newY:1;qr*=k;qg*=k;qb*=k;
+     dr+=(qr-pr)*weight;dg+=(qg-pg)*weight;db+=(qb-pb)*weight;
+    }
+    // A colour correction cannot create a newly clipped channel. One common
+    // delta scale preserves luminance and the shape of the measured correction.
+    const cap=peak>=.999999?1:.985;let guard=1;if(dr>0)guard=Math.min(guard,Math.max(0,cap-rr)/dr);if(dg>0)guard=Math.min(guard,Math.max(0,cap-gg)/dg);if(db>0)guard=Math.min(guard,Math.max(0,cap-bb)/db);if(dr<0)guard=Math.min(guard,rr/-dr);if(dg<0)guard=Math.min(guard,gg/-dg);if(db<0)guard=Math.min(guard,bb/-db);rr+=dr*guard;gg+=dg*guard;bb+=db*guard;
    }
    if(plan.warmth&&Math.max(rr,gg,bb)>.985&&peak<.999999){let guard=1;if(rr>R)guard=Math.min(guard,Math.max(0,.985-R)/(rr-R));if(gg>G)guard=Math.min(guard,Math.max(0,.985-G)/(gg-G));if(bb>B)guard=Math.min(guard,Math.max(0,.985-B)/(bb-B));rr=R+(rr-R)*guard;gg=G+(gg-G)*guard;bb=B+(bb-B)*guard;}
    rr=R+(rr-R)*allowed;gg=G+(gg-G)*allowed;bb=B+(bb-B)*allowed;

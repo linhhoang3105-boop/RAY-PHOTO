@@ -67,6 +67,12 @@ test('late QC cannot overwrite a cancelled, replaced or externally edited recove
 test('QC is bounded to two corrective calls and sliders do not run QC again',async()=>{
  let checks=0;const f=fixture({qc:async plan=>{checks++;plan.components[0].p.toneExposure-=.01;return{plan};}});assert.equal(await f.controller.compose(ids[0]),true);assert.equal(checks,2);f.controller.setIntensity(45);f.controller.setBrightness(-25);assert.equal(checks,2);assert.equal(f.controller.state.variants[0].components[0].p.toneExposure,.58);
 });
+test('the final recovery status retains rendered QC feedback rather than replacing it with a generic success',async()=>{
+ let checks=0;const status='Tác động hiện rất nhẹ; chưa tạo được thay đổi rõ ở vùng cần cứu.',f=fixture({qc:async()=>{checks++;return{plan:null,status};}});assert.equal(await f.controller.compose(ids[0]),true);assert.equal(f.controller.state.status,status);assert.equal(f.controller.state.error,null);f.controller.setIntensity(70);assert.match(f.controller.state.status,/Đã cập nhật/);assert.equal(checks,1);assert.equal(f.scans,1);
+});
+test('an empty or wholly disabled recovery proposal restores the base and does not claim it changed the image',async()=>{
+ for(const disabled of [false,true]){const f=fixture({qc:async()=>({plan:null,status:'Đã kiểm tra vùng sáng.'})}),generate=f.core.generate;f.core.generate=(a,o)=>{const plans=generate(a,o);for(const plan of plans)plan.components=disabled?plan.components.map(c=>({...c,enabled:false})):[];return plans;};assert.equal(await f.controller.compose(ids[0]),true);assert.deepEqual(f.color,f.initial);assert.equal(f.paints,0);assert.match(f.controller.state.status,/chưa cần hoặc chưa đủ dữ liệu/);assert.doesNotMatch(f.controller.state.status,/Đã phối ảnh/);}
+});
 
 test('reopening the rendered recovery group removes only that group from its base without rescanning',async()=>{
  const f=fixture();await f.controller.compose('natural');f.controller.apply();const artistic=f.color;await f.controller.compose(ids[0]);f.controller.setIntensity(73);f.controller.setBrightness(-20);const saved=f.controller.recipe('Lưu'),preview=f.color,group=preview.layers.at(-1).aiComposer.group;
