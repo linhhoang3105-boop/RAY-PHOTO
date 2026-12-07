@@ -173,6 +173,10 @@
       "type": "classic"
     },
     {
+      "path": "dist/darkroom/skin-tone-core.js",
+      "type": "classic"
+    },
+    {
       "path": "dist/darkroom/light-recovery-core.js",
       "type": "classic"
     },
@@ -433,6 +437,10 @@
       "type": "classic"
     },
     {
+      "path": "dist/darkroom/skin-tone.js",
+      "type": "classic"
+    },
+    {
       "path": "dist/darkroom/workspace-dock.js",
       "type": "classic"
     }
@@ -676,6 +684,7 @@
         "dist/darkroom/ai-composer-runtime.js",
         "dist/darkroom/ai-composer-ui.js",
         "dist/darkroom/ai-composer.css",
+        "dist/darkroom/skin-tone-core.js",
         "dist/darkroom/light-recovery-core.js",
         "dist/darkroom/light-recovery-adapter.js",
         "dist/darkroom/ai-light-recovery.js",
@@ -1161,6 +1170,19 @@
       "dependencies": [
         "makeup",
         "lighting",
+        "layers"
+      ]
+    },
+    {
+      "id": "skin-light",
+      "name": "Màu da dưới ánh sáng",
+      "description": "Da được nâng sáng (Flash, Cứu sáng, Ánh sáng khuôn mặt) hiện màu da đào hồng theo độ sáng thay vì sắc xám hồng tím của vùng tối; giữ nguyên độ sáng OKLab nên khối mặt không đổi; môi, má có màu thật, tóc, mắt, áo, cỏ không bị đổi.",
+      "sourceFiles": [
+        "dist/darkroom/skin-tone-core.js",
+        "dist/darkroom/skin-tone.js"
+      ],
+      "generatedOutputs": [],
+      "dependencies": [
         "layers"
       ]
     }

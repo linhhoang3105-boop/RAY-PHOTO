@@ -1,8 +1,8 @@
 /* Versioned photographic light recovery. Masks grant coverage; they never define the lamp. */
 (function(root,factory){
- const api=factory(typeof module==='object'&&module.exports?require('./adjust-scope-core.js'):root.RayAdjustScope,()=>typeof module==='object'&&module.exports?require('./light-recovery-restoration.js'):root.RayLightRecoveryRestoration,()=>typeof module==='object'&&module.exports?require('./tone-core.js'):root.RayTone);
+ const api=factory(typeof module==='object'&&module.exports?require('./adjust-scope-core.js'):root.RayAdjustScope,()=>typeof module==='object'&&module.exports?require('./light-recovery-restoration.js'):root.RayLightRecoveryRestoration,()=>typeof module==='object'&&module.exports?require('./tone-core.js'):root.RayTone,()=>typeof module==='object'&&module.exports?require('./skin-tone-core.js'):root.RaySkinToneCore);
  if(typeof module==='object'&&module.exports)module.exports=api;else root.RayLightRecovery=api;
-})(typeof globalThis!=='undefined'?globalThis:this,(Scope,getRestoration,getTone)=>{
+})(typeof globalThis!=='undefined'?globalThis:this,(Scope,getRestoration,getTone,getSkin)=>{
  'use strict';
  const defaults={rayRecovery:null,rayRecoveryAmount:1,rayRecoveryBrightness:0};
  const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
@@ -34,7 +34,7 @@
   return out;
  }
  function validate(value){
-  keys(value,['version','stage','field','people','sceneEV','flashEV','maxEV','mode','warmth','brightnessEV','restoration','guidanceKey','material','ambientEV']);
+  keys(value,['version','stage','field','people','sceneEV','flashEV','maxEV','mode','warmth','brightnessEV','restoration','guidanceKey','material','ambientEV','skinTone']);
   if(value.version!==2||!['light','noise','veil','detail'].includes(value.stage)||!Array.isArray(value.people)||value.people.length>10)fail();
   keys(value.field,['cx','cy','rx','ry','angle','softness']);
   const f=value.field,field={cx:number(f.cx,0,1),cy:number(f.cy,0,1),rx:number(f.rx,.01,2),ry:number(f.ry,.01,2),angle:number(f.angle??0,-180,180),softness:number(f.softness??.75,0,1)},ids=new Set(),budget={points:0};
@@ -57,6 +57,9 @@
   // Flash exposure compensation (v159): the ambient exposure is lowered for the
   // whole frame, independent of any silhouette; the lamp then lights the subject.
   if(value.ambientEV!==undefined){out.ambientEV=number(value.ambientEV,-2,0);if(value.stage!=='light'&&out.ambientEV)fail();}
+  // Skin tone under light (v163): lit skin shows skin colour instead of the shadow's washed-out grey-mauve.
+  // Absent = as before, so a saved recipe renders exactly as it did.
+  if(value.skinTone!==undefined){if(value.skinTone!==1||value.stage!=='light')fail();out.skinTone=1;}
   if(value.stage==='light'){if(value.restoration!==undefined)fail();}
   else{const helper=getRestoration();if(typeof helper?.validate!=='function')throw new Error('Chưa tải công cụ phục hồi ảnh.');out.restoration=helper.validate(value.restoration);if(out.restoration.stage!==value.stage)fail();}
   return out;
@@ -337,6 +340,7 @@
   const ambientEV=(plan.ambientEV||0)*amount;
   if(!people.length&&!sceneEV&&!ambientEV&&!maps)return image;
   const alpha=new Float64Array(people.length),exposure=new Float64Array(people.length),aspect=W/H,balances=people.map(balanceTables),hasBalance=balances.some(Boolean);
+  const Skin=plan.skinTone===1?getSkin?.():null,skinAt=Skin?plan.people.map(p=>({skin:p.skinRegion?sampling(p.skinRegion,W,H):null,hair:p.hairRegion?sampling(p.hairRegion,W,H):null})):null;
   const theta=plan.field.angle*Math.PI/180,cs=Math.cos(theta),sn=Math.sin(theta),sigma=.35+.55*plan.field.softness,fieldPower=-.5/(sigma*sigma),X=new Float64Array(W);
   for(let x=0;x<W;x++)X[x]=(x+.5)/W-plan.field.cx;
   for(let y=0;y<H;y++){for(let x=0;x<W;x++){
@@ -385,6 +389,14 @@
     // A colour correction cannot create a newly clipped channel. One common
     // delta scale preserves luminance and the shape of the measured correction.
     const cap=peak>=.999999?1:.985;let guard=1;if(dr>0)guard=Math.min(guard,Math.max(0,cap-rr)/dr);if(dg>0)guard=Math.min(guard,Math.max(0,cap-gg)/dg);if(db>0)guard=Math.min(guard,Math.max(0,cap-bb)/db);if(dr<0)guard=Math.min(guard,rr/-dr);if(dg<0)guard=Math.min(guard,gg/-dg);if(db<0)guard=Math.min(guard,bb/-db);rr+=dr*guard;gg+=dg*guard;bb+=db*guard;
+   }
+   if(Skin&&coverage){
+    // v163: light reveals skin colour. Where this pass lifted skin, its washed-out shadow chroma becomes the colour skin
+    // shows under light, at the same lightness (shading and features stay); hair, cloth and real colour are kept.
+    const before=R*.2126+G*.7152+B*.0722,after=rr*.2126+gg*.7152+bb*.0722,lift=Math.log2((after+1e-5)/(before+1e-5));
+    if(lift>.15){const sum=mr+mg+mb,cr=sum?mr/sum:1/3,cg=sum?mg/sum:1/3,cb=sum?mb/sum:1/3,observed=materialLuminance(mr,mg,mb);let w=0;
+     for(let j=0;j<people.length;j++)if(alpha[j]){const p=people[j],at=skinAt[j],region=at.skin?clamp(at.skin(x,y)*1.6):0,colour=p.skinColor?similarity(cr,cg,cb,p.skinColor)*intensityLikelihood(observed,p.skinColor):0,hair=at.hair?clamp(at.hair(x,y)):0;w=Math.max(w,alpha[j]/divisor*Math.max(region,colour)*(1-.8*hair));}
+     const k=w*smooth(.15,1.1,lift)*(1-smooth(.72,.95,luma));if(k>.002){const o=Skin.shade(rr,gg,bb,k,Math.max(0,plan.warmth||0));rr=o[0];gg=o[1];bb=o[2];}}
    }
    if(plan.warmth&&Math.max(rr,gg,bb)>.985&&peak<.999999){let guard=1;if(rr>R)guard=Math.min(guard,Math.max(0,.985-R)/(rr-R));if(gg>G)guard=Math.min(guard,Math.max(0,.985-G)/(gg-G));if(bb>B)guard=Math.min(guard,Math.max(0,.985-B)/(bb-B));rr=R+(rr-R)*guard;gg=G+(gg-G)*guard;bb=B+(bb-B)*guard;}
    rr=R+(rr-R)*allowed;gg=G+(gg-G)*allowed;bb=B+(bb-B)*allowed;

@@ -14,7 +14,9 @@ test('the mixed shadow face and black/white logo fixture keeps its v124 paramete
  // Refrozen on v127: Đèn bù sáng/Chi tiết use lookup tables (vs v124: max 3/255 per channel, mean 0.006).
  // Refrozen on v138: the person outline follows the person (384 px grid, threshold .62, feather .24) so background
  // grading reaches the person edge instead of leaving a bright rim; the change sits around the person edge.
- assert.equal(hash(JSON.stringify(p.components.map(c=>({id:c.id,p:c.p})))),'d150d9039987dec0fca801b43ac989e1f0fb1bfd6b7e92cc575b2340ffb51544');
+ // v163 adds one layer after the face layers, "Màu da dưới ánh sáng" (raySkinTone, skin lasso); every other layer is unchanged.
+ const skin=part(p,'face-skin-0');assert.ok(skin&&skin.p.raySkinTone>0&&skin.p.adjustRegion==='in');assert.deepEqual(Object.keys(skin.p).filter(k=>!k.startsWith('adjustRegion')),['raySkinTone']);
+ assert.equal(hash(JSON.stringify(p.components.filter(c=>c!==skin).map(c=>({id:c.id,p:c.p})))),'d150d9039987dec0fca801b43ac989e1f0fb1bfd6b7e92cc575b2340ffb51544');
  assert.equal(hash(pixels(harness().render(f.canvas,p))),'b8d6c8f659845b6bf413564d5498405135336ff2bc0d0b331acffbdcfbb34506');
 });
 test('a genuinely dark measured face and person use bounded exposure instead of a large gray film floor',()=>{
