@@ -20,8 +20,8 @@ function ui(options={}){
 async function compose(h,name='AI tự cứu sáng'){await h.body.querySelector('#rayAIComposerButton').click();await h.textButton(name).click();await h.flush();assert.equal(h.h.RayAIComposer.controller.state.error,null);return h.h.RayAIComposer.controller;}
 function light(controller){return controller.state.variants[0].components.find(c=>c.p.rayRecovery?.stage==='light');}
 
-test('recovery defaults to auto in its separate six-choice row while all twelve artistic choices stay available',async()=>{
- const h=ui();assert.equal(h.h.RayAIComposer.controller.state.style,'recovery-auto-v2');assert.equal(h.body.querySelector('.aic-recovery-styles').children.length,6);assert.equal(h.body.querySelector('.aic-styles').children.length,12);assert.equal(h.body.querySelector('.aic-recovery-advanced').open,false);
+test('recovery defaults to auto in its separate seven-choice row while all twelve artistic choices stay available',async()=>{
+ const h=ui();assert.equal(h.h.RayAIComposer.controller.state.style,'recovery-auto-v2');assert.equal(h.body.querySelector('.aic-recovery-styles').children.length,7);assert.equal(h.body.querySelector('.aic-styles').children.length,12);assert.equal(h.body.querySelector('.aic-recovery-advanced').open,false);
  const controller=await compose(h);assert.equal(controller.state.variants.length,1);assert.ok(h.input('Cường độ cứu sáng'));assert.ok(h.input('Độ sáng cứu sáng'));assert.equal(h.body.querySelector('.aic-recovery-advanced').hidden,false);assert.equal(h.body.textContent.includes('rayRecovery'),false);assert.equal(h.stats.working,1);
 });
 

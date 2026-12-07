@@ -24,7 +24,7 @@
   }
   return changed?out:plan;
  }
- function sceneLuma(data,i,descriptor,amount){const rgb=[linear(data[i]/255),linear(data[i+1]/255),linear(data[i+2]/255)],shown=Light.expose(rgb,descriptor.sceneEV*amount);return .2126*shown[0]+.7152*shown[1]+.0722*shown[2];}
+ function sceneLuma(data,i,descriptor,amount){const rgb=[linear(data[i]/255),linear(data[i+1]/255),linear(data[i+2]/255)],shown=Light.expose(rgb,descriptor.sceneEV*amount,(descriptor.ambientEV||0)*amount);return .2126*shown[0]+.7152*shown[1]+.0722*shown[2];}
  function boundary(before,after,component){
   const desc=component?.p?.rayRecovery;if(!desc?.people?.length||!valid(before)||!valid(after)||before.width!==after.width||before.height!==after.height)return null;
   const W=before.width,H=before.height;if(W<3||H<3)return null;const k=Math.min(1,128/Math.max(W,H)),w=Math.max(2,Math.round(W*k)),h=Math.max(2,Math.round(H*k)),N=w*h,inside=new Uint8Array(N),coverage=new Float32Array(N),distance=new Float32Array(N).fill(w+h),pixel=(i,size,count)=>Math.min(size-2,Math.max(1,Math.floor((i+.5)*size/count))),weights=desc.people.map(p=>{const at=Scope.weight(p.permission,W,H);return(x,y)=>at(pixel(x,W,w),pixel(y,H,h));});
@@ -39,7 +39,10 @@
    // Original object edges/highlights are not halo evidence. The test is for a
    // new band in otherwise flat, reliable background, relative to grading-only.
    const gradient=Math.max(Math.abs(lum(a,i-4)-lum(a,i+4)),Math.abs(lum(a,i-W*4)-lum(a,i+W*4)));if(gradient>.055)continue;
-   const expected=sceneLuma(a,i,desc,amount),ev=Math.log2((Y(b,i)+1/65535)/(expected+1/65535));(d<=.025?near:far).push(ev);
+   // A held-down ambient (v159) re-quantizes the whole background: one 8-bit
+   // step near black is a large ratio. A floor of a few dark levels keeps that
+   // rounding out of the test; a real lit band is still several levels high.
+   const floor=desc.ambientEV?.002:0,expected=sceneLuma(a,i,desc,amount),ev=Math.log2((Y(b,i)+floor+1/65535)/(expected+floor+1/65535));(d<=.025?near:far).push(ev);
   }
   return{nearCount:near.length,farCount:far.length,nearMedian:quantile(near.slice(),.5),farMedian:quantile(far.slice(),.5),nearP95:quantile(near.map(Math.abs),.95),farP95:quantile(far.map(Math.abs),.95)};
  }

@@ -10,8 +10,12 @@
   {id:'recovery-veil-v2',name:'Khử mờ ánh sáng',description:'Giảm màn sáng mù có bằng chứng trước khi bù sáng nhẹ.'},
   {id:'recovery-flash-v2',name:'Flash máy ảnh',description:'Đèn gần trục máy, tập trung theo trường sáng riêng, giữ hậu cảnh.'},
   {id:'recovery-sunset-v2',name:'Flash mềm hoàng hôn',description:'Đèn rộng và mềm, giữ ánh sáng ấm hiện có của cảnh.'},
-  {id:'recovery-detail-v2',name:'Cứu chi tiết',description:'Ưu tiên giảm nhiễu và kết cấu thật; không dựng lại chi tiết đã mất.'}
+  {id:'recovery-detail-v2',name:'Cứu chi tiết',description:'Ưu tiên giảm nhiễu và kết cấu thật; không dựng lại chi tiết đã mất.'},
+  {id:'recovery-filmflash-v2',name:'Flash phim tối ấm',description:'Như chụp flash máy compact: nền tối xuống, đèn rọi người; thêm một lớp tông phim ấm riêng, tắt được.'}
  ];
+ // The opt-in film tone is an ordinary RAY colour layer, never part of the light
+ // pass: turning it off leaves the flash recovery in the photo's own colour.
+ const FILM_TONE={temp:.28,tint:.16,contrast:.11,sat:-.03,lift:.16,split:.15,toneHighlights:-.05};
  const isStyle=id=>styles.some(s=>s.id===id),median=a=>{if(!a.length)return 0;a.sort((x,y)=>x-y);return a[Math.floor(a.length/2)];};
  function plane(m,name){
   const data=m?.[name],W=m?.width,H=m?.height;if(!data||!Number.isInteger(W)||!Number.isInteger(H)||W<1||H<1||data.length!==W*H)return null;
@@ -99,7 +103,7 @@
    // never normalize different complexions to one per-face output value.
    p.ev=Math.max(p.ev,clamp(Math.max(0,commonNeed-sceneEV),0,ceiling));
   }
-  const descriptor={version:2,stage:'light',field:{cx,cy:clamp(cy),rx,ry,angle:0,softness:.7},people,sceneEV,flashEV:0,maxEV:4,mode:'natural',warmth:0,brightnessEV:.7*(1-noise*.65)*(1-scores.clippingRisk*.75)};
+  const descriptor={version:2,stage:'light',material:'smooth',field:{cx,cy:clamp(cy),rx,ry,angle:0,softness:.7},people,sceneEV,flashEV:0,maxEV:4,mode:'natural',warmth:0,brightnessEV:.7*(1-noise*.65)*(1-scores.clippingRisk*.75)};
   const warnings=[];if(!measurements.length)warnings.push('no-people');if(boxes.length&&!measurements.length||hasPerson&&!boxes.length||faces.length>10)warnings.push('weak-mask');if(scene.p10<=8/255)warnings.push('lost-shadows');if(Math.max(scene.clipR,scene.clipG,scene.clipB)>.005)warnings.push('clipped-source');if(scores.trueBlur>.35)warnings.push('uncertain-blur');
   const metricNames=['p05','p10','p50','p90','p95','p99','robustMean','shadowCoverage','highlightCoverage','clipR','clipG','clipB','lumaNoise','chromaNoise','noiseConfidence','edgeStrength','edgeConfidence','blackPoint','localContrast'];
   return{version:2,metrics:Object.fromEntries(metricNames.map(k=>[k,scene[k]])),scores,descriptor:getEngine().validate(descriptor),measurements,warnings};
@@ -109,20 +113,40 @@
   targetIntent.baseline={p:copy(p),focus:copy(focus),sun:copy(sun),leak:copy(leak)};return{id,title,role,enabled:true,p,focus,sun,leak,reason,targetIntent};
  }
  function generate(a,{style='recovery-auto-v2',seed=1}={}){
-  if(!isStyle(style)||a?.lightRecovery?.version!==2)throw Error('Cần phân tích cứu sáng v2 cho ảnh hiện tại.');const lr=a.lightRecovery,d=copy(lr.descriptor),mode=style==='recovery-flash-v2'?'hard':style==='recovery-sunset-v2'?'soft':'natural';d.mode=mode;
+  if(!isStyle(style)||a?.lightRecovery?.version!==2)throw Error('Cần phân tích cứu sáng v2 cho ảnh hiện tại.');const lr=a.lightRecovery,d=copy(lr.descriptor),film=style==='recovery-filmflash-v2',mode=style==='recovery-flash-v2'||film?'hard':style==='recovery-sunset-v2'?'soft':'natural';d.mode=mode;
   d.guidanceKey='recovery-'+a.fingerprint+'-'+style+'-'+(seed>>>0);
-  if(mode==='hard'){d.field.rx*=.88;d.field.ry*=.92;d.field.softness=.42;}if(mode==='soft'){d.field.rx=Math.min(1.5,d.field.rx*1.20);d.field.ry=Math.min(1.5,d.field.ry*1.12);d.field.softness=.88;d.warmth=clamp(Number(a.warmCast)||0,0,.15)*.4;}
+  if(mode==='hard'){d.field.rx*=.88;d.field.ry*=.92;d.field.softness=.42;}
+  // A compact camera's flash is at the lens: the whole figure is about equally far from it.
+  if(film){d.field.rx=Math.min(1.5,d.field.rx*1.3);d.field.ry=Math.min(1.5,d.field.ry*1.6);d.field.softness=.9;}if(mode==='soft'){d.field.rx=Math.min(1.5,d.field.rx*1.20);d.field.ry=Math.min(1.5,d.field.ry*1.12);d.field.softness=.88;d.warmth=clamp(Number(a.warmCast)||0,0,.15)*.4;}
   if(style==='recovery-backlight-v2'){for(const p of d.people)if(p.ev>.00001)p.ev=Math.min(d.maxEV,p.ev*1.25+.08);d.sceneEV*=.85;}
   if(style==='recovery-veil-v2'){for(const p of d.people)p.ev*=.90;d.sceneEV*=.95;}if(style==='recovery-detail-v2'){for(const p of d.people)p.ev*=.85;d.sceneEV*=.95;}
-  const need=Math.max(0,...d.people.map(p=>p.ev)),lampNeeded=need>.00001;d.flashEV=(lampNeeded?(mode==='hard'?.50+.45*clamp(need,0,4):mode==='soft'?.28+.28*clamp(need,0,4):.80*Math.max(0,need-1.2)):0)*(1-lr.scores.lowLightNoise*.55);d.sceneEV=Math.max(0,d.sceneEV);const components=[],m=lr.metrics,s=lr.scores,noiseEvidence=smooth(.004,.024,m.lumaNoise+m.chromaNoise)*m.noiseConfidence,veilEvidence=Math.max(s.veil,s.flareStreak*.75),detailWanted=style==='recovery-detail-v2'||style==='recovery-auto-v2'||style==='recovery-backlight-v2';
+  const need=Math.max(0,...d.people.map(p=>p.ev)),lampNeeded=need>.00001;d.flashEV=(lampNeeded?(mode==='hard'?.50+.45*clamp(need,0,4):mode==='soft'?.28+.28*clamp(need,0,4):.80*Math.max(0,need-1.2)):0)*(1-lr.scores.lowLightNoise*.55);d.sceneEV=Math.max(0,d.sceneEV);
+  if(film&&lampNeeded){
+   // Flash exposure compensation: the brighter the ambient scene, the more it is
+   // held down. The lit subject receives the same amount back from the lamp.
+   const ambient=-clamp((.50+1.20*clamp(lr.scores.backlight))*smooth(.14,.34,lr.metrics.robustMean),0,1.7);
+   // The person's measured need stays the measure of the face: the lamp returns
+   // the held-down ambient, adds a small flash punch, and only what maxEV cuts
+   // from a very dark subject moves into the lamp. The total gain over the
+   // source stays within maxEV (core: person cap = maxEV - ambientEV).
+   if(ambient<-.01){d.ambientEV=+ambient.toFixed(4);d.sceneEV=0;let overflow=0;
+    for(const p of d.people)if(p.ev>.00001){const want=p.ev-ambient;overflow=Math.max(overflow,want-d.maxEV);p.ev=Math.min(d.maxEV,want);}
+    d.flashEV=Math.min(3,(.80*Math.max(0,need-1.2)+.35)*(1-lr.scores.lowLightNoise*.55)+Math.max(0,overflow));}
+  }
+  const components=[],m=lr.metrics,s=lr.scores,noiseEvidence=smooth(.004,.024,m.lumaNoise+m.chromaNoise)*m.noiseConfidence,veilEvidence=Math.max(s.veil,s.flareStreak*.75),detailWanted=style==='recovery-detail-v2'||style==='recovery-auto-v2'||style==='recovery-backlight-v2'||film;
   const native=getNativeCore?.();
   for(const p of d.people){const face=lr.measurements.find(m=>m.id===p.id),energy=p.ev+d.sceneEV+d.flashEV;
    if(!p.skinRegion||!face||face.confidence<.75||!Number.isFinite(face.warmCast)||!Number.isFinite(face.tintCast)||typeof native?.skinBalance!=='function')continue;
    const correction=native.skinBalance(face,energy,.45);
    if(correction?.toneLocalColorAmount>.03)p.balance={color:correction.toneLocalColor,amount:Math.min(.3,correction.toneLocalColorAmount)};
   }
+  function filmTone(){
+   // Last in the stack: restoration first, artistic colour after (spec 5).
+   const p={...FILM_TONE},focus={cx:d.field.cx,cy:d.field.cy,rx:d.field.rx,ry:d.field.ry},sun={x:.5,y:.1},leak={x:.08,y:.08};
+   return{id:'recovery-film',title:'Tông phim tối ấm',role:'grade',enabled:true,p,focus,sun,leak,reason:'Lớp màu riêng: ấm, tương phản nhẹ như phim máy compact. Tắt lớp này thì ảnh giữ màu gốc.',targetIntent:{role:'grade',adaptive:true,regionSource:'all',baseline:{p:copy(p),focus:copy(focus),sun:copy(sun),leak:copy(leak)}}};
+  }
   function restoration(stage,strength,scope='scene'){
-   const desc={...copy(d),stage,sceneEV:0,flashEV:0,warmth:0,brightnessEV:0,people:scope==='people'?copy(d.people).map(p=>({...p,ev:0})):[],restoration:{version:2,stage,strength:clamp(strength),lumaNoise:m.lumaNoise,chromaNoise:m.chromaNoise,confidence:stage==='noise'?m.noiseConfidence:stage==='veil'?veilEvidence:m.edgeConfidence,preserveGrain:false,blur:s.trueBlur,clippingRisk:s.clippingRisk,scope}};
+   const desc={...copy(d),stage,ambientEV:0,sceneEV:0,flashEV:0,warmth:0,brightnessEV:0,people:scope==='people'?copy(d.people).map(p=>({...p,ev:0})):[],restoration:{version:2,stage,strength:clamp(strength),lumaNoise:m.lumaNoise,chromaNoise:m.chromaNoise,confidence:stage==='noise'?m.noiseConfidence:stage==='veil'?veilEvidence:m.edgeConfidence,preserveGrain:false,blur:s.trueBlur,clippingRisk:s.clippingRisk,scope}};
    return component('recovery-'+stage,stage==='noise'?'Giảm nhiễu vùng tối':stage==='veil'?'Giảm màn sáng mù':'Chi tiết còn có',stage==='veil'?'light':'texture',desc,stage==='noise'?'Giảm nhiễu màu và nhiễu sáng theo vùng phẳng, giữ biên và màu nguồn.':stage==='veil'?'Ước lượng bằng bộ khử mờ RAY; correction tuyến tính có giới hạn, không cân trắng hoặc tối nền ngoài vùng.':'Dùng Chi tiết RAY ở mức theo tín hiệu, bảo vệ cực trị cục bộ; không dựng lại dữ liệu đã mất.');
   }
   if(!a.empty&&noiseEvidence>.08)components.push(restoration('noise',clamp((.25+noiseEvidence*.65)*(style==='recovery-detail-v2'?1.15:1),0,.85)));
@@ -130,19 +154,23 @@
   if(!a.empty&&(d.sceneEV>.00001||d.people.some(p=>p.ev>.00001)||d.flashEV>.00001))components.push(component('recovery-light',mode==='natural'?'Ánh sáng tự nhiên':mode==='hard'?'Flash máy ảnh':'Flash mềm','light',d,'Một trường sáng liên tục, quyền tác động từng người và ngân sách EV chung; giữ màu và vùng đen.'));
   const qualityNeed=Math.max(need,d.sceneEV,noiseEvidence,veilEvidence),detailStrength=(style==='recovery-detail-v2'?.72:.38)*m.edgeConfidence*(1-noiseEvidence*.75)*(1-s.trueBlur*.85)*(1-s.clippingRisk*.5);
   if(!a.empty&&detailWanted&&(qualityNeed>.05||style==='recovery-detail-v2')&&detailStrength>.07&&s.trueBlur<.85)components.push(restoration('detail',detailStrength));
+  if(film&&!a.empty)components.push(filmTone());
   const keys=['mean','median','p10','p50','p95','p99','shadows','highlights','clippedHighlights','clippedShadows','skinCoverage','skinLuma','skinWarmth','subjectCoverage','subjectBrightness','backgroundBrightness','texture','colorfulness','warmCast','tintCast','dynamicRange','dominantHue','recognition','fingerprint'],analysis=Object.fromEntries(keys.filter(k=>a[k]!==undefined).map(k=>[k,a[k]]));analysis.lightRecovery=copy(lr);
   return[{version:1,id:'ray-recovery-v2-'+a.fingerprint+'-'+style,style,seed:seed>>>0,title:styles.find(s=>s.id===style).name,basePreset:{id:'goc',name:'Giữ màu gốc'},analysis,components}];
  }
- function scale(plan,intensity=100,brightness=0){const out=copy(plan),amount=clamp(Number(intensity)/100),offset=clamp(Number(brightness)/100,-1,1);out.components=out.components.map(c=>({...c,enabled:c.enabled!==false&&amount>0,p:{...c.p,rayRecoveryAmount:clamp(Number(c.p.rayRecoveryAmount??1))*amount,rayRecoveryBrightness:clamp((Number(c.p.rayRecoveryBrightness)||0)+(c.p.rayRecovery?.stage==='light'?offset:0),-1,1)}}));return out;}
+ const FILM_KEYS=Object.keys(FILM_TONE);
+ function scale(plan,intensity=100,brightness=0){const out=copy(plan),amount=clamp(Number(intensity)/100),offset=clamp(Number(brightness)/100,-1,1);out.components=out.components.map(c=>!c.p?.rayRecovery?{...c,enabled:c.enabled!==false&&amount>0,p:Object.fromEntries(Object.entries(c.p).map(([k,v])=>[k,FILM_KEYS.includes(k)&&typeof v==='number'?v*amount:v]))}:({...c,enabled:c.enabled!==false&&amount>0,p:{...c.p,rayRecoveryAmount:clamp(Number(c.p.rayRecoveryAmount??1))*amount,rayRecoveryBrightness:clamp((Number(c.p.rayRecoveryBrightness)||0)+(c.p.rayRecovery?.stage==='light'?offset:0),-1,1)}}));return out;}
  function adapt(recipe,a,{seed=recipe.seed}={}){
-  const next=generate(a,{style:recipe.style,seed})[0],fresh=new Map(next.components.map(c=>[c.id,c])),saved=new Map(recipe.components.map(c=>[c.id,c])),known=['recovery-noise','recovery-veil','recovery-light','recovery-detail'],samePhoto=recipe.analysis?.fingerprint===a.fingerprint;
+  const next=generate(a,{style:recipe.style,seed})[0],fresh=new Map(next.components.map(c=>[c.id,c])),saved=new Map(recipe.components.map(c=>[c.id,c])),known=['recovery-noise','recovery-veil','recovery-light','recovery-detail','recovery-film'],samePhoto=recipe.analysis?.fingerprint===a.fingerprint;
   let oldProposal=null;try{oldProposal=new Set(generate({...recipe.analysis,version:1,empty:false},{style:recipe.style,seed:recipe.seed})[0].components.map(c=>c.id));}catch{/* Missing old analysis cannot prove a component was never removed. */}
   function transfer(old,current){
    if(old.targetIntent?.adaptive===false)return copy(old);const out=copy(current),base=old.targetIntent?.baseline?.p;out.title=old.title;out.enabled=old.enabled!==false;
    for(const key of ['rayRecoveryAmount','rayRecoveryBrightness'])if(Number.isFinite(old.p?.[key])&&Number.isFinite(base?.[key]))out.p[key]=clamp(out.p[key]+old.p[key]-base[key],key==='rayRecoveryBrightness'?-1:0,1);
+   // A film tone keeps the user's own colour edits as offsets from the proposal.
+   if(!out.p.rayRecovery&&base)for(const key of Object.keys(old.p||{}))if(!key.startsWith('adjustRegion')&&typeof old.p[key]==='number'&&typeof base[key]==='number'){const range=key.startsWith('tone')||key==='temp'||key==='tint'||key==='contrast'||key==='sat'?[-1,1]:[0,1];out.p[key]=clamp((typeof out.p[key]==='number'?out.p[key]:0)+old.p[key]-base[key],range[0],range[1]);}
    const d=out.p.rayRecovery,was=old.p?.rayRecovery,reference=base?.rayRecovery;
    if(d&&was&&reference){
-    for(const [key,min,max]of [['sceneEV',-.7,.7],['flashEV',0,3],['maxEV',0,4],['warmth',-1,1],['brightnessEV',0,.7]])if(Number.isFinite(was[key])&&Number.isFinite(reference[key]))d[key]=clamp(d[key]+was[key]-reference[key],min,max);
+    for(const [key,min,max]of [['sceneEV',-.7,.7],['flashEV',0,3],['maxEV',0,4],['warmth',-1,1],['brightnessEV',0,.7],['ambientEV',-2,0]])if(Number.isFinite(d[key])&&Number.isFinite(was[key])&&Number.isFinite(reference[key]))d[key]=clamp(d[key]+was[key]-reference[key],min,max);
     for(const [key,min,max]of [['cx',0,1],['cy',0,1],['rx',.01,2],['ry',.01,2],['angle',-180,180],['softness',0,1]])if(Number.isFinite(was.field?.[key])&&Number.isFinite(reference.field?.[key]))d.field[key]=clamp(d.field[key]+was.field[key]-reference.field[key],min,max);
     if(d.restoration&&was.restoration&&reference.restoration){for(const key of ['strength'])d.restoration[key]=clamp(d.restoration[key]+was.restoration[key]-reference.restoration[key]);for(const key of ['preserveGrain','scope'])if(was.restoration[key]!==reference.restoration[key])d.restoration[key]=was.restoration[key];}
     // Per-person choices are photo-specific, not an identity inferred across images.

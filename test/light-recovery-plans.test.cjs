@@ -10,15 +10,19 @@ test('new rescue IDs are explicit while ordinary style IDs and legacy analysis r
  const f=group(),legacy=Core.analyze(f.data,f.W,f.H,f.options),analysis=Core.analyze(f.data,f.W,f.H,{...f.options,lightRecovery:true});
  assert.equal(Object.hasOwn(legacy,'lightRecovery'),false);assert.equal(legacy.recovery.faces.length,3);assert.equal(analysis.lightRecovery.descriptor.people.length,6);
  assert.deepEqual(Core.styles.map(s=>s.id),['signature','auto-beauty','backlight','restore-detail','film-recovery','natural','cinematic','golden-hour','vintage-film','editorial','soft-dream','moody','creative']);
- assert.equal(Core.getRecoveryStyles().length,6);assert.equal(Core.isRecoveryStyle('recovery-auto-v2'),true);assert.equal(Core.isRecoveryStyle('restore-detail'),false);
+ assert.equal(Core.getRecoveryStyles().length,7);assert.equal(Core.isRecoveryStyle('recovery-filmflash-v2'),true);assert.equal(Core.isRecoveryStyle('recovery-auto-v2'),true);assert.equal(Core.isRecoveryStyle('restore-detail'),false);
 });
 test('six equal faces receive measurements and one shared lamp rather than independent overlapping face lights',()=>{
  const f=group(),a=Core.analyze(f.data,f.W,f.H,{...f.options,lightRecovery:true});
  assert.equal(a.lightRecovery.measurements.length,6);const ev=a.lightRecovery.descriptor.people.map(p=>p.ev);assert.ok(Math.max(...ev)-Math.min(...ev)<1e-10);
  for(const style of Core.getRecoveryStyles()){
   const plans=Core.generate(a,{style:style.id,count:5,seed:11,presets:[{id:'unrelated',p:{grain:1,sat:1}}]});assert.equal(plans.length,1);
-  const p=plans[0],lights=p.components.filter(c=>c.id==='recovery-light');assert.ok(lights.length<=1);assert.ok(p.components.every(c=>['recovery-noise','recovery-veil','recovery-light','recovery-detail'].includes(c.id)));assert.equal(p.basePreset.id,'goc');
-  for(const c of lights){assert.equal(c.p.rayRecovery.people.length,6);assert.equal(c.p.rayRecovery.sceneEV,0);}for(const c of p.components)for(const key of ['grain','filmExp','sat','flash','nang','glow'])assert.equal(c.p[key],undefined);
+  const p=plans[0],lights=p.components.filter(c=>c.id==='recovery-light'),film=style.id==='recovery-filmflash-v2';assert.ok(lights.length<=1);assert.equal(p.basePreset.id,'goc');
+  // Only the film-flash choice adds one separate colour layer, last in the stack (restoration first).
+  assert.ok(p.components.every(c=>['recovery-noise','recovery-veil','recovery-light','recovery-detail',...(film?['recovery-film']:[])].includes(c.id)));
+  if(film){assert.equal(p.components.at(-1).id,'recovery-film');assert.equal(p.components.at(-1).role,'grade');assert.equal(p.components.at(-1).p.rayRecovery,undefined);}
+  for(const c of lights){assert.equal(c.p.rayRecovery.people.length,6);assert.equal(c.p.rayRecovery.sceneEV,0);}
+  for(const c of p.components)for(const key of ['grain','filmExp','flash','nang','glow',...(c.id==='recovery-film'?[]:['sat'])])assert.equal(c.p[key],undefined);
  }
 });
 test('unconfirmed skin and absent landmarks do not become invented face lights',()=>{
@@ -90,7 +94,7 @@ function faceResponse(f,a,image){
  const lin=v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4},Y=(d,i)=>.2126*lin(d[i])+.7152*lin(d[i+1])+.0722*lin(d[i+2]);
  return a.lightRecovery.measurements.map(m=>{const q=m.focus;let old=0,next=0;for(let y=0;y<f.H;y++)for(let x=0;x<f.W;x++)if(((x/f.W-q.cx)/(q.rx*.7))**2+((y/f.H-q.cy)/(q.ry*.7))**2<=1){const i=(y*f.W+x)*4;old+=Y(f.data,i);next+=Y(image.data,i);}return Math.log2((next+1e-8)/(old+1e-8));});
 }
-test('all six recovery choices make a visible bounded change to a faded underexposed group, with distinct priorities',()=>{
+test('all seven recovery choices make a visible bounded change to a faded underexposed group, with distinct priorities',()=>{
  const f=group({count:3,faceRGB:[75,67,61],bodyRGB:[64,70,67],backgroundRGB:[82,78,74]});
  // A real scan frame is bright, while faces and the photographed scene remain dim.
  for(let y=0;y<f.H;y++)for(let x=0;x<f.W;x++)if(x<2||y<2||x>=f.W-2||y>=f.H-2)f.data.set([250,250,250,255],(y*f.W+x)*4);
@@ -101,7 +105,7 @@ test('all six recovery choices make a visible bounded change to a faded underexp
   assert.ok(response.every(ev=>ev>.60&&ev<2.2),style+' must visibly lift the measured faces instead of following their dim P90');assert.ok(absolute/(f.W*f.H*3)>12,style+' must do more than a sub-byte pass');assert.equal(clips,0);
   hashes.add(require('node:crypto').createHash('sha256').update(image.data).digest('hex'));assert.deepEqual(renderRecoveryFixture(f,Core.scale(plan,0)).data,f.data,'zero intensity retains the exact original');
  }
- assert.equal(hashes.size,6,'the backlight and auto choices must not be duplicate render plans');
+ assert.equal(hashes.size,7,'no two recovery choices may be duplicate render plans');
 });
 test('failed face recognition still meters a dark scene with usable headroom instead of reducing recovery to near zero',()=>{
  const f=group({count:3,faceRGB:[75,67,61],bodyRGB:[64,70,67],backgroundRGB:[82,78,74],withFaces:false}),a=Core.analyze(f.data,f.W,f.H,{lightRecovery:true});
