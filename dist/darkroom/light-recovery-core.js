@@ -34,7 +34,7 @@
   return out;
  }
  function validate(value){
-  keys(value,['version','stage','field','people','sceneEV','flashEV','maxEV','mode','warmth','brightnessEV','restoration','guidanceKey','material','ambientEV','skinTone']);
+  keys(value,['version','stage','field','people','sceneEV','flashEV','maxEV','mode','warmth','brightnessEV','restoration','guidanceKey','material','ambientEV','skinTone','faceLight']);
   if(value.version!==2||!['light','noise','veil','detail'].includes(value.stage)||!Array.isArray(value.people)||value.people.length>10)fail();
   keys(value.field,['cx','cy','rx','ry','angle','softness']);
   const f=value.field,field={cx:number(f.cx,0,1),cy:number(f.cy,0,1),rx:number(f.rx,.01,2),ry:number(f.ry,.01,2),angle:number(f.angle??0,-180,180),softness:number(f.softness??.75,0,1)},ids=new Set(),budget={points:0};
@@ -60,6 +60,10 @@
   // Skin tone under light (v163): lit skin shows skin colour instead of the shadow's washed-out grey-mauve.
   // Absent = as before, so a saved recipe renders exactly as it did.
   if(value.skinTone!==undefined){if(value.skinTone!==1||value.stage!=='light')fail();out.skinTone=1;}
+  // Face light (v165): inside the skin the AI segmented, the lamp trusts it is skin even when deep shadow has washed its
+  // colour out to the grey of hair (colour alone gave a dark backlit face ~28% of the light). Hair, caps and dark coats
+  // outside that skin keep the colour test, so they stay black. Absent = as before.
+  if(value.faceLight!==undefined){out.faceLight=number(value.faceLight,0,1);if(value.stage!=='light'||value.material!=='region')fail();}
   if(value.stage==='light'){if(value.restoration!==undefined)fail();}
   else{const helper=getRestoration();if(typeof helper?.validate!=='function')throw new Error('Chưa tải công cụ phục hồi ảnh.');out.restoration=helper.validate(value.restoration);if(out.restoration.stage!==value.stage)fail();}
   return out;
@@ -230,11 +234,11 @@
  // the sun rims to skin luminance therefore stays dark instead of turning to grey
  // fog with a dark ring at its outline. Without a skin region it equals 'smooth'.
  const OTHER_SKIN=.35,MIX=.5;
- function lightMap(person,at,skin,material,w,h,split=false){
+ function lightMap(person,at,skin,material,w,h,split=false,faceLight=0){
   const n=w*h,value=new Float32Array(n),weight=new Float32Array(n),sigma=Math.max(1.5,Math.max(w,h)*.03),r=Math.ceil(sigma*3),kernel=new Float32Array(2*r+1),inside=[],prior=split&&skin?new Float32Array(n):null,other=prior?new Float32Array(n):null;
   for(let k=-r;k<=r;k++)kernel[k+r]=Math.exp(-k*k/(2*sigma*sigma));
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){const k=y*w+x,a=clamp(at(x,y));if(!a)continue;const i=k*4,R=material[i],G=material[i+1],B=material[i+2],luma=(R*.2126+G*.7152+B*.0722)/255;
-   const dark=.08+.92*smooth(.025,.30,luma),snr=1+(person.noise/Math.max(.025,luma)*3)**2,response=materialResponse(person,R,G,B,luma,dark)/snr;value[k]=a*response;weight[k]=a;
+   const dark=.08+.92*smooth(.025,.30,luma),snr=1+(person.noise/Math.max(.025,luma)*3)**2,colour=materialResponse(person,R,G,B,luma,dark),response=(faceLight&&skin?Math.max(colour,faceLight*clamp(skin(x,y))):colour)/snr;value[k]=a*response;weight[k]=a;
    // Outside the measured skin, deep shadow makes black fabric and skin share a colour: trust that colour less.
    if(prior){prior[k]=clamp(skin(x,y));other[k]=a*materialResponse(person,R,G,B,luma,dark,OTHER_SKIN)/snr;}if(skin&&a>.5&&clamp(skin(x,y))>.5)inside.push(k);}
   const blur=(src,kernel=KERNEL,r=R)=>{const tmp=new Float32Array(n),out=new Float32Array(n);
@@ -255,11 +259,11 @@
   const scale=spread>1e-6?clamp(own/spread,1,2):1;if(scale>1)for(let k=0;k<n;k++)out[k]=Math.min(1,out[k]*scale);return out;
  }
  function prepareRaw(plan,data,W,H,material=null){
-  const geometry=JSON.stringify(plan.people.map(p=>[p.permission,p.skinRegion,p.hairRegion,p.confidence,material?p.noise:0])),key=W+':'+H+':'+geometry+':'+fingerprint(data)+(material?':material'+(plan.material==='region'?':region':''):''),evidence=material||data;
+  const geometry=JSON.stringify(plan.people.map(p=>[p.permission,p.skinRegion,p.hairRegion,p.confidence,material?p.noise:0])),key=W+':'+H+':'+geometry+':'+fingerprint(data)+(material?':material'+(plan.material==='region'?':region':''):'')+(plan.faceLight?':face'+plan.faceLight:''),evidence=material||data;
   if(prepared?.key===key)return prepared.people.map((saved,i)=>({...plan.people[i],...saved}));
   const guide=plan.people.length?imageGuide(data,W,H):null,people=plan.people.map(p=>{
    const at=refinePermission(sampling(p.permission,W,H),guide,W,H,p.confidence),skin=p.skinRegion?sampling(p.skinRegion,W,H):null,hair=p.hairRegion?sampling(p.hairRegion,W,H):null,skinColor=prototype(evidence,W,H,at,skin),hairColor=prototype(evidence,W,H,at,hair);
-   return{at,skinColor,hairColor,light:material?lightMap({...p,skinColor,hairColor},at,skin,material,W,H,plan.material==='region'):null};
+   return{at,skinColor,hairColor,light:material?lightMap({...p,skinColor,hairColor},at,skin,material,W,H,plan.material==='region',plan.material==='region'?plan.faceLight||0:0):null};
   });prepared={key,people};return people.map((saved,i)=>({...plan.people[i],...saved}));
  }
  function prepare(plan,data,W,H,reference=null){
@@ -343,7 +347,11 @@
   const Skin=plan.skinTone===1?getSkin?.():null,skinAt=Skin?plan.people.map(p=>({skin:p.skinRegion?sampling(p.skinRegion,W,H):null,hair:p.hairRegion?sampling(p.hairRegion,W,H):null})):null;
   const theta=plan.field.angle*Math.PI/180,cs=Math.cos(theta),sn=Math.sin(theta),sigma=.35+.55*plan.field.softness,fieldPower=-.5/(sigma*sigma),X=new Float64Array(W);
   for(let x=0;x<W;x++)X[x]=(x+.5)/W-plan.field.cx;
-  for(let y=0;y<H;y++){for(let x=0;x<W;x++){
+  // Only lit people change a pixel when the scene keeps its exposure: skip everything outside their boxes (same output,
+  // a backlit portrait renders in a fraction of the time).
+  let X0=0,X1=W-1,Y0=0,Y1=H-1;
+  if(!sceneEV&&!ambientEV&&!maps&&people.length&&people.every(p=>p.at.bounds)){X0=W;X1=-1;Y0=H;Y1=-1;for(const p of people){const b=p.at.bounds;X0=Math.min(X0,Math.max(0,Math.floor(b.x0)));X1=Math.max(X1,Math.min(W-1,Math.ceil(b.x1)));Y0=Math.min(Y0,Math.max(0,Math.floor(b.y0)));Y1=Math.max(Y1,Math.min(H-1,Math.ceil(b.y1)));}}
+  for(let y=Y0;y<=Y1;y++){for(let x=X0;x<=X1;x++){
    const n=y*W+x,i=n*4;if(!d[i+3])continue;
    const allowed=area?clamp(Number(area(x,y))||0):1;if(allowed===0&&!maps)continue;
    const R=LINEAR[d[i]],G=LINEAR[d[i+1]],B=LINEAR[d[i+2]],peak=Math.max(R,G,B);

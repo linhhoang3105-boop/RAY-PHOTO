@@ -178,7 +178,7 @@
  function rng(seed){let n=seed>>>0;return()=>{n+=0x6D2B79F5;let t=n;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};}
  function clean(p){const out={};for(const [key,value]of Object.entries(p||{})){const range=NUM[key]||OPTIONAL[key];if(range&&finite(value))out[key]=+clamp(value,...range).toFixed(5);else if(key==='seed')out.seed=Number(value)>>>0;else if(['adjustRegion','adjustRegionShape','sparkMode','leakShape','toneLocalMode','toneLocalShape','toneLocalFill','toneLocalColor'].includes(key)&&typeof value==='string')out[key]=value;else if(['nangManual','leakManual','toneLocalEnabled','toneLocalShow'].includes(key)&&typeof value==='boolean')out[key]=value;else if(key==='adjustRegionStrokes'||key==='adjustRegionStack')out[key]=copy(value);}return out;}
  const summary=a=>({...Object.fromEntries(['mean','median','p10','p50','p95','p99','shadows','highlights','clippedHighlights','clippedShadows','skinCoverage','skinLuma','skinWarmth','subjectCoverage','subjectBrightness','backgroundBrightness','texture','colorfulness','warmCast','tintCast','dynamicRange','dominantHue','recognition','fingerprint'].map(k=>[k,a[k]])),lightX:a.light.x,lightY:a.light.y,lightConfidence:a.light.confidence});
- function scaledParams(p,amount){const out=copy(p||{});for(const k of EFFECTS)if(finite(out[k]))out[k]=+(out[k]*amount).toFixed(6);return out;}
+ function scaledParams(p,amount){const out=copy(p||{});for(const k of EFFECTS)if(finite(out[k]))out[k]=+(out[k]*amount).toFixed(6);if(out.rayRecovery&&finite(out.rayRecoveryAmount))out.rayRecoveryAmount=+(out.rayRecoveryAmount*amount).toFixed(6);return out;}
  function presetScore(r,t,a){const p=r.p||{},dist=Math.abs((p.temp||0)-t.temp)*1.6+Math.abs((p.tint||0)-t.tint)*1.25+Math.abs((p.contrast||0)-t.contrast)*1.3+Math.abs((p.sat||0)-t.sat)+Math.abs((p.lift||0)-t.lift)*.5;const optics=(p.grain||0)*.3+(p.ca||0)*.8+(p.flash||0)*.8+(p.leak||0)*.35;return dist+optics*(.5+a.skinCoverage)+(p.sat<=-.7&&a.skinCoverage>.04?.7:0)+(p.contrast||0)*a.dynamicRange*.18+(r.id==='goc'?.035:0);}
  function makeComponent(id,title,role,p,region,light,reason){const focus=copy(region?.focus||{cx:.5,cy:.5,rx:.32,ry:.4}),sun={x:clamp(light?.x??.5),y:clamp(light?.y??.08)},leak=copy(sun),component={id,title,role,enabled:true,p:clean(p),focus,sun,leak,reason,targetIntent:{role,adaptive:true,regionSource:region?.source||'all'}};if(component.p.nang>.001)component.p.nangManual=true;if(component.p.leak>.001)component.p.leakManual=true;component.targetIntent.baseline={p:copy(component.p),focus:copy(focus),sun:copy(sun),leak:copy(leak)};return component;}
  function relightPeople(plan,a,variant){
@@ -611,8 +611,34 @@
   const glowLayer=comps.find(c=>c.id==='light');if(glowLayer&&glowLayer.p.leak>0){glowLayer.p.leak=0;delete glowLayer.p.leakManual;}
   // Viền tối đã do lớp Đánh tối đảm nhận; giữ vignette native rất nhẹ để không cộng dồn.
   if(texture)texture.p.vignette=Math.min(texture.p.vignette||0,.02);
-  for(const c of comps){c.p=clean(c.p);c.targetIntent.baseline={p:copy(c.p),focus:copy(c.focus),sun:copy(c.sun),leak:copy(c.leak)};}
+  // The person lamp (v165) carries its Cứu sáng descriptor, which clean() would drop.
+  for(const c of comps){const lamp=c.p.rayRecovery,lampAmount=c.p.rayRecoveryAmount??1;c.p=clean(c.p);if(lamp){c.p.rayRecovery=lamp;c.p.rayRecoveryAmount=lampAmount;c.p.rayRecoveryBrightness=0;}c.targetIntent.baseline={p:copy(c.p),focus:copy(c.focus),sun:copy(c.sun),leak:copy(c.leak)};}
   return plan;
+ }
+ // v165: kiểu phối màu đánh đèn người bằng lõi Cứu sáng v2 (một lớp), thay cho "Ánh sáng chủ thể" và 5–7 lớp mặt
+ // (phơi sáng trong lasso da, chuyển sáng quanh mặt, bóng trên mặt, cân màu da, màu da, da cổ và tay, đèn mặt phía sáng).
+ // - Một trường sáng liên tục, mềm (không có viền lasso), mỗi người một mức theo đo sáng của chính họ, nâng theo chất
+ //   liệu nên tóc, mũ, áo đen giữ đen; da được chiếu sáng hiện màu da (v163). Không còn "mặt nạ" đắp lên mặt.
+ // - Đặt đầu tiên: ánh sáng chiếu vào cảnh trước, rồi các lớp màu phối lên cả mặt lẫn cảnh như một ảnh chụp, nên da
+ //   cùng tông với ảnh. Ít lớp hơn (16 → 11 ở Golden Hour, 21 → 15 ở Độc bản AI) nên xem trước và lưu ảnh nhẹ hơn.
+ // - Phần nâng sáng cả cảnh vẫn do lớp "Cân bằng ánh sáng và màu"; đèn này chỉ chiếu người.
+ // "Màu da dưới ánh sáng" (face-skin, chỉ đọc hộp quanh mặt nên rất nhẹ) được giữ ở cuối: các lớp màu chạy sau đèn có thể
+ // nhuộm lạnh da (tông teal), bước này đưa da về màu da sau khi đã phối.
+ const PERSON_LAYER=c=>c.id==='subject'||/^face-/.test(c.id)&&!/^face-skin-/.test(c.id);
+ function personLamp(plan,a){
+  const lr=a?.lightRecovery,desc=lr?.version===2?lr.descriptor:null;
+  if(!desc||!Array.isArray(desc.people)||!desc.people.some(p=>p.ev>.00001)||!plan.components.some(PERSON_LAYER))return plan;
+  let d;try{d=copy(desc);d.mode='natural';d.sceneEV=0;d.flashEV=0;delete d.ambientEV;d.guidanceKey=('composer-'+(a.fingerprint||'x')+'-'+plan.style+'-'+(plan.seed>>>0)).slice(0,120);
+   // Mặt trong bóng: Cứu sáng giữ trần thấp vì sợ nhiễu (ảnh ngược nắng chỉ được ~0,6 EV), còn kiểu phối màu cần mặt rõ.
+   // Mức của từng người theo độ tối thật của mặt họ (trung vị đo được → khoảng 0,36), tối đa maxEV (4), giảm theo
+   // nhiễu; lõi vẫn chặn theo chất liệu, nhiễu và vùng sáng nên mặt chỉ thực nhận ~1,5–2 EV; đèn tin vùng da AI đã khoanh (faceLight) nên da tối mất màu vẫn nhận đủ sáng.
+   if(d.material==='region'){d.faceLight=1;const noise=Number(lr.scores?.lowLightNoise)||0;
+    for(const p of d.people){const m=(lr.measurements||[]).find(r=>r.id===p.id);if(!m||!(m.confidence>.6)||!Number.isFinite(m.p50))continue;
+     const need=Math.log2(linear(.36)/Math.max(.0008,linear(m.p50)));p.ev=+Math.min(d.maxEV,Math.max(p.ev,clamp(need,0,4)*(1-.25*noise))).toFixed(4);}}
+  }catch{return plan;}
+  const lamp=makeComponent('person-light','Đèn chiếu người','light',{},{source:'ai',focus:{cx:d.field.cx,cy:d.field.cy,rx:d.field.rx,ry:d.field.ry}},a.light,'Đèn mềm chiếu lên người như Cứu sáng: một trường sáng liên tục, mỗi người một mức theo đo sáng; tóc, mũ, áo đen giữ đen, da hiện màu da. Chạy trước các lớp màu nên da cùng tông với ảnh. Kéo Độ mạnh để giảm.');
+  lamp.p={rayRecovery:d,rayRecoveryAmount:1,rayRecoveryBrightness:0};lamp.targetIntent.baseline.p=copy(lamp.p);
+  plan.components=[lamp,...plan.components.filter(c=>!PERSON_LAYER(c))];return plan;
  }
  function signature(analysis,{seed=1,count=4,presets=[],keepNeutralComponents=false}={}){
   // Hạt của từng phương án mang mã cách nhìn (bit 28–30) để mở lại hay áp công thức sang ảnh khác giữ đúng cách nhìn đó.
@@ -626,6 +652,7 @@
    const planSeed=(0x80000000|(SIGNATURE_IDS.indexOf(id)<<28)|inner)>>>0,palette=String(plan.title||'').split(' · ').slice(1).join(' · ');
    Object.assign(plan,{id:'ray-ai-'+a.fingerprint+'-signature-'+planSeed,style:'signature',seed:planSeed,title:'Độc bản AI · '+look.name+(family.name?' · '+family.name:palette?' · '+palette:'')});
    sculpt(plan,a,id,inner,signatureColors(id,direction),family,direction);
+   if(plan.components.some(c=>c.id==='person-light'))plan.components=plan.components.filter(c=>!PERSON_LAYER(c));
    return a.empty?scale(plan,0):plan;
   });
  }
@@ -756,7 +783,7 @@
    }
    if(backlight){const index=components.findIndex(c=>c.id==='texture'),last=components.splice(index,1)[0];components.push(last);for(let i=components.length-1;i>=0;i--)if(!keepNeutralComponents&&!EFFECTS.some(k=>Math.abs(Number(components[i].p[k])||0)>.001))components.splice(i,1);}
    const name=styles.find(s=>s.id===style).name,title=name+' · '+(backlight?profile.name:['Cân bằng','Ánh sáng','Sắc độ','Chất phim','Khám phá'][variant]);
-   const plan={version:1,id:'ray-ai-'+a.fingerprint+'-'+style+'-'+localSeed,style,seed:localSeed,title,basePreset:backlight?{id:'goc',name:'Công cụ vùng RAY'}:{id:preset.id,name:preset.name||preset.names?.at(-1)||preset.id},analysis:{...summary(a),...(backlight&&a.recovery?{recovery:copy(a.recovery)}:{})},components};plans.push(relightPeople(backlight?plan:upgradeComposition(plan,a,catalog,style,variant,Array.isArray(directions)?directions[variant%directions.length]:null),a,variant));
+   const plan={version:1,id:'ray-ai-'+a.fingerprint+'-'+style+'-'+localSeed,style,seed:localSeed,title,basePreset:backlight?{id:'goc',name:'Công cụ vùng RAY'}:{id:preset.id,name:preset.name||preset.names?.at(-1)||preset.id},analysis:{...summary(a),...(backlight&&a.recovery?{recovery:copy(a.recovery)}:{})},components};const lit=relightPeople(backlight?plan:upgradeComposition(plan,a,catalog,style,variant,Array.isArray(directions)?directions[variant%directions.length]:null),a,variant);plans.push(backlight?lit:personLamp(lit,a));
   }
   return a.empty?plans.map(plan=>scale(plan,0)):plans;
  }

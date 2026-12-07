@@ -98,14 +98,14 @@
      try{const fresh=await host.recognize?.(image,message=>{if(still(job,image)){state.status=String(message||'Đang nhận diện vùng ảnh…');emit();}});if(fresh)recognition={...recognition,...fresh,maps:fresh.maps||recognition?.maps,faces:fresh.faces?.length?fresh.faces:recognition?.faces||[]};}catch{estimated=!recognition?.maps&&!recognition?.faces?.length;}
     }
     if(!recognition?.maps&&!recognition?.faces?.length)estimated=true;
-    let result=core.analyze(pixels.data,pixels.width,pixels.height,{...(recognition||{}),...(pixels.detail?{detail:pixels.detail}:{})});
+    let result=core.analyze(pixels.data,pixels.width,pixels.height,{...(recognition||{}),...(pixels.detail?{detail:pixels.detail}:{}),lightRecovery:true});
     // A deeply underlit person may share a fuzzy semantic mask with a railing.
     // Refine once on the same original pixels; a failure keeps useful recognition.
     if(typeof host.refineRecognition==='function'&&!personScanAttempted&&needsPersonRefinement(result)&&image===photo&&image===host.getSource()&&state.busy){
      personScanAttempted=true;
      try{
       const fresh=await host.refineRecognition(image,recognition,result,message=>{if(image===photo&&image===host.getSource()&&state.busy){state.status=String(message||'Đang khoanh rõ người trong bóng…');emit();}});
-      if(fresh&&fresh!==recognition&&(!fresh.source||fresh.source===image)&&image===photo&&image===host.getSource()&&state.busy){recognition=fresh;result=core.analyze(pixels.data,pixels.width,pixels.height,{...recognition,...(pixels.detail?{detail:pixels.detail}:{})});}
+      if(fresh&&fresh!==recognition&&(!fresh.source||fresh.source===image)&&image===photo&&image===host.getSource()&&state.busy){recognition=fresh;result=core.analyze(pixels.data,pixels.width,pixels.height,{...recognition,...(pixels.detail?{detail:pixels.detail}:{}),lightRecovery:true});}
      }catch{/* Optional person refinement must not discard the original skin/face result. */}
     }
     if(estimated&&result.recognition!=='face'&&result.recognition!=='ai')result.recognition='estimated';
