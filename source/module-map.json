@@ -425,6 +425,14 @@
       "type": "classic"
     },
     {
+      "path": "dist/darkroom/rim-light-core.js",
+      "type": "classic"
+    },
+    {
+      "path": "dist/darkroom/rim-light.js",
+      "type": "classic"
+    },
+    {
       "path": "dist/darkroom/workspace-dock.js",
       "type": "classic"
     }
@@ -1138,6 +1146,21 @@
       "generatedOutputs": [],
       "dependencies": [
         "composer",
+        "layers"
+      ]
+    },
+    {
+      "id": "rim-light",
+      "name": "Viền nắng",
+      "description": "Nắng ngược viền quanh người: vùng người/tóc của RayVision bám mép thật bằng bộ lọc dẫn hướng, nét vàng nhạt ở mép và ánh hổ phách xuyên tóc; thanh ở Chất phim và nhóm trong công cụ Nắng.",
+      "sourceFiles": [
+        "dist/darkroom/rim-light-core.js",
+        "dist/darkroom/rim-light.js"
+      ],
+      "generatedOutputs": [],
+      "dependencies": [
+        "makeup",
+        "lighting",
         "layers"
       ]
     }

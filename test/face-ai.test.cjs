@@ -149,7 +149,7 @@ test('the page loads face AI after AI Composer, the worker stays offline-ready a
  for(const text of [html,template]){const at=name=>text.indexOf('<script src="'+name+'"></script>');assert.ok(at('ai-composer-ui.js')>0&&at('ai-composer-ui.js')<at('face-ai-core.js')&&at('face-ai-core.js')<at('face-ai-runtime.js')&&at('face-ai-runtime.js')<at('face-ai.js'));}
  for(const file of ['darkroom/face-ai-core.js','darkroom/face-ai-runtime.js','darkroom/face-ai-worker.js','darkroom/face-ai.js','vendor/face-ai/model.json'])assert.ok(sw.includes("'"+file+"'"),file);
  assert.ok(!/gfpgan-1\.4-int8w-0\d\.bin'/.test(sw),'chunks are not precached');assert.ok(sw.includes('/\\/vendor\\/face-ai\\/gfpgan-1\\.4-int8w-\\d{2}\\.bin$/'));
- assert.match(sw,/const CACHE='ray-photo-\d+-v161-[a-z-]+'/);assert.match(read('dist/index.html'),/name="ray-build" content="\d+-v161-[a-z-]+"/);
+ assert.match(sw,/const CACHE='ray-photo-\d+-v1(6[1-9]|[7-9]\d)-[a-z-]+'/);assert.match(read('dist/index.html'),/name="ray-build" content="\d+-v1(6[1-9]|[7-9]\d)-[a-z-]+"/);
  const worker=read('dist/darkroom/face-ai-worker.js');assert.match(worker,/numThreads=1/);assert.match(worker,/self\.close\(\)/);assert.ok(!/fetch\(\s*['"]https?:/.test(worker+read('dist/darkroom/face-ai.js')),'no remote endpoints');
  assert.ok(map.modules.some(m=>m.id==='face-ai'&&m.sourceFiles.includes('dist/darkroom/face-ai.js')));
 });

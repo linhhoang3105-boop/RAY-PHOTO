@@ -36,3 +36,14 @@ test('extra-skin and clothing metadata reject recursion, pixel payloads and inva
 });
 
 test('guided extra-skin metadata and layer budgets remain valid in every existing AI style',()=>{const a=analyze(portrait());for(const style of Core.styles)for(const p of Core.generate(a,{style:style.id,seed:177,presets:[]})){assert.ok(p.components.length<=Recipes.MAX_COMPONENTS);assert.doesNotThrow(()=>Recipes.create(p));}});
+test('v162: a dark backlit face that the hair map swallows is still lit as a whole face, not as a small cheek patch',()=>{
+ // Deep shade: the 256 px hair model reads most of the dark face as hair and skin only finds a patch on one cheek.
+ const W=180,H=160,data=new Uint8ClampedArray(W*H*4),foreground=new Uint8Array(W*H),skin=new Uint8Array(W*H),hair=new Uint8Array(W*H);
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){const k=y*W+x,t=x%6<3?-2:2,head=x>=52&&x<104&&y>=10&&y<70,face=x>=63&&x<94&&y>=25&&y<61,patch=x>=74&&x<84&&y>=44&&y<54,coat=x>=40&&x<124&&y>=68&&y<158;
+  let rgb=[70+t,96+t,52+t];if(head)rgb=[10+t,8+t,7+t];if(face)rgb=[34+t,24+t,19+t];if(patch)rgb=[44+t,31+t,24+t];if(coat)rgb=[150+t,152+t,156+t];data.set([...rgb,255],k*4);
+  foreground[k]=head||coat?255:0;hair[k]=head&&!patch?255:0;skin[k]=patch?255:0;}
+ const faces=[[{x:63/W,y:25/H},{x:94/W,y:25/H},{x:94/W,y:61/H},{x:63/W,y:61/H}]],a=Core.analyze(data,W,H,{maps:{width:W,height:H,foreground,skin,hair},faces}),r=a.recovery.faces[0];
+ assert.ok(r&&r.p90<.25,'a dark face: '+(r&&r.p90));assert.ok(r.region,'a face region');
+ // The lit region spans most of the face (31 × 36 px), not the 10 px cheek patch.
+ assert.ok(r.region.adjustRegionRX*W*2>22&&r.region.adjustRegionRY*H*2>24,'whole face: '+(r.region.adjustRegionRX*W*2).toFixed(1)+' × '+(r.region.adjustRegionRY*H*2).toFixed(1));
+});
