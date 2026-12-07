@@ -51,7 +51,9 @@
   if(value.guidanceKey!==undefined){if(typeof value.guidanceKey!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(value.guidanceKey))fail();out.guidanceKey=value.guidanceKey;}
   // 'smooth': material evidence is read from region chroma (v159). Absent = the
   // original per-pixel evidence, so a saved recipe renders exactly as before.
-  if(value.material!==undefined){if(value.material!=='smooth')fail();out.material='smooth';}
+  // 'region' (v161): as 'smooth', but the lamp's spread respects the measured skin
+  // region, so a dark hat, hair or coat next to the face keeps its own dark response.
+  if(value.material!==undefined){if(value.material!=='smooth'&&value.material!=='region')fail();out.material=value.material;}
   // Flash exposure compensation (v159): the ambient exposure is lowered for the
   // whole frame, independent of any silhouette; the lamp then lights the subject.
   if(value.ambientEV!==undefined){out.ambientEV=number(value.ambientEV,-2,0);if(value.stage!=='light'&&out.ambientEV)fail();}
@@ -119,6 +121,7 @@
  // luminance averaged over a block-sized window that does not cross real
  // luminance edges. The rendered pixel still comes from the source.
  const RANGE=new Float32Array(1024);for(let i=0;i<1024;i++)RANGE[i]=Math.exp(-i/64/.15);
+ const regional=material=>material==='smooth'||material==='region';
  function materialGuide(data,w,h){
   const n=w*h,r=Math.max(2,Math.min(8,Math.round(Math.max(w,h)*.012))),logY=new Float32Array(n),cr=new Float32Array(n),cg=new Float32Array(n),weight=new Float32Array(n),out=new Uint8ClampedArray(n*4);
   for(let k=0;k<n;k++){const i=k*4,R=data[i],G=data[i+1],B=data[i+2],sum=R+G+B;logY[k]=Math.log2((R*.2126+G*.7152+B*.0722)/255+.01);weight[k]=data[i+3]?Math.min(1,sum/60)+.02:0;if(sum){cr[k]=R/sum;cg[k]=G/sum;}else{cr[k]=cg[k]=1/3;}}
@@ -142,7 +145,7 @@
   let width=image.width,height=image.height,data;
   if(Math.max(width,height)<=512)data=new Uint8ClampedArray(image.data);
   else{const guide=imageGuide(image.data,width,height);width=guide.width;height=guide.height;data=new Uint8ClampedArray(width*height*4);for(let i=0;i<width*height;i++){for(let c=0;c<3;c++)data[i*4+c]=Math.round(guide.rgb[i*3+c]*255);data[i*4+3]=guide.count[i]?255:0;}}
-  return{key,width,height,data,material:plan.material==='smooth'?materialGuide(data,width,height):null};
+  return{key,width,height,data,material:regional(plan.material)?materialGuide(data,width,height):null};
  }
  function referenceSampler(reference,W,H){
   const w=reference.width,h=reference.height,data=reference.data,A=new Int32Array(W),B=new Int32Array(W),F=new Float64Array(W);
@@ -216,24 +219,44 @@
  // the planned EV for the face. Eyes and brows get the same gain as the
  // skin around them, so features keep their contrast, quantization steps never
  // become terraces, and no glow spreads from the face onto a dark hat.
- function lightMap(person,at,skin,material,w,h){
-  const n=w*h,value=new Float32Array(n),weight=new Float32Array(n),sigma=Math.max(1.5,Math.max(w,h)*.03),r=Math.ceil(sigma*3),kernel=new Float32Array(2*r+1),inside=[];
+ // v161 ('region'): skin and the person's other materials are averaged separately.
+ // The skin average fills the measured skin region (closed over eyes and brows,
+ // softly widened); elsewhere the lamp follows the other materials' own response,
+ // with skin colour trusted less, over a narrower window. Half of the 'smooth'
+ // map is kept so light still falls off naturally from face to hair. A black cap
+ // the sun rims to skin luminance therefore stays dark instead of turning to grey
+ // fog with a dark ring at its outline. Without a skin region it equals 'smooth'.
+ const OTHER_SKIN=.35,MIX=.5;
+ function lightMap(person,at,skin,material,w,h,split=false){
+  const n=w*h,value=new Float32Array(n),weight=new Float32Array(n),sigma=Math.max(1.5,Math.max(w,h)*.03),r=Math.ceil(sigma*3),kernel=new Float32Array(2*r+1),inside=[],prior=split&&skin?new Float32Array(n):null,other=prior?new Float32Array(n):null;
   for(let k=-r;k<=r;k++)kernel[k+r]=Math.exp(-k*k/(2*sigma*sigma));
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){const k=y*w+x,a=clamp(at(x,y));if(!a)continue;const i=k*4,R=material[i],G=material[i+1],B=material[i+2],luma=(R*.2126+G*.7152+B*.0722)/255;
-   const response=materialResponse(person,R,G,B,luma,.08+.92*smooth(.025,.30,luma))/(1+(person.noise/Math.max(.025,luma)*3)**2);value[k]=a*response;weight[k]=a;if(skin&&a>.5&&clamp(skin(x,y))>.5)inside.push(k);}
-  const blur=(src)=>{const tmp=new Float32Array(n),out=new Float32Array(n);
+   const dark=.08+.92*smooth(.025,.30,luma),snr=1+(person.noise/Math.max(.025,luma)*3)**2,response=materialResponse(person,R,G,B,luma,dark)/snr;value[k]=a*response;weight[k]=a;
+   // Outside the measured skin, deep shadow makes black fabric and skin share a colour: trust that colour less.
+   if(prior){prior[k]=clamp(skin(x,y));other[k]=a*materialResponse(person,R,G,B,luma,dark,OTHER_SKIN)/snr;}if(skin&&a>.5&&clamp(skin(x,y))>.5)inside.push(k);}
+  const blur=(src,kernel=KERNEL,r=R)=>{const tmp=new Float32Array(n),out=new Float32Array(n);
    for(let y=0;y<h;y++)for(let x=0;x<w;x++){let s=0;for(let k=Math.max(-r,-x);k<=Math.min(r,w-1-x);k++)s+=src[y*w+x+k]*kernel[k+r];tmp[y*w+x]=s;}
-   for(let y=0;y<h;y++)for(let x=0;x<w;x++){let s=0;for(let k=Math.max(-r,-y);k<=Math.min(r,h-1-y);k++)s+=tmp[(y+k)*w+x]*kernel[k+r];out[y*w+x]=s;}return out;};
-  const num=blur(value),den=blur(weight),out=new Float32Array(n);for(let k=0;k<n;k++)out[k]=den[k]>1e-4?num[k]/den[k]:0;
+   for(let y=0;y<h;y++)for(let x=0;x<w;x++){let s=0;for(let k=Math.max(-r,-y);k<=Math.min(r,h-1-y);k++)s+=tmp[(y+k)*w+x]*kernel[k+r];out[y*w+x]=s;}return out;},KERNEL=kernel,R=r;
+  const out=new Float32Array(n);
+  if(prior){
+   const vs=new Float32Array(n),ws=new Float32Array(n),vo=new Float32Array(n),wo=new Float32Array(n);for(let k=0;k<n;k++){const s=prior[k];vs[k]=value[k]*s;ws[k]=weight[k]*s;vo[k]=other[k]*(1-s);wo[k]=weight[k]*(1-s);}
+   const narrow=Math.max(1,sigma*.35),nr=Math.ceil(narrow*3),small=new Float32Array(2*nr+1);for(let k=-nr;k<=nr;k++)small[k+nr]=Math.exp(-k*k/(2*narrow*narrow));
+   const sn=blur(vs),sd=blur(ws),on=blur(vo,small,nr),od=blur(wo,small,nr);
+   // The measured skin edge is coarse and has holes at eyes and brows: a closed, soft
+   // band keeps the whole face lit and lets light fall off so a face never reads as a pasted mask.
+   const soft=blur(prior,small,nr),norm=blur(new Float32Array(n).fill(1),small,nr);
+   const num=blur(value),den=blur(weight);
+   for(let k=0;k<n;k++){const s=Math.max(prior[k],clamp(2*soft[k]/norm[k])),skinLight=sd[k]>1e-4?sn[k]/sd[k]:0,otherLight=od[k]>1e-4?on[k]/od[k]:skinLight,broad=den[k]>1e-4?num[k]/den[k]:0;out[k]=MIX*(s*skinLight+(1-s)*otherLight)+(1-MIX)*broad;}
+  }else{const num=blur(value),den=blur(weight);for(let k=0;k<n;k++)out[k]=den[k]>1e-4?num[k]/den[k]:0;}
   let own=0,spread=0;for(const k of inside){own+=value[k]/weight[k];spread+=out[k];}
   const scale=spread>1e-6?clamp(own/spread,1,2):1;if(scale>1)for(let k=0;k<n;k++)out[k]=Math.min(1,out[k]*scale);return out;
  }
  function prepareRaw(plan,data,W,H,material=null){
-  const geometry=JSON.stringify(plan.people.map(p=>[p.permission,p.skinRegion,p.hairRegion,p.confidence,material?p.noise:0])),key=W+':'+H+':'+geometry+':'+fingerprint(data)+(material?':material':''),evidence=material||data;
+  const geometry=JSON.stringify(plan.people.map(p=>[p.permission,p.skinRegion,p.hairRegion,p.confidence,material?p.noise:0])),key=W+':'+H+':'+geometry+':'+fingerprint(data)+(material?':material'+(plan.material==='region'?':region':''):''),evidence=material||data;
   if(prepared?.key===key)return prepared.people.map((saved,i)=>({...plan.people[i],...saved}));
   const guide=plan.people.length?imageGuide(data,W,H):null,people=plan.people.map(p=>{
    const at=refinePermission(sampling(p.permission,W,H),guide,W,H,p.confidence),skin=p.skinRegion?sampling(p.skinRegion,W,H):null,hair=p.hairRegion?sampling(p.hairRegion,W,H):null,skinColor=prototype(evidence,W,H,at,skin),hairColor=prototype(evidence,W,H,at,hair);
-   return{at,skinColor,hairColor,light:material?lightMap({...p,skinColor,hairColor},at,skin,material,W,H):null};
+   return{at,skinColor,hairColor,light:material?lightMap({...p,skinColor,hairColor},at,skin,material,W,H,plan.material==='region'):null};
   });prepared={key,people};return people.map((saved,i)=>({...plan.people[i],...saved}));
  }
  function prepare(plan,data,W,H,reference=null){
@@ -261,13 +284,13 @@
   const ref=Math.max(person.skinColor?.linearLuma||0,person.hairColor?.linearLuma||0);if(!(ref>0))return 1;
   return 1-smooth(1.5,3,Math.log2((materialLuminance(r,g,b)+.0005)/(ref+.0005)));
  }
- function materialResponse(person,r,g,b,luma,dark){
+ function materialResponse(person,r,g,b,luma,dark,skinTrust=1){
   const sum=r+g+b,cr=sum?r/sum:1/3,cg=sum?g/sum:1/3,cb=sum?b/sum:1/3;
   const observed=person.skinColor||person.hairColor?materialLuminance(r,g,b):0,skinColor=person.skinColor,hairColor=person.hairColor;
   // A reliable low-exposure skin sample must not be treated as neutral fabric
   // merely because its absolute RGB channel difference is small. Its observed
   // relative color and luminance also stop a much darker coat matching skin.
-  const skin=skinColor?similarity(cr,cg,cb,skinColor)*intensityLikelihood(observed,skinColor)*(.35+.65*smooth(.03,.20,skinColor.relativeChroma))*smooth(.008,.035,skinColor.luma):0;
+  const skin=skinColor?skinTrust*similarity(cr,cg,cb,skinColor)*intensityLikelihood(observed,skinColor)*(.35+.65*smooth(.03,.20,skinColor.relativeChroma))*smooth(.008,.035,skinColor.luma):0;
   const different=!skinColor||!hairColor||Math.hypot(skinColor.r-hairColor.r,skinColor.g-hairColor.g,skinColor.b-hairColor.b)>.04||Math.abs(Math.log2((skinColor.linearLuma+.00008)/(hairColor.linearLuma+.00008)))>1.2;
   const hair=different?similarity(cr,cg,cb,hairColor)*intensityLikelihood(observed,hairColor)*(1-smooth(.12,.32,luma))*(1-skin):0,chroma=(Math.max(r,g,b)-Math.min(r,g,b))/255;
   const blackNeutral=(1-smooth(.12,.28,luma))*(1-smooth(.025,.10,chroma));
@@ -303,12 +326,12 @@
   if(!Scope?.weight)throw new Error('Chưa tải công cụ vùng cứu sáng.');
   // The first active pass freezes a small pre-processing guide for the whole group.
   // Smoothed material evidence always needs a guide, even without a group key.
-  const reference=referenceFor(plan,image)||(plan.material==='smooth'&&plan.stage==='light'?buildReference(plan,image,null):null);
+  const reference=referenceFor(plan,image)||(regional(plan.material)&&plan.stage==='light'?buildReference(plan,image,null):null);
   // Interactive previews omit expensive residual work; the retained guide is still
   // captured before any later pass. Release/export render the complete recipe.
   if(draft===true&&(plan.stage==='noise'||plan.stage==='detail'))return image;
   if(plan.stage!=='light')return restore(image,plan,{amount,area,debug,reference});
-  const smoothMaterial=plan.material==='smooth'&&!!reference?.material;
+  const smoothMaterial=regional(plan.material)&&!!reference?.material;
   const maps=debugMaps(debug,W,H),people=prepare(plan,d,W,H,reference),readReference=reference?referenceSampler(reference.material?{width:reference.width,height:reference.height,data:reference.material}:reference,W,H):null,referenceRGB=new Float64Array(3);
   const brightnessShift=brightness*plan.brightnessEV,sceneEV=clamp((plan.sceneEV+(people.length?0:brightnessShift))*amount,-plan.maxEV,plan.maxEV);
   const ambientEV=(plan.ambientEV||0)*amount;

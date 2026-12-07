@@ -70,7 +70,7 @@ function backlitGroup(){
 test('one touch on film flash gives a darker ambient, a lamp on the people and a separate, removable film tone last',()=>{
  const f=backlitGroup(),a=Core.analyze(f.data,f.W,f.H,f.options),plan=Core.generate(a,{style:'recovery-filmflash-v2',seed:3})[0],light=plan.components.find(c=>c.id==='recovery-light'),film=plan.components.at(-1);
  assert.equal(film.id,'recovery-film');assert.equal(film.role,'grade');assert.equal(film.p.rayRecovery,undefined);assert.ok(film.p.temp>0&&film.p.lift>0,'warm film tone with lifted blacks');
- const d=light.p.rayRecovery;assert.equal(d.material,'smooth');assert.ok(d.ambientEV<-.4,'the bright backlit scene is held down');assert.equal(d.sceneEV,0);
+ const d=light.p.rayRecovery;assert.equal(d.material,'region');assert.ok(d.ambientEV<-.4,'the bright backlit scene is held down');assert.equal(d.sceneEV,0);
  for(const p of d.people)assert.ok(p.ev<=d.maxEV);assert.ok(d.flashEV<=3);
  const other=Core.generate(a,{style:'recovery-flash-v2',seed:3})[0];assert.equal(other.components.some(c=>c.id==='recovery-film'),false,'the film tone belongs to the film flash choice only');
  assert.equal(other.components.find(c=>c.id==='recovery-light').p.rayRecovery.ambientEV,undefined,'other choices keep the full ambient');

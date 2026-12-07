@@ -1,8 +1,10 @@
-/* "Làm nét mặt AI" (v160): alignment, detail map, layer wiring, verified model download. Synthetic data only. */
+/* "Làm nét mặt AI" (v160, v161 layer version 2): alignment, detail map, layer wiring, verified model download. Synthetic data only. */
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),{webcrypto}=crypto,{pathToFileURL}=require('node:url');
 const Core=require('../dist/darkroom/face-ai-core.js'),Runtime=require('../dist/darkroom/face-ai-runtime.js'),Layers=require('../dist/darkroom/effect-layers.js'),Scope=require('../dist/darkroom/adjust-scope-core.js');
 const root=path.join(__dirname,'..'),vendor=path.join(root,'dist/vendor/face-ai'),read=p=>fs.readFileSync(path.join(root,p),'utf8');
 const S=Core.SIZE,N=S*S;
+// The v160 core, frozen: layers saved as version 1 must keep rendering exactly as they did.
+const Old=require('./fixtures/legacy/face-ai-core-v160.js');
 
 // Face Mesh-like landmarks (478 points, normalized) for a face whose aligned frame maps to the source by t.
 function landmarks(t,W,H,{iris=true}={}){
@@ -22,9 +24,9 @@ function synthetic(){
   for(let c=0;c<3;c++){input[c*N+j]=skin;output[c*N+j]=skin-ink;}}
  return{input,output};
 }
-function descriptor(W,H,t){
- const plan=Core.plan(landmarks(t,W,H),W,H),{input,output}=synthetic(),d=Core.detail(output,input,plan);
- return{plan,d,desc:{version:Core.VERSION,model:Core.MODEL,id:'test-'+W+'x'+H,source:{width:W,height:H},faces:[{t:[plan.t.a,plan.t.b,plan.t.tx,plan.t.ty],n:d.n,q:d.q,weight:plan.weight,oval:plan.oval,map:Core.toBase64(d.map)}]}};
+function descriptor(W,H,t,version=Core.VERSION){
+ const plan=Core.plan(landmarks(t,W,H),W,H),{input,output}=synthetic(),d=Core.detail(output,input,plan,Core.SIGMAS[version]);
+ return{plan,d,desc:{version,model:Core.MODEL,id:'test-'+W+'x'+H,source:{width:W,height:H},faces:[{t:[plan.t.a,plan.t.b,plan.t.tx,plan.t.ty],n:d.n,q:d.q,weight:plan.weight,oval:plan.oval,map:Core.toBase64(d.map)}]}};
 }
 const flat=(W,H,v=96)=>({width:W,height:H,data:new Uint8ClampedArray(W*H*4).fill(v)});
 
@@ -62,11 +64,32 @@ test('base64 maps round-trip at every padding length and reject damage',()=>{
 });
 test('descriptor validation rejects wrong versions, sizes and corrupted faces',()=>{
  const {desc}=descriptor(1206,1608,transform(2.1,.1,-1100,-1240)),face=desc.faces[0];assert.equal(Core.validate(desc).faces.length,1);
- const bad=[{...desc,version:2},{...desc,model:'other'},{...desc,id:''},{...desc,faces:[]},{...desc,faces:Array(5).fill(face)},{...desc,source:{width:0,height:5}},
+ const bad=[{...desc,version:3},{...desc,version:0},{...desc,model:'other'},{...desc,id:''},{...desc,faces:[]},{...desc,faces:Array(5).fill(face)},{...desc,source:{width:0,height:5}},
   {...desc,faces:[{...face,t:[NaN,0,0,0]}]},{...desc,faces:[{...face,n:95}]},{...desc,faces:[{...face,q:1}]},{...desc,faces:[{...face,weight:2}]},{...desc,faces:[{...face,map:face.map.slice(4)}]},{...desc,faces:[{...face,oval:face.oval.slice(1)}]},{...desc,geometry:42},{...desc,geometry:'x'.repeat(401)}];
  assert.equal(Core.validate({...desc,geometry:'1206,1608,1,0,0,1,0,0'}).faces.length,1);
  for(const value of bad)assert.throws(()=>Core.validate(value),JSON.stringify(Object.keys(value)));
  assert.equal(Core.active({rayFaceAI:desc,rayFaceAIAmount:1}),true);assert.equal(Core.active({rayFaceAI:desc,rayFaceAIAmount:0}),false);assert.equal(Core.active(Core.defaults),false);
+});
+const warmFrame=(W,H)=>{const f=flat(W,H);for(let i=0;i<f.data.length;i+=4){f.data[i]=150;f.data[i+1]=96;f.data[i+2]=60;}return f;};
+test('version 1 layers (v160) render byte-identical; new runs make version 2 with a wider band',()=>{
+ assert.equal(Core.VERSION,2);assert.deepEqual(Core.SIGMAS,{1:24,2:48});
+ const W=1206,H=1608,t=transform(2.1,.1,-1100,-1240),{desc,d,plan}=descriptor(W,H,t,1),{input,output}=synthetic();
+ assert.ok(Buffer.from(Old.detail(output,input,plan).map.buffer).equals(Buffer.from(d.map.buffer)),'v1 map unchanged');
+ for(const amount of [1,.5]){const a=warmFrame(W,H),b=warmFrame(W,H);Core.render(a,desc,{amount});Old.render(b,desc,{amount});assert.ok(Buffer.from(a.data).equals(Buffer.from(b.data)),'v1 render unchanged at '+amount);}
+ const v2=descriptor(W,H,t).desc;assert.equal(v2.version,2);assert.throws(()=>Old.validate(v2),'v160 never reads a v2 layer as v1');
+ assert.throws(()=>Core.detail(output,input,plan,30));
+});
+test('version 2 adds clearer eyes and mouth but keeps a lit face as bright as RAY made it',()=>{
+ const W=1206,H=1608,t=transform(2.1,.1,-1100,-1240),v1=descriptor(W,H,t,1),v2=descriptor(W,H,t,2),plan=v2.plan;
+ // RAY's light: the face lit well above its dark cap and hair.
+ const lit=()=>{const f=flat(W,H);for(let y=0;y<H;y++)for(let x=0;x<W;x++){const [u,v]=Core.forward(plan.t,x+.5,y+.5),inside=Math.hypot((u-256)/150,(v-290)/190)<1,i=(y*W+x)*4;f.data.set(inside?[170,120,92]:[30,28,26],i);}return f;};
+ const base=lit(),a=lit(),b=lit();Core.render(a,v1.desc,{amount:1});Core.render(b,v2.desc,{amount:1});
+ const Yl=(d,i)=>.2126*(d[i]/255)**2.2+.7152*(d[i+1]/255)**2.2+.0722*(d[i+2]/255)**2.2;
+ const cheeks=(out)=>{let sum=0,n=0;for(const [u0,v0]of [[190,330],[322,330],[256,250]])for(let dv=-14;dv<=14;dv+=2)for(let du=-14;du<=14;du+=2){const [x,y]=Core.inverse(plan.t,u0+du,v0+dv),i=(Math.round(y)*W+Math.round(x))*4;sum+=Math.log2(Yl(out.data,i)/Yl(base.data,i));n++;}return sum/n;};
+ assert.ok(Math.abs(cheeks(b))<.08,'cheeks and forehead keep their light in v2: '+cheeks(b));
+ const [ex,ey]=Core.inverse(plan.t,...Core.TEMPLATE[0]),eye=(Math.round(ey)*W+Math.round(ex))*4;
+ assert.ok(b.data[eye+1]<a.data[eye+1]-8,'the eye reads darker (clearer) in v2: '+b.data[eye+1]+' vs '+a.data[eye+1]);
+ const [mx,my]=Core.inverse(plan.t,256,372),mouth=(Math.round(my)*W+Math.round(mx))*4;assert.ok(b.data[mouth+1]<base.data[mouth+1]-20,'mouth line appears');
 });
 test('render changes only the face, keeps colour ratios, and matches between preview and full size',()=>{
  const W=1206,H=1608,{desc,plan}=descriptor(W,H,transform(2.1,.1,-1100,-1240));
@@ -126,7 +149,7 @@ test('the page loads face AI after AI Composer, the worker stays offline-ready a
  for(const text of [html,template]){const at=name=>text.indexOf('<script src="'+name+'"></script>');assert.ok(at('ai-composer-ui.js')>0&&at('ai-composer-ui.js')<at('face-ai-core.js')&&at('face-ai-core.js')<at('face-ai-runtime.js')&&at('face-ai-runtime.js')<at('face-ai.js'));}
  for(const file of ['darkroom/face-ai-core.js','darkroom/face-ai-runtime.js','darkroom/face-ai-worker.js','darkroom/face-ai.js','vendor/face-ai/model.json'])assert.ok(sw.includes("'"+file+"'"),file);
  assert.ok(!/gfpgan-1\.4-int8w-0\d\.bin'/.test(sw),'chunks are not precached');assert.ok(sw.includes('/\\/vendor\\/face-ai\\/gfpgan-1\\.4-int8w-\\d{2}\\.bin$/'));
- assert.match(sw,/const CACHE='ray-photo-\d+-v160-face-ai'/);assert.match(read('dist/index.html'),/name="ray-build" content="\d+-v160-face-ai"/);
+ assert.match(sw,/const CACHE='ray-photo-\d+-v161-[a-z-]+'/);assert.match(read('dist/index.html'),/name="ray-build" content="\d+-v161-[a-z-]+"/);
  const worker=read('dist/darkroom/face-ai-worker.js');assert.match(worker,/numThreads=1/);assert.match(worker,/self\.close\(\)/);assert.ok(!/fetch\(\s*['"]https?:/.test(worker+read('dist/darkroom/face-ai.js')),'no remote endpoints');
  assert.ok(map.modules.some(m=>m.id==='face-ai'&&m.sourceFiles.includes('dist/darkroom/face-ai.js')));
 });

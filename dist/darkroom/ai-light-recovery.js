@@ -15,7 +15,8 @@
  ];
  // The opt-in film tone is an ordinary RAY colour layer, never part of the light
  // pass: turning it off leaves the flash recovery in the photo's own colour.
- const FILM_TONE={temp:.28,tint:.16,contrast:.11,sat:-.03,lift:.16,split:.15,toneHighlights:-.05};
+ // v161: deeper blacks (less lift, a little more contrast) so a lit face is not veiled in grey.
+ const FILM_TONE={temp:.28,tint:.16,contrast:.17,sat:-.03,lift:.05,split:.15,toneHighlights:-.05,toneBlacks:-.10};
  const isStyle=id=>styles.some(s=>s.id===id),median=a=>{if(!a.length)return 0;a.sort((x,y)=>x-y);return a[Math.floor(a.length/2)];};
  function plane(m,name){
   const data=m?.[name],W=m?.width,H=m?.height;if(!data||!Number.isInteger(W)||!Number.isInteger(H)||W<1||H<1||data.length!==W*H)return null;
@@ -103,7 +104,7 @@
    // never normalize different complexions to one per-face output value.
    p.ev=Math.max(p.ev,clamp(Math.max(0,commonNeed-sceneEV),0,ceiling));
   }
-  const descriptor={version:2,stage:'light',material:'smooth',field:{cx,cy:clamp(cy),rx,ry,angle:0,softness:.7},people,sceneEV,flashEV:0,maxEV:4,mode:'natural',warmth:0,brightnessEV:.7*(1-noise*.65)*(1-scores.clippingRisk*.75)};
+  const descriptor={version:2,stage:'light',material:'region',field:{cx,cy:clamp(cy),rx,ry,angle:0,softness:.7},people,sceneEV,flashEV:0,maxEV:4,mode:'natural',warmth:0,brightnessEV:.7*(1-noise*.65)*(1-scores.clippingRisk*.75)};
   const warnings=[];if(!measurements.length)warnings.push('no-people');if(boxes.length&&!measurements.length||hasPerson&&!boxes.length||faces.length>10)warnings.push('weak-mask');if(scene.p10<=8/255)warnings.push('lost-shadows');if(Math.max(scene.clipR,scene.clipG,scene.clipB)>.005)warnings.push('clipped-source');if(scores.trueBlur>.35)warnings.push('uncertain-blur');
   const metricNames=['p05','p10','p50','p90','p95','p99','robustMean','shadowCoverage','highlightCoverage','clipR','clipG','clipB','lumaNoise','chromaNoise','noiseConfidence','edgeStrength','edgeConfidence','blackPoint','localContrast'];
   return{version:2,metrics:Object.fromEntries(metricNames.map(k=>[k,scene[k]])),scores,descriptor:getEngine().validate(descriptor),measurements,warnings};

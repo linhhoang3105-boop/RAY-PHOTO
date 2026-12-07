@@ -3,10 +3,13 @@
    - Chuẩn sáng: chỉ nhân sáng tuyến tính để mặt tối vào vùng mô hình quen; không đổi ảnh gốc.
    - Bản đồ nét: chỉ giữ tần số cao của độ sáng log2 từ kết quả AI (σ = 24 px khung chuẩn), lưu INT8 ở độ phân giải mặt thật.
    - Ghép: thay tần số cao của lớp bên dưới bằng tần số cao của AI, trong viền mặt mềm; ánh sáng và màu giữ nguyên của RAY.
+   - v161 (phiên bản lớp 2): dải rộng hơn, σ = 48 px — thêm khối mắt, mũi, môi, gò má từ AI để mặt tối không còn mờ bệt.
+     Nền mờ chỉ lấy trong viền mặt (làm mờ có trọng số theo viền), nên độ chênh mặt–mũ–tóc và ánh sáng toàn mặt vẫn của RAY.
+     Lớp phiên bản 1 dựng y như cũ (σ = 24, làm mờ thường).
    Không dùng DOM; chạy được trong trang, worker và Node. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.RayFaceAICore=api;})(typeof globalThis!=='undefined'?globalThis:this,()=>{
  'use strict';
- const VERSION=1,SIZE=512,SIGMA=24,MAX_FACES=4,MODEL='gfpgan-1.4-int8w-v1';
+ const VERSION=2,SIZE=512,SIGMA=48,MAX_FACES=4,MODEL='gfpgan-1.4-int8w-v1',SIGMAS={1:24,2:48},BOOST={1:1,2:1.5};
  // FFHQ 512 template: image-left eye, image-right eye, nose tip, image-left and image-right mouth corners.
  const TEMPLATE=[[.37691676,.46864664],[.62285697,.46912813],[.50123859,.61331904],[.39308822,.72541100],[.61150205,.72490465]].map(([x,y])=>[x*SIZE,y*SIZE]);
  const OVAL=[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109];
@@ -65,6 +68,14 @@
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){let s=0;for(let i=-r;i<=r;i++)s+=k[i+r]*tmp[clamp(y+i,0,h-1)*w+x];out[y*w+x]=s;}
   return out;
  }
+ // v2: a blur weighted by the face mask, so the band holds only structure inside the face
+ // (eyes, nose, lips, cheeks), never the face-versus-hat/hair contrast at its outline.
+ function maskedBase(plane,weights,w,h,sigma){
+  const n=w*h,num=new Float32Array(n);for(let i=0;i<n;i++)num[i]=plane[i]*weights[i];
+  const a=blur(num,w,h,sigma),b=blur(weights,w,h,sigma),plain=blur(plane,w,h,sigma),out=new Float32Array(n);
+  for(let i=0;i<n;i++){const t=smooth(.02,.12,b[i]);out[i]=t>0?t*(a[i]/Math.max(b[i],1e-6))+(1-t)*plain[i]:plain[i];}
+  return out;
+ }
  function sample(plane,w,h,x,y){
   x=clamp(x,0,w-1);y=clamp(y,0,h-1);const x0=Math.floor(x),y0=Math.floor(y),x1=Math.min(w-1,x0+1),y1=Math.min(h-1,y0+1),fx=x-x0,fy=y-y0;
   const top=plane[y0*w+x0]+(plane[y0*w+x1]-plane[y0*w+x0])*fx,bottom=plane[y1*w+x0]+(plane[y1*w+x1]-plane[y1*w+x0])*fx;return top+(bottom-top)*fy;
@@ -85,10 +96,11 @@
  function correlation(a,b,m){let wa=0,sa=0,sb=0;for(let i=0;i<a.length;i++){wa+=m[i];sa+=m[i]*a[i];sb+=m[i]*b[i];}if(wa<1)return 0;sa/=wa;sb/=wa;let ab=0,aa=0,bb=0;for(let i=0;i<a.length;i++){const x=a[i]-sa,y=b[i]-sb;ab+=m[i]*x*y;aa+=m[i]*x*x;bb+=m[i]*y*y;}return ab/Math.sqrt(aa*bb+1e-12);}
  // Model output (CHW, −1..1) → INT8 high-frequency log2 luminance at the face's real resolution.
  // corr checks that the model kept the input's coarse face shape (a misplaced crop does not).
- function detail(output,input,face){
+ function detail(output,input,face,sigma=SIGMA){
   const N=SIZE*SIZE;if(!output||output.length!==3*N||!input||input.length!==3*N)throw Error('Kết quả AI chưa đúng kích thước.');
-  const lg=logLuma(output),hp=new Float32Array(N),base=blur(lg,SIZE,SIZE,SIGMA);for(let i=0;i<N;i++)hp[i]=clamp(lg[i]-base[i],-1.5,1.5);
-  const m=mask(face.oval,SIZE),corr=correlation(blur(lg,SIZE,SIZE,12),blur(logLuma(input),SIZE,SIZE,12),m);
+  if(!Object.values(SIGMAS).includes(sigma))throw Error('Dải nét mặt AI chưa hợp lệ.');
+  const m=mask(face.oval,SIZE),lg=logLuma(output),hp=new Float32Array(N),base=sigma===SIGMAS[1]?blur(lg,SIZE,SIZE,sigma):maskedBase(lg,m,SIZE,SIZE,sigma);for(let i=0;i<N;i++)hp[i]=clamp(lg[i]-base[i],-1.5,1.5);
+  const corr=correlation(blur(lg,SIZE,SIZE,12),blur(logLuma(input),SIZE,SIZE,12),m);
   const n=Math.round(clamp(face.n,96,SIZE)),small=resize(n<SIZE?blur(hp,SIZE,SIZE,.5*SIZE/n):hp,SIZE,n);let peak=0;for(const v of small)peak=Math.max(peak,Math.abs(v));
   const q=Math.max(peak,1/64)/127,map=new Int8Array(n*n);for(let i=0;i<map.length;i++)map[i]=Math.round(clamp(small[i]/q,-127,127));
   return{n,q,map,corr};
@@ -107,7 +119,7 @@
  }
  const defaults={rayFaceAI:null,rayFaceAIAmount:1};
  function validate(desc){
-  if(!desc||typeof desc!=='object'||desc.version!==VERSION||desc.model!==MODEL)throw Error('Lớp nét mặt AI chưa đúng phiên bản.');
+  if(!desc||typeof desc!=='object'||!Object.hasOwn(SIGMAS,desc.version)||desc.model!==MODEL)throw Error('Lớp nét mặt AI chưa đúng phiên bản.');
   const src=desc.source;if(!src||!Number.isInteger(src.width)||!Number.isInteger(src.height)||src.width<2||src.height<2||src.width>20000||src.height>20000)throw Error('Lớp nét mặt AI thiếu kích thước ảnh.');
   if(desc.geometry!==undefined&&(typeof desc.geometry!=='string'||desc.geometry.length>400))throw Error('Lớp nét mặt AI chưa đúng khung ảnh.');
   if(typeof desc.id!=='string'||!desc.id||desc.id.length>80||!Array.isArray(desc.faces)||!desc.faces.length||desc.faces.length>MAX_FACES)throw Error('Lớp nét mặt AI chưa có khuôn mặt hợp lệ.');
@@ -116,7 +128,7 @@
    if(!t||!(scale>.02&&scale<64)||!Number.isInteger(f.n)||f.n<96||f.n>SIZE||!finite(f.q)||f.q<=0||f.q>.1||!finite(f.weight)||f.weight<0||f.weight>1||!Array.isArray(f.oval)||f.oval.length!==OVAL.length||f.oval.some(p=>!Array.isArray(p)||p.length!==2||!p.every(v=>finite(v)&&v>-SIZE&&v<2*SIZE)))throw Error('Khuôn mặt trong lớp nét AI chưa hợp lệ.');
    return{t,scale,n:f.n,q:f.q,weight:f.weight,oval:f.oval.map(p=>[p[0],p[1]]),map:fromBase64(f.map,f.n*f.n)};
   });
-  return{id:desc.id,source:{width:src.width,height:src.height},faces};
+  return{id:desc.id,version:desc.version,sigma:SIGMAS[desc.version],source:{width:src.width,height:src.height},faces};
  }
  // Cache decoded faces; descriptors are immutable once made (a new run makes a new id).
  const decoded=new Map(),planes=new Map();
@@ -135,7 +147,7 @@
  function regions(desc,width,height){
   const d=prepared(desc),sx=width/d.source.width,sy=height/d.source.height;if(Math.abs(sx-sy)>Math.max(sx,sy)*.02)return null;
   return d.faces.map(face=>{
-   const corners=[[0,0],[SIZE,0],[0,SIZE],[SIZE,SIZE]].map(([u,v])=>inverse(face.t,u,v)),sigma=SIGMA*sx/face.scale,pad=Math.ceil(sigma*3)+2;
+   const corners=[[0,0],[SIZE,0],[0,SIZE],[SIZE,SIZE]].map(([u,v])=>inverse(face.t,u,v)),sigma=d.sigma*sx/face.scale,pad=Math.ceil(sigma*3)+2;
    const x0=Math.max(0,Math.floor(Math.min(...corners.map(c=>c[0]))*sx)-pad),y0=Math.max(0,Math.floor(Math.min(...corners.map(c=>c[1]))*sy)-pad),x1=Math.min(width,Math.ceil(Math.max(...corners.map(c=>c[0]))*sx)+pad),y1=Math.min(height,Math.ceil(Math.max(...corners.map(c=>c[1]))*sy)+pad);
    return x1>x0&&y1>y0?{x:x0,y:y0,width:x1-x0,height:y1-y0,sigma,sx,sy}:null;
   });
@@ -149,11 +161,13 @@
    const rx0=Math.max(box.x,x0),ry0=Math.max(box.y,y0),rx1=Math.min(box.x+box.width,x0+image.width),ry1=Math.min(box.y+box.height,y0+image.height),w=rx1-rx0,h=ry1-ry0;if(w<2||h<2)continue;
    const L=new Float32Array(w*h),data=image.data,stride=image.width;
    for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=((ry0-y0+y)*stride+(rx0-x0+x))*4;L[y*w+x]=Math.log2(.2126*TO_LINEAR[data[i]]+.7152*TO_LINEAR[data[i+1]]+.0722*TO_LINEAR[data[i+2]]+EPS);}
-   const base=blur(L,w,h,box.sigma),mapPerPixel=face.n/SIZE*face.scale/box.sx,{detail:g,mask:m}=planesFor(d.id,f,face,mapPerPixel>1?.5*mapPerPixel:0),k=face.n/SIZE,strength=amount*face.weight;
+   const mapPerPixel=face.n/SIZE*face.scale/box.sx,{detail:g,mask:m}=planesFor(d.id,f,face,mapPerPixel>1?.5*mapPerPixel:0),k=face.n/SIZE,strength=amount*face.weight;
+   const MU=new Float64Array(w*h),MV=new Float64Array(w*h),M=new Float64Array(w*h);
+   for(let y=0;y<h;y++)for(let x=0;x<w;x++){const j=y*w+x,X=(rx0+x+.5)/box.sx,Y=(ry0+y+.5)/box.sy,[u,v]=forward(face.t,X,Y);if(u<0||v<0||u>SIZE||v>SIZE)continue;MU[j]=u*k-.5;MV[j]=v*k-.5;M[j]=sample(m,face.n,face.n,MU[j],MV[j]);}
+   const base=d.version===1?blur(L,w,h,box.sigma):maskedBase(L,M,w,h,box.sigma),boost=BOOST[d.version];
    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-    const X=(rx0+x+.5)/box.sx,Y=(ry0+y+.5)/box.sy,[u,v]=forward(face.t,X,Y);if(u<0||v<0||u>SIZE||v>SIZE)continue;
-    const mu=u*k-.5,mv=v*k-.5,weight=sample(m,face.n,face.n,mu,mv);if(weight<.002)continue;
-    const j=y*w+x,delta=clamp(strength*weight*(sample(g,face.n,face.n,mu,mv)-(L[j]-base[j])),-2.5,2.5);if(Math.abs(delta)<1e-4)continue;
+    const j=y*w+x,weight=M[j];if(weight<.002)continue;const mu=MU[j],mv=MV[j];
+    const delta=clamp(strength*weight*(boost*sample(g,face.n,face.n,mu,mv)-(L[j]-base[j])),-2.5,2.5);if(Math.abs(delta)<1e-4)continue;
     const gainValue=2**delta,i=((ry0-y0+y)*stride+(rx0-x0+x))*4;
     for(let c=0;c<3;c++){const value=TO_LINEAR[data[i+c]]*gainValue;data[i+c]=value>=1?255:TO_SRGB[Math.round(value*ENCODE_STEPS)];}
     changed++;
@@ -161,5 +175,5 @@
   }
   return changed;
  }
- return{VERSION,SIZE,SIGMA,MAX_FACES,MODEL,TEMPLATE,OVAL,defaults,fivePoints,similarity,forward,inverse,plan,gain,tensor,logLuma,blur,mask,detail,toBase64,fromBase64,validate,active,regions,render};
+ return{VERSION,SIZE,SIGMA,SIGMAS,MAX_FACES,MODEL,TEMPLATE,OVAL,defaults,fivePoints,similarity,forward,inverse,plan,gain,tensor,logLuma,blur,mask,detail,toBase64,fromBase64,validate,active,regions,render};
 });
