@@ -29,16 +29,22 @@
  async function findFaces(image){
   const hub=root.RayVision;let recognition={maps:null,faces:[]};
   if(hub?.ensure)try{const out=await hub.ensure(image,['segment','face'],{light:document.body.dataset.lightPreview==='true',notify:say});recognition={...out,maps:hub.resampleMaps?hub.resampleMaps(out.maps,512):out.maps};}catch{}
-  const helper=root.RayRecoveryRecognition;
-  if(helper?.complete)try{recognition=await helper.complete(image,recognition,{createEngine:createFaceEngine,makeCanvas:()=>document.createElement('canvas'),notify:say,maxFaces:6});}catch{}
-  const faces=Array.isArray(recognition?.faces)?recognition.faces.filter(f=>Array.isArray(f)&&f.length>=468).slice(0,8):[];
-  return faces.length?refine(image,faces):faces;
+  // v164: một bộ nhận diện mặt dùng chung cho cả bước tìm mặt nhỏ/tối và bước phóng to từng mặt (trước đây mở hai
+  // bộ riêng trên trang, mỗi bộ giữ vùng nhớ WASM riêng ngay trước lúc AI làm nét cần ~550 MB).
+  let shared=null;const engine={get:async()=>shared??=createFaceEngine({numFaces:6}),close:async()=>{const e=shared;shared=null;try{await (await e)?.close?.();}catch{}}};
+  const borrowed=async()=>{const e=await engine.get();return{detect:image=>e.detect(image),close:async()=>{}};};
+  try{
+   const helper=root.RayRecoveryRecognition;
+   if(helper?.complete)try{recognition=await helper.complete(image,recognition,{createEngine:borrowed,makeCanvas:()=>document.createElement('canvas'),notify:say,maxFaces:6});}catch{}
+   const faces=Array.isArray(recognition?.faces)?recognition.faces.filter(f=>Array.isArray(f)&&f.length>=468).slice(0,8):[];
+   return faces.length?await refine(image,faces,borrowed):faces;
+  }finally{await engine.close();}
  }
  // Small faces: landmarks found on a ≤512 px overview are a few pixels off. Detect again on a zoomed crop
  // around each face so the 512 × 512 alignment is accurate; keep the first answer when the zoom finds nothing close.
- async function refine(image,faces){
+ async function refine(image,faces,createEngine=createFaceEngine){
   const W=image.naturalWidth||image.width,H=image.naturalHeight||image.height;let engine=null;
-  try{engine=await createFaceEngine({numFaces:3});}catch{return faces;}
+  try{engine=await createEngine({numFaces:3});}catch{return faces;}
   const out=[];
   try{
    for(const face of faces){
@@ -60,6 +66,27 @@
   const c=document.createElement('canvas');c.width=c.height=Core.SIZE;const x=c.getContext('2d',{willReadFrequently:true});
   try{x.fillStyle='#000';x.fillRect(0,0,Core.SIZE,Core.SIZE);x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.setTransform(face.t.a,face.t.b,-face.t.b,face.t.a,face.t.tx,face.t.ty);x.drawImage(image,0,0);x.setTransform(1,0,0,1,0,0);return Uint8ClampedArray.from(x.getImageData(0,0,Core.SIZE,Core.SIZE).data);}
   finally{c.width=c.height=0;}
+ }
+ // v164: iPhone báo "chưa đủ bộ nhớ" khi ảnh đang có nhiều lớp: AI làm nét cần ~550 MB WASM cùng tiến trình với trang.
+ // Trước khi chạy: tắt worker nhận diện dùng chung (giữ mô hình MediaPipe thêm 30 giây sau mỗi lần dùng) và nhả các bộ
+ // đệm dựng lại được, cho trình duyệt một nhịp để dọn. Mọi thứ nhả ra đều tự dựng lại khi cần (nhận diện đã lưu kết quả).
+ async function freeMemory(wait){
+  try{root.RayVision?.stop?.();}catch{}
+  try{root.RayLayers?.invalidate?.();}catch{}
+  try{root.RayAdjustScope?.invalidate?.();}catch{}
+  await new Promise(resolve=>setTimeout(resolve,wait));
+ }
+ const lowMemory=error=>/bộ nhớ|memory/i.test(String(error?.message||error));
+ async function runWithRetry(image,chosen){
+  const prepare=()=>{for(const face of chosen){face.rgba=crop(image,face);face.gain=Core.gain(face.rgba,face.oval);}return chosen;};
+  await freeMemory(250);
+  try{return await runWorker(prepare());}
+  catch(error){
+   if(!lowMemory(error)||source!==image)throw error;
+   say('Thiết bị đang thiếu bộ nhớ: đang dọn bộ đệm rồi thử lại…');await freeMemory(1200);if(source!==image)throw error;
+   try{return await runWorker(prepare());}
+   catch(again){if(lowMemory(again))throw Error('Thiết bị vẫn thiếu bộ nhớ cho AI làm nét mặt. Các lớp đã được lưu: tải lại trang RAY (ảnh và lớp tự mở lại) rồi bấm Làm nét mặt AI ngay, trước khi mở công cụ khác.');throw again;}
+  }
  }
  function runWorker(faces){
   return new Promise((resolve,reject)=>{
@@ -96,8 +123,7 @@
    const plans=[];for(const face of points){try{const plan=Core.plan(face,W,H);if(plan.weight>0&&plan.eye>=10&&plan.fit<120)plans.push(plan);}catch{}}
    plans.sort((a,b)=>b.eye-a.eye);const chosen=[];for(const plan of plans){const c=plan.t,center=Core.inverse(c,256,240);if(chosen.some(q=>{const o=Core.inverse(q.t,256,240);return Math.hypot(o[0]-center[0],o[1]-center[1])<.5*Math.max(q.eye,plan.eye);}))continue;chosen.push(plan);if(chosen.length>=Core.MAX_FACES)break;}
    if(!chosen.length)throw Error(points.length?'Khuôn mặt đã đủ lớn và rõ, hoặc quá nhỏ để AI làm nét.':'Chưa tìm thấy khuôn mặt trong ảnh.');
-   for(const face of chosen){face.rgba=crop(image,face);face.gain=Core.gain(face.rgba,face.oval);}
-   resume=root.RayPreview?.pause?.();const results=await runWorker(chosen);
+   resume=root.RayPreview?.pause?.();const results=await runWithRetry(image,chosen);
    const faces=[];results.forEach((r,i)=>{if(r&&r.corr>=.5){const f=chosen[i];faces.push({t:[f.t.a,f.t.b,f.t.tx,f.t.ty],n:r.n,q:r.q,weight:+f.weight.toFixed(4),oval:f.oval,map:Core.toBase64(new Int8Array(r.map.buffer||r.map))});}});
    if(!faces.length)throw Error('AI chưa nhận ra khuôn mặt rõ ràng nên không đổi ảnh.');
    if(source!==image||geometry()!==shape)throw Error('Ảnh đã đổi (mở ảnh khác, xoay hoặc cắt) trong lúc AI chạy. Bấm lại để làm nét mặt cho ảnh hiện tại.');

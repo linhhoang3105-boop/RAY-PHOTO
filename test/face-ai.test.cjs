@@ -160,3 +160,16 @@ test('the shipped GFPGAN model restores a synthetic face on WASM',{skip:process.
  const plan=Core.plan(landmarks(transform(2,0,-900,-1000),1206,1608),1206,1608),d=Core.detail(output,input,plan);assert.ok(d.corr>.3,String(d.corr));
  console.log(JSON.stringify({ms:Math.round(performance.now()-start),corr:+d.corr.toFixed(3),q:d.q,statuses}));
 });
+
+test('v164: before the ~550 MB model the page frees shared recognition and caches, and retries once on low memory',()=>{
+ const js=read('dist/darkroom/face-ai.js');
+ // One MediaPipe face engine serves both the small/dark-face completion and the zoomed refine, closed before the model runs.
+ assert.match(js,/createEngine:borrowed/);assert.match(js,/refine\(image,faces,borrowed\)/);assert.match(js,/finally\{await engine\.close\(\);\}/);
+ assert.equal((js.match(/createFaceEngine\(\{numFaces:/g)||[]).length,1,'only one engine is created per run');
+ // The shared recognition worker keeps MediaPipe models warm for 30 s: it is stopped, rebuildable caches are dropped.
+ assert.match(js,/async function freeMemory\(wait\)\{\s*try\{root\.RayVision\?\.stop\?\.\(\);\}catch\{\}\s*try\{root\.RayLayers\?\.invalidate\?\.\(\);\}catch\{\}/);
+ assert.match(js,/runWithRetry\(image,chosen\)/);assert.match(js,/if\(!lowMemory\(error\)\|\|source!==image\)throw error;/);
+ assert.match(js,/tải lại trang RAY \(ảnh và lớp tự mở lại\)/);
+ // Each attempt crops fresh pixels: the previous attempt's buffers were transferred to its worker.
+ assert.match(js,/const prepare=\(\)=>\{for\(const face of chosen\)\{face\.rgba=crop\(image,face\)/);
+});
