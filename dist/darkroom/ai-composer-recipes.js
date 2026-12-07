@@ -9,7 +9,7 @@
  const options={sparkMode:['fine','coarse'],leakShape:['circle','patch','oval'],rgAtmos:['off','in','out'],toneLocalMode:['all','in','out'],toneLocalShape:['ellipse','rect','beam','line','curve'],toneLocalFill:['solid','outline'],brushMode:['paint','erase'],adjustRegion:['all','in','out'],adjustRegionShape:['ellipse','rect','beam','curve','line','freehand'],adjustRegionPaintMode:['paint','erase','lasso']};
  const bools=['toneLocalEnabled','toneLocalShow','lightGuide','nangManual','leakManual','brushShowMask','adjustRegionShow','adjustRegionPlaced','adjustRegionDrawing'];
  const regionKeys=[...Object.keys(ranges).filter(k=>k.startsWith('adjustRegion')),'adjustRegion','adjustRegionShape','adjustRegionStrokes'];
- const parameterKeys=[...Object.keys(ranges),...Object.keys(options),...bools,'toneLocalColor','rayMatchLook','rayBasePreset','brushStrokes','adjustRegionStrokes','adjustRegionStack','rayRecovery','rayRecoveryAmount','rayRecoveryBrightness'];
+ const parameterKeys=[...Object.keys(ranges),...Object.keys(options),...bools,'toneLocalColor','rayMatchLook','rayBasePreset','brushStrokes','adjustRegionStrokes','adjustRegionStack','rayRecovery','rayRecoveryAmount','rayRecoveryBrightness','rayFaceAIAmount'];
  const forbidden=new Set(['__proto__','prototype','constructor']);
  const error=message=>new Error('Công thức AI: '+message);
  function plain(value){if(!value||typeof value!=='object'||Array.isArray(value))return false;const proto=Object.getPrototypeOf(value);return proto===null||Object.getPrototypeOf(proto)===null&&typeof proto.constructor==='function'&&proto.constructor.name==='Object';}
@@ -33,7 +33,7 @@
   for(const [key,v]of Object.entries(value)){
    if(ranges[key]){out[key]=num(v,...ranges[key]);if(key==='seed'&&!Number.isInteger(v))throw error('hạt ngẫu nhiên chưa hợp lệ.');}
    else if(key==='rayRecovery')out[key]=v===null?null:recoveryDescriptor(v);
-   else if(key==='rayRecoveryAmount')out[key]=num(v,0,1);
+   else if(key==='rayRecoveryAmount'||key==='rayFaceAIAmount')out[key]=num(v,0,1);
    else if(key==='rayRecoveryBrightness')out[key]=num(v,-1,1);
    else if(options[key])out[key]=one(v,options[key]);
    else if(bools.includes(key))out[key]=boolean(v);
@@ -121,5 +121,5 @@
    return run('readwrite',(s,done)=>{const r=s.get(next.id);r.onsuccess=()=>{const value={...next,created:r.result?.created??next.created},write=s.put(value);write.onsuccess=()=>done({...value,recipe:validate(value.recipe)});};});
   }};
  }
- return{KIND,VERSION,MAX_BYTES,MAX_COMPONENTS,database,styles:styles.slice(),recoveryStyles:recoveryStyles.slice(),limits:{...Object.fromEntries(Object.entries(ranges).map(([k,v])=>[k,v.slice()])),rayRecoveryAmount:[0,1],rayRecoveryBrightness:[-1,1]},parameterKeys:parameterKeys.slice(),validate,create,pickParameters,encode,decode,store};
+ return{KIND,VERSION,MAX_BYTES,MAX_COMPONENTS,database,styles:styles.slice(),recoveryStyles:recoveryStyles.slice(),limits:{...Object.fromEntries(Object.entries(ranges).map(([k,v])=>[k,v.slice()])),rayRecoveryAmount:[0,1],rayRecoveryBrightness:[-1,1],rayFaceAIAmount:[0,1]},parameterKeys:parameterKeys.slice(),validate,create,pickParameters,encode,decode,store};
 });

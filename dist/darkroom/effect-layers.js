@@ -4,14 +4,14 @@
  const keys=['rayThuNhat','rayNangPho','rayMatch','temp','tint','split','contrast','sat','lift','halation','grain','vignette','leak','dust','ca','flash','glow','nang','filmExp','sharp','kinh','bgBlur','motion','spark','paper','gloss','soft','ptex','film','printClear','dehaze','detail','fill','toneExposure','toneBrightness','toneHighlights','toneShadows','toneWhites','toneBlacks','toneLocalEV','toneLocalBrightness','toneLocalWarmth','toneLocalColorAmount'];
  const valueLimits=Object.fromEntries(keys.map(k=>[k,[-1,1]]));
  for(const k of keys)if(!['temp','tint','split','contrast','sat','toneBrightness','toneHighlights','toneShadows','toneWhites','toneBlacks','toneLocalBrightness','toneLocalWarmth'].includes(k))valueLimits[k]=[0,1];
- Object.assign(valueLimits,{rayThuNhat:[0,1.5],rayNangPho:[0,1.5],rayMatch:[0,1.5],toneExposure:[-2,2],toneLocalEV:[-2,2],haltint:[0,1],leakAngle:[-180,180],leakBandWidth:[.04,1],leakHue:[-45,75],leakSat:[0,2],nangSat:[0,2],nangSize:[.15,1.4],nangAspect:[.25,4],nangAngle:[-180,180],leakAspect:[.25,4],motionAngle:[-180,180],toneLocalOpacity:[0,1],toneLocalFeather:[0,1],toneLocalThickness:[.002,.3],toneLocalCurve:[-1,1],toneLocalAngle:[-180,180],brushEV:[-2,2],brushSize:[.015,.5],brushSoftness:[0,1]});
+ Object.assign(valueLimits,{rayThuNhat:[0,1.5],rayNangPho:[0,1.5],rayMatch:[0,1.5],toneExposure:[-2,2],toneLocalEV:[-2,2],haltint:[0,1],leakAngle:[-180,180],leakBandWidth:[.04,1],leakHue:[-45,75],leakSat:[0,2],nangSat:[0,2],nangSize:[.15,1.4],nangAspect:[.25,4],nangAngle:[-180,180],leakAspect:[.25,4],motionAngle:[-180,180],toneLocalOpacity:[0,1],toneLocalFeather:[0,1],toneLocalThickness:[.002,.3],toneLocalCurve:[-1,1],toneLocalAngle:[-180,180],brushEV:[-2,2],brushSize:[.015,.5],brushSoftness:[0,1],rayFaceAIAmount:[0,1]});
  function withValues(all,id,values){
   if(!values||typeof values!=='object'||Array.isArray(values))throw Error('Thông số lớp không hợp lệ.');
   for(const [key,v]of Object.entries(values)){const range=valueLimits[key];if(!range||typeof v!=='number'||!Number.isFinite(v)||v<range[0]||v>range[1])throw Error('Thông số lớp nằm ngoài phạm vi hỗ trợ.');}
   const i=all.findIndex(s=>s.id===id);if(i<0||!Object.keys(values).some(k=>values[k]!==all[i].p[k]))return all;
   return all.map((s,k)=>k===i?{...s,p:{...s.p,...values}}:s);
  }
- function cleared(p){const result={...p};if(Object.hasOwn(result,'rayFilterStrength'))result.rayFilterStrength=null;if(Object.hasOwn(result,'rayRecovery'))Object.assign(result,{rayRecovery:null,rayRecoveryAmount:1,rayRecoveryBrightness:0});for(const key of keys)result[key]=0;result.brushStrokes=[];result.toneLocalEnabled=true;result.toneLocalOpacity=1;result.rayBasePreset='goc';result.adjustRegion='all';result.adjustRegionShow=false;result.adjustRegionStack=[];result.adjustRegionTargets=[];result.adjustRegionDrawing=false;return result;}
+ function cleared(p){const result={...p};if(Object.hasOwn(result,'rayFilterStrength'))result.rayFilterStrength=null;if(Object.hasOwn(result,'rayRecovery'))Object.assign(result,{rayRecovery:null,rayRecoveryAmount:1,rayRecoveryBrightness:0});if(Object.hasOwn(result,'rayFaceAI'))Object.assign(result,{rayFaceAI:null,rayFaceAIAmount:1});for(const key of keys)result[key]=0;result.brushStrokes=[];result.toneLocalEnabled=true;result.toneLocalOpacity=1;result.rayBasePreset='goc';result.adjustRegion='all';result.adjustRegionShow=false;result.adjustRegionStack=[];result.adjustRegionTargets=[];result.adjustRegionDrawing=false;return result;}
  // The selected saved recipe remains the current step until Apply. Its own masks stay
  // intact; the editable parent coverage intersects them without changing color values.
  function scopeTargets(layers,ids,scope){
@@ -19,7 +19,7 @@
   const out=layers.map(layer=>{if(!targets.has(layer.id))return layer;const stack=layer.p.adjustRegionStack||[],last=stack.at(-1);if(last&&JSON.stringify(last)===JSON.stringify(scope))return layer;changed=true;return{...layer,p:{...layer.p,adjustRegionStack:[...stack.slice(0,-1),{...scope}]}};});
   return changed?out:layers;
  }
- const active=p=>!!p.rayRecovery&&p.rayRecovery.version===2&&Number(p.rayRecoveryAmount??1)>0||keys.some(key=>!((p.toneLocalEnabled===false||Number(p.toneLocalOpacity??1)<=.00001)&&key.startsWith('toneLocal'))&&Math.abs(Number(p[key])||0)>.001)||Math.abs(Number(p.brushEV)||0)>.001&&Array.isArray(p.brushStrokes)&&p.brushStrokes.some(s=>s&&s.mode!=='erase'&&s.points?.length);
+ const active=p=>!!p.rayRecovery&&p.rayRecovery.version===2&&Number(p.rayRecoveryAmount??1)>0||!!p.rayFaceAI&&Number(p.rayFaceAIAmount??1)>0||keys.some(key=>!((p.toneLocalEnabled===false||Number(p.toneLocalOpacity??1)<=.00001)&&key.startsWith('toneLocal'))&&Math.abs(Number(p[key])||0)>.001)||Math.abs(Number(p.brushEV)||0)>.001&&Array.isArray(p.brushStrokes)&&p.brushStrokes.some(s=>s&&s.mode!=='erase'&&s.points?.length);
  function renderApplied(src,layers,pass,makeCanvas){
   let current=src,owned=null;
   try{let active=0;for(let i=0;i<layers.length;i++){if(layers[i].enabled===false)continue;const next=makeCanvas();try{pass(next,current,layers[i],active++===0,false);}catch(e){next.width=next.height=0;throw e;}if(owned)owned.width=owned.height=0;current=owned=next;}return owned;}
@@ -40,7 +40,7 @@
   const originalRender=render,makeCanvas=()=>document.createElement('canvas');
   const strip=document.createElement('div');strip.className='effect-layers';strip.setAttribute('aria-label','Các lớp hiệu ứng đã giữ');strip.hidden=true;document.querySelector('.editor-tabs').before(strip);
   const capture=()=>({p:{...P},focus:{...F},sun:{...NK},leak:{...LK}});
-  function setState(state){Object.assign(P,{rayNangPho:0,rayMatch:0,rayMatchLook:null,dehaze:0,detail:0,fill:0},window.RayTone?.defaults,window.RayAdjustScope?.defaults,window.RayLightRecovery?.defaults,state.p);Object.assign(F,state.focus);Object.assign(NK,state.sun);Object.assign(LK,state.leak);}
+  function setState(state){Object.assign(P,{rayNangPho:0,rayMatch:0,rayMatchLook:null,dehaze:0,detail:0,fill:0},window.RayTone?.defaults,window.RayAdjustScope?.defaults,window.RayLightRecovery?.defaults,window.RayFaceAICore?.defaults,state.p);Object.assign(F,state.focus);Object.assign(NK,state.sun);Object.assign(LK,state.leak);}
   function pass(target,src,state,retouch,decorate){
    const saved=capture(),beautyPeek=BEAUTY.peek,bodyPeek=BODY.peek;
    try{setState(state);if(!decorate){P.frame='none';P.stamp=false;}if(!retouch)BEAUTY.peek=BODY.peek=true;return originalRender(target,src);}

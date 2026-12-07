@@ -1,0 +1,134 @@
+/* RAY "Làm nét mặt AI" (v160): nút trong AI Composer, một lớp riêng tắt/bỏ được, AI chạy trên máy.
+   Lớp chỉ đổi phần nét (tần số cao của độ sáng) trong viền mặt; ánh sáng và màu vẫn là của các lớp RAY bên dưới. */
+(function(root){
+ 'use strict';
+ const Core=root.RayFaceAICore,Runtime=root.RayFaceAIRuntime;if(!Core||typeof document==='undefined')return;
+ const CONSENT='ray-face-ai-consent-v1',TITLE='AI · Nét mặt AI';let busy=false,ui=null;
+ const say=text=>{if(ui){ui.status.textContent=text;ui.status.hidden=!text;}};
+ const isFaceLayer=layer=>!!layer?.p?.rayFaceAI;
+ // Pixel pass: runs inside every render (preview and full-size export) after the layer's own body warp.
+ // Crop / rotate / flip after the run moves the face: the layer then stays inert until it is made again.
+ function geometry(){try{const g=root.RayPhotoEdit?.capture?.();return g&&Array.isArray(g.matrix)?[g.width,g.height,...g.matrix].map(v=>Math.round(Number(v)*1e5)/1e5).join(','):'';}catch{return'';}}
+ function apply(ctx,W,H,p){
+  if(!Core.active(p)||p.rayFaceAI.geometry!==undefined&&p.rayFaceAI.geometry!==geometry())return;
+  try{
+   const boxes=Core.regions(p.rayFaceAI,W,H);if(!boxes)return;let x0=W,y0=H,x1=0,y1=0;
+   for(const b of boxes)if(b){x0=Math.min(x0,b.x);y0=Math.min(y0,b.y);x1=Math.max(x1,b.x+b.width);y1=Math.max(y1,b.y+b.height);}
+   if(x1-x0<2||y1-y0<2)return;const image=ctx.getImageData(x0,y0,x1-x0,y1-y0);
+   if(Core.render(image,p.rayFaceAI,{amount:p.rayFaceAIAmount??1,frameWidth:W,frameHeight:H,x0,y0}))ctx.putImageData(image,x0,y0);
+  }catch{/* A damaged descriptor leaves the layer inert instead of breaking the photo. */}
+ }
+ function local(path){return new URL(path,location.href).href;}
+ async function createFaceEngine(config){
+  const assets=typeof BEAUTY_ASSETS!=='undefined'?BEAUTY_ASSETS:null,base=String(assets?.roots?.[0]||'').replace(/\/$/,'');if(!base||!assets.face)throw Error('Chưa có mô hình khuôn mặt.');
+  const library=await import(base+'/vision_bundle.mjs'),files=await library.FilesetResolver.forVisionTasks(base+'/wasm'),response=await fetch(assets.face,{credentials:'omit'});if(!response.ok)throw Error('Chưa đọc được mô hình khuôn mặt.');
+  const bytes=new Uint8Array(await response.arrayBuffer());let canvas=document.createElement('canvas'),model=await library.FaceLandmarker.createFromOptions(files,{canvas,baseOptions:{modelAssetBuffer:bytes,delegate:'CPU'},runningMode:'IMAGE',numFaces:Math.max(1,Math.min(10,Number(config?.numFaces)||10)),minFaceDetectionConfidence:.5,minFacePresenceConfidence:.5,outputFaceBlendshapes:false,outputFacialTransformationMatrixes:false});
+  return{detect(image){return{faces:model.detect(image).faceLandmarks||[]};},async close(){try{await model?.close?.();}finally{model=null;canvas.width=canvas.height=0;canvas=null;}}};
+ }
+ // Reuse the shared recognition, then RAY's small/dark-face completion (zoomed head crops, gamma retry).
+ async function findFaces(image){
+  const hub=root.RayVision;let recognition={maps:null,faces:[]};
+  if(hub?.ensure)try{const out=await hub.ensure(image,['segment','face'],{light:document.body.dataset.lightPreview==='true',notify:say});recognition={...out,maps:hub.resampleMaps?hub.resampleMaps(out.maps,512):out.maps};}catch{}
+  const helper=root.RayRecoveryRecognition;
+  if(helper?.complete)try{recognition=await helper.complete(image,recognition,{createEngine:createFaceEngine,makeCanvas:()=>document.createElement('canvas'),notify:say,maxFaces:6});}catch{}
+  const faces=Array.isArray(recognition?.faces)?recognition.faces.filter(f=>Array.isArray(f)&&f.length>=468).slice(0,8):[];
+  return faces.length?refine(image,faces):faces;
+ }
+ // Small faces: landmarks found on a ≤512 px overview are a few pixels off. Detect again on a zoomed crop
+ // around each face so the 512 × 512 alignment is accurate; keep the first answer when the zoom finds nothing close.
+ async function refine(image,faces){
+  const W=image.naturalWidth||image.width,H=image.naturalHeight||image.height;let engine=null;
+  try{engine=await createFaceEngine({numFaces:3});}catch{return faces;}
+  const out=[];
+  try{
+   for(const face of faces){
+    let best=face,canvas=null;
+    try{
+     const xs=face.map(p=>p.x*W),ys=face.map(p=>p.y*H),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),size=Math.max(x1-x0,y1-y0),side=size*2.2,cx=(x0+x1)/2,cy=(y0+y1)/2,left=cx-side/2,top=cy-side/2;
+     if(!(size>4))throw 0;canvas=document.createElement('canvas');canvas.width=canvas.height=Math.max(64,Math.min(512,Math.round(side*4)));const c=canvas.getContext('2d');c.fillStyle='#000';c.fillRect(0,0,canvas.width,canvas.height);c.imageSmoothingQuality='high';c.drawImage(image,left,top,side,side,0,0,canvas.width,canvas.height);
+     let close=Infinity;for(const points of engine.detect(canvas).faces){
+      if(!Array.isArray(points)||points.length<468)continue;const px=points.map(p=>left+p.x*side),py=points.map(p=>top+p.y*side),s2=Math.max(Math.max(...px)-Math.min(...px),Math.max(...py)-Math.min(...py)),d=Math.hypot((Math.max(...px)+Math.min(...px))/2-cx,(Math.max(...py)+Math.min(...py))/2-cy);
+      if(d<.25*size&&s2>.6*size&&s2<1.6*size&&d<close){close=d;best=points.map(p=>({x:(left+p.x*side)/W,y:(top+p.y*side)/H}));}
+     }
+    }catch{}finally{if(canvas)canvas.width=canvas.height=0;}
+    out.push(best);
+   }
+  }finally{try{await engine.close();}catch{}}
+  return out;
+ }
+ function crop(image,face){
+  const c=document.createElement('canvas');c.width=c.height=Core.SIZE;const x=c.getContext('2d',{willReadFrequently:true});
+  try{x.fillStyle='#000';x.fillRect(0,0,Core.SIZE,Core.SIZE);x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.setTransform(face.t.a,face.t.b,-face.t.b,face.t.a,face.t.tx,face.t.ty);x.drawImage(image,0,0);x.setTransform(1,0,0,1,0,0);return Uint8ClampedArray.from(x.getImageData(0,0,Core.SIZE,Core.SIZE).data);}
+  finally{c.width=c.height=0;}
+ }
+ function runWorker(faces){
+  return new Promise((resolve,reject)=>{
+   const worker=new Worker('face-ai-worker.js');let done=false;const finish=fn=>value=>{if(done)return;done=true;worker.terminate();fn(value);};
+   worker.onmessage=({data})=>{if(data.status)return say(data.status);if(data.error)return finish(reject)(Error(data.error));finish(resolve)(data.results);};
+   worker.onerror=event=>{event.preventDefault?.();finish(reject)(Error('Chưa chạy được AI làm nét mặt. Tải lại RAY rồi thử lại.'));};
+   worker.postMessage({faces:faces.map(f=>({rgba:f.rgba,gain:f.gain,oval:f.oval,n:f.n})),assets:{root:local('../vendor/face-ai/'),ortRoot:local('../vendor/inpaint/')}},faces.map(f=>f.rgba.buffer));
+  });
+ }
+ async function consent(){
+  let agreed=false;try{agreed=localStorage.getItem(CONSENT)==='1';}catch{}
+  const stored=agreed&&await Runtime?.cached?.(local('../vendor/face-ai/'));if(stored)return true;
+  const text='Làm nét mặt AI\n\n• AI (GFPGAN) vẽ lại chi tiết cho khuôn mặt nhỏ hoặc tối; RAY giữ nguyên ánh sáng và màu của ảnh. Chi tiết là AI đoán nên có thể hơi khác người thật.\n• '+(agreed?'Mô hình chưa có trên máy này: ':'Lần đầu ')+'tải '+(Runtime?.model?.megabytes||86)+' MB (nên dùng Wi‑Fi), sau đó dùng được khi không có mạng.\n• Chạy ngay trên máy, không gửi ảnh đi. Mỗi khuôn mặt mất khoảng 10–40 giây.\n\nTiếp tục?';
+  if(!root.confirm(text))return false;try{localStorage.setItem(CONSENT,'1');}catch{}return true;
+ }
+ function insert(layer){
+  // Rendering a layer leaves keys P lacked (neutral defaults such as rayBasePreset) on P; add them first so the
+  // recorded step equals the state after the next paint and one Undo removes the layer.
+  for(const [key,value]of Object.entries(layer.p))if(!Object.hasOwn(P,key)&&key!=='rayFaceAI'&&key!=='rayFaceAIAmount')P[key]=value;
+  const layers=RayLayers.capture(),existing=layers.findIndex(isFaceLayer);let next;
+  if(existing>=0)next=layers.map((l,i)=>i===existing?layer:l);
+  else{const grade=layers.findIndex(l=>l.aiComposer?.componentId==='recovery-film'||/-recovery-film$/.test(String(l.id)));next=grade>=0?[...layers.slice(0,grade),layer,...layers.slice(grade)]:[...layers,layer];}
+  root.RaySession?.record?.();RayLayers.restore(next);root.RaySession?.showResult?.(false);if(typeof queue==='function')queue();root.RaySession?.record?.('Làm nét mặt AI');
+ }
+ async function run(){
+  if(busy)return;const image=typeof source!=='undefined'?source:null;if(!image){say('Mở ảnh trước khi làm nét mặt.');return;}
+  const composer=root.RayAIComposer;if(composer?.busy){say('Đợi AI Composer phối xong rồi bấm lại.');return;}
+  if(typeof BEAUTY!=='undefined'&&BEAUTY.busy||typeof BODY_AI!=='undefined'&&BODY_AI.busy||root.RayCompose?.busy||root.RayRemove?.busy){say('Đợi công cụ AI khác chạy xong rồi bấm lại.');return;}
+  if(!await consent()){say('');return;}
+  busy=true;sync();let resume=null;
+  try{
+   const c=composer?.controller,s=c?.state;if(s?.active&&!s.applied&&s.variants?.length)c.apply();
+   const shape=geometry();say('Đang tìm khuôn mặt…');const W=image.naturalWidth||image.width,H=image.naturalHeight||image.height,points=await findFaces(image);
+   const plans=[];for(const face of points){try{const plan=Core.plan(face,W,H);if(plan.weight>0&&plan.eye>=10&&plan.fit<120)plans.push(plan);}catch{}}
+   plans.sort((a,b)=>b.eye-a.eye);const chosen=[];for(const plan of plans){const c=plan.t,center=Core.inverse(c,256,240);if(chosen.some(q=>{const o=Core.inverse(q.t,256,240);return Math.hypot(o[0]-center[0],o[1]-center[1])<.5*Math.max(q.eye,plan.eye);}))continue;chosen.push(plan);if(chosen.length>=Core.MAX_FACES)break;}
+   if(!chosen.length)throw Error(points.length?'Khuôn mặt đã đủ lớn và rõ, hoặc quá nhỏ để AI làm nét.':'Chưa tìm thấy khuôn mặt trong ảnh.');
+   for(const face of chosen){face.rgba=crop(image,face);face.gain=Core.gain(face.rgba,face.oval);}
+   resume=root.RayPreview?.pause?.();const results=await runWorker(chosen);
+   const faces=[];results.forEach((r,i)=>{if(r&&r.corr>=.5){const f=chosen[i];faces.push({t:[f.t.a,f.t.b,f.t.tx,f.t.ty],n:r.n,q:r.q,weight:+f.weight.toFixed(4),oval:f.oval,map:Core.toBase64(new Int8Array(r.map.buffer||r.map))});}});
+   if(!faces.length)throw Error('AI chưa nhận ra khuôn mặt rõ ràng nên không đổi ảnh.');
+   if(source!==image||geometry()!==shape)throw Error('Ảnh đã đổi (mở ảnh khác, xoay hoặc cắt) trong lúc AI chạy. Bấm lại để làm nét mặt cho ảnh hiện tại.');
+   const desc={version:Core.VERSION,model:Core.MODEL,id:root.crypto?.randomUUID?.()||'face-'+Date.now().toString(36)+Math.random().toString(36).slice(2),source:{width:W,height:H},geometry:shape,faces};Core.validate(desc);
+   const p={...RayLayers.cleared({...P}),rayRecovery:null,rayRecoveryAmount:1,rayRecoveryBrightness:0,rgAtmos:'off',frame:'none',stamp:false,adjustRegionShow:false,toneLocalShow:false,rayFaceAI:desc,rayFaceAIAmount:1};
+   insert({id:'face-ai-'+desc.id,title:TITLE,enabled:true,p,focus:{...F},sun:{...NK},leak:{...LK}});
+   say('Đã thêm lớp "Nét mặt AI" cho '+faces.length+' khuôn mặt'+(results.length>faces.length?' (bỏ qua '+(results.length-faces.length)+' mặt AI không chắc)':'')+'. Kéo "Độ nét mặt AI" để giảm, hoặc ẩn lớp để so.');
+  }catch(error){say(String(error?.message||error));}
+  finally{busy=false;try{resume?.();}catch{}sync();}
+ }
+ function current(){return(root.RayLayers?.capture?.()||[]).find(isFaceLayer)||null;}
+ function sync(){
+  if(!ui)return;const layer=current();ui.button.disabled=busy;ui.button.textContent=busy?'Đang làm nét mặt…':layer?'Làm nét mặt AI lại':'✦ Làm nét mặt AI';ui.range.hidden=!layer;
+  if(layer&&document.activeElement!==ui.input){const v=Math.round(100*Number(layer.p.rayFaceAIAmount??1));ui.input.value=String(v);ui.value.textContent=v+'%';}
+ }
+ function mount(){
+  const panel=document.getElementById('rayAIComposerPanel');if(!panel||ui)return;
+  const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
+  const group=make('div',undefined,'aic-face-ai'),label=make('p','Khuôn mặt','aic-group-label'),row=make('div',undefined,'aic-actions'),button=make('button','✦ Làm nét mặt AI','aic-button');button.type='button';button.id='rayFaceAIButton';button.title='AI vẽ lại chi tiết khuôn mặt nhỏ hoặc tối; giữ ánh sáng và màu của RAY. Thêm một lớp riêng.';button.onclick=()=>run();row.append(button);
+  const range=make('label',undefined,'aic-range'),value=make('output','100%'),input=make('input');input.type='range';input.min='0';input.max='100';input.step='1';input.value='100';input.setAttribute('aria-label','Độ nét mặt AI');range.append(make('span','Độ nét mặt AI'),value,input);range.hidden=true;
+  input.oninput=()=>{value.textContent=input.value+'%';};input.onchange=()=>{const layer=current();if(layer)RayLayers.setValues(layer.id,{rayFaceAIAmount:Number(input.value)/100});sync();};
+  const status=make('p','','aic-reason');status.id='rayFaceAIStatus';status.setAttribute('role','status');status.setAttribute('aria-live','polite');status.hidden=true;
+  const note=make('p','Tải mô hình '+(Runtime?.model?.megabytes||86)+' MB một lần · chạy trên máy, không gửi ảnh · chi tiết do AI đoán.','aic-reason');
+  group.append(label,row,range,status,note);const anchor=panel.querySelector('.aic-recovery-styles');if(anchor)anchor.after(group);else panel.append(group);
+  ui={button,range,input,value,status};sync();
+  const strip=document.querySelector('.effect-layers');if(strip&&typeof MutationObserver!=='undefined')new MutationObserver(sync).observe(strip,{childList:true});
+ }
+ function init(){
+  if(typeof bodyWarp==='function'&&typeof P!=='undefined'){Object.assign(P,Core.defaults);const previous=bodyWarp;bodyWarp=function(ctx,W,H){const result=previous(ctx,W,H);apply(ctx,W,H,P);return result;};}
+  mount();
+ }
+ root.RayFaceAI={apply,run,findFaces,geometry,get busy(){return busy;}};
+ init();
+})(typeof globalThis!=='undefined'?globalThis:this);

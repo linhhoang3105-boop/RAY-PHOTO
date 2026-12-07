@@ -1,0 +1,54 @@
+{
+  "id": "gfpgan-1.4-int8w-v1",
+  "bytes": 85541668,
+  "sha256": "a9325c9a3420252ca219b9dd733ac5b8f326e9c64f7f586b48094e314c691789",
+  "source": "https://github.com/facefusion/facefusion-assets/releases/download/models-3.0.0/gfpgan_1.4.onnx",
+  "sourceSha256": "accc4757b26bdb89b32b4d3500d4f79c9dff97c1dd7c7104bf9dcb95e3311385",
+  "upstream": "https://github.com/TencentARC/GFPGAN (GFPGANv1.4)",
+  "license": "Apache-2.0 with third-party components (see GFPGAN-LICENSE.txt)",
+  "runtime": "1.23.2",
+  "input": [
+    1,
+    3,
+    512,
+    512
+  ],
+  "output": [
+    1,
+    3,
+    512,
+    512
+  ],
+  "chunks": [
+    {
+      "file": "gfpgan-1.4-int8w-01.bin",
+      "bytes": 16777216,
+      "sha256": "7cf1427783669758ebf1122a70f8dc74e2831dae46b91cbb7de781427587d597"
+    },
+    {
+      "file": "gfpgan-1.4-int8w-02.bin",
+      "bytes": 16777216,
+      "sha256": "1514915b510f2910908e6771d011525010e9750e7b190f9a57030ec2917842ca"
+    },
+    {
+      "file": "gfpgan-1.4-int8w-03.bin",
+      "bytes": 16777216,
+      "sha256": "58cee58d1e7453f11124d0e46cf625f075855466277054a354a3d93b63fd28a0"
+    },
+    {
+      "file": "gfpgan-1.4-int8w-04.bin",
+      "bytes": 16777216,
+      "sha256": "ea98b04c2f66e10cb3e65654d6344f99b0094bac4cfb17ee446c2c7f0126b176"
+    },
+    {
+      "file": "gfpgan-1.4-int8w-05.bin",
+      "bytes": 16777216,
+      "sha256": "bd295d6c20b639eb3bde154cad4d3106acfc0217b7ac90f60b0f938d7b5ac538"
+    },
+    {
+      "file": "gfpgan-1.4-int8w-06.bin",
+      "bytes": 1655588,
+      "sha256": "c49a5459edc519246688e84e1ad2acef71059927c13f0429ef8fb796299a874e"
+    }
+  ]
+}
