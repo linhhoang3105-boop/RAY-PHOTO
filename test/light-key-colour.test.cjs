@@ -78,7 +78,9 @@ test('the Composer person lamp is on at 80 % in every colour style and carries t
  }
  const key=a=>Core.generate(a,{style:'natural',seed:3,count:4})[0].components.find(c=>c.id==='person-light').p.rayRecovery.keyWarmth;
  assert.ok(key(warm)>key(cool)+.2,`warm ${key(warm)} cool ${key(cool)}`);assert.ok(key(warm)<=.9&&key(cool)>=-.5);
- assert.ok(Math.abs(key(warm)-Math.min(.9,Math.max(-.5,.25+warm.warmCast*6)))<1e-3);
+ // v173: with a detected face the lamp is a film flash, a white light: the estimate is scaled to at most .3 (Sắc đèn can
+ // still take it warm).
+ assert.ok(Math.abs(key(warm)-Math.min(.3,Math.max(0,+Math.min(.9,Math.max(-.5,.25+warm.warmCast*6)).toFixed(3)*.4)))<1e-3);
 });
 
 test('Tách chủ thể: the face takes most of the Bước 4 colour so it sits with the body',()=>{

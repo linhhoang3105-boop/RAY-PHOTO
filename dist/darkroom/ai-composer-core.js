@@ -647,8 +647,12 @@
     if(!m)ev=Math.max(ev,2);
     const f=m?.focus;if(f&&[f.cx,f.cy,f.rx,f.ry].every(Number.isFinite)&&f.rx>0&&f.ry>0)p.face={cx:+clamp(f.cx,0,1).toFixed(5),cy:+clamp(f.cy,0,1).toFixed(5),rx:+clamp(f.rx,.002,.5).toFixed(5),ry:+clamp(f.ry,.002,.5).toFixed(5)};
     p.ev=+Math.min(d.maxEV,Math.max(ev,.8)*(1-.25*noise)).toFixed(4);}
+   // v173 Flash phim (người dùng yêu cầu: "ánh flash chiếu mặt rất sáng, mịn, ánh sáng trong"): khi AI nhận ra mặt, đèn
+   // chiếu mặt như flash máy phim — mặt sáng đều, da mịn, hồng trong, nền lùi tối. Flash là ánh trắng: sắc đèn đặt sẵn
+   // gần trắng (tối đa 0,3), người dùng vẫn kéo "Sắc đèn" sang ấm được.
+   if(d.people.some(p=>p.face)){d.flash=.85;d.keyWarmth=+clamp(d.keyWarmth*.4,0,.3).toFixed(3);}
   }catch{return null;}
-  const lamp=makeComponent(LAMP_ID,'Đèn chiếu người & mặt','light',{},{source:'ai',focus:{cx:d.field.cx,cy:d.field.cy,rx:d.field.rx,ry:d.field.ry}},a.light,'Đèn kiểu hậu kỳ: làm sạch rồi chiếu, da tay chân không lốm đốm; đèn chính vào từng mặt theo đo sáng, đèn tóc cho sợi tóc bắt sáng (kẽ tóc, mũ, áo đen giữ đen), ánh đèn mang màu ánh sáng chính của cảnh nên da hiện màu da tiệp với cảnh (áo trắng trong bóng râm không hóa xanh), nền quanh tối dần để chủ thể bật lên. Bật sẵn 80 %, chỉnh hoặc tắt bằng thanh "Đèn chiếu người & mặt".');
+  const lamp=makeComponent(LAMP_ID,'Đèn chiếu người & mặt','light',{},{source:'ai',focus:{cx:d.field.cx,cy:d.field.cy,rx:d.field.rx,ry:d.field.ry}},a.light,'Đèn kiểu hậu kỳ: làm sạch rồi chiếu, da tay chân không lốm đốm; đèn chính vào từng mặt theo đo sáng, đèn tóc cho sợi tóc bắt sáng (kẽ tóc, mũ, áo đen giữ đen), ánh đèn mang màu ánh sáng chính của cảnh nên da hiện màu da tiệp với cảnh (áo trắng trong bóng râm không hóa xanh), nền quanh tối dần để chủ thể bật lên. Có mặt người thì chiếu kiểu Flash phim: mặt sáng đều, da mịn hồng trong, trán sáng không cháy (thanh "Flash phim"). Bật sẵn 80 %, chỉnh hoặc tắt bằng thanh "Đèn chiếu người & mặt".');
   // v171: đèn bật sẵn 80 % cho mọi kiểu (người dùng yêu cầu); thanh đèn vẫn chỉnh hoặc tắt được.
   lamp.enabled=true;lamp.p={rayRecovery:d,rayRecoveryAmount:.8,rayRecoveryBrightness:0};lamp.targetIntent.adaptive=true;lamp.targetIntent.baseline.p=copy(lamp.p);return lamp;
  }

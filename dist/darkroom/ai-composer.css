@@ -40,3 +40,5 @@ body.ray-composer-open .preset-dock>:not(.aic-panel){display:none!important}
 .aic-panel .aic-lamp-tone input[type=range]{accent-color:#ffb057}.aic-panel .aic-lamp-tone::after{content:'';grid-column:1/-1;height:4px;margin-top:-4px;border-radius:2px;background:linear-gradient(90deg,#eef2ff,#fff1d6 45%,#ffc277 75%,#ff9838)}
 /* v172: ba thanh (cường độ, đèn, sắc đèn) xuống dòng thay vì tràn ngang trên điện thoại; Sắc đèn nằm hàng riêng. */
 .aic-main-ranges{flex-wrap:wrap;column-gap:16px;row-gap:0}.aic-main-ranges>.aic-lamp-tone{flex-basis:100%}
+.aic-panel .aic-lamp-flash input[type=range]{accent-color:#f2c9c4}.aic-panel .aic-lamp-flash::after{content:'';grid-column:1/-1;height:4px;margin-top:-4px;border-radius:2px;background:linear-gradient(90deg,#3a3036,#b98f8a 40%,#f6dcd6 75%,#fff8f4)}
+.aic-main-ranges>.aic-lamp-flash{flex-basis:100%}
