@@ -34,7 +34,7 @@
   return out;
  }
  function validate(value){
-  keys(value,['version','stage','field','people','sceneEV','flashEV','maxEV','mode','warmth','brightnessEV','restoration','guidanceKey','material','ambientEV','skinTone','faceLight','restoreFirst','hairLight','pop','faceKey']);
+  keys(value,['version','stage','field','people','sceneEV','flashEV','maxEV','mode','warmth','brightnessEV','restoration','guidanceKey','material','ambientEV','skinTone','faceLight','restoreFirst','hairLight','pop','faceKey','retouch']);
   if(value.version!==2||!['light','noise','veil','detail'].includes(value.stage)||!Array.isArray(value.people)||value.people.length>10)fail();
   keys(value.field,['cx','cy','rx','ry','angle','softness']);
   const f=value.field,field={cx:number(f.cx,0,1),cy:number(f.cy,0,1),rx:number(f.rx,.01,2),ry:number(f.ry,.01,2),angle:number(f.angle??0,-180,180),softness:number(f.softness??.75,0,1)},ids=new Set(),budget={points:0};
@@ -72,7 +72,7 @@
   // v168: hair light (sheen on the strands, gaps stay black) and subject pop (soft surround burn, subject clarity).
   // Key light (faceKey): on a small face the smooth light map spreads the face's light over the hair and coat round it,
   // so the face got about half the EV its meter asked for. A soft key centred on each detected face restores that EV.
-  for(const key of ['hairLight','pop','faceKey'])if(value[key]!==undefined){out[key]=number(value[key],0,1);if(value.stage!=='light')fail();}
+  for(const key of ['hairLight','pop','faceKey','retouch'])if(value[key]!==undefined){out[key]=number(value[key],0,1);if(value.stage!=='light')fail();}
   if(value.stage==='light'){if(value.restoration!==undefined)fail();}
   else{const helper=getRestoration();if(typeof helper?.validate!=='function')throw new Error('Chưa tải công cụ phục hồi ảnh.');out.restoration=helper.validate(value.restoration);if(out.restoration.stage!==value.stage)fail();}
   return out;
@@ -377,6 +377,17 @@
  function lightShareY(person,a,Y){if(a>=1||!a)return a;const ref=Math.max(person.skinColor?.linearLuma||0,person.hairColor?.linearLuma||0);if(!(ref>0))return a;const ratio=Math.min(1,2*ref/Math.max(1e-6,Y));return a*ratio**Math.min(1,(1-a)*4);}
  // v168 key light per person: a soft Gaussian a little wider than the detected face, mostly on the skin the AI found
  // (hair next to the face gets a third of it, so it never turns grey), or null.
+ // Running max (or min) over a window of 2r+1 along rows or columns, in O(n) whatever r (van Herk / Gil-Werman).
+ function slide(src,dst,w,h,r,vertical,max){
+  const len=vertical?h:w,lines=vertical?w:h,k=2*r+1,pad=len+2*r,total=Math.ceil(pad/k)*k,L=new Float32Array(total),g=new Float32Array(total),hb=new Float32Array(total),none=max?-Infinity:Infinity,op=max?Math.max:Math.min;
+  for(let line=0;line<lines;line++){
+   L.fill(none);for(let i=0;i<len;i++)L[i+r]=src[vertical?i*w+line:line*w+i];
+   for(let i=0;i<total;i++)g[i]=i%k?op(g[i-1],L[i]):L[i];
+   for(let i=total-1;i>=0;i--)hb[i]=(i+1)%k&&i+1<total?op(hb[i+1],L[i]):L[i];
+   for(let i=0;i<len;i++)dst[vertical?i*w+line:line*w+i]=op(hb[i],g[i+2*r]);
+  }
+  return dst;
+ }
  function keyLights(plan,W,H){
   if(!(plan.faceKey>0))return null;
   const keys=plan.people.map(p=>{const f=p.face;if(!f)return null;const skin=p.skinRegion?sampling(p.skinRegion,W,H):null,cx=f.cx*W,cy=f.cy*H,rx=f.rx*W*1.15,ry=f.ry*H*1.15;
@@ -444,24 +455,56 @@
    for(let gy=0;gy<h;gy++)for(let gx=0;gx<w;gx++){const x=Math.min(box.x1-1,box.x0+Math.floor((gx+.5)*step)),y=Math.min(box.y1-1,box.y0+Math.floor((gy+.5)*step));o[gy*w+gx]=b&&(x<b.x0||x>b.x1||y<b.y0||y>b.y1)?0:clamp(p.at(x,y));}
    const [A,B,,,tmp]=buffers;boxMean(o,w,h,cell,A,tmp);boxMean(A,w,h,cell,B,tmp);for(let k=0;k<n;k++)o[k]=Math.min(o[k],B[k]);return o;
   });
+  // v169 retouch: the AI person mask has pinholes and torn patches where skin is dark and close to the background (an arm
+  // in shade over grass). Each one was a spot the lamp skipped: a lifted arm came out mottled with dark specks. A closing
+  // (fill, then shrink back) at face-detail scale finds them; a hole is filled in proportion to how much of it the mask
+  // already half-owns, so a real gap of background (owned ≈ 0) between arm and body stays unlit. Outer edges are unchanged.
+  const retouch=(plan.retouch||0)*amount,rf=Math.round(clamp(face*.15,2,24)),fills=retouch>.001?own.map(o=>{
+   if(!o)return null;const [A,B]=buffers;slide(o,A,w,h,rf,false,true);slide(A,B,w,h,rf,true,true);slide(B,A,w,h,rf,false,false);slide(A,B,w,h,rf,true,false);
+   const U=new Float32Array(n);let some=false;for(let k=0;k<n;k++)if(B[k]>o[k]+1e-3){U[k]=retouch*(B[k]-o[k])*smooth(.08,.35,o[k]);if(U[k]>1e-3)some=true;}return some?U:null;
+  }):null;
   // Weight: the lift the lamp is about to give (smooth light map × field × permission), gated like the lamp, minus hair.
   const lamp=fieldSampler(plan,W,H),hair=people.map(p=>lit.includes(p)&&p.hairRegion?sampling(p.hairRegion,W,H):null),keys=keyLights(plan,W,H);let any=false;
+  // v169: skin on arms and legs that is about to be lifted far (2–4 EV) shows every speck that much larger, and the lamp's
+  // toe kept the darkest specks dark, so a lifted arm came out mottled. Like a retoucher's dust & scratches on lifted body
+  // skin, those pixels get a speck clean; faces (eyes, brows, lips: within 1.5× the measured face) and hair keep the
+  // gentle one. Only when every lit person's face is known, so an unmeasured face is never treated as body skin.
+  const faces=lit.map(p=>p.face).filter(Boolean),Body=retouch>.001&&faces.length===lit.length?new Float32Array(n):null;
+  const near=(x,y)=>{let m=0;for(const f of faces){const u=((x+.5)/W-f.cx)/(f.rx*1.15),v=((y+.5)/H-f.cy)/(f.ry*1.15);m=Math.max(m,1-smooth(1,1.5,Math.hypot(u,v)));}return m;};
   // v168 pop: clothes and hair of the subject get local contrast (clarity); skin never does.
   const skinOf=popAmount>.001?people.map(p=>lit.includes(p)&&p.skinRegion?sampling(p.skinRegion,W,H):null):null,Wp=skinOf?new Float32Array(n):null;
   for(let gy=0;gy<h;gy++)for(let gx=0;gx<w;gx++){
-   const k=gy*w+gx,x=Math.min(box.x1-1,box.x0+Math.floor((gx+.5)*step)),y=Math.min(box.y1-1,box.y0+Math.floor((gy+.5)*step)),field=lamp(x,y),Y=G[k],toe=smooth(.008,.06,gamma(Q[k]*Q[k]*Q[k]));let est=0,hairy=0;
+   const k=gy*w+gx,x=Math.min(box.x1-1,box.x0+Math.floor((gx+.5)*step)),y=Math.min(box.y1-1,box.y0+Math.floor((gy+.5)*step)),field=lamp(x,y),Y=G[k];let toe=smooth(.008,.06,gamma(Q[k]*Q[k]*Q[k])),est=0,hairy=0;
    let subject=0,skinny=0;
-   for(let j=0;j<people.length;j++){if(!own[j])continue;const p=people[j],owned=own[j][k],a=smoothMaterial?lightShareY(p,owned,Y):owned;if(Wp){subject=Math.max(subject,owned);if(skinOf[j])skinny=Math.max(skinny,clamp(skinOf[j](x,y)*1.6));}if(!a)continue;
+   for(let j=0;j<people.length;j++){if(!own[j])continue;const p=people[j],owned=fills&&fills[j]?Math.min(1,own[j][k]+fills[j][k]):own[j][k],a=smoothMaterial?lightShareY(p,owned,Y):owned;if(Wp){subject=Math.max(subject,owned);if(skinOf[j])skinny=Math.max(skinny,clamp(skinOf[j](x,y)*1.6));}if(!a)continue;
     const want=a*(p.ev+plan.flashEV+shift)*amount*field*brightGateY(p,Y)*p.confidence;let e=want*(p.light?p.light(x,y):1);
     if(keys&&keys[j]){const g=keys[j](x,y);if(g>.01)e+=plan.faceKey*g*Math.max(0,want-e);}
     est+=e;if(hair[j])hairy=Math.max(hairy,clamp(hair[j](x,y)));}
    // Hair keeps its strands (luminance mostly untouched) but loses the JPEG colour blocks the light would reveal.
+   // On body skin a speck darker than its surroundings is not crushed black: the toe reads the clean surroundings there.
+   if(Body){const place=(1-hairy)*(1-near(x,y));if(place>0){toe+=(smooth(.008,.06,gamma(G[k]))-toe)*place;Body[k]=retouch*smooth(.5,1.5,est*toe)*place;}}
    const lift=strength*smooth(.25,1.25,est*toe);Wc[k]=lift;Wt[k]=lift*(1-.7*hairy);if(lift>.01)any=true;
    if(Wp){Wp[k]=popAmount*subject*(1-skinny);if(Wp[k]>.01)any=true;}
   }
-  if(debug)debug.clean={x0:box.x0,y0:box.y0,w,h,step,weight:Wt,sigma,radii:[r1,rc,r2],native,grid:native?grid:-1,pop:Wp};
+  if(debug)debug.clean={x0:box.x0,y0:box.y0,w,h,step,weight:Wt,sigma,radii:[r1,rc,r2],native,grid:native?grid:-1,pop:Wp,body:Body};
   if(!any)return null;
   // 2. Shading: face-scale detail over an edge-aware base, raised with the coming light (undoes the camera's toe).
+  if(Body){
+   // Only skin: the person's measured skin colour (chromaticity of the 8-bit values, as the lamp's skin tone uses), read
+   // from a softened copy so a speck's own colour does not decide. Clothes keep their weave, prints and seams.
+   const [Ar,Ag,Ab,Tr,Tg,tmp]=buffers;for(let k=0;k<n;k++){Tr[k]=Lr[k];Tg[k]=Math.max(0,(V[k]*V[k]*V[k]-.2126*Lr[k]-.0722*Lb[k])/.7152);}
+   boxMean(Tr,w,h,r1,Ar,tmp);boxMean(Tg,w,h,r1,Ag,tmp);boxMean(Lb,w,h,r1,Ab,tmp);const tones=lit.map(p=>p.skinColor).filter(Boolean);
+   for(let k=0;k<n;k++){if(Body[k]<.01){Body[k]=0;continue;}const r=gamma(Ar[k])*255,g=gamma(Ag[k])*255,b=gamma(Ab[k])*255,sum=r+g+b;let like=0;if(sum>0)for(const t of tones)like=Math.max(like,similarity(r/sum,g/sum,b/sum,t));Body[k]*=smooth(.15,.6,like);}
+  }
+  if(Body&&Body.some(v=>v>.01)){
+   // Dust & scratches on lifted body skin: a small median takes out the specks (an edge-aware filter keeps them, they
+   // are high-contrast), then the usual de-block on top. Weighted by the coming lift; never on faces or hair.
+   const rm=Math.round(clamp(Math.max(face*.045,native?2/step:0),1,3)),M=new Float32Array(n),win=new Float32Array((2*rm+1)**2);M.set(V);
+   for(let gy=0;gy<h;gy++)for(let gx=0;gx<w;gx++){const k=gy*w+gx;if(Body[k]<.01)continue;let c=0;
+    for(let y=Math.max(0,gy-rm);y<=Math.min(h-1,gy+rm);y++)for(let x=Math.max(0,gx-rm);x<=Math.min(w-1,gx+rm);x++){const v=V[y*w+x];let i=c++;while(i>0&&win[i-1]>v){win[i]=win[i-1];i--;}win[i]=v;}
+    M[k]=c&1?win[c>>1]:.5*(win[(c>>1)-1]+win[c>>1]);}
+   const strong=guidedSelf(M,w,h,r1,Math.max(eps,blockEps),new Float32Array(n),buffers);for(let k=0;k<n;k++)if(Body[k]>0)Q[k]+=(strong[k]-Q[k])*Body[k];
+  }
   const base=guidedSelf(Q,w,h,r2,Math.max(eps*4,.045*.045),buffers[5],buffers);
   // The edge-aware base is kept: the hair light reads each strand against it.
   const local=new Float32Array(n);local.set(base);
@@ -496,7 +539,9 @@
    // Clean edge-aware local mean (linear luminance), or -1 outside.
    base(x,y){if(!inside(x,y))return -1;const v=sample(local,x,y);return v*v*v;},
    // Smoothed ownership of person j (1 = no limit outside the region or for an unlit person).
-   owned(j,x,y){return own[j]&&inside(x,y)?sample(own[j],x,y):1;}
+   owned(j,x,y){return own[j]&&inside(x,y)?sample(own[j],x,y):1;},
+   // v169: how much of a pinhole in person j's mask is filled here (0 elsewhere and without retouch).
+   fill(j,x,y){return fills&&fills[j]&&inside(x,y)?sample(fills[j],x,y):0;}
   };
  }
  function apply(image,descriptor,{amount=1,brightness=0,area=null,debug=null,draft=false}={}){
@@ -545,7 +590,7 @@
     // v159 ('smooth'): inside the uncertain band the EV fades with coverage as
     // well (spec 5.3.4: lower gain where the edge is uncertain), so a strong lamp
     // never paints a bright rim onto a background pixel the mask only half owns.
-    const p=people[j],box=p.at.bounds,owned=box&&(x<box.x0||x>box.x1||y<box.y0||y>box.y1)?0:clean?Math.min(clamp(p.at(x,y)),clean.owned(j,x,y)):clamp(p.at(x,y)),a=smoothMaterial?(gateY>=0?lightShareY(p,owned,gateY):lightShare(p,owned,d[i],d[i+1],d[i+2])):owned;alpha[j]=a;if(!a){exposure[j]=0;continue;}
+    const p=people[j],box=p.at.bounds,owned=box&&(x<box.x0||x>box.x1||y<box.y0||y>box.y1)?0:clean?(plan.retouch?Math.min(1,Math.min(clamp(p.at(x,y)),clean.owned(j,x,y))+clean.fill(j,x,y)):Math.min(clamp(p.at(x,y)),clean.owned(j,x,y))):clamp(p.at(x,y)),a=smoothMaterial?(gateY>=0?lightShareY(p,owned,gateY):lightShare(p,owned,d[i],d[i+1],d[i+2])):owned;alpha[j]=a;if(!a){exposure[j]=0;continue;}
     // Smooth: the regional map holds material and noise. Per pixel, only the
     // pixel's own value acts, as a tone curve that cannot draw blocks: a toe keeps
     // crushed black (no data, only JPEG noise) black, and a pixel far brighter
