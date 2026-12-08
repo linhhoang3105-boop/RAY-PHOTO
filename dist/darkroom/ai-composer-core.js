@@ -5,22 +5,25 @@
  const styles=[
   {id:'signature',name:'Độc bản AI',description:'AI tự đọc ảnh rồi chồng màu, đánh sáng tối theo hướng nắng và đèn mặt bằng công cụ RAY; mỗi ảnh một kiểu riêng.'},
   {id:'subject-pro',name:'Tách chủ thể AI',description:'Hậu kỳ 4 bước trên người AI nhận ra: màu nền và màu người chỉnh riêng, làm nét người, rõ mặt và da, rồi hòa màu người theo nền mới.'},
-  {id:'auto-beauty',name:'Auto Beauty',description:'Cân bằng tổng thể, ưu tiên da và chi tiết.'},
+  {id:'auto-beauty',name:'Tự nhiên',description:'Bốn cách nhìn sạch: Trong sáng, Màu thật, Mơ nhẹ, Tạp chí; ưu tiên da và chi tiết.'},
   {id:'backlight',name:'Cứu ngược sáng',description:'Bù sáng chủ thể tối, giữ vùng nền sáng và màu da tự nhiên.'},
   {id:'restore-detail',name:'Cứu sáng & nét',description:'Cứu ngược sáng, mở bóng trên mặt và làm rõ chi tiết còn có trong ảnh.'},
   {id:'film-recovery',name:'Màu phim cứu sáng',description:'Cứu sáng chủ thể, phối màu phim cảm hứng Fuji riêng cho cảnh và giữ da tự nhiên.'},
   {id:'natural',name:'Natural',description:'Trong trẻo, giữ ánh sáng và màu tự nhiên.'},
-  {id:'cinematic',name:'Cinematic',description:'Sắc độ điện ảnh và chiều sâu có kiểm soát.'},
-  {id:'golden-hour',name:'Golden Hour',description:'Nắng vàng mềm theo ánh sáng trong ảnh.'},
+  {id:'cinematic',name:'Điện ảnh',description:'Bốn cách nhìn điện ảnh: Teal & cam, Trầm lạnh, Thép, Lục điện ảnh.'},
+  {id:'golden-hour',name:'Nắng ấm',description:'Bốn cách nhìn ấm: Nắng vàng, Phim cổ, Hổ phách, Nắng đào.'},
   {id:'vintage-film',name:'Vintage Film',description:'Sắc phim hoài cổ và hạt mịn theo kết cấu ảnh.'},
   {id:'editorial',name:'Editorial',description:'Sạch, sang trọng và rõ cấu trúc ánh sáng.'},
   {id:'soft-dream',name:'Soft Dream',description:'Ánh sáng dịu, sắc độ nhẹ, giữ chi tiết nguồn.'},
   {id:'moody',name:'Moody',description:'Trầm có chiều sâu, giữ chủ thể rõ.'},
-  {id:'creative',name:'Creative AI',description:'Khám phá tổ hợp màu, ánh sáng và chất phim từ ảnh.'}
+  {id:'creative',name:'Creative AI',description:'Màu riêng của ảnh theo bốn cách: Rực rỡ, Tương phản màu, Pastel, Đậm sâu.'}
  ];
  // Keep every published style ID readable/callable. The picker has one rescue
  // choice because backlight and restore-detail share the same native workflow.
- const styleCuration={backlight:{visible:false,canonicalId:'restore-detail',reason:'Đã gộp vào Cứu sáng & nét.'},'restore-detail':{visible:true,canonicalId:'restore-detail',aliases:['backlight']}};
+ const styleCuration={backlight:{visible:false,canonicalId:'restore-detail',reason:'Đã gộp vào Cứu sáng & nét.'},'restore-detail':{visible:true,canonicalId:'restore-detail',aliases:['backlight']},
+  // v172: kiểu màu đo ra gần trùng nhau được gộp vào bốn họ; mã cũ vẫn mở, lưu và áp công thức được.
+  'auto-beauty':{visible:true,canonicalId:'auto-beauty',aliases:['natural','soft-dream']},'golden-hour':{visible:true,canonicalId:'golden-hour',aliases:['vintage-film']},cinematic:{visible:true,canonicalId:'cinematic',aliases:['moody','editorial']},
+  natural:{visible:false,canonicalId:'auto-beauty',reason:'Đã gộp vào Tự nhiên (cách nhìn Màu thật).'},'soft-dream':{visible:false,canonicalId:'auto-beauty',reason:'Đã gộp vào Tự nhiên (cách nhìn Mơ nhẹ).'},'vintage-film':{visible:false,canonicalId:'golden-hour',reason:'Đã gộp vào Nắng ấm (cách nhìn Phim cổ).'},moody:{visible:false,canonicalId:'cinematic',reason:'Đã gộp vào Điện ảnh (cách nhìn Trầm lạnh).'},editorial:{visible:false,canonicalId:'cinematic',reason:'Đã gộp vào Điện ảnh (cách nhìn Thép).'}};
  function getVisibleStyles(){return styles.filter(style=>styleCuration[style.id]?.visible!==false).map(style=>({...style,...(styleCuration[style.id]?.aliases?{aliases:styleCuration[style.id].aliases.slice()}:{})}));}
  const NUM={temp:[-1,1],tint:[-1,1],split:[-1,1],contrast:[-1,1],sat:[-1,1],lift:[0,1],halation:[0,1],grain:[0,1],vignette:[0,1],leak:[0,1],dust:[0,1],ca:[0,1],flash:[0,1],glow:[0,1],nang:[0,1],filmExp:[0,1],sharp:[0,1],kinh:[0,1],bgBlur:[0,1],motion:[0,1],spark:[0,1],paper:[0,1],gloss:[0,1],soft:[0,1],ptex:[0,1],film:[0,1],printClear:[0,1],dehaze:[0,1],detail:[0,1],raySkinTone:[0,1],fill:[0,1],rayRim:[0,1],rayNangPho:[0,1.5],rayThuNhat:[0,1.5],toneExposure:[-2,2],toneBrightness:[-1,1],toneHighlights:[-1,1],toneShadows:[-1,1],toneWhites:[-1,1],toneBlacks:[-1,1],toneLocalEV:[-2,2],toneLocalBrightness:[-1,1],toneLocalWarmth:[-1,1],toneLocalColorAmount:[0,1]};
  const OPTIONAL={haltint:[0,1],rayRimAngle:[-180,180],rayRimWidth:[0,1],rayRimWarm:[0,1],rayRimGlow:[0,1],rayRimFill:[0,1],rayRimHaze:[0,1],leakAngle:[-180,180],leakBandWidth:[.04,1],leakHue:[-45,75],leakSat:[0,2],nangSat:[0,2],nangSize:[.15,1.4],nangAspect:[.25,4],nangAngle:[-180,180],leakAspect:[.25,4],motionAngle:[-180,180],adjustRegionX:[-4,5],adjustRegionY:[-4,5],adjustRegionRX:[.001,16],adjustRegionRY:[.001,16],adjustRegionAngle:[-180,180],adjustRegionFeather:[0,1],adjustRegionThickness:[.000001,8],adjustRegionCurve:[-1,1],toneLocalOpacity:[0,1],toneLocalFeather:[0,1],toneLocalAngle:[-180,180],toneLocalCurve:[-1,1],toneLocalThickness:[.000001,4]};
@@ -686,6 +689,51 @@
   return plan;
  }
  function withLamp(plan,a){plan.components=plan.components.filter(c=>c.id!==LAMP_ID);const lamp=personLamp(a,plan);if(lamp)plan.components.unshift(lamp);return plan;}
+ // ===== Họ màu (v172) =====
+ // Đo trên 6 ảnh: chín kiểu màu thường cách nhau chỉ ΔE OKLab 0,3–2 (gần ngưỡng mắt thấy), bốn phương án của một kiểu
+ // cách nhau 0,4–0,8. Còn bốn họ màu trên nút; mỗi phương án của họ là một cách nhìn có bản sắc rõ: dựng như kiểu gốc
+ // (`base`, mã kiểu cũ nên công thức vẫn mở và áp được) rồi cộng thông số đặc trưng lên lớp "Phối màu" toàn ảnh.
+ const LOOKS={
+  'auto-beauty':[
+   {id:'clean',base:'auto-beauty',name:'Trong sáng',p:{sat:.25,contrast:.10,toneExposure:.10,temp:.06},reason:'trong, sáng, màu tươi vừa đủ'},
+   {id:'true',base:'natural',name:'Màu thật',p:{contrast:-.06,sat:-.05,toneHighlights:-.10,toneShadows:.06},reason:'giữ màu như mắt thấy, mềm vùng sáng và vùng tối'},
+   {id:'airy',base:'soft-dream',name:'Mơ nhẹ',p:{lift:.10,contrast:-.30,sat:-.25,tint:.15,temp:.12,toneExposure:.18},reason:'sáng bồng, nền đen nhấc lên, sắc hồng đào nhẹ'},
+   {id:'crisp',base:'editorial',name:'Tạp chí',p:{contrast:.40,sat:-.35,temp:-.25,toneBlacks:-.04},reason:'tương phản rõ, màu tiết chế, trắng lạnh sạch'}
+  ],
+  'golden-hour':[
+   {id:'gold',base:'golden-hour',name:'Nắng vàng',p:{temp:.60,tint:-.10,split:.25,sat:.10,contrast:.06},reason:'nắng vàng ấm phủ cả cảnh'},
+   {id:'retro',base:'vintage-film',name:'Phim cổ',p:{temp:.28,tint:-.14,lift:.16,contrast:-.10,sat:-.45,toneExposure:-.06,grain:.03},reason:'phim cũ bạc màu ngả lục, đen nhấc lên, hạt mịn'},
+   {id:'amber',base:'golden-hour',name:'Hổ phách',p:{temp:.80,tint:-.04,sat:.25,contrast:.32,toneExposure:-.22,split:.10},reason:'cam hổ phách đậm, tối sâu như nắng tắt'},
+   {id:'peach',base:'soft-dream',name:'Nắng đào',p:{temp:.20,tint:.55,lift:.03,contrast:-.08,sat:.14,toneExposure:.16},reason:'ấm hồng đào, sáng và tươi'}
+  ],
+  cinematic:[
+   {id:'teal',base:'cinematic',name:'Teal & cam',p:{split:.55,contrast:.26,temp:-.03,toneExposure:.04},reason:'tối ngả xanh ngọc, sáng ngả cam'},
+   {id:'cold',base:'moody',name:'Trầm lạnh',p:{temp:-.55,sat:-.45,contrast:.30,toneExposure:-.25,lift:.04},reason:'lạnh, trầm, ít màu, tối sâu'},
+   {id:'steel',base:'editorial',name:'Thép',p:{temp:-.25,sat:-.55,contrast:.45,toneBlacks:-.05},reason:'xám thép, tương phản mạnh'},
+   {id:'forest',base:'moody',name:'Lục điện ảnh',p:{tint:-.55,temp:.02,sat:-.30,contrast:.20,toneExposure:-.14,lift:.04},reason:'ám lục điện ảnh, ít màu, tối có chiều sâu'}
+  ],
+  creative:[
+   {id:'vivid',base:'creative',name:'Rực rỡ',p:{sat:.50,contrast:.12,toneExposure:.08},reason:'màu riêng của ảnh đẩy rực'},
+   {id:'split',base:'creative',name:'Tương phản màu',p:{split:.60,contrast:.24,sat:-.05,tint:-.06,toneExposure:-.04},reason:'tách màu vùng sáng và vùng tối'},
+   {id:'pastel',base:'creative',name:'Pastel',p:{lift:.10,contrast:-.22,sat:-.15,tint:.12,toneExposure:.12},reason:'phấn nhạt, nhẹ và sáng'},
+   {id:'deep',base:'creative',name:'Đậm sâu',p:{sat:.30,contrast:.35,toneExposure:-.20,toneShadows:-.05},reason:'màu đậm trên nền tối sâu'}
+  ]
+ };
+ function withLook(plan,look,a){
+  const film=plan.components.find(c=>c.id==='film');if(!film)return plan;
+  // Ảnh đã ám ấm (nắng chiều) cần ít ấm thêm, ảnh đã lạnh cần ít lạnh thêm; ảnh đã rực cần ít rực thêm.
+  const warm=clamp(Number(a.warmCast)||0,-.2,.2),busy=clamp((Number(a.colorfulness)||0)-.16,0,.3);
+  for(const [key,value]of Object.entries(look.p)){const range=NUM[key];if(!range)continue;
+   const k=key==='temp'?(value>0?1-clamp(warm*3,0,.5):1-clamp(-warm*3,0,.5)):key==='sat'&&value>0?1-busy*1.5:1;
+   film.p[key]=+clamp((Number(film.p[key])||0)+value*k,...range).toFixed(5);}
+  film.p=clean(film.p);film.targetIntent.baseline={p:copy(film.p),focus:copy(film.focus),sun:copy(film.sun),leak:copy(film.leak)};
+  film.title='Phối màu · '+look.name;film.reason='Nền màu trộn từ preset, cộng thông số đặc trưng của cách nhìn "'+look.name+'": '+look.reason+'.';
+  const rest=String(plan.title||'').split(' · ').slice(1).join(' · ');plan.title=look.name+(rest?' · '+rest:'');return plan;
+ }
+ function family(a,{style,seed,count,presets,keepNeutralComponents}){
+  const looks=LOOKS[style],n=Math.round(clamp(count,3,5)),built={};
+  return Array.from({length:n},(_,v)=>{const look=looks[v%looks.length],plans=built[look.base]||(built[look.base]=generate(a,{style:look.base,seed,count:n,presets,keepNeutralComponents,looks:false}));return withLook(copy(plans[v]),look,a);});
+ }
  function signature(analysis,{seed=1,count=4,presets=[],keepNeutralComponents=false,compact:layout=true}={}){
   // Hạt của từng phương án mang mã cách nhìn (bit 28–30) để mở lại hay áp công thức sang ảnh khác giữ đúng cách nhìn đó.
   const a=analysis,n=Math.round(clamp(count,3,5)),s=seed>>>0,tagged=s>=0x80000000,forced=tagged?SIGNATURE_IDS[((s>>>28)&7)%SIGNATURE_IDS.length]:null,looks=pickLooks(a,s,n,forced);
@@ -794,13 +842,14 @@
   }
   return plans;
  }
- function generate(analysis,{style='auto-beauty',seed=1,count=4,presets=[],keepNeutralComponents=false,directions=null,compact:layout=true}={}){
+ function generate(analysis,{style='auto-beauty',seed=1,count=4,presets=[],keepNeutralComponents=false,directions=null,compact:layout=true,looks=true}={}){
   if(!analysis||analysis.version!==1||!finite(analysis.mean))throw Error('Cần phân tích ảnh trước khi tự phối.');
   if(getRecovery()?.isStyle(style))return getRecovery().generate(analysis,{style,seed});
   if(style==='film-recovery')return filmRecovery(analysis,{seed,count,presets,keepNeutralComponents});
   if(style==='subject-pro')return subjectPro(analysis,{seed,count,presets,keepNeutralComponents});
   if(style==='signature')return signature(analysis,{seed,count,presets,keepNeutralComponents,compact:layout});
   if(!INTENTS[style])throw Error('Phong cách AI Composer không hợp lệ.');
+  if(looks&&layout&&LOOKS[style]&&!directions)return family(analysis,{style,seed,count,presets,keepNeutralComponents});
   const a=analysis,n=Math.round(clamp(count,3,5)),start=seed>>>0,t=INTENTS[style],random=rng(start^parseInt(a.fingerprint||'0',16)),catalog=(Array.isArray(presets)?presets:[]).filter(r=>r&&typeof r.id==='string'&&r.p&&typeof r.p==='object');if(!catalog.length)catalog.push({id:'goc',name:'Gốc',p:{}});
   const creative=style==='creative',backlight=rescueStyle(style),candidateTarget={...t,temp:t.temp-clamp(a.warmCast||0,-.4,.4)*.20,tint:t.tint-clamp(a.tintCast||0,-.3,.3)*.25};
   const ranked=catalog.map(r=>({r,score:presetScore(r,candidateTarget,a)})).sort((x,y)=>x.score-y.score||x.r.id.localeCompare(y.r.id)),pool=ranked.slice(0,Math.min(ranked.length,creative?24:12)),chosen=new Set(),plans=[];

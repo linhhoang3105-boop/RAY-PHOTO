@@ -62,7 +62,8 @@ test('the stacked colours are drawn at random from the zones the analysis found 
 });
 
 test('Golden Hour and Soft Dream always keep their coloured sunlight layer',()=>{
- for(const a of [scene(),portrait()])for(const style of ['golden-hour','soft-dream'])for(const seed of [1,2,5])for(const plan of Core.generate(a,{style,seed,count:4}))assert.ok(plan.components.some(c=>c.id==='light'),`${style} ${seed}: ${ids(plan)}`);
+ // v172: the Nắng ấm family also carries other looks (Phim cổ); every Golden Hour / Soft Dream based plan keeps the light.
+ for(const a of [scene(),portrait()])for(const style of ['golden-hour','soft-dream'])for(const seed of [1,2,5])for(const plan of [...Core.generate(a,{style,seed,count:4}),...Core.generate(a,{style,seed,count:4,looks:false})].filter(p=>['golden-hour','soft-dream'].includes(p.style)))assert.ok(plan.components.some(c=>c.id==='light'),`${style} ${seed}: ${ids(plan)}`);
 });
 
 test('rescue styles are untouched by the compact layout',()=>{

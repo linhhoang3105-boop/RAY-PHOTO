@@ -36,3 +36,7 @@ body.ray-composer-open .preset-dock>:not(.aic-panel){display:none!important}
 .aic-people{display:flex;flex-wrap:nowrap;gap:14px;max-width:100%;overflow-x:auto;touch-action:pan-x;scrollbar-width:thin}
 .aic-people>.aic-check{flex:0 0 auto;white-space:nowrap}
 .aic-mask-cancel{min-height:38px;flex:none;border:1px solid #d5b96f;background:#39301e;color:#f5dfad;border-radius:7px;padding:6px 10px}
+/* v172 Sắc đèn: thanh trắng → ấm, dải màu gợi ý dưới thanh. */
+.aic-panel .aic-lamp-tone input[type=range]{accent-color:#ffb057}.aic-panel .aic-lamp-tone::after{content:'';grid-column:1/-1;height:4px;margin-top:-4px;border-radius:2px;background:linear-gradient(90deg,#eef2ff,#fff1d6 45%,#ffc277 75%,#ff9838)}
+/* v172: ba thanh (cường độ, đèn, sắc đèn) xuống dòng thay vì tràn ngang trên điện thoại; Sắc đèn nằm hàng riêng. */
+.aic-main-ranges{flex-wrap:wrap;column-gap:16px;row-gap:0}.aic-main-ranges>.aic-lamp-tone{flex-basis:100%}

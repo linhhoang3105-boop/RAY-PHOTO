@@ -21,7 +21,7 @@ async function compose(h,name='AI tự cứu sáng'){await h.body.querySelector(
 function light(controller){return controller.state.variants[0].components.find(c=>c.p.rayRecovery?.stage==='light');}
 
 test('recovery defaults to auto in its separate seven-choice row while all thirteen artistic choices stay available',async()=>{
- const h=ui();assert.equal(h.h.RayAIComposer.controller.state.style,'recovery-auto-v2');assert.equal(h.body.querySelector('.aic-recovery-styles').children.length,7);assert.equal(h.body.querySelector('.aic-styles').children.length,13);assert.equal(h.body.querySelector('.aic-recovery-advanced').open,false);
+ const h=ui();assert.equal(h.h.RayAIComposer.controller.state.style,'recovery-auto-v2');assert.equal(h.body.querySelector('.aic-recovery-styles').children.length,7);assert.equal(h.body.querySelector('.aic-styles').children.length,8);assert.equal(h.body.querySelector('.aic-recovery-advanced').open,false);
  const controller=await compose(h);assert.equal(controller.state.variants.length,1);assert.ok(h.input('Cường độ cứu sáng'));assert.ok(h.input('Độ sáng cứu sáng'));assert.equal(h.body.querySelector('.aic-recovery-advanced').hidden,false);assert.equal(h.body.textContent.includes('rayRecovery'),false);assert.equal(h.stats.working,1);
 });
 
@@ -31,13 +31,13 @@ test('both sliders coalesce into one atomic update and a final action flushes th
 });
 
 test('recovery strength zero preserves an existing artistic AI group and manual pending state across all recovery choices',async()=>{
- const h=ui();await compose(h,'Cinematic');const artistic=h.capture();for(const name of ['AI tự cứu sáng','Ngược sáng mạnh','Flash máy ảnh','Flash mềm hoàng hôn']){await h.textButton(name).click();await h.flush();const c=h.h.RayAIComposer.controller;assert.deepEqual(h.layers.slice(0,artistic.layers.length),artistic.layers);c.setIntensity(0);assert.deepEqual(h.capture(),artistic);c.setIntensity(100);}assert.equal(h.stats.working,1);
+ const h=ui();await compose(h,'Điện ảnh');const artistic=h.capture();for(const name of ['AI tự cứu sáng','Ngược sáng mạnh','Flash máy ảnh','Flash mềm hoàng hôn']){await h.textButton(name).click();await h.flush();const c=h.h.RayAIComposer.controller;assert.deepEqual(h.layers.slice(0,artistic.layers.length),artistic.layers);c.setIntensity(0);assert.deepEqual(h.capture(),artistic);c.setIntensity(100);}assert.equal(h.stats.working,1);
 });
 
 test('native edits reconstruct the current recovery group with baked brightness zero and reopen without stacking',async()=>{
- const h=ui();await compose(h,'Natural');const artistCount=h.layers.filter(l=>l.aiComposer?.header?.style==='natural').length,c=await compose(h);c.setControls({intensity:73,brightness:-30});c.apply();const layers=h.layers,recovery=layers.filter(l=>l.aiComposer?.header?.style==='recovery-auto-v2');assert.ok(recovery.length);const first=recovery[0];const edited=layers.filter(l=>l!==first||recovery.length===1);const target=edited.find(l=>l.aiComposer?.header?.style==='recovery-auto-v2');target.p.rayRecoveryBrightness=.16;h.h.RayLayers.restore(edited);
+ const h=ui();await compose(h,'Tự nhiên');const artistCount=h.layers.filter(l=>l.aiComposer?.header?.style==='auto-beauty').length,c=await compose(h);c.setControls({intensity:73,brightness:-30});c.apply();const layers=h.layers,recovery=layers.filter(l=>l.aiComposer?.header?.style==='recovery-auto-v2');assert.ok(recovery.length);const first=recovery[0];const edited=layers.filter(l=>l!==first||recovery.length===1);const target=edited.find(l=>l.aiComposer?.header?.style==='recovery-auto-v2');target.p.rayRecoveryBrightness=.16;h.h.RayLayers.restore(edited);
  const saved=h.h.RayAIComposer.recipe;assert.equal(saved.style,'recovery-auto-v2');assert.equal(saved.intensity,100);assert.equal(saved.brightness,0);assert.equal(saved.components.find(v=>v.id===target.aiComposer.componentId).p.rayRecoveryBrightness,.16);const params=copy(target.p);
- for(let i=0;i<3;i++){await h.textButton('Mở lớp AI đang dùng').click();await h.flush();assert.equal(c.state.error,null);const actual=h.layers.find(l=>l.aiComposer?.componentId===target.aiComposer.componentId&&l.aiComposer.header.style==='recovery-auto-v2');assert.deepEqual(actual.p,params);assert.equal(h.layers.filter(l=>l.aiComposer?.header?.style==='natural').length,artistCount);}
+ for(let i=0;i<3;i++){await h.textButton('Mở lớp AI đang dùng').click();await h.flush();assert.equal(c.state.error,null);const actual=h.layers.find(l=>l.aiComposer?.componentId===target.aiComposer.componentId&&l.aiComposer.header.style==='recovery-auto-v2');assert.deepEqual(actual.p,params);assert.equal(h.layers.filter(l=>l.aiComposer?.header?.style==='auto-beauty').length,artistCount);}
 });
 
 test('native permission painting suppresses temporary history and Done changes only the selected permission',async()=>{
