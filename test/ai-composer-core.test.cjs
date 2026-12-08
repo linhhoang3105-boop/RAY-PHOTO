@@ -19,7 +19,7 @@ test('transparent samples do not skew statistics and an empty image generates ne
  const g=image(2,1,(x)=>x?[0,0,0]:[200,200,200]);g.data[7]=0;assert.ok(Math.abs(analyze(g).mean-200/255)<1e-6);
 });
 test('each requested style produces four bounded distinct image-adaptive alternatives',()=>{
- const a=analyze(image(90,60,(x,y)=>[40+x,40+y*2,100])),catalog=structuredClone(presets);assert.equal(Core.styles.length,13);
+ const a=analyze(image(90,60,(x,y)=>[40+x,40+y*2,100])),catalog=structuredClone(presets);assert.equal(Core.styles.length,14);
  for(const style of Core.styles){const plans=Core.generate(a,{style:style.id,seed:15,presets});assert.equal(plans.length,4);assert.equal(new Set(plans.map(p=>JSON.stringify(p.components.map(c=>c.p)))).size,4);for(const p of plans){assert.equal(p.style,style.id);assert.ok(p.components.length<=(style.id==='signature'?14:9));assert.ok(presets.some(r=>r.id===p.basePreset.id));for(const c of p.components){assert.equal(c.enabled,true);assert.ok(c.reason.length>10);for(const [k,v]of Object.entries(c.p))if(Core.parameterRanges[k]){assert.ok(v>=Core.parameterRanges[k][0]&&v<=Core.parameterRanges[k][1],k);assert.ok(Number.isFinite(v));}}}}
  assert.deepEqual(presets,catalog);
 });
@@ -39,7 +39,7 @@ test('warm and cool originals receive different white-balance corrections',()=>{
  const warm=component(plan(analyze(image(64,64,[160,110,70]))),'balance').p,cool=component(plan(analyze(image(64,64,[70,110,160]))),'balance').p;assert.ok(warm.temp<cool.temp);
 });
 test('crisp palettes do not substitute grain for detail and creative lighting follows the observed bright side',()=>{
- const smooth=analyze(image(96,64,[100,100,100])),textured=analyze(image(96,64,(x,y)=>(x+y)%2?[190,190,190]:[10,10,10]));assert.ok(textured.texture>smooth.texture+.5);for(const style of Core.styles.filter(s=>!['backlight','restore-detail','film-recovery'].includes(s.id)))for(const a of [smooth,textured])assert.equal(component(plan(a,{style:style.id}),'texture').p.grain,0);
+ const smooth=analyze(image(96,64,[100,100,100])),textured=analyze(image(96,64,(x,y)=>(x+y)%2?[190,190,190]:[10,10,10]));assert.ok(textured.texture>smooth.texture+.5);for(const style of Core.styles.filter(s=>!['backlight','restore-detail','film-recovery','subject-pro'].includes(s.id)))for(const a of [smooth,textured])assert.equal(component(plan(a,{style:style.id}),'texture').p.grain,0);
  const left=analyze(image(100,60,x=>x<40?[240,240,240]:[60,60,60])),right=analyze(image(100,60,x=>x>60?[240,240,240]:[60,60,60]));assert.ok(left.light.x<right.light.x);assert.ok(component(plan(left,{style:'golden-hour'}),'light').p.adjustRegionX<component(plan(right,{style:'golden-hour'}),'light').p.adjustRegionX);
 });
 test('native sunlight and flare geometry are explicitly manual so detected positions are used',()=>{
@@ -134,7 +134,7 @@ test('film recovery remains usable without Fuji catalog entries or recognition a
 });
 
 test('existing creative styles mix normalized native color parameters and keep preset optics in a separate shared budget',()=>{
- const a=analyze(image(100,70,(x,y)=>[65+x*.7,75+y*.7,115])),saved=structuredClone(presets),upgraded=Core.styles.filter(s=>!['signature','backlight','restore-detail','film-recovery'].includes(s.id));assert.equal(upgraded.length,9);
+ const a=analyze(image(100,70,(x,y)=>[65+x*.7,75+y*.7,115])),saved=structuredClone(presets),upgraded=Core.styles.filter(s=>!['signature','backlight','restore-detail','film-recovery','subject-pro'].includes(s.id));assert.equal(upgraded.length,9);
  for(const style of upgraded)for(const p of Core.generate(a,{style:style.id,seed:444,presets})){const film=component(p,'film'),blend=Core.mixParameters(film.mix);assert.equal(film.mix.version,1);assert.equal(film.mix.sources.length,style.id==='creative'?3:2);assert.equal(new Set(film.mix.sources.map(s=>s.id)).size,film.mix.sources.length);assert.ok(film.mix.sources.every(s=>presets.some(r=>r.id===s.id)));for(const [key,value]of Object.entries(blend))assert.ok(Math.abs(film.p[key]-value)<.00001,key);for(const key of ['bgBlur','motion','soft','glow','grain','ca','paper','gloss','ptex','film','rayThuNhat'])assert.ok(!film.p[key],key);assert.ok(component(p,'light').p.toneLocalEV>0);assert.equal(component(p,'light').p.toneLocalMode,'all');assert.ok(p.analysis.recovery.zones);}
  assert.deepEqual(presets,saved);
  const p=plan(a,{style:'soft-dream'});for(const c of p.components)for(const key of ['bgBlur','soft','motion','ca','paper','gloss'])assert.ok(!c.p[key],key);assert.equal(component(p,'texture').p.glow,0);assert.ok(component(p,'texture').p.printClear>0);for(const style of ['auto-beauty','natural','editorial','golden-hour','soft-dream'])assert.equal(component(plan(a,{style}),'texture').p.grain,0,'clean styles must not enable the native minimum grain amplitude');
@@ -154,7 +154,7 @@ function paletteFixture({skyX=.5,sky=true,land=true}={}){
 }
 test('scene palettes add two native region grades with distinct intent families while retaining source and original preset catalog',()=>{
  const a=paletteFixture(),before=structuredClone(a),catalog=structuredClone(presets),colors=new Set();
- for(const style of Core.styles.filter(s=>!['backlight','restore-detail','film-recovery'].includes(s.id))){const p=plan(a,{style:style.id}),sky=component(p,'palette-sky'),land=component(p,'palette-land');assert.ok(sky&&land);colors.add(sky.p.toneLocalColor);assert.equal(sky.role,'background');assert.equal(sky.targetIntent.regionSource,'estimated');assert.deepEqual(sky.p.adjustRegionStack,a.palette.sky.p.adjustRegionStack);assert.equal(sky.p.toneLocalMode,'all');assert.ok(sky.p.toneLocalColorAmount>.15);assert.ok(sky.p.toneLocalEV<0);assert.equal(p.components.at(-1).id,'texture');assert.equal(component(p,'texture').p.grain,0);assert.ok(component(p,'texture').p.sharp<=.12);assert.ok(component(p,'texture').p.printClear<=.16);for(const c of [sky,land])for(const key of ['film','grain','soft','bgBlur','motion','ca','paper','gloss'])assert.ok(!c.p[key],key);}
+ for(const style of Core.styles.filter(s=>!['backlight','restore-detail','film-recovery','subject-pro'].includes(s.id))){const p=plan(a,{style:style.id}),sky=component(p,'palette-sky'),land=component(p,'palette-land');assert.ok(sky&&land);colors.add(sky.p.toneLocalColor);assert.equal(sky.role,'background');assert.equal(sky.targetIntent.regionSource,'estimated');assert.deepEqual(sky.p.adjustRegionStack,a.palette.sky.p.adjustRegionStack);assert.equal(sky.p.toneLocalMode,'all');assert.ok(sky.p.toneLocalColorAmount>.15);assert.ok(sky.p.toneLocalEV<0);assert.equal(p.components.at(-1).id,'texture');assert.equal(component(p,'texture').p.grain,0);assert.ok(component(p,'texture').p.sharp<=.12);assert.ok(component(p,'texture').p.printClear<=.16);for(const c of [sky,land])for(const key of ['film','grain','soft','bgBlur','motion','ca','paper','gloss'])assert.ok(!c.p[key],key);}
  assert.equal(colors.size,9);assert.deepEqual(a,before);assert.deepEqual(presets,catalog);
  const uncertain=paletteFixture();uncertain.palette.sky.confidence=.2;assert.equal(component(plan(uncertain),'palette-sky'),undefined);assert.ok(component(plan(uncertain),'palette-land'));
 });

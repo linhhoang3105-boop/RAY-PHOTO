@@ -9,7 +9,7 @@ function group({count=6,faceRGB=[45,36,31],bodyRGB=[25,27,30],backgroundRGB=[125
 test('new rescue IDs are explicit while ordinary style IDs and legacy analysis remain unchanged',()=>{
  const f=group(),legacy=Core.analyze(f.data,f.W,f.H,f.options),analysis=Core.analyze(f.data,f.W,f.H,{...f.options,lightRecovery:true});
  assert.equal(Object.hasOwn(legacy,'lightRecovery'),false);assert.equal(legacy.recovery.faces.length,3);assert.equal(analysis.lightRecovery.descriptor.people.length,6);
- assert.deepEqual(Core.styles.map(s=>s.id),['signature','auto-beauty','backlight','restore-detail','film-recovery','natural','cinematic','golden-hour','vintage-film','editorial','soft-dream','moody','creative']);
+ assert.deepEqual(Core.styles.map(s=>s.id),['signature','subject-pro','auto-beauty','backlight','restore-detail','film-recovery','natural','cinematic','golden-hour','vintage-film','editorial','soft-dream','moody','creative']);
  assert.equal(Core.getRecoveryStyles().length,7);assert.equal(Core.isRecoveryStyle('recovery-filmflash-v2'),true);assert.equal(Core.isRecoveryStyle('recovery-auto-v2'),true);assert.equal(Core.isRecoveryStyle('restore-detail'),false);
 });
 test('six equal faces receive measurements and one shared lamp rather than independent overlapping face lights',()=>{

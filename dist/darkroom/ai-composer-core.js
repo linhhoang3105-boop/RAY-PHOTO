@@ -4,6 +4,7 @@
  const clamp=(n,a=0,b=1)=>Math.max(a,Math.min(b,Number.isFinite(Number(n))?Number(n):a)),copy=v=>JSON.parse(JSON.stringify(v)),lum=(r,g,b)=>(r*.2126+g*.7152+b*.0722)/255;
  const styles=[
   {id:'signature',name:'Độc bản AI',description:'AI tự đọc ảnh rồi chồng màu, đánh sáng tối theo hướng nắng và đèn mặt bằng công cụ RAY; mỗi ảnh một kiểu riêng.'},
+  {id:'subject-pro',name:'Tách chủ thể AI',description:'Hậu kỳ 4 bước trên người AI nhận ra: màu nền và màu người chỉnh riêng, làm nét người, rõ mặt và da, rồi hòa màu người theo nền mới.'},
   {id:'auto-beauty',name:'Auto Beauty',description:'Cân bằng tổng thể, ưu tiên da và chi tiết.'},
   {id:'backlight',name:'Cứu ngược sáng',description:'Bù sáng chủ thể tối, giữ vùng nền sáng và màu da tự nhiên.'},
   {id:'restore-detail',name:'Cứu sáng & nét',description:'Cứu ngược sáng, mở bóng trên mặt và làm rõ chi tiết còn có trong ảnh.'},
@@ -169,6 +170,7 @@
   result.palette=Regions?.analyze(data,W,H,{foreground,skin,hair:normalizedPlane(maps,'hair'),faces:result.recovery.faces,region})||{version:1,sky:null,land:null};if(lightRecovery)result.lightRecovery=getRecovery().analyze(d.data,d.width,d.height,{maps,faces,base:result});return result;
  }
  const INTENTS={
+  'subject-pro':{temp:0,tint:0,contrast:.04,sat:.02,lift:0,grain:0,glow:0,depth:.10,mood:0},
   'film-recovery':{temp:.06,tint:-.06,contrast:.16,sat:.26,lift:.02,grain:.015,glow:0,depth:.06,mood:0},
   'restore-detail':{temp:.015,tint:.01,contrast:.01,sat:.015,lift:.01,grain:0,glow:0,depth:.015,mood:0},
   signature:{temp:.04,tint:.02,contrast:.10,sat:.04,lift:.03,grain:0,glow:.03,depth:.12,mood:0},
@@ -728,10 +730,70 @@
    return a.empty?scale(result,0):result;
   });
  }
+ // v170 "Tách chủ thể AI": a retoucher's four steps on the person the AI found, each a native RAY layer the user can open,
+ // tune or switch off.
+ //  Bước 1 — the background and the person are coloured independently (the AI outline; faces kept out of the person grade).
+ //  Bước 2 — the person is sharpened: fine sharpness, print clarity and face-scale detail, budgeted by the measured noise.
+ //  Bước 3 — each measured face: features defined (face-scale detail), skin shown as skin under light, shadows opened.
+ //  Bước 4 — the person is tinted toward the new background: part of the background's light colour and of its grade, so
+ //           the person sits in the scene instead of looking pasted on it.
+ // Four background looks per photo; "Phối lại" rotates them. The person lamp (key light, hair light, clean skin) leads.
+ const SUBJECT_LOOKS=[
+  {name:'Nền trong',preset:'fujicam',amount:.55,temp:-.05,tint:0,split:.02,sat:-.10,contrast:.04,lift:0,dim:.12,dehaze:.25},
+  {name:'Nền ấm',preset:'fujicam2',amount:.80,temp:.26,tint:.04,split:.06,sat:.06,contrast:.03,lift:.01,dim:.06,dehaze:.10},
+  {name:'Nền xanh mát',preset:'fujicam3',amount:.80,temp:-.24,tint:-.06,split:.12,sat:-.04,contrast:.05,lift:.015,dim:.14,dehaze:.12},
+  {name:'Nền trầm',preset:'fujicam3',amount:.65,temp:-.04,tint:.01,split:.04,sat:-.26,contrast:.10,lift:.05,dim:.28,dehaze:.06}
+ ];
+ // A zone's light colour in RAY temperature/tint units (positive = warm / magenta), from its near-neutral pixels.
+ const castTemp=z=>finite(z?.neutralWarmCast)?z.neutralWarmCast/(Math.max(.25,Number(z.mean)||0)*.4+.018):0,castTint=z=>finite(z?.neutralTintCast)?z.neutralTintCast/(Math.max(.25,Number(z.mean)||0)*.13+.01):0;
+ function subjectPro(analysis,{seed=1,count=4,presets=[],keepNeutralComponents=false}={}){
+  const a=analysis,n=Math.round(clamp(count,3,5)),s=seed>>>0,catalog=(Array.isArray(presets)?presets:[]).filter(r=>r&&typeof r.id==='string'&&r.p&&typeof r.p==='object');
+  const f=a.region,certainty=f.source==='estimated'?.5:1,zones=a.recovery?.zones||{},subjectZone=zones.subject||{mean:a.subjectBrightness,p10:a.p10,noise:0,neutralCoverage:0},backgroundZone=zones.background||{mean:a.backgroundBrightness,noise:0,neutralCoverage:0},records=(a.recovery?.faces||[]).filter(r=>r.confidence>.7);
+  const faceOut=records.map(r=>({adjustRegion:'out',adjustRegionShape:'ellipse',adjustRegionX:r.focus.cx,adjustRegionY:r.focus.cy,adjustRegionRX:r.focus.rx*1.10,adjustRegionRY:r.focus.ry*1.10,adjustRegionAngle:0,adjustRegionFeather:.35}));
+  const inside=copy(f.p),outside={...copy(f.p),adjustRegion:'out'},body={...copy(f.p),adjustRegionStack:faceOut},where={source:f.source,focus:copy(f.focus)};
+  const noise=Math.max(Number(subjectZone.noise)||0,...records.map(r=>Number(r.noise)||0)),budget=noise>.035?.35:clamp(1-noise*9,.35,1);
+  // A background brighter than the person is held down more, so the eye reaches the person first.
+  const lead=clamp((Number(backgroundZone.mean??a.backgroundBrightness)||0)-(Number(subjectZone.mean??a.subjectBrightness)||0)+.1,0,.5);
+  const subjectTrust=clamp((Number(subjectZone.neutralCoverage)||0)/.15),backgroundTrust=clamp((Number(backgroundZone.neutralCoverage)||0)/.15),plans=[];
+  for(let variant=0;variant<n;variant++){
+   const planSeed=(s+variant)>>>0,look=SUBJECT_LOOKS[planSeed%SUBJECT_LOOKS.length],jitter=rng(planSeed^parseInt(a.fingerprint||'0',16))()-.5,preset=catalog.find(r=>r.id===look.preset),grade={};
+   if(preset)for(const key of ['temp','tint','split','contrast','sat','lift'])if(finite(preset.p[key]))grade[key]=preset.p[key]*look.amount*.5;
+   grade.temp=clamp((grade.temp||0)+look.temp+jitter*.02,-.35,.35);grade.tint=clamp((grade.tint||0)+look.tint,-.20,.20);grade.split=clamp((grade.split||0)+look.split,-.15,.40);
+   grade.sat=clamp((grade.sat||0)+look.sat,-.30,.15);grade.contrast=clamp((grade.contrast||0)+look.contrast,-.05,.18);grade.lift=clamp((grade.lift||0)+look.lift,0,.08);
+   // Bước 1: màu nền riêng, màu người riêng.
+   const lampOn=!!personLamp(a,{style:'subject-pro',seed:planSeed}),backgroundP={...outside,...grade,toneBrightness:-clamp(look.dim*(.6+lead)*certainty*(lampOn?.6:1),0,.30),toneHighlights:-clamp(.03+a.clippedHighlights*.3,0,.12),dehaze:look.dehaze*certainty};
+   const personTemp=-castTemp(subjectZone)*subjectTrust*.6,personTint=-castTint(subjectZone)*subjectTrust*.6;
+   const personP={...body,temp:clamp(personTemp,-.15,.15)*certainty,tint:clamp(personTint,-.15,.15)*certainty,sat:.04*certainty,contrast:.04*certainty,toneShadows:clamp((.30-(Number(subjectZone.p10)||0))*.3,0,.08)*certainty};
+   // Bước 2: nét chủ thể.
+   const sharpP={...inside,sharp:.16*budget*certainty,printClear:.22*budget*certainty,detail:.28*budget*certainty};
+   // Bước 4: hòa màu người theo nền mới: phần ánh sáng màu của nền (đã phối) chưa có trên người, và một phần chất màu nền.
+   const backgroundLight=castTemp(backgroundZone)*backgroundTrust+grade.temp,personLight=castTemp(subjectZone)*subjectTrust+personTemp;
+   const backgroundTint=castTint(backgroundZone)*backgroundTrust+grade.tint,personTintNow=castTint(subjectZone)*subjectTrust+personTint;
+   const harmony={temp:clamp(.35*(backgroundLight-personLight),-.18,.18)*certainty,tint:clamp(.35*(backgroundTint-personTintNow),-.12,.12)*certainty,split:grade.split*.5*certainty,sat:grade.sat*.4*certainty,contrast:grade.contrast*.35*certainty,lift:grade.lift*.5*certainty};
+   const harmonyP={...body,...harmony};
+   const components=[
+    makeComponent('subject-background','Bước 1 · Màu nền riêng · '+look.name,'background',backgroundP,where,a.light,'Tách nền khỏi người AI nhận ra và phối màu riêng cho nền; nền hạ sáng nhẹ để người nổi lên. Chỉnh hoặc tắt riêng được.'),
+    makeComponent('subject-color','Bước 1 · Màu người riêng','grade',personP,where,a.light,'Màu riêng cho người: cân ám màu theo điểm trung tính trên người, áo quần rõ màu hơn một chút; mặt giữ màu da.'),
+    makeComponent('subject-sharp','Bước 2 · Nét chủ thể','texture',sharpP,where,a.light,'Tăng nét mịn, độ trong và chi tiết cỡ mặt chỉ trên người; mức giảm theo nhiễu đo được, nền giữ nguyên.')
+   ];
+   for(const [index,r]of records.entries()){
+    const faceBudget=r.noise>.035?.4:clamp(1-r.noise*9,.4,1),foc=r.focus;
+    components.push(makeComponent('subject-face-'+index,'Bước 3 · Mặt & da '+(index+1),'skin',{adjustRegion:'in',adjustRegionShape:'ellipse',adjustRegionX:foc.cx,adjustRegionY:foc.cy,adjustRegionRX:foc.rx*1.15,adjustRegionRY:foc.ry*1.15,adjustRegionAngle:0,adjustRegionFeather:.5,adjustRegionStack:f.source==='ai'?[copy(f.p)]:[],detail:.40*faceBudget,sharp:.07*faceBudget,raySkinTone:.5,toneShadows:clamp((.32-(Number(r.p10)||0))*.35,0,.10),temp:harmony.temp*.4,tint:harmony.tint*.4},{focus:copy(foc),source:'face'},a.light,'Rõ đường nét mặt (mắt, mày, môi) bằng chi tiết cỡ mặt, da hiện màu da dưới ánh sáng, mở nhẹ vùng tối; mang một chút màu nền để mặt hợp với người.'));
+   }
+   components.push(makeComponent('subject-harmony','Bước 4 · Hòa màu người theo nền','grade',harmonyP,where,a.light,'Người nhận một phần ánh sáng màu và chất màu của nền mới (nhiệt màu, tách tông, độ bão hòa, đen bạc), nên đứng trong cảnh chứ không như dán lên.'));
+   const kept=keepNeutralComponents?components:components.filter(c=>EFFECTS.some(k=>Math.abs(Number(c.p[k])||0)>.001));
+   const plan={version:1,id:'ray-ai-'+a.fingerprint+'-subject-pro-'+planSeed,style:'subject-pro',seed:planSeed,title:'Tách chủ thể AI · '+look.name,basePreset:preset?{id:preset.id,name:preset.name||preset.names?.at(-1)||preset.id}:{id:'goc',name:'Công cụ vùng RAY'},analysis:summary(a),components:kept};
+   // Bước 3 needs the face lit: the person lamp (key light on each face, hair light, clean lifted skin) is on at 80 %.
+   const lit=withLamp(plan,a),lamp=lit.components.find(c=>c.id===LAMP_ID);if(lamp){lamp.enabled=true;lamp.p.rayRecoveryAmount=.8;lamp.targetIntent.baseline.p=copy(lamp.p);}
+   plans.push(a.empty?scale(lit,0):lit);
+  }
+  return plans;
+ }
  function generate(analysis,{style='auto-beauty',seed=1,count=4,presets=[],keepNeutralComponents=false,directions=null,compact:layout=true}={}){
   if(!analysis||analysis.version!==1||!finite(analysis.mean))throw Error('Cần phân tích ảnh trước khi tự phối.');
   if(getRecovery()?.isStyle(style))return getRecovery().generate(analysis,{style,seed});
   if(style==='film-recovery')return filmRecovery(analysis,{seed,count,presets,keepNeutralComponents});
+  if(style==='subject-pro')return subjectPro(analysis,{seed,count,presets,keepNeutralComponents});
   if(style==='signature')return signature(analysis,{seed,count,presets,keepNeutralComponents,compact:layout});
   if(!INTENTS[style])throw Error('Phong cách AI Composer không hợp lệ.');
   const a=analysis,n=Math.round(clamp(count,3,5)),start=seed>>>0,t=INTENTS[style],random=rng(start^parseInt(a.fingerprint||'0',16)),catalog=(Array.isArray(presets)?presets:[]).filter(r=>r&&typeof r.id==='string'&&r.p&&typeof r.p==='object');if(!catalog.length)catalog.push({id:'goc',name:'Gốc',p:{}});
@@ -831,7 +893,7 @@
   if(getRecovery()?.isStyle(recipe?.style))return getRecovery().adapt(recipe,newAnalysis,{seed:seed??recipe.seed});
   if(!recipe||!Array.isArray(recipe.components)||!INTENTS[recipe.style])throw Error('Công thức AI không hợp lệ.');
   const catalog=Array.isArray(presets)?presets:[],preferred=catalog.find(r=>r.id===recipe.basePreset?.id),list=preferred?[preferred]:catalog,previous=recipe.analysis||{},regionComponent=recipe.components.find(c=>c.role==='subject'||c.role==='background'),baseRegion=regionComponent?.targetIntent?.baseline||regionComponent;
-  const referenceRegion=copy(baseRegion?.p||newAnalysis.region.p);if(rescueStyle(recipe.style))for(const key of Object.keys(referenceRegion))if(!key.startsWith('adjustRegion')||key==='adjustRegionStack')delete referenceRegion[key];
+  const referenceRegion=copy(baseRegion?.p||newAnalysis.region.p);if(rescueStyle(recipe.style)||recipe.style==='subject-pro')for(const key of Object.keys(referenceRegion))if(!key.startsWith('adjustRegion')||key==='adjustRegionStack')delete referenceRegion[key];
   const oldRegion={source:previous.recognition||'estimated',focus:copy(baseRegion?.focus||{cx:.5,cy:.48,rx:.28,ry:.4}),p:referenceRegion};oldRegion.p.adjustRegion='in';
   const oldLight={x:previous.lightX??.5,y:previous.lightY??.08,confidence:previous.lightConfidence??0};oldLight.angle=Math.atan2(.5-oldLight.y,.5-oldLight.x)*180/Math.PI;
   const oldAnalysis={...newAnalysis,...previous,version:1,region:oldRegion,light:oldLight,empty:false};
@@ -840,7 +902,7 @@
   for(const old of recipe.components){
    // The person lamp belongs to the photo it measured: take the new photo's lamp, keep the user's on/off and level.
    if(old.id===LAMP_ID){const lamp=fresh.get(LAMP_ID);if(lamp){const next=copy(lamp);next.enabled=old.enabled!==false;next.p.rayRecoveryAmount=clamp(Number(old.p?.rayRecoveryAmount??1));components.push(next);}continue;}
-   const base=old.targetIntent?.baseline,current=fresh.get(old.id),oldReference=oldById.get(old.id),paletteRegion=old.id.startsWith('palette-');if(!current||old.targetIntent?.adaptive===false){if(current||old.targetIntent?.adaptive===false||!paletteRegion&&!old.id.startsWith('face-'))components.push(copy(old));continue;}
+   const base=old.targetIntent?.baseline,current=fresh.get(old.id),oldReference=oldById.get(old.id),paletteRegion=old.id.startsWith('palette-');if(!current||old.targetIntent?.adaptive===false){if(current||old.targetIntent?.adaptive===false||!paletteRegion&&!/^(subject-)?face-/.test(old.id))components.push(copy(old));continue;}
    const legacyFace=recipe.analysis?.recovery?.personLightVersion!==1&&/^face-\d+$/.test(old.id)&&!!base?.p,next=copy(current),newBase=legacyFace?copy(current.targetIntent.baseline):base?copy(base):{p:copy(old.p),focus:copy(old.focus),sun:copy(old.sun),leak:copy(old.leak)};next.title=old.title;next.enabled=old.enabled!==false;if(old.mix)next.mix=copy(old.mix);else delete next.mix;
    // Transfer the image-dependent change, rather than regenerating a different
    // style variant. Applying to the same analysis is consequently an identity.
@@ -848,7 +910,7 @@
    // the saved manual delta below. Their old exposure is not a creative delta.
    if(!legacyFace)for(const key of EFFECTS){const range=NUM[key];if(finite(newBase.p[key])||finite(current.p[key]))newBase.p[key]=+clamp((newBase.p[key]||0)+(current.p[key]||0)-(oldReference?.p[key]||0),...range).toFixed(6);}
    if(old.mix)for(const key of MIX_KEYS)newBase.p[key]=base?.p?.[key]??old.p[key]??0;
-   if(old.role==='subject'||old.role==='background'||old.role==='skin'||['texture','clarity'].includes(old.id)||rescueStyle(recipe.style)&&['subject-color','film-subject'].includes(old.id)){
+   if(old.role==='subject'||old.role==='background'||old.role==='skin'||['texture','clarity'].includes(old.id)||rescueStyle(recipe.style)&&['subject-color','film-subject'].includes(old.id)||recipe.style==='subject-pro'){
     for(const key of Object.keys(newBase.p))if(key.startsWith('adjustRegion'))delete newBase.p[key];
     for(const [key,value]of Object.entries(current.p))if(key.startsWith('adjustRegion'))newBase.p[key]=copy(value);
     newBase.focus=copy(current.focus);

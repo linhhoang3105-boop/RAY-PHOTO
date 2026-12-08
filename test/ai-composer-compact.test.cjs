@@ -4,7 +4,8 @@ const {test}=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const Core=require('../dist/darkroom/ai-composer-core.js'),Recipes=require('../dist/darkroom/ai-composer-recipes.js'),Light=require('../dist/darkroom/light-recovery-core.js');
 const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
-const COLOUR=Core.STYLES.map(s=>s.id).filter(id=>!['backlight','restore-detail','film-recovery'].includes(id));
+// v170 subject-pro is a subject post-production style (person lamp + four regional steps), not a colour stack.
+const COLOUR=Core.STYLES.map(s=>s.id).filter(id=>!['backlight','restore-detail','film-recovery','subject-pro'].includes(id));
 const RESCUE=['backlight','restore-detail','film-recovery'];
 const LIGHTING=c=>['subject','depth','sculpt-burn','sculpt-light','accent-light','backlight-fill'].includes(c.id)||/^face-/.test(c.id)&&!/^face-skin-/.test(c.id);
 const ids=plan=>plan.components.map(c=>c.id);
