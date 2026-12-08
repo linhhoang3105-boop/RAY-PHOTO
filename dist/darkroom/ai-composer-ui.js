@@ -57,7 +57,7 @@
   const state=controller.state,canonical=state.variants[state.selected]||plan,group=plan.id||'composer-'+plan.seed,recipe=Recipes.create(canonical,{intensity:state.intensity,brightness:state.brightness});
   const before=isRecovery(plan.style)?clone(base.layers):base.layers.filter(layer=>!layer.aiComposer);if(RayLayers.active(base.p))before.push({id:'aic-prior-'+group,title:'Điều chỉnh trước Composer',enabled:true,p:{...base.p,frame:'none',stamp:false},focus:{...base.focus},sun:{...base.sun},leak:{...base.leak}});
   const {components:recipeComponents,...recipeHeader}=recipe;
-  // The person lamp (v166) is off until its own slider is raised: an off lamp adds no layer, so the colour look stays light.
+  // The person lamp has its own slider (v166; on at 80 % from v171): a lamp switched off adds no layer, so the colour look stays light.
   const kept=scaled.map((c,i)=>[c,i]).filter(([c])=>!(c.id==='person-light'&&c.enabled===false));
   const layers=kept.map(([c,i],n)=>({id:group+'-'+c.id,title:'AI · '+c.title,enabled:c.enabled!==false,p:{...neutral,...clone(c.p),frame:'none',stamp:false,adjustRegionShow:false,toneLocalShow:false},focus:{...c.focus},sun:{...c.sun},leak:{...c.leak},aiComposer:{group,componentId:c.id,header:recipeHeader,component:{...recipeComponents[i],...(recipeComponents[i].mix?{mix:{...clone(recipeComponents[i].mix),strength:recipeComponents[i].mix.strength*state.intensity/100}}:{})},...(n===0?{recipe}:{} )}}));
   RayLayers.restore([...before,...layers]);Object.assign(P,RayLayers.cleared(base.p),{rgAtmos:'off',adjustRegionShow:false,toneLocalShow:false});Object.assign(F,base.focus);Object.assign(NK,base.sun);Object.assign(LK,base.leak);syncControls();queue();lastPaint=JSON.stringify(peek());

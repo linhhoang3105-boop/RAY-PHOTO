@@ -633,7 +633,11 @@
    // v168, đèn kiểu hậu kỳ: đèn chính vào từng mặt (đủ mức đo sáng muốn), đèn tóc (sợi tóc bắt sáng, kẽ tóc giữ đen),
    // tách chủ thể (nền quanh tối dần theo khoảng cách, áo/tóc có khối; da không bị làm sắc).
    // v169 retouch: vá lỗ thủng trên mặt nạ người và lọc đốm trên da tay/chân sắp được nâng sáng (mặt, tóc giữ nguyên nét).
-   if(d.material==='region')d.faceLight=1;d.restoreFirst=1;d.faceKey=1;d.hairLight=1;d.pop=.85;d.retouch=1;const noise=Number(lr.scores?.lowLightNoise)||0;
+   if(d.material==='region')d.faceLight=1;d.restoreFirst=1;d.faceKey=1;d.hairLight=1;d.pop=.85;d.retouch=1;
+   // v171 da tiệp cảnh: ánh đèn mang màu ánh sáng chính của cảnh. Bóng râm ngoài trời là ánh trời xanh, đèn nâng nó lên thì
+   // áo trắng hóa xanh, mặt thành mảng hồng nhạt đắp lên; nắng (kể cả nắng trưa) ấm hơn bóng râm, nắng chiều ấm hơn nữa.
+   // Ước lượng: một chút ấm cơ bản, cộng ám màu chung của ảnh (R−B); ảnh xanh lạnh (giờ xanh, đêm) cho đèn mát.
+   d.keyWarmth=+clamp(.25+(Number(a.warmCast)||0)*6,-.5,.9).toFixed(3);const noise=Number(lr.scores?.lowLightNoise)||0;
    for(const p of d.people){const m=(lr.measurements||[]).find(r=>r.id===p.id);let ev=Math.max(0,Number(p.ev)||0);
     if(m&&m.confidence>.6&&Number.isFinite(m.p50))ev=Math.max(ev,clamp(Math.log2(linear(.40)/Math.max(.0008,linear(m.p50))),0,4));
     // Không nhận ra mặt (bóng người ngược nắng): vẫn chiếu đủ để thấy người, không thành người phẳng.
@@ -641,8 +645,9 @@
     const f=m?.focus;if(f&&[f.cx,f.cy,f.rx,f.ry].every(Number.isFinite)&&f.rx>0&&f.ry>0)p.face={cx:+clamp(f.cx,0,1).toFixed(5),cy:+clamp(f.cy,0,1).toFixed(5),rx:+clamp(f.rx,.002,.5).toFixed(5),ry:+clamp(f.ry,.002,.5).toFixed(5)};
     p.ev=+Math.min(d.maxEV,Math.max(ev,.8)*(1-.25*noise)).toFixed(4);}
   }catch{return null;}
-  const lamp=makeComponent(LAMP_ID,'Đèn chiếu người & mặt','light',{},{source:'ai',focus:{cx:d.field.cx,cy:d.field.cy,rx:d.field.rx,ry:d.field.ry}},a.light,'Đèn kiểu hậu kỳ: làm sạch rồi chiếu, da tay chân không lốm đốm; đèn chính vào từng mặt theo đo sáng, đèn tóc cho sợi tóc bắt sáng (kẽ tóc, mũ, áo đen giữ đen), da hiện màu da, nền quanh tối dần để chủ thể bật lên. Chỉnh bằng thanh "Đèn chiếu người & mặt".');
-  lamp.enabled=false;lamp.p={rayRecovery:d,rayRecoveryAmount:1,rayRecoveryBrightness:0};lamp.targetIntent.adaptive=true;lamp.targetIntent.baseline.p=copy(lamp.p);return lamp;
+  const lamp=makeComponent(LAMP_ID,'Đèn chiếu người & mặt','light',{},{source:'ai',focus:{cx:d.field.cx,cy:d.field.cy,rx:d.field.rx,ry:d.field.ry}},a.light,'Đèn kiểu hậu kỳ: làm sạch rồi chiếu, da tay chân không lốm đốm; đèn chính vào từng mặt theo đo sáng, đèn tóc cho sợi tóc bắt sáng (kẽ tóc, mũ, áo đen giữ đen), ánh đèn mang màu ánh sáng chính của cảnh nên da hiện màu da tiệp với cảnh (áo trắng trong bóng râm không hóa xanh), nền quanh tối dần để chủ thể bật lên. Bật sẵn 80 %, chỉnh hoặc tắt bằng thanh "Đèn chiếu người & mặt".');
+  // v171: đèn bật sẵn 80 % cho mọi kiểu (người dùng yêu cầu); thanh đèn vẫn chỉnh hoặc tắt được.
+  lamp.enabled=true;lamp.p={rayRecovery:d,rayRecoveryAmount:.8,rayRecoveryBrightness:0};lamp.targetIntent.adaptive=true;lamp.targetIntent.baseline.p=copy(lamp.p);return lamp;
  }
  // v166 "Phối màu gọn": kiểu màu chỉ phối màu, ít lớp (2–4; Độc bản AI 3–6) để xem trước và lưu ảnh nhẹ.
  // - Bỏ mọi lớp ánh sáng: ánh sáng chủ thể, phơi sáng/đèn/bóng trên mặt, chiều sâu hậu cảnh, đánh sáng/tối tạc
@@ -778,13 +783,13 @@
    ];
    for(const [index,r]of records.entries()){
     const faceBudget=r.noise>.035?.4:clamp(1-r.noise*9,.4,1),foc=r.focus;
-    components.push(makeComponent('subject-face-'+index,'Bước 3 · Mặt & da '+(index+1),'skin',{adjustRegion:'in',adjustRegionShape:'ellipse',adjustRegionX:foc.cx,adjustRegionY:foc.cy,adjustRegionRX:foc.rx*1.15,adjustRegionRY:foc.ry*1.15,adjustRegionAngle:0,adjustRegionFeather:.5,adjustRegionStack:f.source==='ai'?[copy(f.p)]:[],detail:.40*faceBudget,sharp:.07*faceBudget,raySkinTone:.5,toneShadows:clamp((.32-(Number(r.p10)||0))*.35,0,.10),temp:harmony.temp*.4,tint:harmony.tint*.4},{focus:copy(foc),source:'face'},a.light,'Rõ đường nét mặt (mắt, mày, môi) bằng chi tiết cỡ mặt, da hiện màu da dưới ánh sáng, mở nhẹ vùng tối; mang một chút màu nền để mặt hợp với người.'));
+    components.push(makeComponent('subject-face-'+index,'Bước 3 · Mặt & da '+(index+1),'skin',{adjustRegion:'in',adjustRegionShape:'ellipse',adjustRegionX:foc.cx,adjustRegionY:foc.cy,adjustRegionRX:foc.rx*1.15,adjustRegionRY:foc.ry*1.15,adjustRegionAngle:0,adjustRegionFeather:.5,adjustRegionStack:f.source==='ai'?[copy(f.p)]:[],detail:.40*faceBudget,sharp:.07*faceBudget,raySkinTone:.5,toneShadows:clamp((.32-(Number(r.p10)||0))*.35,0,.10),temp:harmony.temp*.8,tint:harmony.tint*.8},{focus:copy(foc),source:'face'},a.light,'Rõ đường nét mặt (mắt, mày, môi) bằng chi tiết cỡ mặt, da hiện màu da dưới ánh sáng, mở nhẹ vùng tối; mang gần đủ màu hòa của Bước 4 để da mặt tiệp với người và cảnh.'));
    }
    components.push(makeComponent('subject-harmony','Bước 4 · Hòa màu người theo nền','grade',harmonyP,where,a.light,'Người nhận một phần ánh sáng màu và chất màu của nền mới (nhiệt màu, tách tông, độ bão hòa, đen bạc), nên đứng trong cảnh chứ không như dán lên.'));
    const kept=keepNeutralComponents?components:components.filter(c=>EFFECTS.some(k=>Math.abs(Number(c.p[k])||0)>.001));
    const plan={version:1,id:'ray-ai-'+a.fingerprint+'-subject-pro-'+planSeed,style:'subject-pro',seed:planSeed,title:'Tách chủ thể AI · '+look.name,basePreset:preset?{id:preset.id,name:preset.name||preset.names?.at(-1)||preset.id}:{id:'goc',name:'Công cụ vùng RAY'},analysis:summary(a),components:kept};
-   // Bước 3 needs the face lit: the person lamp (key light on each face, hair light, clean lifted skin) is on at 80 %.
-   const lit=withLamp(plan,a),lamp=lit.components.find(c=>c.id===LAMP_ID);if(lamp){lamp.enabled=true;lamp.p.rayRecoveryAmount=.8;lamp.targetIntent.baseline.p=copy(lamp.p);}
+   // Bước 3 needs the face lit: the person lamp (key light on each face, hair light, clean lifted skin) leads, on at 80 %.
+   const lit=withLamp(plan,a);
    plans.push(a.empty?scale(lit,0):lit);
   }
   return plans;

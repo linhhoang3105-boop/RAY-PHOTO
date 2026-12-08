@@ -59,10 +59,10 @@ test('colour styles light dark people with one Cứu sáng lamp instead of stack
  for(const style of ['golden-hour','natural','signature']){
   const plan=Core.generate(a,{style,seed:11,count:1})[0],lamp=plan.components.find(c=>c.id==='person-light');
   assert.ok(lamp,style+': lamp');assert.equal(plan.components.filter(PERSON).length,0,style+': no stacked person layers');
-  // v166: the lamp is its own slider ("Đèn chiếu người & mặt") and ships switched off.
-  assert.equal(lamp.enabled,false);
+  // v166: the lamp is its own slider ("Đèn chiếu người & mặt"); v171: it ships on at 80 %.
+  assert.equal(lamp.enabled,true);
   const d=lamp.p.rayRecovery;assert.equal(d.stage,'light');assert.equal(d.material,'region');assert.equal(d.faceLight,1);assert.equal(d.flashEV,0);assert.equal(d.sceneEV,0);
-  assert.ok(d.people.every(p=>p.ev<=d.maxEV));assert.doesNotThrow(()=>Light.validate(d));assert.equal(lamp.p.rayRecoveryAmount,1);
+  assert.ok(d.people.every(p=>p.ev<=d.maxEV));assert.doesNotThrow(()=>Light.validate(d));assert.equal(lamp.p.rayRecoveryAmount,.8);
   // Saving the look keeps the lamp.
   const decoded=Recipes.decode(Recipes.encode(Recipes.create(plan)));assert.equal(decoded.components.find(c=>c.id==='person-light').p.rayRecovery.faceLight,1);
  }

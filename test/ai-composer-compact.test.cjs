@@ -69,15 +69,17 @@ test('rescue styles are untouched by the compact layout',()=>{
  for(const a of [scene(),portrait()])for(const style of RESCUE)assert.deepEqual(Core.generate(a,{style,seed:7,count:1}),Core.generate(a,{style,seed:7,count:1,compact:false}),style);
 });
 
-test('the person lamp is a separate, switched-off layer that the overall intensity does not scale',()=>{
+// v171: the user asked for the lamp on every filter, so it ships on at 80 %; it is still its own layer and slider.
+test('the person lamp is a separate layer, on at 80 %, that the overall intensity does not scale',()=>{
  const a=portrait();
  for(const style of ['golden-hour','natural','signature','moody']){
   const plan=Core.generate(a,{style,seed:9,count:1})[0],lamp=plan.components[0];
-  assert.equal(lamp.id,'person-light');assert.equal(lamp.enabled,false,'off until the slider is raised');assert.equal(lamp.title,'Đèn chiếu người & mặt');
+  assert.equal(lamp.id,'person-light');assert.equal(lamp.enabled,true,'on from the start');assert.equal(lamp.p.rayRecoveryAmount,.8);assert.equal(lamp.title,'Đèn chiếu người & mặt');
   const d=lamp.p.rayRecovery;assert.doesNotThrow(()=>Light.validate(d));assert.equal(d.faceLight,1);assert.equal(d.sceneEV,0);assert.equal(d.flashEV,0);assert.ok(d.people.every(p=>p.ev>0&&p.ev<=d.maxEV));
   const on={...plan,components:plan.components.map(c=>c.id==='person-light'?{...c,enabled:true,p:{...c.p,rayRecoveryAmount:.6}}:c)};
   for(const level of [100,40]){const scaled=Core.scale(on,level).components[0];assert.equal(scaled.enabled,true);assert.deepEqual(scaled.p,on.components[0].p,'lamp level is its own slider');}
-  assert.equal(Core.scale(on,0).components[0].enabled,false);assert.equal(Core.scale(plan,100).components[0].enabled,false);
+  assert.equal(Core.scale(on,0).components[0].enabled,false);assert.equal(Core.scale(plan,100).components[0].enabled,true);
+  const off={...plan,components:plan.components.map(c=>c.id==='person-light'?{...c,enabled:false}:c)};assert.equal(Core.scale(off,100).components[0].enabled,false,'switched off stays off');
   const decoded=Recipes.decode(Recipes.encode(Recipes.create(on)));const saved=decoded.components.find(c=>c.id==='person-light');assert.equal(saved.enabled,true);assert.equal(saved.p.rayRecoveryAmount,.6);
  }
  // Faces that are already lit still get a gentle lamp to switch on.
@@ -92,7 +94,7 @@ test('applying a saved look to another photo keeps the lamp switch and level but
  const fresh=Core.generate(other,{style:'golden-hour',seed:3,count:1})[0].components[0];assert.deepEqual(lamp.p.rayRecovery.people.map(p=>p.ev),fresh.p.rayRecovery.people.map(p=>p.ev));
  assert.notDeepEqual(lamp.p.rayRecovery.people.map(p=>p.ev),on.components[0].p.rayRecovery.people.map(p=>p.ev),'darker face, stronger lamp');
  assert.deepEqual(ids(next),ids(recipe),'no full-build layers creep back in');
- const off=Core.adapt(Recipes.decode(Recipes.encode(Recipes.create(plan))),other,{seed:plan.seed});assert.equal(off.components.find(c=>c.id==='person-light').enabled,false);
+ const switched={...plan,components:plan.components.map(c=>c.id==='person-light'?{...c,enabled:false}:c)},off=Core.adapt(Recipes.decode(Recipes.encode(Recipes.create(switched))),other,{seed:plan.seed});assert.equal(off.components.find(c=>c.id==='person-light').enabled,false);
  // Applying to the same photo is an identity for the colour layers.
  const same=Core.adapt(recipe,portrait(),{seed:recipe.seed});for(const c of recipe.components.filter(c=>c.id!=='person-light'))assert.deepEqual(same.components.find(n=>n.id===c.id).p,c.p,c.id);
 });

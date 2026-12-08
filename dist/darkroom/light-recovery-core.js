@@ -34,7 +34,7 @@
   return out;
  }
  function validate(value){
-  keys(value,['version','stage','field','people','sceneEV','flashEV','maxEV','mode','warmth','brightnessEV','restoration','guidanceKey','material','ambientEV','skinTone','faceLight','restoreFirst','hairLight','pop','faceKey','retouch']);
+  keys(value,['version','stage','field','people','sceneEV','flashEV','maxEV','mode','warmth','brightnessEV','restoration','guidanceKey','material','ambientEV','skinTone','faceLight','restoreFirst','hairLight','pop','faceKey','retouch','keyWarmth']);
   if(value.version!==2||!['light','noise','veil','detail'].includes(value.stage)||!Array.isArray(value.people)||value.people.length>10)fail();
   keys(value.field,['cx','cy','rx','ry','angle','softness']);
   const f=value.field,field={cx:number(f.cx,0,1),cy:number(f.cy,0,1),rx:number(f.rx,.01,2),ry:number(f.ry,.01,2),angle:number(f.angle??0,-180,180),softness:number(f.softness??.75,0,1)},ids=new Set(),budget={points:0};
@@ -73,6 +73,10 @@
   // Key light (faceKey): on a small face the smooth light map spreads the face's light over the hair and coat round it,
   // so the face got about half the EV its meter asked for. A soft key centred on each detected face restores that EV.
   for(const key of ['hairLight','pop','faceKey','retouch'])if(value[key]!==undefined){out[key]=number(value[key],0,1);if(value.stage!=='light')fail();}
+  // v171 key light in the scene's colour (-1 cool … 1 warm low sun): the light a lamp adds to a lifted shadow takes the
+  // colour of the scene's key light instead of the shadow's own blue skylight, and lit skin shows skin under that light.
+  // Absent = as before, so a saved recipe renders exactly as it did.
+  if(value.keyWarmth!==undefined){out.keyWarmth=number(value.keyWarmth,-1,1);if(value.stage!=='light')fail();}
   if(value.stage==='light'){if(value.restoration!==undefined)fail();}
   else{const helper=getRestoration();if(typeof helper?.validate!=='function')throw new Error('Chưa tải công cụ phục hồi ảnh.');out.restoration=helper.validate(value.restoration);if(out.restoration.stage!==value.stage)fail();}
   return out;
@@ -610,6 +614,11 @@
     const ar=rr-R*sceneScale,ag=gg-G*sceneScale,ab=bb-B*sceneScale,t=plan.warmth*.055,cr=ar*(1+t),cg=ag,cb=ab*(1-t),before=ar*.2126+ag*.7152+ab*.0722,after=cr*.2126+cg*.7152+cb*.0722,k=after>0?before/after:1;
     rr=R*sceneScale+cr*k;gg=G*sceneScale+cg*k;bb=B*sceneScale+cb*k;
    }
+   if(plan.keyWarmth&&coverage&&evSum>0){
+    // v171: the added light in the key light's colour (warm: more red, a little more green, less blue), same luminance.
+    const t=plan.keyWarmth,ar=rr-R*sceneScale,ag=gg-G*sceneScale,ab=bb-B*sceneScale,cr=ar*(1+.45*t),cg=ag*(1+.08*t),cb=ab*(1-.45*t),before=ar*.2126+ag*.7152+ab*.0722,after=cr*.2126+cg*.7152+cb*.0722,k=after>0?before/after:1;
+    if(before>0){rr=R*sceneScale+cr*k;gg=G*sceneScale+cg*k;bb=B*sceneScale+cb*k;}
+   }
    if(hasBalance&&coverage&&signal>0){
     // Colour is computed on each unmasked lit contribution before ownership is
     // mixed. Permission is consumed once, never reapplied to a lit pixel.
@@ -631,7 +640,7 @@
     const before=R*.2126+G*.7152+B*.0722,after=rr*.2126+gg*.7152+bb*.0722,lift=Math.log2((after+1e-5)/(before+1e-5));
     if(lift>.15){const sum=mr+mg+mb,cr=sum?mr/sum:1/3,cg=sum?mg/sum:1/3,cb=sum?mb/sum:1/3,observed=materialLuminance(mr,mg,mb);let w=0;
      for(let j=0;j<people.length;j++)if(alpha[j]){const p=people[j],at=skinAt[j],region=at.skin?clamp(at.skin(x,y)*1.6):0,colour=p.skinColor?similarity(cr,cg,cb,p.skinColor)*intensityLikelihood(observed,p.skinColor):0,hair=at.hair?clamp(at.hair(x,y)):0;w=Math.max(w,alpha[j]/divisor*Math.max(region,colour)*(1-.8*hair));}
-     const k=w*smooth(.15,1.1,lift)*(1-smooth(.72,.95,luma));if(k>.002){const o=Skin.shade(rr,gg,bb,k,Math.max(0,plan.warmth||0));rr=o[0];gg=o[1];bb=o[2];}}
+     const k=w*smooth(.15,1.1,lift)*(1-smooth(.72,.95,luma));if(k>.002){const o=Skin.shade(rr,gg,bb,k,Math.max(0,plan.warmth||0)+1.5*Math.max(0,plan.keyWarmth||0));rr=o[0];gg=o[1];bb=o[2];}}
    }
    if(hairAt&&coverage){
     let hw=0;for(let j=0;j<people.length;j++)if(alpha[j]&&hairAt[j])hw=Math.max(hw,alpha[j]/divisor*clamp(hairAt[j](x,y)*1.4));
@@ -641,7 +650,7 @@
      if(ev>.003){const g=exposureScale(Math.max(rr,gg,bb),ev)-1;rr+=rr*g*1.06;gg+=gg*g;bb+=bb*g*.86;}
     }
    }
-   if(plan.warmth&&Math.max(rr,gg,bb)>.985&&peak<.999999){let guard=1;if(rr>R)guard=Math.min(guard,Math.max(0,.985-R)/(rr-R));if(gg>G)guard=Math.min(guard,Math.max(0,.985-G)/(gg-G));if(bb>B)guard=Math.min(guard,Math.max(0,.985-B)/(bb-B));rr=R+(rr-R)*guard;gg=G+(gg-G)*guard;bb=B+(bb-B)*guard;}
+   if((plan.warmth||plan.keyWarmth)&&Math.max(rr,gg,bb)>.985&&peak<.999999){let guard=1;if(rr>R)guard=Math.min(guard,Math.max(0,.985-R)/(rr-R));if(gg>G)guard=Math.min(guard,Math.max(0,.985-G)/(gg-G));if(bb>B)guard=Math.min(guard,Math.max(0,.985-B)/(bb-B));rr=R+(rr-R)*guard;gg=G+(gg-G)*guard;bb=B+(bb-B)*guard;}
    rr=R0+(rr-R0)*allowed;gg=G0+(gg-G0)*allowed;bb=B0+(bb-B0)*allowed;
    if(maps){const before=R0*.2126+G0*.7152+B0*.0722,after=rr*.2126+gg*.7152+bb*.0722;maps.field[n]=lamp;maps.coverage[n]=coverage*allowed;maps.budgetEV[n]=(sceneEV+evSum)*allowed;maps.effectiveEV[n]=Math.log2((after+1e-8)/(before+1e-8));maps.material[n]=total?matSum/total:0;maps.protection[n]=signal;}
    if(Math.abs(rr-R0)>1e-12)d[i]=Math.round(clamp(gamma(clamp(rr)))*255);if(Math.abs(gg-G0)>1e-12)d[i+1]=Math.round(clamp(gamma(clamp(gg)))*255);if(Math.abs(bb-B0)>1e-12)d[i+2]=Math.round(clamp(gamma(clamp(bb)))*255);
