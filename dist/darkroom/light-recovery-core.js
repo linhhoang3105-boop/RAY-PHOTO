@@ -34,7 +34,7 @@
   return out;
  }
  function validate(value){
-  keys(value,['version','stage','field','people','sceneEV','flashEV','maxEV','mode','warmth','brightnessEV','restoration','guidanceKey','material','ambientEV','skinTone','faceLight']);
+  keys(value,['version','stage','field','people','sceneEV','flashEV','maxEV','mode','warmth','brightnessEV','restoration','guidanceKey','material','ambientEV','skinTone','faceLight','restoreFirst']);
   if(value.version!==2||!['light','noise','veil','detail'].includes(value.stage)||!Array.isArray(value.people)||value.people.length>10)fail();
   keys(value.field,['cx','cy','rx','ry','angle','softness']);
   const f=value.field,field={cx:number(f.cx,0,1),cy:number(f.cy,0,1),rx:number(f.rx,.01,2),ry:number(f.ry,.01,2),angle:number(f.angle??0,-180,180),softness:number(f.softness??.75,0,1)},ids=new Set(),budget={points:0};
@@ -64,6 +64,9 @@
   // colour out to the grey of hair (colour alone gave a dark backlit face ~28% of the light). Hair, caps and dark coats
   // outside that skin keep the colour test, so they stay black. Absent = as before.
   if(value.faceLight!==undefined){out.faceLight=number(value.faceLight,0,1);if(value.stage!=='light'||value.material!=='region')fail();}
+  // Clean before light (v167): the dark pixels a lamp lifts are de-blocked, de-speckled and given back their shading
+  // contrast in float before they are lit, so a lifted face never turns into a flat, blotchy X-ray. Absent = as before.
+  if(value.restoreFirst!==undefined){out.restoreFirst=number(value.restoreFirst,0,1);if(value.stage!=='light')fail();}
   if(value.stage==='light'){if(value.restoration!==undefined)fail();}
   else{const helper=getRestoration();if(typeof helper?.validate!=='function')throw new Error('Chưa tải công cụ phục hồi ảnh.');out.restoration=helper.validate(value.restoration);if(out.restoration.stage!==value.stage)fail();}
   return out;
@@ -325,6 +328,153 @@
   // Passing one effective permission avoids a second alpha blend by this engine.
   return helper.apply(image,plan.restoration,{amount,area:coverage,debug,reference});
  }
+ // ---- v167: làm sạch & nét trước khi chiếu đèn ----------------------------------------------------------------------
+ // A backlit face holds a handful of 8-bit levels, JPEG 8×8 blocks and violet/green colour speckle, and the camera's toe
+ // has flattened its shading. Lifted 2–3 EV as it is, all of that is multiplied: flat grey-violet patches with soft
+ // features (the "X-ray" look). Before the lamp acts, the pixels it will lift are rebuilt in float:
+ //  1. luminance: an edge-preserving (guided) filter sized to the face and set by the measured noise removes blocks
+ //     and speckle but keeps eyes, brows, lips and the face outline;
+ //  2. shading: the face-scale detail (eye sockets, nose, mouth, cheek shading) over an edge-aware base is raised in
+ //     proportion to the light about to be added, undoing the toe so the lit face keeps its form;
+ //  3. colour: chroma is filtered with the luminance as guide, so speckle goes and colour stops at real edges.
+ // Only pixels the lamp lifts change, weighted by that lift; hair keeps its strands. Large regions are processed on a
+ // coarser grid and the correction is interpolated, bounding memory on a phone.
+ const CLEAN_CAP=900000;
+ function boxMean(src,w,h,r,out,tmp){
+  for(let y=0;y<h;y++){const o=y*w;let s=0;for(let x=0;x<=Math.min(w-1,r);x++)s+=src[o+x];
+   for(let x=0;x<w;x++){const lo=x-r,hi=x+r;tmp[o+x]=s/(Math.min(w-1,hi)-Math.max(0,lo)+1);if(hi+1<w)s+=src[o+hi+1];if(lo>=0)s-=src[o+lo];}}
+  for(let x=0;x<w;x++){let s=0;for(let y=0;y<=Math.min(h-1,r);y++)s+=tmp[y*w+x];
+   for(let y=0;y<h;y++){const lo=y-r,hi=y+r;out[y*w+x]=s/(Math.min(h-1,hi)-Math.max(0,lo)+1);if(hi+1<h)s+=tmp[(hi+1)*w+x];if(lo>=0)s-=tmp[lo*w+x];}}
+  return out;
+ }
+ // Self-guided filter of v into out (He et al.): flat noise is averaged, structure above eps is kept.
+ function guidedSelf(v,w,h,r,eps,out,b){
+  const n=w*h,[M,S,T,U,tmp]=b;boxMean(v,w,h,r,M,tmp);for(let k=0;k<n;k++)T[k]=v[k]*v[k];boxMean(T,w,h,r,S,tmp);
+  for(let k=0;k<n;k++){const m=M[k],variance=Math.max(0,S[k]-m*m),a=variance/(variance+eps);S[k]=a;M[k]=m*(1-a);}
+  boxMean(S,w,h,r,T,tmp);boxMean(M,w,h,r,U,tmp);for(let k=0;k<n;k++)out[k]=T[k]*v[k]+U[k];return out;
+ }
+ // Guided filter of p with guide I (mean and variance of I given), into out.
+ function guidedBy(I,meanI,varI,p,w,h,r,eps,out,b){
+  const n=w*h,[T,U,X,tmp]=b;boxMean(p,w,h,r,T,tmp);for(let k=0;k<n;k++)X[k]=I[k]*p[k];boxMean(X,w,h,r,U,tmp);
+  for(let k=0;k<n;k++){const a=(U[k]-meanI[k]*T[k])/(varI[k]+eps);U[k]=a;T[k]=T[k]-a*meanI[k];}
+  boxMean(U,w,h,r,X,tmp);boxMean(T,w,h,r,U,tmp);for(let k=0;k<n;k++)out[k]=X[k]*I[k]+U[k];return out;
+ }
+ function fieldSampler(plan,W,H){
+  const f=plan.field,theta=f.angle*Math.PI/180,cs=Math.cos(theta),sn=Math.sin(theta),sigma=.35+.55*f.softness,power=-.5/(sigma*sigma),aspect=W/H;
+  return(x,y)=>{const dx=((x+.5)/W-f.cx)*aspect,dy=(y+.5)/H-f.cy,fx=(dx*cs+dy*sn)/(f.rx*aspect),fy=(-dx*sn+dy*cs)/f.ry;return Math.exp((fx*fx+fy*fy)*power);};
+ }
+ // Bright-gate and light-share evidence from a clean linear luminance (v167) instead of the JPEG pixel.
+ function brightGateY(person,Y){const ref=Math.max(person.skinColor?.linearLuma||0,person.hairColor?.linearLuma||0);if(!(ref>0))return 1;return 1-smooth(1.5,3,Math.log2((Y+.0005)/(ref+.0005)));}
+ // At a soft mask edge a bright pixel is mostly background seen through it, so its share of the light falls with its
+ // brightness. v159 switched this off abruptly at full ownership (1 vs ~0.1 for a white shirt one cell further out), which
+ // lit the edge of a bright shape in loose squares; here the reduction fades in continuously below full ownership.
+ function lightShareY(person,a,Y){if(a>=1||!a)return a;const ref=Math.max(person.skinColor?.linearLuma||0,person.hairColor?.linearLuma||0);if(!(ref>0))return a;const ratio=Math.min(1,2*ref/Math.max(1e-6,Y));return a*ratio**Math.min(1,(1-a)*4);}
+ function clarify(d,W,H,plan,people,{amount,shift,smoothMaterial,debug=null}){
+  const strength=plan.restoreFirst*amount;if(!(strength>.001))return null;
+  // Region: the lit people (their skin areas if the people are too large to hold in float), never the whole frame.
+  const union=list=>{let x0=W,y0=H,x1=0,y1=0;for(const b of list){if(!b)continue;x0=Math.min(x0,Math.max(0,Math.floor(b.x0)));y0=Math.min(y0,Math.max(0,Math.floor(b.y0)));x1=Math.max(x1,Math.min(W,Math.ceil(b.x1)+1));y1=Math.max(y1,Math.min(H,Math.ceil(b.y1)+1));}return x1>x0&&y1>y0?{x0,y0,x1,y1}:null;};
+  const lit=people.filter(p=>p.ev+plan.flashEV+shift>0);if(!lit.length)return null;
+  const skins=lit.map(p=>{const s=p.skinRegion;if(!s||!Number.isFinite(Number(s.adjustRegionRX)))return null;const cx=Number(s.adjustRegionX)*W,cy=Number(s.adjustRegionY)*H,rx=Number(s.adjustRegionRX)*W,ry=Number(s.adjustRegionRY)*H;return{x0:cx-1.4*rx,y0:cy-1.4*ry,x1:cx+1.4*rx,y1:cy+1.4*ry};}).filter(Boolean);
+  let box=lit.every(p=>p.at.bounds)?union(lit.map(p=>p.at.bounds)):{x0:0,y0:0,x1:W,y1:H};if(!box)return null;
+  if((box.x1-box.x0)*(box.y1-box.y0)>CLEAN_CAP*4&&skins.length)box=union(skins)||box;
+  // Filter sizes follow the person's scale (a face is roughly a tenth of the person's extent), not a pixel count, so a
+  // preview and the full-size save clean the same structures.
+  const sizes=lit.map(p=>{const b=p.at.bounds;return .1*Math.sqrt(b?Math.max(1,(b.x1-b.x0)*(b.y1-b.y0)):W*H);}).sort((a,b)=>a-b),faceW=sizes[sizes.length>>1];
+  const bw=box.x1-box.x0,bh=box.y1-box.y0,step=Math.max(1,Math.ceil(Math.sqrt(bw*bh/CLEAN_CAP))),w=Math.ceil(bw/step),h=Math.ceil(bh/step),n=w*h;
+  // A frame at the camera's own resolution still shows the JPEG grid: luminance steps every 8 pixels (colour every 16).
+  // Found from the mean small step of the dark pixels at each of the 8 column phases; then the filters reach across a
+  // block whatever the person's size. A resized frame has no such grid.
+  const vAt=i=>Math.cbrt(.2126*LINEAR[d[i]]+.7152*LINEAR[d[i+1]]+.0722*LINEAR[d[i+2]]),phase=new Float64Array(8),count=new Float64Array(8);
+  for(let y=box.y0;y<box.y1;y+=3){const o=y*W;let prev=box.x0>0?vAt((o+box.x0-1)*4):-1;for(let x=box.x0;x<box.x1;x++){const v=vAt((o+x)*4);if(prev>=0&&v<.5&&prev<.5){const g=Math.abs(v-prev);if(g<.05){phase[x&7]+=g;count[x&7]++;}}prev=v;}}
+  let grid=-1,top=0,rest=0,restN=0;for(let k=0;k<8;k++){const m=count[k]>40?phase[k]/count[k]:0;if(m>top){if(grid>=0){rest+=top;restN++;}top=m;grid=k;}else{rest+=m;restN++;}}
+  const others=restN?rest/restN:0,native=grid>=0&&top>others*1.4+.0005,blockEps=native?(2*(top-others)+1/255)**2:0;
+  const face=faceW/step,r1=Math.round(clamp(Math.max(face*.03,native?4/step:0),1,8)),rc=Math.round(clamp(Math.max(face*.07,native?8/step:0),2,16)),r2=Math.round(clamp(Math.max(face*.15,native?12/step:0),2,40));
+  // On a coarse grid the 8-pixel steps are finer than a cell, so they are removed first at full resolution, strip by
+  // strip (a self-guided filter reaching half a block), and kept as a log2 gain per pixel; the grid is built from them.
+  let fine=null;
+  if(native&&step>1){
+   const R=4,halo=2*R+2,SH=128,rows=SH+2*halo,epsFine=Math.max((3.5/255)**2,blockEps),Vs=new Float32Array(bw*rows),Qs=new Float32Array(bw*rows),bs=Array.from({length:5},()=>new Float32Array(bw*rows));
+   fine=new Int16Array(bw*bh);
+   for(let s=box.y0;s<box.y1;s+=SH){
+    const y0=Math.max(box.y0,s-halo),y1=Math.min(box.y1,s+SH+halo),hh=y1-y0,m=bw*hh;
+    for(let y=y0;y<y1;y++){const o=(y-y0)*bw;for(let x=box.x0;x<box.x1;x++)Vs[o+x-box.x0]=vAt((y*W+x)*4);}
+    guidedSelf(Vs.subarray(0,m),bw,hh,R,epsFine,Qs.subarray(0,m),bs.map(t=>t.subarray(0,m)));
+    for(let y=s;y<Math.min(box.y1,s+SH);y++){const o=(y-y0)*bw,t=(y-box.y0)*bw;for(let x=0;x<bw;x++){const v=Vs[o+x];if(v>.02)fine[t+x]=Math.round(clamp(3*Math.log2(Math.max(1e-6,Qs[o+x])/v),-7.9,7.9)*4096);}}
+   }
+  }
+  const Lr=new Float32Array(n),Lb=new Float32Array(n),V=new Float32Array(n),G=new Float32Array(n),Wt=new Float32Array(n),Wc=new Float32Array(n),Q=new Float32Array(n),buffers=Array.from({length:6},()=>new Float32Array(n));
+  // Grid samples: block means of linear RGB; v is the cube root of luminance (perceptual steps, as the eye sees blocks).
+  for(let gy=0;gy<h;gy++)for(let gx=0;gx<w;gx++){
+   let r=0,g=0,b=0,c=0;const ya=box.y0+gy*step,xa=box.x0+gx*step;
+   for(let y=ya;y<Math.min(box.y1,ya+step);y++)for(let x=xa;x<Math.min(box.x1,xa+step);x++){const i=(y*W+x)*4,f=fine?2**(fine[(y-box.y0)*bw+x-box.x0]/4096):1;r+=LINEAR[d[i]]*f;g+=LINEAR[d[i+1]]*f;b+=LINEAR[d[i+2]]*f;c++;}
+   const k=gy*w+gx;r/=c;g/=c;b/=c;Lr[k]=r;Lb[k]=b;V[k]=Math.cbrt(Math.max(0,.2126*r+.7152*g+.0722*b));
+  }
+  // Noise: robust spread of the Laplacian residual over the dark pixels, floored at one 8-bit step.
+  const residual=[];for(let gy=1;gy<h-1;gy+=2)for(let gx=1;gx<w-1;gx+=2){const k=gy*w+gx;if(V[k]<.45)residual.push(Math.abs(V[k]-.25*(V[k-1]+V[k+1]+V[k-w]+V[k+w])));}
+  residual.sort((a,b)=>a-b);const sigma=Math.max(1/255,residual.length?1.33*residual[residual.length>>1]:2/255),eps=(2.5*sigma+1/255)**2;
+  // 1. De-block and de-speckle luminance. This clean luminance also decides where the lamp acts (bright gate, toe), so a
+  //    rim of sunlit hair is lit smoothly instead of block by block.
+  guidedSelf(V,w,h,r1,Math.max(eps,blockEps),Q,buffers);
+  // The bright gate reads the brightest clean value close by (a small dilation, then softened). A pixel on the soft edge
+  // between a white shirt and a dark arm is therefore treated as part of the shirt: without this, every such edge pixel
+  // was darker than the gate and got the full lift, drawing a glowing outline round each bright shape (the X-ray rim).
+  const T0=buffers[4],T1=buffers[5],rd=Math.max(1,r1);
+  for(let y=0;y<h;y++){const o=y*w;for(let x=0;x<w;x++){let m=0;for(let k=Math.max(0,x-rd);k<=Math.min(w-1,x+rd);k++)m=Math.max(m,Q[o+k]);T0[o+x]=m;}}
+  for(let x=0;x<w;x++)for(let y=0;y<h;y++){let m=0;for(let k=Math.max(0,y-rd);k<=Math.min(h-1,y+rd);k++)m=Math.max(m,T0[k*w+x]);T1[y*w+x]=m;}
+  boxMean(T1,w,h,rd,G,T0);for(let k=0;k<n;k++){const q=Math.max(Q[k],G[k]);G[k]=q*q*q;}
+  // Ownership: the person mask is refined on a coarse guide (≈ 1/512 of the frame per cell), and each cell decides on its
+  // own, so a rim of hair against the sky was lit in loose squares. Smoothed over a cell and never widened (min with
+  // itself), the mask keeps its outline and loses the squares; no light spreads onto the background.
+  const cell=Math.max(1,Math.round(Math.max(W,H)/512/step)),own=people.map(p=>{
+   if(!lit.includes(p))return null;const o=new Float32Array(n),b=p.at.bounds;
+   for(let gy=0;gy<h;gy++)for(let gx=0;gx<w;gx++){const x=Math.min(box.x1-1,box.x0+Math.floor((gx+.5)*step)),y=Math.min(box.y1-1,box.y0+Math.floor((gy+.5)*step));o[gy*w+gx]=b&&(x<b.x0||x>b.x1||y<b.y0||y>b.y1)?0:clamp(p.at(x,y));}
+   const [A,B,,,tmp]=buffers;boxMean(o,w,h,cell,A,tmp);boxMean(A,w,h,cell,B,tmp);for(let k=0;k<n;k++)o[k]=Math.min(o[k],B[k]);return o;
+  });
+  // Weight: the lift the lamp is about to give (smooth light map × field × permission), gated like the lamp, minus hair.
+  const lamp=fieldSampler(plan,W,H),hair=people.map(p=>lit.includes(p)&&p.hairRegion?sampling(p.hairRegion,W,H):null);let any=false;
+  for(let gy=0;gy<h;gy++)for(let gx=0;gx<w;gx++){
+   const k=gy*w+gx,x=Math.min(box.x1-1,box.x0+Math.floor((gx+.5)*step)),y=Math.min(box.y1-1,box.y0+Math.floor((gy+.5)*step)),field=lamp(x,y),Y=G[k],toe=smooth(.008,.06,gamma(Q[k]*Q[k]*Q[k]));let est=0,hairy=0;
+   for(let j=0;j<people.length;j++){if(!own[j])continue;const p=people[j],owned=own[j][k],a=smoothMaterial?lightShareY(p,owned,Y):owned;if(!a)continue;
+    est+=a*(p.ev+plan.flashEV+shift)*amount*field*(p.light?p.light(x,y):1)*brightGateY(p,Y)*p.confidence;if(hair[j])hairy=Math.max(hairy,clamp(hair[j](x,y)));}
+   // Hair keeps its strands (luminance mostly untouched) but loses the JPEG colour blocks the light would reveal.
+   const lift=strength*smooth(.25,1.25,est*toe);Wc[k]=lift;Wt[k]=lift*(1-.7*hairy);if(lift>.01)any=true;
+  }
+  if(debug)debug.clean={x0:box.x0,y0:box.y0,w,h,step,weight:Wt,sigma,radii:[r1,rc,r2],native,grid:native?grid:-1};
+  if(!any)return null;
+  // 2. Shading: face-scale detail over an edge-aware base, raised with the coming light (undoes the camera's toe).
+  const base=guidedSelf(Q,w,h,r2,Math.max(eps*4,.045*.045),buffers[5],buffers);
+  for(let k=0;k<n;k++){const boost=.55*Wt[k];Q[k]=Math.max(0,base[k]+(Q[k]-base[k])*(1+boost));}
+  // 3. Chroma (cube-root differences) filtered with the luminance as guide: speckle goes, colour stops at real edges.
+  const [M,S,T,U,X,tmp]=buffers;boxMean(V,w,h,rc,M,tmp);for(let k=0;k<n;k++)T[k]=V[k]*V[k];boxMean(T,w,h,rc,S,tmp);for(let k=0;k<n;k++)S[k]=Math.max(0,S[k]-M[k]*M[k]);
+  const cR=new Float32Array(n),cB=new Float32Array(n);for(let k=0;k<n;k++){cR[k]=Math.cbrt(Lr[k])-V[k];cB[k]=Math.cbrt(Lb[k])-V[k];}
+  const fR=guidedBy(V,M,S,cR,w,h,rc,eps,new Float32Array(n),[T,U,X,tmp]),fB=guidedBy(V,M,S,cB,w,h,rc,eps,cR,[T,U,X,tmp]);
+  // Rebuild linear RGB with the clean luminance; the correction is weighted by the coming lift.
+  const dr=Lr,dg=V,db=Lb;
+  for(let k=0;k<n;k++){
+   const wl=Wt[k],wc=Wc[k];if(wc<1e-4){dr[k]=0;dg[k]=0;db[k]=0;continue;}
+   const v0=V[k],Y0=v0*v0*v0,r0=Lr[k],b0=Lb[k],g0=Math.max(0,(Y0-.2126*r0-.0722*b0)/.7152);
+   const q=v0+(Q[k]-v0)*wl,cr0=Math.cbrt(r0)-v0,cb0=Math.cbrt(b0)-v0,Y1=q*q*q,r1=Math.max(0,q+cr0+(fR[k]-cr0)*wc)**3,b1=Math.max(0,q+cb0+(fB[k]-cb0)*wc)**3;
+   const g1=Math.max(0,(Y1-.2126*r1-.0722*b1)/.7152);
+   dr[k]=r1-r0;dg[k]=g1-g0;db[k]=b1-b0;
+  }
+  const sample=(a,x,y)=>{
+   if(step===1)return a[(y-box.y0)*w+x-box.x0];
+   const u=clamp((x-box.x0+.5)/step-.5,0,w-1),v=clamp((y-box.y0+.5)/step-.5,0,h-1),x0=Math.floor(u),y0=Math.floor(v),x1=Math.min(w-1,x0+1),y1=Math.min(h-1,y0+1),fx=u-x0,fy=v-y0;
+   return(a[y0*w+x0]*(1-fx)+a[y0*w+x1]*fx)*(1-fy)+(a[y1*w+x0]*(1-fx)+a[y1*w+x1]*fx)*fy;
+  };
+  const inside=(x,y)=>x>=box.x0&&x<box.x1&&y>=box.y0&&y<box.y1;
+  return{
+   at(x,y,out){
+    if(!inside(x,y))return false;out[0]=sample(dr,x,y);out[1]=sample(dg,x,y);out[2]=sample(db,x,y);
+    const L=fine?fine[(y-box.y0)*bw+x-box.x0]:0;if(L){const f=2**(L/4096*sample(Wt,x,y))-1,i=(y*W+x)*4;out[0]+=LINEAR[d[i]]*f;out[1]+=LINEAR[d[i+1]]*f;out[2]+=LINEAR[d[i+2]]*f;}
+    return true;
+   },
+   // Clean linear luminance for the lamp's gates, or -1 outside the cleaned region.
+   gate(x,y){return inside(x,y)?sample(G,x,y):-1;},
+   // Smoothed ownership of person j (1 = no limit outside the region or for an unlit person).
+   owned(j,x,y){return own[j]&&inside(x,y)?sample(own[j],x,y):1;}
+  };
+ }
  function apply(image,descriptor,{amount=1,brightness=0,area=null,debug=null,draft=false}={}){
   amount=clamp(Number(amount)||0);brightness=clamp(Number(brightness)||0,-1,1);
   if(!descriptor||!amount)return image;
@@ -351,25 +501,29 @@
   // a backlit portrait renders in a fraction of the time).
   let X0=0,X1=W-1,Y0=0,Y1=H-1;
   if(!sceneEV&&!ambientEV&&!maps&&people.length&&people.every(p=>p.at.bounds)){X0=W;X1=-1;Y0=H;Y1=-1;for(const p of people){const b=p.at.bounds;X0=Math.min(X0,Math.max(0,Math.floor(b.x0)));X1=Math.max(X1,Math.min(W-1,Math.ceil(b.x1)));Y0=Math.min(Y0,Math.max(0,Math.floor(b.y0)));Y1=Math.max(Y1,Math.min(H-1,Math.ceil(b.y1)));}}
+  // v167: the pixels this lamp lifts are cleaned and re-contrasted in float first (restoreFirst); absent = as before.
+  const clean=plan.restoreFirst?clarify(d,W,H,plan,people,{amount,shift:brightnessShift,smoothMaterial,debug}):null,cleanRGB=new Float64Array(3);
   for(let y=Y0;y<=Y1;y++){for(let x=X0;x<=X1;x++){
    const n=y*W+x,i=n*4;if(!d[i+3])continue;
    const allowed=area?clamp(Number(area(x,y))||0):1;if(allowed===0&&!maps)continue;
-   const R=LINEAR[d[i]],G=LINEAR[d[i+1]],B=LINEAR[d[i+2]],peak=Math.max(R,G,B);
+   const R0=LINEAR[d[i]],G0=LINEAR[d[i+1]],B0=LINEAR[d[i+2]];let R=R0,G=G0,B=B0;
+   if(clean&&clean.at(x,y,cleanRGB)){R=Math.max(0,R0+cleanRGB[0]);G=Math.max(0,G0+cleanRGB[1]);B=Math.max(0,B0+cleanRGB[2]);}
+   const peak=Math.max(R,G,B);
    const materialRGB=readReference?readReference(x,y,referenceRGB):null,mr=materialRGB?materialRGB[0]:d[i],mg=materialRGB?materialRGB[1]:d[i+1],mb=materialRGB?materialRGB[2]:d[i+2],luma=(mr*.2126+mg*.7152+mb*.0722)/255;
    const dx=X[x]*aspect,dy=(y+.5)/H-plan.field.cy,fx=(dx*cs+dy*sn)/(plan.field.rx*aspect),fy=(-dx*sn+dy*cs)/plan.field.ry;
    const lamp=Math.exp((fx*fx+fy*fy)*fieldPower),signal=smooth(.004,.04,luma),darkMaterial=.08+.92*smooth(.025,.30,luma),sceneScale=(sceneEV?exposureScale(peak,sceneEV):1)*ambientScale(peak,ambientEV),basePeak=peak*sceneScale;
    if(maps)maps.field[n]=lamp;if(allowed===0)continue;
-   let total=0,matSum=0;
+   let total=0,matSum=0;const gateY=clean?clean.gate(x,y):-1;
    for(let j=0;j<people.length;j++){
     // v159 ('smooth'): inside the uncertain band the EV fades with coverage as
     // well (spec 5.3.4: lower gain where the edge is uncertain), so a strong lamp
     // never paints a bright rim onto a background pixel the mask only half owns.
-    const p=people[j],box=p.at.bounds,owned=box&&(x<box.x0||x>box.x1||y<box.y0||y>box.y1)?0:clamp(p.at(x,y)),a=smoothMaterial?lightShare(p,owned,d[i],d[i+1],d[i+2]):owned;alpha[j]=a;if(!a){exposure[j]=0;continue;}
+    const p=people[j],box=p.at.bounds,owned=box&&(x<box.x0||x>box.x1||y<box.y0||y>box.y1)?0:clean?Math.min(clamp(p.at(x,y)),clean.owned(j,x,y)):clamp(p.at(x,y)),a=smoothMaterial?(gateY>=0?lightShareY(p,owned,gateY):lightShare(p,owned,d[i],d[i+1],d[i+2])):owned;alpha[j]=a;if(!a){exposure[j]=0;continue;}
     // Smooth: the regional map holds material and noise. Per pixel, only the
     // pixel's own value acts, as a tone curve that cannot draw blocks: a toe keeps
     // crushed black (no data, only JPEG noise) black, and a pixel far brighter
     // than the person's materials (sun rim, glint) receives no flash.
-    const regional=smoothMaterial&&!!p.light,response=regional?p.light(x,y)*brightGate(p,d[i],d[i+1],d[i+2])*smooth(.008,.06,(d[i]*.2126+d[i+1]*.7152+d[i+2]*.0722)/255):materialResponse(p,mr,mg,mb,luma,darkMaterial),snr=regional?1:1/(1+(p.noise/Math.max(.025,luma)*3)**2);
+    const regional=smoothMaterial&&!!p.light,response=regional?p.light(x,y)*(gateY>=0?brightGateY(p,gateY)*smooth(.008,.06,gamma(.2126*R+.7152*G+.0722*B)):brightGate(p,d[i],d[i+1],d[i+2])*smooth(.008,.06,(d[i]*.2126+d[i+1]*.7152+d[i+2]*.0722)/255)):materialResponse(p,mr,mg,mb,luma,darkMaterial),snr=regional?1:1/(1+(p.noise/Math.max(.025,luma)*3)**2);
     const energy=(p.ev+plan.flashEV+brightnessShift)*amount,ev=energy*lamp*response*(regional?1:signal)*snr*p.confidence*(smoothMaterial?a:1);
     exposure[j]=clamp(ev,-plan.maxEV,Math.max(0,plan.maxEV-Math.max(0,sceneEV)-ambientEV));total+=a;matSum+=a*response;
    }
@@ -407,9 +561,9 @@
      const k=w*smooth(.15,1.1,lift)*(1-smooth(.72,.95,luma));if(k>.002){const o=Skin.shade(rr,gg,bb,k,Math.max(0,plan.warmth||0));rr=o[0];gg=o[1];bb=o[2];}}
    }
    if(plan.warmth&&Math.max(rr,gg,bb)>.985&&peak<.999999){let guard=1;if(rr>R)guard=Math.min(guard,Math.max(0,.985-R)/(rr-R));if(gg>G)guard=Math.min(guard,Math.max(0,.985-G)/(gg-G));if(bb>B)guard=Math.min(guard,Math.max(0,.985-B)/(bb-B));rr=R+(rr-R)*guard;gg=G+(gg-G)*guard;bb=B+(bb-B)*guard;}
-   rr=R+(rr-R)*allowed;gg=G+(gg-G)*allowed;bb=B+(bb-B)*allowed;
-   if(maps){const before=R*.2126+G*.7152+B*.0722,after=rr*.2126+gg*.7152+bb*.0722;maps.field[n]=lamp;maps.coverage[n]=coverage*allowed;maps.budgetEV[n]=(sceneEV+evSum)*allowed;maps.effectiveEV[n]=Math.log2((after+1e-8)/(before+1e-8));maps.material[n]=total?matSum/total:0;maps.protection[n]=signal;}
-   if(Math.abs(rr-R)>1e-12)d[i]=Math.round(clamp(gamma(clamp(rr)))*255);if(Math.abs(gg-G)>1e-12)d[i+1]=Math.round(clamp(gamma(clamp(gg)))*255);if(Math.abs(bb-B)>1e-12)d[i+2]=Math.round(clamp(gamma(clamp(bb)))*255);
+   rr=R0+(rr-R0)*allowed;gg=G0+(gg-G0)*allowed;bb=B0+(bb-B0)*allowed;
+   if(maps){const before=R0*.2126+G0*.7152+B0*.0722,after=rr*.2126+gg*.7152+bb*.0722;maps.field[n]=lamp;maps.coverage[n]=coverage*allowed;maps.budgetEV[n]=(sceneEV+evSum)*allowed;maps.effectiveEV[n]=Math.log2((after+1e-8)/(before+1e-8));maps.material[n]=total?matSum/total:0;maps.protection[n]=signal;}
+   if(Math.abs(rr-R0)>1e-12)d[i]=Math.round(clamp(gamma(clamp(rr)))*255);if(Math.abs(gg-G0)>1e-12)d[i+1]=Math.round(clamp(gamma(clamp(gg)))*255);if(Math.abs(bb-B0)>1e-12)d[i+2]=Math.round(clamp(gamma(clamp(bb)))*255);
   }}
   return image;
  }

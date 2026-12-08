@@ -628,7 +628,7 @@
   const lr=a?.lightRecovery,desc=lr?.version===2?lr.descriptor:null;
   if(!desc||!Array.isArray(desc.people)||!desc.people.length||!desc.field)return null;
   let d;try{d=copy(desc);d.mode='natural';d.sceneEV=0;d.flashEV=0;delete d.ambientEV;d.guidanceKey=('composer-'+(a.fingerprint||'x')+'-'+plan.style+'-'+(plan.seed>>>0)).slice(0,120);
-   if(d.material==='region')d.faceLight=1;const noise=Number(lr.scores?.lowLightNoise)||0;
+   if(d.material==='region')d.faceLight=1;d.restoreFirst=1;const noise=Number(lr.scores?.lowLightNoise)||0;
    for(const p of d.people){const m=(lr.measurements||[]).find(r=>r.id===p.id);let ev=Math.max(0,Number(p.ev)||0);
     if(m&&m.confidence>.6&&Number.isFinite(m.p50))ev=Math.max(ev,clamp(Math.log2(linear(.36)/Math.max(.0008,linear(m.p50))),0,4));
     p.ev=+Math.min(d.maxEV,Math.max(ev,.8)*(1-.25*noise)).toFixed(4);}
