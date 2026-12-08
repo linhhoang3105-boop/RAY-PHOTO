@@ -34,15 +34,17 @@
   return out;
  }
  function validate(value){
-  keys(value,['version','stage','field','people','sceneEV','flashEV','maxEV','mode','warmth','brightnessEV','restoration','guidanceKey','material','ambientEV','skinTone','faceLight','restoreFirst']);
+  keys(value,['version','stage','field','people','sceneEV','flashEV','maxEV','mode','warmth','brightnessEV','restoration','guidanceKey','material','ambientEV','skinTone','faceLight','restoreFirst','hairLight','pop','faceKey']);
   if(value.version!==2||!['light','noise','veil','detail'].includes(value.stage)||!Array.isArray(value.people)||value.people.length>10)fail();
   keys(value.field,['cx','cy','rx','ry','angle','softness']);
   const f=value.field,field={cx:number(f.cx,0,1),cy:number(f.cy,0,1),rx:number(f.rx,.01,2),ry:number(f.ry,.01,2),angle:number(f.angle??0,-180,180),softness:number(f.softness??.75,0,1)},ids=new Set(),budget={points:0};
   const people=Array.from(value.people,p=>{
-   keys(p,['id','permission','skinRegion','hairRegion','ev','confidence','noise','balance']);
+   keys(p,['id','permission','skinRegion','hairRegion','ev','confidence','noise','balance','face']);
    if(typeof p.id!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,63}$/.test(p.id)||ids.has(p.id))fail();ids.add(p.id);
    const person={id:p.id,permission:scope(p.permission,budget),ev:number(p.ev,0,4),confidence:number(p.confidence,0,1),noise:number(p.noise,0,1)};
    for(const key of ['skinRegion','hairRegion'])if(p[key]!==undefined)person[key]=scope(p[key],budget);
+   // v168: the detected face (centre and half size, frame fractions) where the key light aims.
+   if(p.face!==undefined){keys(p.face,['cx','cy','rx','ry']);person.face={cx:number(p.face.cx,0,1),cy:number(p.face.cy,0,1),rx:number(p.face.rx,.002,.5),ry:number(p.face.ry,.002,.5)};}
    if(p.balance!==undefined){keys(p.balance,['color','amount']);if(typeof p.balance.color!=='string'||!/^#[0-9a-f]{6}$/i.test(p.balance.color))fail();person.balance={color:p.balance.color.toLowerCase(),amount:number(p.balance.amount,0,.3)};}
    return person;
   });
@@ -67,6 +69,10 @@
   // Clean before light (v167): the dark pixels a lamp lifts are de-blocked, de-speckled and given back their shading
   // contrast in float before they are lit, so a lifted face never turns into a flat, blotchy X-ray. Absent = as before.
   if(value.restoreFirst!==undefined){out.restoreFirst=number(value.restoreFirst,0,1);if(value.stage!=='light')fail();}
+  // v168: hair light (sheen on the strands, gaps stay black) and subject pop (soft surround burn, subject clarity).
+  // Key light (faceKey): on a small face the smooth light map spreads the face's light over the hair and coat round it,
+  // so the face got about half the EV its meter asked for. A soft key centred on each detected face restores that EV.
+  for(const key of ['hairLight','pop','faceKey'])if(value[key]!==undefined){out[key]=number(value[key],0,1);if(value.stage!=='light')fail();}
   if(value.stage==='light'){if(value.restoration!==undefined)fail();}
   else{const helper=getRestoration();if(typeof helper?.validate!=='function')throw new Error('Chưa tải công cụ phục hồi ảnh.');out.restoration=helper.validate(value.restoration);if(out.restoration.stage!==value.stage)fail();}
   return out;
@@ -369,8 +375,16 @@
  // brightness. v159 switched this off abruptly at full ownership (1 vs ~0.1 for a white shirt one cell further out), which
  // lit the edge of a bright shape in loose squares; here the reduction fades in continuously below full ownership.
  function lightShareY(person,a,Y){if(a>=1||!a)return a;const ref=Math.max(person.skinColor?.linearLuma||0,person.hairColor?.linearLuma||0);if(!(ref>0))return a;const ratio=Math.min(1,2*ref/Math.max(1e-6,Y));return a*ratio**Math.min(1,(1-a)*4);}
+ // v168 key light per person: a soft Gaussian a little wider than the detected face, mostly on the skin the AI found
+ // (hair next to the face gets a third of it, so it never turns grey), or null.
+ function keyLights(plan,W,H){
+  if(!(plan.faceKey>0))return null;
+  const keys=plan.people.map(p=>{const f=p.face;if(!f)return null;const skin=p.skinRegion?sampling(p.skinRegion,W,H):null,cx=f.cx*W,cy=f.cy*H,rx=f.rx*W*1.15,ry=f.ry*H*1.15;
+   return(x,y)=>{const u=(x+.5-cx)/rx,v=(y+.5-cy)/ry,q=u*u+v*v;return q>9.2?0:Math.exp(-.5*q)*(skin?.35+.65*clamp(skin(x,y)*1.6):1);};});
+  return keys.some(Boolean)?keys:null;
+ }
  function clarify(d,W,H,plan,people,{amount,shift,smoothMaterial,debug=null}){
-  const strength=plan.restoreFirst*amount;if(!(strength>.001))return null;
+  const strength=(plan.restoreFirst||0)*amount,popAmount=(plan.pop||0)*amount;if(!(strength>.001)&&!(popAmount>.001))return null;
   // Region: the lit people (their skin areas if the people are too large to hold in float), never the whole frame.
   const union=list=>{let x0=W,y0=H,x1=0,y1=0;for(const b of list){if(!b)continue;x0=Math.min(x0,Math.max(0,Math.floor(b.x0)));y0=Math.min(y0,Math.max(0,Math.floor(b.y0)));x1=Math.max(x1,Math.min(W,Math.ceil(b.x1)+1));y1=Math.max(y1,Math.min(H,Math.ceil(b.y1)+1));}return x1>x0&&y1>y0?{x0,y0,x1,y1}:null;};
   const lit=people.filter(p=>p.ev+plan.flashEV+shift>0);if(!lit.length)return null;
@@ -431,19 +445,27 @@
    const [A,B,,,tmp]=buffers;boxMean(o,w,h,cell,A,tmp);boxMean(A,w,h,cell,B,tmp);for(let k=0;k<n;k++)o[k]=Math.min(o[k],B[k]);return o;
   });
   // Weight: the lift the lamp is about to give (smooth light map × field × permission), gated like the lamp, minus hair.
-  const lamp=fieldSampler(plan,W,H),hair=people.map(p=>lit.includes(p)&&p.hairRegion?sampling(p.hairRegion,W,H):null);let any=false;
+  const lamp=fieldSampler(plan,W,H),hair=people.map(p=>lit.includes(p)&&p.hairRegion?sampling(p.hairRegion,W,H):null),keys=keyLights(plan,W,H);let any=false;
+  // v168 pop: clothes and hair of the subject get local contrast (clarity); skin never does.
+  const skinOf=popAmount>.001?people.map(p=>lit.includes(p)&&p.skinRegion?sampling(p.skinRegion,W,H):null):null,Wp=skinOf?new Float32Array(n):null;
   for(let gy=0;gy<h;gy++)for(let gx=0;gx<w;gx++){
    const k=gy*w+gx,x=Math.min(box.x1-1,box.x0+Math.floor((gx+.5)*step)),y=Math.min(box.y1-1,box.y0+Math.floor((gy+.5)*step)),field=lamp(x,y),Y=G[k],toe=smooth(.008,.06,gamma(Q[k]*Q[k]*Q[k]));let est=0,hairy=0;
-   for(let j=0;j<people.length;j++){if(!own[j])continue;const p=people[j],owned=own[j][k],a=smoothMaterial?lightShareY(p,owned,Y):owned;if(!a)continue;
-    est+=a*(p.ev+plan.flashEV+shift)*amount*field*(p.light?p.light(x,y):1)*brightGateY(p,Y)*p.confidence;if(hair[j])hairy=Math.max(hairy,clamp(hair[j](x,y)));}
+   let subject=0,skinny=0;
+   for(let j=0;j<people.length;j++){if(!own[j])continue;const p=people[j],owned=own[j][k],a=smoothMaterial?lightShareY(p,owned,Y):owned;if(Wp){subject=Math.max(subject,owned);if(skinOf[j])skinny=Math.max(skinny,clamp(skinOf[j](x,y)*1.6));}if(!a)continue;
+    const want=a*(p.ev+plan.flashEV+shift)*amount*field*brightGateY(p,Y)*p.confidence;let e=want*(p.light?p.light(x,y):1);
+    if(keys&&keys[j]){const g=keys[j](x,y);if(g>.01)e+=plan.faceKey*g*Math.max(0,want-e);}
+    est+=e;if(hair[j])hairy=Math.max(hairy,clamp(hair[j](x,y)));}
    // Hair keeps its strands (luminance mostly untouched) but loses the JPEG colour blocks the light would reveal.
    const lift=strength*smooth(.25,1.25,est*toe);Wc[k]=lift;Wt[k]=lift*(1-.7*hairy);if(lift>.01)any=true;
+   if(Wp){Wp[k]=popAmount*subject*(1-skinny);if(Wp[k]>.01)any=true;}
   }
-  if(debug)debug.clean={x0:box.x0,y0:box.y0,w,h,step,weight:Wt,sigma,radii:[r1,rc,r2],native,grid:native?grid:-1};
+  if(debug)debug.clean={x0:box.x0,y0:box.y0,w,h,step,weight:Wt,sigma,radii:[r1,rc,r2],native,grid:native?grid:-1,pop:Wp};
   if(!any)return null;
   // 2. Shading: face-scale detail over an edge-aware base, raised with the coming light (undoes the camera's toe).
   const base=guidedSelf(Q,w,h,r2,Math.max(eps*4,.045*.045),buffers[5],buffers);
-  for(let k=0;k<n;k++){const boost=.55*Wt[k];Q[k]=Math.max(0,base[k]+(Q[k]-base[k])*(1+boost));}
+  // The edge-aware base is kept: the hair light reads each strand against it.
+  const local=new Float32Array(n);local.set(base);
+  for(let k=0;k<n;k++){const boost=.55*Wt[k]+(Wp?.7*Wp[k]:0);Q[k]=Math.max(0,base[k]+(Q[k]-base[k])*(1+boost));}
   // 3. Chroma (cube-root differences) filtered with the luminance as guide: speckle goes, colour stops at real edges.
   const [M,S,T,U,X,tmp]=buffers;boxMean(V,w,h,rc,M,tmp);for(let k=0;k<n;k++)T[k]=V[k]*V[k];boxMean(T,w,h,rc,S,tmp);for(let k=0;k<n;k++)S[k]=Math.max(0,S[k]-M[k]*M[k]);
   const cR=new Float32Array(n),cB=new Float32Array(n);for(let k=0;k<n;k++){cR[k]=Math.cbrt(Lr[k])-V[k];cB[k]=Math.cbrt(Lb[k])-V[k];}
@@ -451,7 +473,7 @@
   // Rebuild linear RGB with the clean luminance; the correction is weighted by the coming lift.
   const dr=Lr,dg=V,db=Lb;
   for(let k=0;k<n;k++){
-   const wl=Wt[k],wc=Wc[k];if(wc<1e-4){dr[k]=0;dg[k]=0;db[k]=0;continue;}
+   const wl=Wp?Math.max(Wt[k],Wp[k]):Wt[k],wc=Wc[k];if(wc<1e-4&&wl<1e-4){dr[k]=0;dg[k]=0;db[k]=0;continue;}
    const v0=V[k],Y0=v0*v0*v0,r0=Lr[k],b0=Lb[k],g0=Math.max(0,(Y0-.2126*r0-.0722*b0)/.7152);
    const q=v0+(Q[k]-v0)*wl,cr0=Math.cbrt(r0)-v0,cb0=Math.cbrt(b0)-v0,Y1=q*q*q,r1=Math.max(0,q+cr0+(fR[k]-cr0)*wc)**3,b1=Math.max(0,q+cb0+(fB[k]-cb0)*wc)**3;
    const g1=Math.max(0,(Y1-.2126*r1-.0722*b1)/.7152);
@@ -471,6 +493,8 @@
    },
    // Clean linear luminance for the lamp's gates, or -1 outside the cleaned region.
    gate(x,y){return inside(x,y)?sample(G,x,y):-1;},
+   // Clean edge-aware local mean (linear luminance), or -1 outside.
+   base(x,y){if(!inside(x,y))return -1;const v=sample(local,x,y);return v*v*v;},
    // Smoothed ownership of person j (1 = no limit outside the region or for an unlit person).
    owned(j,x,y){return own[j]&&inside(x,y)?sample(own[j],x,y):1;}
   };
@@ -502,7 +526,10 @@
   let X0=0,X1=W-1,Y0=0,Y1=H-1;
   if(!sceneEV&&!ambientEV&&!maps&&people.length&&people.every(p=>p.at.bounds)){X0=W;X1=-1;Y0=H;Y1=-1;for(const p of people){const b=p.at.bounds;X0=Math.min(X0,Math.max(0,Math.floor(b.x0)));X1=Math.max(X1,Math.min(W-1,Math.ceil(b.x1)));Y0=Math.min(Y0,Math.max(0,Math.floor(b.y0)));Y1=Math.max(Y1,Math.min(H-1,Math.ceil(b.y1)));}}
   // v167: the pixels this lamp lifts are cleaned and re-contrasted in float first (restoreFirst); absent = as before.
-  const clean=plan.restoreFirst?clarify(d,W,H,plan,people,{amount,shift:brightnessShift,smoothMaterial,debug}):null,cleanRGB=new Float64Array(3);
+  const clean=plan.restoreFirst||plan.pop?clarify(d,W,H,plan,people,{amount,shift:brightnessShift,smoothMaterial,debug}):null,cleanRGB=new Float64Array(3);
+  // v168 hair light: like a retoucher's hair light, the strands that already catch light (brighter than their clean local
+  // mean) get most of it, the gaps between them little and pure black none, so hair shines instead of turning grey.
+  const keys=keyLights(plan,W,H),hairLight=(plan.hairLight||0)*amount,hairAt=hairLight>.001?plan.people.map(p=>p.hairRegion?sampling(p.hairRegion,W,H):null):null;
   for(let y=Y0;y<=Y1;y++){for(let x=X0;x<=X1;x++){
    const n=y*W+x,i=n*4;if(!d[i+3])continue;
    const allowed=area?clamp(Number(area(x,y))||0):1;if(allowed===0&&!maps)continue;
@@ -524,7 +551,8 @@
     // crushed black (no data, only JPEG noise) black, and a pixel far brighter
     // than the person's materials (sun rim, glint) receives no flash.
     const regional=smoothMaterial&&!!p.light,response=regional?p.light(x,y)*(gateY>=0?brightGateY(p,gateY)*smooth(.008,.06,gamma(.2126*R+.7152*G+.0722*B)):brightGate(p,d[i],d[i+1],d[i+2])*smooth(.008,.06,(d[i]*.2126+d[i+1]*.7152+d[i+2]*.0722)/255)):materialResponse(p,mr,mg,mb,luma,darkMaterial),snr=regional?1:1/(1+(p.noise/Math.max(.025,luma)*3)**2);
-    const energy=(p.ev+plan.flashEV+brightnessShift)*amount,ev=energy*lamp*response*(regional?1:signal)*snr*p.confidence*(smoothMaterial?a:1);
+    const energy=(p.ev+plan.flashEV+brightnessShift)*amount;let ev=energy*lamp*response*(regional?1:signal)*snr*p.confidence*(smoothMaterial?a:1);
+    if(keys&&keys[j]){const g=keys[j](x,y);if(g>.01){const gates=(gateY>=0?brightGateY(p,gateY):brightGate(p,d[i],d[i+1],d[i+2]))*smooth(.008,.06,gamma(.2126*R+.7152*G+.0722*B)),want=energy*lamp*p.confidence*a*gates;ev+=plan.faceKey*g*Math.max(0,want-ev);}}
     exposure[j]=clamp(ev,-plan.maxEV,Math.max(0,plan.maxEV-Math.max(0,sceneEV)-ambientEV));total+=a;matSum+=a*response;
    }
    const divisor=Math.max(1,total),coverage=total/divisor;let evSum=0,personScale=1;
@@ -560,12 +588,40 @@
      for(let j=0;j<people.length;j++)if(alpha[j]){const p=people[j],at=skinAt[j],region=at.skin?clamp(at.skin(x,y)*1.6):0,colour=p.skinColor?similarity(cr,cg,cb,p.skinColor)*intensityLikelihood(observed,p.skinColor):0,hair=at.hair?clamp(at.hair(x,y)):0;w=Math.max(w,alpha[j]/divisor*Math.max(region,colour)*(1-.8*hair));}
      const k=w*smooth(.15,1.1,lift)*(1-smooth(.72,.95,luma));if(k>.002){const o=Skin.shade(rr,gg,bb,k,Math.max(0,plan.warmth||0));rr=o[0];gg=o[1];bb=o[2];}}
    }
+   if(hairAt&&coverage){
+    let hw=0;for(let j=0;j<people.length;j++)if(alpha[j]&&hairAt[j])hw=Math.max(hw,alpha[j]/divisor*clamp(hairAt[j](x,y)*1.4));
+    if(hw>.002){
+     const Y=R*.2126+G*.7152+B*.0722,local=clean?clean.base(x,y):-1,strand=local>0?smooth(.85,1.6,Y/(local+1e-5)):smooth(.012,.06,Y);
+     const ev=hairLight*1.8*hw*lamp*(.3+.7*strand)*smooth(.001,.008,Y)*(1-smooth(.25,.6,Y));
+     if(ev>.003){const g=exposureScale(Math.max(rr,gg,bb),ev)-1;rr+=rr*g*1.06;gg+=gg*g;bb+=bb*g*.86;}
+    }
+   }
    if(plan.warmth&&Math.max(rr,gg,bb)>.985&&peak<.999999){let guard=1;if(rr>R)guard=Math.min(guard,Math.max(0,.985-R)/(rr-R));if(gg>G)guard=Math.min(guard,Math.max(0,.985-G)/(gg-G));if(bb>B)guard=Math.min(guard,Math.max(0,.985-B)/(bb-B));rr=R+(rr-R)*guard;gg=G+(gg-G)*guard;bb=B+(bb-B)*guard;}
    rr=R0+(rr-R0)*allowed;gg=G0+(gg-G0)*allowed;bb=B0+(bb-B0)*allowed;
    if(maps){const before=R0*.2126+G0*.7152+B0*.0722,after=rr*.2126+gg*.7152+bb*.0722;maps.field[n]=lamp;maps.coverage[n]=coverage*allowed;maps.budgetEV[n]=(sceneEV+evSum)*allowed;maps.effectiveEV[n]=Math.log2((after+1e-8)/(before+1e-8));maps.material[n]=total?matSum/total:0;maps.protection[n]=signal;}
    if(Math.abs(rr-R0)>1e-12)d[i]=Math.round(clamp(gamma(clamp(rr)))*255);if(Math.abs(gg-G0)>1e-12)d[i+1]=Math.round(clamp(gamma(clamp(gg)))*255);if(Math.abs(bb-B0)>1e-12)d[i+2]=Math.round(clamp(gamma(clamp(bb)))*255);
   }}
+  if(plan.pop)surround(d,W,H,plan,people,amount*plan.pop,area);
   return image;
+ }
+ // v168 subject pop: the surroundings are burnt down softly with distance from the subject, a retoucher's vignette
+ // centred on the people. The falloff follows a rounded box (superellipse) round each person (never the mask outline), so there is
+ // no halo; highlights (sun, sky glow) keep most of their level, and nothing inside the ellipse changes.
+ let ENCODE=null;
+ function surround(d,W,H,plan,people,pop,area){
+  const boxes=people.map(p=>p.at.bounds).filter(Boolean);if(!boxes.length||!(pop>.001))return;
+  if(!ENCODE){ENCODE=new Uint8Array(65536);for(let k=0;k<65536;k++)ENCODE[k]=Math.round(clamp(gamma(k/65535))*255);}
+  const pad=.02*Math.max(W,H),shapes=boxes.map(b=>({cx:(b.x0+b.x1)/2,cy:(b.y0+b.y1)/2,rx:(b.x1-b.x0)/2*1.1+pad,ry:(b.y1-b.y0)/2*1.1+pad})),most=.7*pop,row=new Float64Array(shapes.length);
+  for(let y=0;y<H;y++){
+   for(let j=0;j<shapes.length;j++){const q=shapes[j],t=(y+.5-q.cy)/q.ry;row[j]=t*t*t*t;}
+   for(let x=0;x<W;x++){
+    let best=Infinity;for(let j=0;j<shapes.length;j++){const q=shapes[j],t=(x+.5-q.cx)/q.rx,v=t*t*t*t+row[j];if(v<best)best=v;}
+    if(best<=1)continue;const reach=smooth(1,1.9,Math.sqrt(Math.sqrt(best)));if(reach<.004)continue;const i=(y*W+x)*4;if(!d[i+3])continue;
+    const allowed=area?clamp(Number(area(x,y))||0):1;if(!allowed)continue;
+    const r=LINEAR[d[i]],g=LINEAR[d[i+1]],b=LINEAR[d[i+2]],peak=Math.max(r,g,b),f=2**(-most*reach*allowed*(1-.6*smooth(.5,.97,peak)));
+    d[i]=ENCODE[Math.round(clamp(r*f)*65535)];d[i+1]=ENCODE[Math.round(clamp(g*f)*65535)];d[i+2]=ENCODE[Math.round(clamp(b*f)*65535)];
+   }
+  }
  }
  function clearCache(){prepared=null;references.length=0;try{getRestoration()?.clearCache?.();}catch{}}
  function setSource(source,geometry=''){if(source===sourceToken&&geometry===geometryToken)return;sourceToken=source;geometryToken=geometry;clearCache();}

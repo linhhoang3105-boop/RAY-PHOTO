@@ -628,12 +628,17 @@
   const lr=a?.lightRecovery,desc=lr?.version===2?lr.descriptor:null;
   if(!desc||!Array.isArray(desc.people)||!desc.people.length||!desc.field)return null;
   let d;try{d=copy(desc);d.mode='natural';d.sceneEV=0;d.flashEV=0;delete d.ambientEV;d.guidanceKey=('composer-'+(a.fingerprint||'x')+'-'+plan.style+'-'+(plan.seed>>>0)).slice(0,120);
-   if(d.material==='region')d.faceLight=1;d.restoreFirst=1;const noise=Number(lr.scores?.lowLightNoise)||0;
+   // v168, đèn kiểu hậu kỳ: đèn chính vào từng mặt (đủ mức đo sáng muốn), đèn tóc (sợi tóc bắt sáng, kẽ tóc giữ đen),
+   // tách chủ thể (nền quanh tối dần theo khoảng cách, áo/tóc có khối; da không bị làm sắc).
+   if(d.material==='region')d.faceLight=1;d.restoreFirst=1;d.faceKey=1;d.hairLight=1;d.pop=.85;const noise=Number(lr.scores?.lowLightNoise)||0;
    for(const p of d.people){const m=(lr.measurements||[]).find(r=>r.id===p.id);let ev=Math.max(0,Number(p.ev)||0);
-    if(m&&m.confidence>.6&&Number.isFinite(m.p50))ev=Math.max(ev,clamp(Math.log2(linear(.36)/Math.max(.0008,linear(m.p50))),0,4));
+    if(m&&m.confidence>.6&&Number.isFinite(m.p50))ev=Math.max(ev,clamp(Math.log2(linear(.40)/Math.max(.0008,linear(m.p50))),0,4));
+    // Không nhận ra mặt (bóng người ngược nắng): vẫn chiếu đủ để thấy người, không thành người phẳng.
+    if(!m)ev=Math.max(ev,2);
+    const f=m?.focus;if(f&&[f.cx,f.cy,f.rx,f.ry].every(Number.isFinite)&&f.rx>0&&f.ry>0)p.face={cx:+clamp(f.cx,0,1).toFixed(5),cy:+clamp(f.cy,0,1).toFixed(5),rx:+clamp(f.rx,.002,.5).toFixed(5),ry:+clamp(f.ry,.002,.5).toFixed(5)};
     p.ev=+Math.min(d.maxEV,Math.max(ev,.8)*(1-.25*noise)).toFixed(4);}
   }catch{return null;}
-  const lamp=makeComponent(LAMP_ID,'Đèn chiếu người & mặt','light',{},{source:'ai',focus:{cx:d.field.cx,cy:d.field.cy,rx:d.field.rx,ry:d.field.ry}},a.light,'Đèn mềm chiếu lên người và mặt như Cứu sáng: một trường sáng liên tục, mỗi người một mức theo đo sáng; tóc, mũ, áo đen giữ đen, da hiện màu da. Chỉnh bằng thanh "Đèn chiếu người & mặt".');
+  const lamp=makeComponent(LAMP_ID,'Đèn chiếu người & mặt','light',{},{source:'ai',focus:{cx:d.field.cx,cy:d.field.cy,rx:d.field.rx,ry:d.field.ry}},a.light,'Đèn kiểu hậu kỳ: làm sạch rồi chiếu; đèn chính vào từng mặt theo đo sáng, đèn tóc cho sợi tóc bắt sáng (kẽ tóc, mũ, áo đen giữ đen), da hiện màu da, nền quanh tối dần để chủ thể bật lên. Chỉnh bằng thanh "Đèn chiếu người & mặt".');
   lamp.enabled=false;lamp.p={rayRecovery:d,rayRecoveryAmount:1,rayRecoveryBrightness:0};lamp.targetIntent.adaptive=true;lamp.targetIntent.baseline.p=copy(lamp.p);return lamp;
  }
  // v166 "Phối màu gọn": kiểu màu chỉ phối màu, ít lớp (2–4; Độc bản AI 3–6) để xem trước và lưu ảnh nhẹ.
