@@ -2,6 +2,9 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {createCanvas,DOMMatrix}=require('@napi-rs/canvas');
 const Core=require('../dist/darkroom/ai-composer-core.js'),Layers=require('../dist/darkroom/effect-layers.js'),Recipes=require('../dist/darkroom/ai-composer-recipes.js'),Catalog=require('../dist/darkroom/preset-catalog.js');
+// v166: generate() compacts colour styles by default (see ai-composer-compact.test.cjs). These tests check every stage of
+// the full builder that the compact plan is cut from, so they ask for the full layout.
+{const full=Core.generate;Core.generate=(analysis,options={})=>full(analysis,{compact:false,...options});}
 const copy=v=>JSON.parse(JSON.stringify(v)),root=path.join(__dirname,'../dist/darkroom'),make=()=>createCanvas(1,1);
 function harness(){
  const script=fs.readFileSync(path.join(root,'index.html'),'utf8').match(/<script>([\s\S]*?)<\/script>/)[1].split('/* ============ nối dây giao diện ============ */')[0];

@@ -2,6 +2,9 @@
    Nhìn gần để tìm người nhỏ trong khung; Độc bản mở bóng tiền cảnh, giữ trời lam, không làm đồ tối thành mảng lam chói. */
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const Core=require('../dist/darkroom/ai-composer-core.js'),{engine}=require('../dist/darkroom/beauty-runtime.js');
+// v166: generate() compacts colour styles by default (see ai-composer-compact.test.cjs). These tests check every stage of
+// the full builder that the compact plan is cut from, so they ask for the full layout.
+{const full=Core.generate;Core.generate=(analysis,options={})=>full(analysis,{compact:false,...options});}
 const component=(p,id)=>p.components.find(c=>c.id===id);
 // Trời lam rực có mặt trời và quầng sáng phía trên; tiền cảnh trong bóng (hoặc có nắng); một người nhỏ mặc đồ tối ám lam.
 function scene({backlit=true}={}){

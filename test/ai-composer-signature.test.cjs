@@ -2,6 +2,9 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {createCanvas,DOMMatrix}=require('@napi-rs/canvas');
 const Core=require('../dist/darkroom/ai-composer-core.js'),Recipes=require('../dist/darkroom/ai-composer-recipes.js'),Layers=require('../dist/darkroom/effect-layers.js'),Catalog=require('../dist/darkroom/preset-catalog.js');
+// v166: generate() compacts colour styles by default (see ai-composer-compact.test.cjs). These tests check every stage of
+// the full builder that the compact plan is cut from, so they ask for the full layout.
+{const full=Core.generate;Core.generate=(analysis,options={})=>full(analysis,{compact:false,...options});}
 const presets=[{id:'goc',name:'Gốc',p:{}},{id:'natural',name:'Trong',p:{temp:.04,tint:.02,contrast:.06,sat:.04}},{id:'warm',name:'Nắng',p:{temp:.30,tint:.03,contrast:.1,sat:.06,lift:.08}},{id:'cool',name:'Mát',p:{temp:-.20,tint:-.04,contrast:.2,sat:-.1,lift:.04}},{id:'soft',name:'Mơ',p:{temp:.08,tint:.06,contrast:-.2,sat:-.06,lift:.2}},{id:'deep',name:'Trầm',p:{temp:-.1,contrast:.38,sat:-.2}}];
 const component=(p,id)=>p.components.find(c=>c.id===id),copy=v=>JSON.parse(JSON.stringify(v));
 // Người đứng giữa khung (mặt có nửa nắng nửa bóng), trời phía trên, nền hai bên.

@@ -1,4 +1,5 @@
-/* v165 "Đèn chiếu người": colour styles light dark people with one Cứu sáng lamp instead of stacked face/subject layers. */
+/* v165 "Đèn chiếu người": colour styles light dark people with one Cứu sáng lamp instead of stacked face/subject layers.
+   v166: the lamp is a separate slider, off by default (see ai-composer-compact.test.cjs). */
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const Light=require('../dist/darkroom/light-recovery-core.js'),Scope=require('../dist/darkroom/adjust-scope-core.js');
@@ -53,11 +54,13 @@ function portrait(lightRecovery=true){
 }
 const PERSON=c=>c.id==='subject'||/^face-\d/.test(c.id);
 
-test('colour styles light dark people with one Cứu sáng lamp that replaces the subject and face exposure layers',()=>{
+test('colour styles light dark people with one Cứu sáng lamp instead of stacked subject and face exposure layers',()=>{
  const a=portrait();assert.ok(a.lightRecovery?.descriptor?.people?.some(p=>p.ev>0),'fixture needs a dark person');
  for(const style of ['golden-hour','natural','signature']){
   const plan=Core.generate(a,{style,seed:11,count:1})[0],lamp=plan.components.find(c=>c.id==='person-light');
   assert.ok(lamp,style+': lamp');assert.equal(plan.components.filter(PERSON).length,0,style+': no stacked person layers');
+  // v166: the lamp is its own slider ("Đèn chiếu người & mặt") and ships switched off.
+  assert.equal(lamp.enabled,false);
   const d=lamp.p.rayRecovery;assert.equal(d.stage,'light');assert.equal(d.material,'region');assert.equal(d.faceLight,1);assert.equal(d.flashEV,0);assert.equal(d.sceneEV,0);
   assert.ok(d.people.every(p=>p.ev<=d.maxEV));assert.doesNotThrow(()=>Light.validate(d));assert.equal(lamp.p.rayRecoveryAmount,1);
   // Saving the look keeps the lamp.
@@ -65,9 +68,11 @@ test('colour styles light dark people with one Cứu sáng lamp that replaces th
  }
 });
 
-test('without a light measurement or a dark person the colour plan keeps its old layers',()=>{
+test('without a light measurement or people there is no lamp, and colour styles still add no person exposure layers',()=>{
  const plain=Core.generate(portrait(false),{style:'golden-hour',seed:11,count:1})[0];
- assert.equal(plain.components.some(c=>c.id==='person-light'),false);assert.ok(plain.components.some(PERSON));
+ assert.equal(plain.components.some(c=>c.id==='person-light'),false);assert.equal(plain.components.some(PERSON),false);
+ // The full builder (and older saved recipes) still carry them.
+ assert.ok(Core.generate(portrait(false),{style:'golden-hour',seed:11,count:1,compact:false})[0].components.some(PERSON));
  const W=64,H=64,data=new Uint8ClampedArray(W*H*4).fill(170);const bright=Core.analyze(data,W,H,{lightRecovery:true});
  assert.equal(Core.generate(bright,{style:'golden-hour',seed:3,count:1})[0].components.some(c=>c.id==='person-light'),false);
 });

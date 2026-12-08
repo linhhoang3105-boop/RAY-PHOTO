@@ -3,6 +3,9 @@
    độ dốc xem trước của Makeup được làm mượt. */
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const Core=require('../dist/darkroom/ai-composer-core.js'),Look=require('../dist/darkroom/makeup-lab-core.js');
+// v166: generate() compacts colour styles by default (see ai-composer-compact.test.cjs). These tests check every stage of
+// the full builder that the compact plan is cut from, so they ask for the full layout.
+{const full=Core.generate;Core.generate=(analysis,options={})=>full(analysis,{compact:false,...options});}
 const presets=[{id:'goc',name:'Gốc',p:{}},{id:'warm',name:'Nắng',p:{temp:.30,contrast:.1,sat:.06,lift:.08}},{id:'cool',name:'Mát',p:{temp:-.20,contrast:.2,sat:-.1}}];
 const component=(p,id)=>p.components.find(c=>c.id===id);
 // Người giữa khung trong quán đèn vàng (ám ấm mạnh) hoặc ngoài trời trung tính.

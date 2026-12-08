@@ -164,11 +164,18 @@ test('snapshots are detached and an unrelated busy tool prevents Composer writes
  const f=fixture();f.setBusy(true);assert.equal(await f.controller.compose('natural'),false);assert.equal(f.paints,0);f.setBusy(false);await f.controller.compose('natural');
  const state=f.controller.state;state.variants[0].components[0].p.toneExposure=100;assert.notEqual(f.controller.state.variants[0].components[0].p.toneExposure,100);state.analysis.median=1;assert.notEqual(f.controller.state.analysis.median,1);
 });
+// The person lamp ships switched off and is not painted until its slider is raised.
+const painted=components=>components.filter(c=>!(c.id==='person-light'&&c.enabled===false)).length;
 test('the real adaptive core and validated recipes work through every style and photo reapplication',async()=>{
  const Core=require('../dist/darkroom/ai-composer-core.js'),Layers=require('../dist/darkroom/effect-layers.js'),f=fixture(),r=Runtime.create(f.host,{core:Core,recipes:Recipes});
- for(const style of Core.STYLES){assert.equal(await r.compose(style.id),true,style.id);assert.equal(r.state.variants.length,4);const components=r.state.variants[0].components;if(['backlight','restore-detail','film-recovery'].includes(style.id)){assert.ok(components.length>=3);assert.ok(components.every(c=>c.enabled!==false&&Layers.active(c.p)),'recovery contains only tools with an actual effect');}else if(style.id==='signature'){assert.ok(components.length>=8);assert.ok(['sculpt-burn','sculpt-light'].every(id=>components.some(c=>c.id===id)),'signature stacks light sculpting layers');}else assert.equal(components.length,6);assert.doesNotThrow(()=>r.recipe('Công thức '+style.name));assert.equal(f.color.layers.length,components.length+1);}
- r.setComponent('balance',{p:{toneExposure:.23}});r.setIntensity(61);const saved=r.recipe('Nắng riêng');r.apply();await r.reroll();assert.equal(f.color.layers.length,7);
- f.replace(210);assert.equal(await r.loadRecipe(saved,{adapt:true}),true);assert.equal(r.state.variants[0].title,'Nắng riêng');assert.equal(r.state.intensity,61);assert.equal(f.color.layers.length,7);assert.equal(f.reads,2);
+ for(const style of Core.STYLES){assert.equal(await r.compose(style.id),true,style.id);assert.equal(r.state.variants.length,4);const components=r.state.variants[0].components;if(['backlight','restore-detail','film-recovery'].includes(style.id)){assert.ok(components.length>=3);assert.ok(components.every(c=>c.enabled!==false&&Layers.active(c.p)),'recovery contains only tools with an actual effect');}else{
+   // v166: colour styles are lean colour stacks (film, balance, a few picked colour layers); people are lit by the separate lamp slider.
+   assert.ok(components.length>=3&&components.length<=7,style.id+': '+components.length+' layers');assert.equal(components.some(c=>['subject','depth','sculpt-burn','sculpt-light','accent-light'].includes(c.id)),false,style.id+': no light-sculpting layers');
+   if(style.id==='signature')assert.ok(components.some(c=>c.id==='tone'),'signature keeps its own tone grade');
+  }
+  assert.doesNotThrow(()=>r.recipe('Công thức '+style.name));assert.equal(f.color.layers.length,painted(components)+1);}
+ r.setComponent('balance',{p:{toneExposure:.23}});r.setIntensity(61);const saved=r.recipe('Nắng riêng');r.apply();await r.reroll();assert.equal(f.color.layers.length,painted(r.state.variants[0].components)+1);
+ f.replace(210);assert.equal(await r.loadRecipe(saved,{adapt:true}),true);assert.equal(r.state.variants[0].title,'Nắng riêng');assert.equal(r.state.intensity,61);assert.equal(f.color.layers.length,painted(r.state.variants[0].components)+1);assert.equal(f.reads,2);
 });
 
 function personRefinementFixture(refine){

@@ -1,5 +1,8 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const Core=require('../dist/darkroom/ai-composer-core.js'),Paint=require('../dist/darkroom/region-paint-core.js');
+// v166: generate() compacts colour styles by default (see ai-composer-compact.test.cjs). These tests check every stage of
+// the full builder that the compact plan is cut from, so they ask for the full layout.
+{const full=Core.generate;Core.generate=(analysis,options={})=>full(analysis,{compact:false,...options});}
 const presets=[{id:'goc',name:'Gốc',p:{}},{id:'natural',name:'Trong',p:{temp:.04,tint:.02,contrast:.06,sat:.04,grain:.02}},{id:'warm',name:'Nắng',p:{temp:.30,tint:.03,contrast:.1,sat:.06,lift:.08,grain:.10,glow:.1}},{id:'cool',name:'Mát',p:{temp:-.20,tint:-.04,contrast:.2,sat:-.1,lift:.04}},{id:'soft',name:'Mơ',p:{temp:.08,tint:.06,contrast:-.2,sat:-.06,lift:.2,glow:.4}},{id:'deep',name:'Trầm',p:{temp:-.1,contrast:.38,sat:-.2,grain:.2,vignette:.3}},{id:'vintage',name:'Cũ',p:{temp:.16,tint:.06,contrast:-.08,sat:-.12,lift:.2,grain:.3}}];
 function image(W=96,H=64,color=[100,105,110]){const data=new Uint8ClampedArray(W*H*4);for(let y=0;y<H;y++)for(let x=0;x<W;x++){const c=typeof color==='function'?color(x,y,W,H):color;data.set([...c,255],(y*W+x)*4);}return{data,W,H};}
 const analyze=(f,extra)=>Core.analyze(f.data,f.W,f.H,extra);

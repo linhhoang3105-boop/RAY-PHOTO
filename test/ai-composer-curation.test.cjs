@@ -1,5 +1,8 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const Core=require('../dist/darkroom/ai-composer-core.js'),Recipes=require('../dist/darkroom/ai-composer-recipes.js');
+// v166: generate() compacts colour styles by default (see ai-composer-compact.test.cjs). These tests check every stage of
+// the full builder that the compact plan is cut from, so they ask for the full layout.
+{const full=Core.generate;Core.generate=(analysis,options={})=>full(analysis,{compact:false,...options});}
 const published=['signature','auto-beauty','backlight','restore-detail','film-recovery','natural','cinematic','golden-hour','vintage-film','editorial','soft-dream','moody','creative'];
 function analysis(){const W=32,H=32,data=new Uint8ClampedArray(W*H*4);for(let y=0;y<H;y++)for(let x=0;x<W;x++)data.set([70+x,85+y,105,255],(y*W+x)*4);return Core.analyze(data,W,H);}
 test('the style picker merges the two rescue choices while every published recipe ID stays supported',()=>{

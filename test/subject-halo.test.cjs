@@ -3,6 +3,9 @@
    trên lưới 112 px; đường bao người dựng thô (lưới 128 px) phình ra nền, cộng lớp đánh tối ép mép mềm ≥ 0,6. */
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const Clarity=require('../dist/darkroom/clarity-core.js'),Regions=require('../dist/darkroom/ai-composer-regions.js'),Core=require('../dist/darkroom/ai-composer-core.js'),Paint=require('../dist/darkroom/region-paint-core.js');
+// v166: generate() compacts colour styles by default (see ai-composer-compact.test.cjs). These tests check every stage of
+// the full builder that the compact plan is cut from, so they ask for the full layout.
+{const full=Core.generate;Core.generate=(analysis,options={})=>full(analysis,{compact:false,...options});}
 const PERSON={x0:.42,x1:.58,y0:.30,y1:.95};
 const inPerson=(u,v)=>u>PERSON.x0&&u<PERSON.x1&&v>PERSON.y0&&v<PERSON.y1;
 // Nền núi sương (sáng, ít tương phản, có vân) và một người mặc đồ tối ở giữa.
