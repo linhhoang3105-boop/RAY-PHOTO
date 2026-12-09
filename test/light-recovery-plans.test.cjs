@@ -102,7 +102,9 @@ test('all seven recovery choices make a visible bounded change to a faded undere
  for(const {id:style}of Core.getRecoveryStyles()){
   const plan=Core.generate(a,{style,seed:19})[0],image=renderRecoveryFixture(f,plan),response=faceResponse(f,a,image);let absolute=0,clips=0;
   for(let i=0;i<f.data.length;i+=4){for(let c=0;c<3;c++)absolute+=Math.abs(image.data[i+c]-f.data[i+c]);if(Math.max(...f.data.slice(i,i+3))<255&&Math.max(...image.data.slice(i,i+3))>=255)clips++;}
-  assert.ok(response.every(ev=>ev>.60&&ev<2.2),style+' must visibly lift the measured faces instead of following their dim P90');assert.ok(absolute/(f.W*f.H*3)>12,style+' must do more than a sub-byte pass');assert.equal(clips,0);
+  // v174: the flash styles light each measured face to the film-flash level (about .68 sRGB): up to ~3 stops here.
+  const top=plan.components.some(c=>c.p?.rayRecovery?.flash)?3.2:2.2;
+  assert.ok(response.every(ev=>ev>.60&&ev<top),style+' must visibly lift the measured faces instead of following their dim P90');assert.ok(absolute/(f.W*f.H*3)>12,style+' must do more than a sub-byte pass');assert.equal(clips,0);
   hashes.add(require('node:crypto').createHash('sha256').update(image.data).digest('hex'));assert.deepEqual(renderRecoveryFixture(f,Core.scale(plan,0)).data,f.data,'zero intensity retains the exact original');
  }
  assert.equal(hashes.size,7,'no two recovery choices may be duplicate render plans');

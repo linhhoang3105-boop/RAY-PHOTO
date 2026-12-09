@@ -48,3 +48,20 @@ test('a useful face fill is recognized even when its small area barely changes t
 test('an unchanged empty proposal and tiny proxies are safe, while mismatched sizes are rejected',()=>{
  const p={components:[]},before=image(),result=Review.check(p,before,before);assert.equal(result.plan,null);assert.deepEqual(result.metrics.flags,[]);assert.match(result.status,/chưa cần hoặc chưa đủ dữ liệu/);const one={width:1,height:1,data:new Uint8ClampedArray([40,40,40,255])};assert.doesNotThrow(()=>Review.check(fixture(),one,one));assert.throws(()=>Review.check(p,before,one));
 });
+// v174: the four recovery styles light skin in the scene's key colour (keyWarmth) or with the film flash, so a face that
+// sat in blue shade changes colour on purpose. That is no colour fault while the lit face ends as skin; a face that ends
+// green still is one, and recipes without those fields keep the plain test.
+test('v174: a warm key light that turns a blue-shaded face into skin passes; a green face or an older recipe is still checked',()=>{
+ const shade=[40,46,62],before=image(shade),lit=rgb=>{const out={...before,data:new Uint8ClampedArray(before.data)};for(let y=Math.floor(.4*128);y<Math.ceil(.6*128);y++)for(let x=Math.floor(.425*96);x<Math.ceil(.575*96);x++)out.data.set([...rgb,255],(y*96+x)*4);return out;};
+ const warm=fixture(),d=warm.components[0].p.rayRecovery;d.skinTone=1;d.keyWarmth=.5;warm.analysis.lightRecovery.measurements[0].p50=50/255;
+ const skin=lit([150,110,88]),green=lit([90,140,80]);
+ assert.ok(!Review.check(warm,before,skin,{preLight:before,lightOnly:skin}).metrics.flags.includes('color'));
+ assert.ok(Review.check(warm,before,green,{preLight:before,lightOnly:green}).metrics.flags.includes('color'));
+ const plain=copy(warm);delete plain.components[0].p.rayRecovery.keyWarmth;assert.ok(Review.check(plain,before,skin,{preLight:before,lightOnly:skin}).metrics.flags.includes('color'));
+ const flash=copy(plain);flash.components[0].p.rayRecovery.flash=.75;assert.ok(!Review.check(flash,before,skin,{preLight:before,lightOnly:skin}).metrics.flags.includes('color'));
+});
+test('v174: on new clipping the first retry halves subject pop and film flash before the last retry would drop the lamp',()=>{
+ const before=image(),after={...before,data:new Uint8ClampedArray(before.data)},plan=fixture(),d=plan.components[0].p.rayRecovery;d.pop=.8;d.flash=1;for(let i=0;i<24*4;i+=4)after.data.set([255,255,255,255],i);
+ const first=Review.check(plan,before,after),next=first.plan.components[0].p.rayRecovery;assert.ok(first.metrics.flags.includes('clipping'));assert.equal(next.pop,.4);assert.equal(next.flash,.7);assert.notEqual(first.plan.components[0].enabled,false);
+ assert.doesNotThrow(()=>Engine.validate(next));
+});

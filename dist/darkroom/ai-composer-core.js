@@ -636,7 +636,7 @@
    // v168, đèn kiểu hậu kỳ: đèn chính vào từng mặt (đủ mức đo sáng muốn), đèn tóc (sợi tóc bắt sáng, kẽ tóc giữ đen),
    // tách chủ thể (nền quanh tối dần theo khoảng cách, áo/tóc có khối; da không bị làm sắc).
    // v169 retouch: vá lỗ thủng trên mặt nạ người và lọc đốm trên da tay/chân sắp được nâng sáng (mặt, tóc giữ nguyên nét).
-   if(d.material==='region')d.faceLight=1;d.restoreFirst=1;d.faceKey=1;d.hairLight=1;d.pop=.85;d.retouch=1;
+   if(d.material==='region')d.faceLight=1;d.restoreFirst=1;d.edge=1;d.faceKey=1;d.hairLight=1;d.pop=.85;d.retouch=1;
    // v171 da tiệp cảnh: ánh đèn mang màu ánh sáng chính của cảnh. Bóng râm ngoài trời là ánh trời xanh, đèn nâng nó lên thì
    // áo trắng hóa xanh, mặt thành mảng hồng nhạt đắp lên; nắng (kể cả nắng trưa) ấm hơn bóng râm, nắng chiều ấm hơn nữa.
    // Ước lượng: một chút ấm cơ bản, cộng ám màu chung của ảnh (R−B); ảnh xanh lạnh (giờ xanh, đêm) cho đèn mát.

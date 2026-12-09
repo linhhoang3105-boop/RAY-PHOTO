@@ -34,7 +34,7 @@
   return out;
  }
  function validate(value){
-  keys(value,['version','stage','field','people','sceneEV','flashEV','maxEV','mode','warmth','brightnessEV','restoration','guidanceKey','material','ambientEV','skinTone','faceLight','restoreFirst','hairLight','pop','faceKey','retouch','keyWarmth','flash']);
+  keys(value,['version','stage','field','people','sceneEV','flashEV','maxEV','mode','warmth','brightnessEV','restoration','guidanceKey','material','ambientEV','skinTone','faceLight','restoreFirst','hairLight','pop','faceKey','retouch','keyWarmth','flash','edge']);
   if(value.version!==2||!['light','noise','veil','detail'].includes(value.stage)||!Array.isArray(value.people)||value.people.length>10)fail();
   keys(value.field,['cx','cy','rx','ry','angle','softness']);
   const f=value.field,field={cx:number(f.cx,0,1),cy:number(f.cy,0,1),rx:number(f.rx,.01,2),ry:number(f.ry,.01,2),angle:number(f.angle??0,-180,180),softness:number(f.softness??.75,0,1)},ids=new Set(),budget={points:0};
@@ -81,6 +81,11 @@
   // evenly from the lens (its shadows filled, features kept), skin is smoothed and turns a clear peach-pink, a bright
   // forehead rolls off like film instead of clipping, and the surroundings fall away darker. Absent = v172 pixel for pixel.
   if(value.flash!==undefined){out.flash=number(value.flash,0,1);if(value.stage!=='light')fail();}
+  // v174 subject edge (0…1): the clean pass's bright gate reads the brightest clean value close by, so the soft edge
+  // between a white shirt and a dark arm is lit like the shirt (no X-ray rim). Against a bright background (a sea or sky
+  // behind a backlit person) that same reach read the background, so the dark rim of a cap or sleeve was gated off and
+  // stayed black round a lifted subject: a dark outline. With edge, only the subject's own pixels count. Absent = as before.
+  if(value.edge!==undefined){out.edge=number(value.edge,0,1);if(value.stage!=='light')fail();}
   if(value.stage==='light'){if(value.restoration!==undefined)fail();}
   else{const helper=getRestoration();if(typeof helper?.validate!=='function')throw new Error('Chưa tải công cụ phục hồi ảnh.');out.restoration=helper.validate(value.restoration);if(out.restoration.stage!==value.stage)fail();}
   return out;
@@ -448,21 +453,34 @@
   // 1. De-block and de-speckle luminance. This clean luminance also decides where the lamp acts (bright gate, toe), so a
   //    rim of sunlit hair is lit smoothly instead of block by block.
   guidedSelf(V,w,h,r1,Math.max(eps,blockEps),Q,buffers);
-  // The bright gate reads the brightest clean value close by (a small dilation, then softened). A pixel on the soft edge
-  // between a white shirt and a dark arm is therefore treated as part of the shirt: without this, every such edge pixel
-  // was darker than the gate and got the full lift, drawing a glowing outline round each bright shape (the X-ray rim).
-  const T0=buffers[4],T1=buffers[5],rd=Math.max(1,r1);
-  for(let y=0;y<h;y++){const o=y*w;for(let x=0;x<w;x++){let m=0;for(let k=Math.max(0,x-rd);k<=Math.min(w-1,x+rd);k++)m=Math.max(m,Q[o+k]);T0[o+x]=m;}}
-  for(let x=0;x<w;x++)for(let y=0;y<h;y++){let m=0;for(let k=Math.max(0,y-rd);k<=Math.min(h-1,y+rd);k++)m=Math.max(m,T0[k*w+x]);T1[y*w+x]=m;}
-  boxMean(T1,w,h,rd,G,T0);for(let k=0;k<n;k++){const q=Math.max(Q[k],G[k]);G[k]=q*q*q;}
   // Ownership: the person mask is refined on a coarse guide (≈ 1/512 of the frame per cell), and each cell decides on its
   // own, so a rim of hair against the sky was lit in loose squares. Smoothed over a cell and never widened (min with
   // itself), the mask keeps its outline and loses the squares; no light spreads onto the background.
   const cell=Math.max(1,Math.round(Math.max(W,H)/512/step)),own=people.map(p=>{
    if(!lit.includes(p))return null;const o=new Float32Array(n),b=p.at.bounds;
    for(let gy=0;gy<h;gy++)for(let gx=0;gx<w;gx++){const x=Math.min(box.x1-1,box.x0+Math.floor((gx+.5)*step)),y=Math.min(box.y1-1,box.y0+Math.floor((gy+.5)*step));o[gy*w+gx]=b&&(x<b.x0||x>b.x1||y<b.y0||y>b.y1)?0:clamp(p.at(x,y));}
-   const [A,B,,,tmp]=buffers;boxMean(o,w,h,cell,A,tmp);boxMean(A,w,h,cell,B,tmp);for(let k=0;k<n;k++)o[k]=Math.min(o[k],B[k]);return o;
+   const [A,B,,,tmp]=buffers;boxMean(o,w,h,cell,A,tmp);boxMean(A,w,h,cell,B,tmp);
+   // v174 edge: the shrink also took the outer cells of a dark subject against a bright background, a dark line round a
+   // lifted silhouette. A cell no brighter than the person's own materials keeps its full mask value; a cell that mixes in
+   // the bright background (hair against the sky) is smoothed as before.
+   const ref=Math.max(p.skinColor?.linearLuma||0,p.hairColor?.linearLuma||0),keep=plan.edge>0&&ref>0?clamp(plan.edge):0;
+   for(let k=0;k<n;k++){const m=Math.min(o[k],B[k]);o[k]=keep&&o[k]>m?m+(o[k]-m)*keep*(1-smooth(1,2.5,Math.log2((Q[k]*Q[k]*Q[k]+.0005)/(ref+.0005)))):m;}return o;
   });
+  // The bright gate reads the brightest clean value close by (a small dilation, then softened). A pixel on the soft edge
+  // between a white shirt and a dark arm is therefore treated as part of the shirt: without this, every such edge pixel
+  // was darker than the gate and got the full lift, drawing a glowing outline round each bright shape (the X-ray rim).
+  const T0=buffers[4],T1=buffers[5],rd=Math.max(1,r1);
+  // v174 edge: a neighbour counts by how much the lit subject owns it (the pixel itself always counts), so a bright
+  // background next to the subject no longer gates the subject's dark rim. The plain dilation is kept without edge.
+  const edge=clamp(plan.edge||0);let Qn=Q,At=null;
+  if(edge>.001){At=new Float32Array(n);for(const o of own)if(o)for(let k=0;k<n;k++)At[k]=Math.max(At[k],o[k]);Qn=new Float32Array(n);for(let k=0;k<n;k++)Qn[k]=Q[k]*(1-edge+edge*smooth(.25,.6,At[k]));}
+  for(let y=0;y<h;y++){const o=y*w;for(let x=0;x<w;x++){let m=Q[o+x];for(let k=Math.max(0,x-rd);k<=Math.min(w-1,x+rd);k++)m=Math.max(m,Qn[o+k]);T0[o+x]=m;}}
+  for(let x=0;x<w;x++)for(let y=0;y<h;y++){let m=T0[y*w+x];for(let k=Math.max(0,y-rd);k<=Math.min(h-1,y+rd);k++)m=Math.max(m,At?T0[k*w+x]*(1-edge+edge*smooth(.25,.6,At[k*w+x])):T0[k*w+x]);T1[y*w+x]=m;}
+  if(At){
+   // The softening is weighted the same way, so it does not carry the background back in.
+   const Wn=new Float32Array(n),P=new Float32Array(n),S=new Float32Array(n);for(let k=0;k<n;k++){Wn[k]=1-edge+edge*smooth(.25,.6,At[k]);P[k]=T1[k]*Wn[k];}
+   boxMean(P,w,h,rd,G,T0);boxMean(Wn,w,h,rd,S,T0);for(let k=0;k<n;k++){const q=Math.max(Q[k],S[k]>.02?G[k]/S[k]:T1[k]);G[k]=q*q*q;}
+  }else{boxMean(T1,w,h,rd,G,T0);for(let k=0;k<n;k++){const q=Math.max(Q[k],G[k]);G[k]=q*q*q;}}
   // v169 retouch: the AI person mask has pinholes and torn patches where skin is dark and close to the background (an arm
   // in shade over grass). Each one was a spot the lamp skipped: a lifted arm came out mottled with dark specks. A closing
   // (fill, then shrink back) at face-detail scale finds them; a hole is filled in proportion to how much of it the mask

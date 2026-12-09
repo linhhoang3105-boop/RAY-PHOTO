@@ -121,8 +121,32 @@
   if(film){d.field.rx=Math.min(1.5,d.field.rx*1.3);d.field.ry=Math.min(1.5,d.field.ry*1.6);d.field.softness=.9;}if(mode==='soft'){d.field.rx=Math.min(1.5,d.field.rx*1.20);d.field.ry=Math.min(1.5,d.field.ry*1.12);d.field.softness=.88;d.warmth=clamp(Number(a.warmCast)||0,0,.15)*.4;}
   if(style==='recovery-backlight-v2'){for(const p of d.people)if(p.ev>.00001)p.ev=Math.min(d.maxEV,p.ev*1.25+.08);d.sceneEV*=.85;}
   if(style==='recovery-veil-v2'){for(const p of d.people)p.ev*=.90;d.sceneEV*=.95;}if(style==='recovery-detail-v2'){for(const p of d.people)p.ev*=.85;d.sceneEV*=.95;}
+  // v174 "hậu kỳ đèn" cho bốn kiểu người dùng hay dùng: đèn của AI Composer (v167–v173) — làm sạch trước khi chiếu, đèn
+  // chính vào từng mặt, vá mặt nạ, đèn tóc, tách nền, sắc đèn theo cảnh, Flash phim — mỗi kiểu một tính cách:
+  //  · AI tự cứu sáng: tự nhiên, ánh đèn mang màu ánh sáng chính của cảnh, không tách nền, không flash;
+  //  · Flash máy ảnh: đèn trắng rọi thẳng, mặt sáng đều (flash 75 %), nền lùi vừa; luôn bắn kể cả khi mặt đã đủ sáng;
+  //  · Flash mềm hoàng hôn: đèn rộng, ấm màu nắng chiều (sắc đèn ≥ 0,55), flash nhẹ 35 %, nền lùi nhẹ;
+  //  · Flash phim tối ấm: flash máy phim compact — nền giữ tối, mặt sáng trong (flash 100 %), nền lùi mạnh; lớp tông phim
+  //    ấm vẫn là lớp riêng.
+  // Chỉ khi AI đo được mặt (có tâm, cỡ mặt): mức của mặt theo độ tối thật của nó (đích tự nhiên 0,36, flash 0,40; mặt rất
+  // tối/ngược sáng thấp hơn 0,06 vì nâng quá nhiều sẽ lộ khối nén JPEG), thay cho
+  // giới hạn cũ theo độ tối P10 vốn giữ một mặt rất tối ở 0,6 EV — bước làm sạch trước khi chiếu đã lo phần nhiễu.
+  const LOOK={'recovery-auto-v2':{target:.36,punch:0,hair:.6,pop:0,flash:0,key:'scene'},'recovery-flash-v2':{target:.40,punch:.35,hair:1,pop:.7,flash:.75,key:'white'},'recovery-sunset-v2':{target:.38,punch:.2,hair:1,pop:.45,flash:.35,key:'sunset'},'recovery-filmflash-v2':{target:.40,punch:.35,hair:1,pop:1,flash:1,key:'white'}}[style],faced=[];
+  if(LOOK&&d.material==='region'){
+   for(const p of d.people){const m=lr.measurements.find(r=>r.id===p.id),f=m?.focus;if(!m||!f||![f.cx,f.cy,f.rx,f.ry].every(Number.isFinite)||!(f.rx>0&&f.ry>0))continue;
+    p.face={cx:+clamp(f.cx,0,1).toFixed(5),cy:+clamp(f.cy,0,1).toFixed(5),rx:+clamp(f.rx,.002,.5).toFixed(5),ry:+clamp(f.ry,.002,.5).toFixed(5)};faced.push(p);
+    if(m.confidence>.6&&Number.isFinite(m.p50))p.ev=+Math.min(d.maxEV,Math.max(p.ev,clamp(Math.log2(linear(LOOK.target-.06*(1-smooth(.10,.34,m.p50)))/Math.max(.0008,linear(m.p50))),0,4)*(1-.25*lr.scores.lowLightNoise))).toFixed(4);}
+   if(faced.length){
+    // A face metered deep in shade or against the light has little real data: a full film flash lifts it into a bright,
+    // smooth pink mask with the hair round it still dark. The darker the darkest metered face, the gentler the flash.
+    const dark=Math.max(...faced.map(p=>{const m=lr.measurements.find(r=>r.id===p.id);return Number.isFinite(m?.p50)?1-smooth(.10,.34,m.p50):0;}));
+    d.faceLight=1;d.restoreFirst=1;d.edge=1;d.faceKey=1;d.retouch=1;d.hairLight=LOOK.hair;if(LOOK.pop)d.pop=+(LOOK.pop*(1-.35*dark)).toFixed(3);if(LOOK.flash)d.flash=+(LOOK.flash*(1-.6*dark)).toFixed(3);
+    // Key colour: the scene's own key, held back so a grey shadowed face turns warm skin, not olive (auto ≤ 0,35; sunset 0,5–0,65).
+    const est=clamp(.25+(Number(a.warmCast)||0)*6,-.5,.9),key=LOOK.key==='scene'?clamp(est*.45,-.3,.35):LOOK.key==='sunset'?clamp(est*.8,.5,.65):clamp(est*.4,0,.3);if(Math.abs(key)>.001)d.keyWarmth=+key.toFixed(3);
+   }
+  }
   const need=Math.max(0,...d.people.map(p=>p.ev)),lampNeeded=need>.00001;d.flashEV=(lampNeeded?(mode==='hard'?.50+.45*clamp(need,0,4):mode==='soft'?.28+.28*clamp(need,0,4):.80*Math.max(0,need-1.2)):0)*(1-lr.scores.lowLightNoise*.55);d.sceneEV=Math.max(0,d.sceneEV);
-  if(film&&lampNeeded){
+  if(film&&(lampNeeded||faced.length)){
    // Flash exposure compensation: the brighter the ambient scene, the more it is
    // held down. The lit subject receives the same amount back from the lamp.
    const ambient=-clamp((.50+1.20*clamp(lr.scores.backlight))*smooth(.14,.34,lr.metrics.robustMean),0,1.7);
@@ -132,8 +156,10 @@
    // source stays within maxEV (core: person cap = maxEV - ambientEV).
    if(ambient<-.01){d.ambientEV=+ambient.toFixed(4);d.sceneEV=0;let overflow=0;
     for(const p of d.people)if(p.ev>.00001){const want=p.ev-ambient;overflow=Math.max(overflow,want-d.maxEV);p.ev=Math.min(d.maxEV,want);}
-    d.flashEV=Math.min(3,(.80*Math.max(0,need-1.2)+.35)*(1-lr.scores.lowLightNoise*.55)+Math.max(0,overflow));}
+    d.flashEV=Math.min(3,(faced.length?LOOK.punch:.80*Math.max(0,need-1.2)+.35)*(1-lr.scores.lowLightNoise*.55)+Math.max(0,overflow));}
   }
+  // Each metered face already carries its own need: the flash adds only its punch (the face pass sets the face's level).
+  if(faced.length&&!(film&&d.ambientEV))d.flashEV=+(LOOK.punch*(1-lr.scores.lowLightNoise*.55)).toFixed(4);
   const components=[],m=lr.metrics,s=lr.scores,noiseEvidence=smooth(.004,.024,m.lumaNoise+m.chromaNoise)*m.noiseConfidence,veilEvidence=Math.max(s.veil,s.flareStreak*.75),detailWanted=style==='recovery-detail-v2'||style==='recovery-auto-v2'||style==='recovery-backlight-v2'||film;
   const native=getNativeCore?.();
   for(const p of d.people){const face=lr.measurements.find(m=>m.id===p.id),energy=p.ev+d.sceneEV+d.flashEV;
@@ -147,7 +173,7 @@
    return{id:'recovery-film',title:'Tông phim tối ấm',role:'grade',enabled:true,p,focus,sun,leak,reason:'Lớp màu riêng: ấm, tương phản nhẹ như phim máy compact. Tắt lớp này thì ảnh giữ màu gốc.',targetIntent:{role:'grade',adaptive:true,regionSource:'all',baseline:{p:copy(p),focus:copy(focus),sun:copy(sun),leak:copy(leak)}}};
   }
   function restoration(stage,strength,scope='scene'){
-   const desc={...copy(d),stage,skinTone:undefined,ambientEV:0,sceneEV:0,flashEV:0,warmth:0,brightnessEV:0,people:scope==='people'?copy(d.people).map(p=>({...p,ev:0})):[],restoration:{version:2,stage,strength:clamp(strength),lumaNoise:m.lumaNoise,chromaNoise:m.chromaNoise,confidence:stage==='noise'?m.noiseConfidence:stage==='veil'?veilEvidence:m.edgeConfidence,preserveGrain:false,blur:s.trueBlur,clippingRisk:s.clippingRisk,scope}};
+   const desc={...copy(d),stage,skinTone:undefined,faceLight:undefined,restoreFirst:undefined,hairLight:undefined,pop:undefined,faceKey:undefined,retouch:undefined,keyWarmth:undefined,flash:undefined,edge:undefined,ambientEV:0,sceneEV:0,flashEV:0,warmth:0,brightnessEV:0,people:scope==='people'?copy(d.people).map(p=>({...p,ev:0})):[],restoration:{version:2,stage,strength:clamp(strength),lumaNoise:m.lumaNoise,chromaNoise:m.chromaNoise,confidence:stage==='noise'?m.noiseConfidence:stage==='veil'?veilEvidence:m.edgeConfidence,preserveGrain:false,blur:s.trueBlur,clippingRisk:s.clippingRisk,scope}};
    return component('recovery-'+stage,stage==='noise'?'Giảm nhiễu vùng tối':stage==='veil'?'Giảm màn sáng mù':'Chi tiết còn có',stage==='veil'?'light':'texture',desc,stage==='noise'?'Giảm nhiễu màu và nhiễu sáng theo vùng phẳng, giữ biên và màu nguồn.':stage==='veil'?'Ước lượng bằng bộ khử mờ RAY; correction tuyến tính có giới hạn, không cân trắng hoặc tối nền ngoài vùng.':'Dùng Chi tiết RAY ở mức theo tín hiệu, bảo vệ cực trị cục bộ; không dựng lại dữ liệu đã mất.');
   }
   if(!a.empty&&noiseEvidence>.08)components.push(restoration('noise',clamp((.25+noiseEvidence*.65)*(style==='recovery-detail-v2'?1.15:1),0,.85)));
