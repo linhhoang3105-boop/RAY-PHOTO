@@ -5,19 +5,22 @@ const Core=require('../dist/darkroom/ai-composer-core.js'),Recipes=require('../d
 {const full=Core.generate;Core.generate=(analysis,options={})=>full(analysis,{compact:false,...options});}
 const published=['signature','subject-pro','auto-beauty','backlight','restore-detail','film-recovery','natural','cinematic','golden-hour','vintage-film','editorial','soft-dream','moody','creative'];
 function analysis(){const W=32,H=32,data=new Uint8ClampedArray(W*H*4);for(let y=0;y<H;y++)for(let x=0;x<W;x++)data.set([70+x,85+y,105,255],(y*W+x)*4);return Core.analyze(data,W,H);}
-test('the style picker merges the two rescue choices while every published recipe ID stays supported',()=>{
+test('the style picker leaves rescue to the Cứu sáng row while every published recipe ID stays supported',()=>{
  assert.deepEqual(Core.styles.map(style=>style.id),published);assert.deepEqual(Core.STYLES.map(style=>style.id),published);
- // v172: nine near-identical colour styles became four families (Tự nhiên, Nắng ấm, Điện ảnh, Creative AI); 8 buttons.
- const visible=Core.getVisibleStyles();assert.equal(visible.length,8);assert.equal(new Set(visible.map(style=>style.id)).size,8);
- assert.deepEqual(visible.map(s=>s.id),['signature','subject-pro','auto-beauty','restore-detail','film-recovery','cinematic','golden-hour','creative']);
+ // v172: nine near-identical colour styles became four families (Tự nhiên, Nắng ấm, Điện ảnh, Creative AI).
+ // v174: Cứu sáng & nét (and its alias Cứu ngược sáng) joined AI tự cứu sáng in the Cứu sáng row; 7 colour buttons.
+ const visible=Core.getVisibleStyles();assert.equal(visible.length,7);assert.equal(new Set(visible.map(style=>style.id)).size,7);
+ assert.deepEqual(visible.map(s=>s.id),['signature','subject-pro','auto-beauty','film-recovery','cinematic','golden-hour','creative']);
  assert.deepEqual(visible.find(s=>s.id==='auto-beauty').aliases,['natural','soft-dream']);assert.deepEqual(visible.find(s=>s.id==='cinematic').aliases,['moody','editorial']);assert.deepEqual(visible.find(s=>s.id==='golden-hour').aliases,['vintage-film']);
  for(const id of ['natural','soft-dream','vintage-film','moody','editorial'])assert.ok(visible.some(s=>s.id===Core.styleCuration[id].canonicalId&&s.aliases.includes(id)),id);assert.equal(visible[0].id,'signature');assert.equal(visible.some(style=>style.id==='backlight'),false);
- const rescue=visible.find(style=>style.id==='restore-detail');assert.equal(rescue.name,'Cứu sáng & nét');assert.deepEqual(rescue.aliases,['backlight']);assert.equal(Core.styleCuration.backlight.canonicalId,rescue.id);
+ assert.equal(visible.some(style=>style.id==='restore-detail'),false);for(const id of ['backlight','restore-detail'])assert.equal(Core.styleCuration[id].canonicalId,'recovery-auto-v2');
+ assert.ok(Core.getVisibleRecoveryStyles().some(style=>style.id==='recovery-auto-v2'));
  const a=analysis();for(const style of published){const plan=Core.generate(a,{style,seed:177,presets:[]})[0],saved=Recipes.decode(Recipes.encode(Recipes.create(plan)));assert.equal(plan.style,style);assert.equal(saved.style,style);assert.ok(plan.id.includes('-'+style+'-'));}
 });
 test('consumer changes to visible labels and aliases do not alter future choices or legacy styles',()=>{
- const first=Core.getVisibleStyles(),rescue=first.find(style=>style.id==='restore-detail');rescue.name='Changed';rescue.aliases.push('unknown');first.pop();
- const next=Core.getVisibleStyles();assert.equal(next.length,8);assert.equal(next.find(style=>style.id==='restore-detail').name,'Cứu sáng & nét');assert.deepEqual(next.find(style=>style.id==='restore-detail').aliases,['backlight']);assert.equal(Core.styles.find(style=>style.id==='backlight').name,'Cứu ngược sáng');
+ const first=Core.getVisibleStyles(),family=first.find(style=>style.id==='auto-beauty');family.name='Changed';family.aliases.push('unknown');first.pop();
+ const next=Core.getVisibleStyles();assert.equal(next.length,7);assert.equal(next.find(style=>style.id==='auto-beauty').name,'Tự nhiên');assert.deepEqual(next.find(style=>style.id==='auto-beauty').aliases,['natural','soft-dream']);assert.equal(Core.styles.find(style=>style.id==='backlight').name,'Cứu ngược sáng');assert.equal(Core.styles.find(style=>style.id==='restore-detail').name,'Cứu sáng & nét');
+ const rescue=Core.getVisibleRecoveryStyles();rescue[0].name='Changed';rescue[0].aliases.push('unknown');assert.equal(Core.getVisibleRecoveryStyles()[0].name,'AI tự cứu sáng');assert.deepEqual(Core.getVisibleRecoveryStyles()[0].aliases,['recovery-backlight-v2','recovery-veil-v2','recovery-detail-v2']);
 });
 function portrait(mixed=false){const W=64,H=80,data=new Uint8ClampedArray(W*H*4),foreground=new Uint8Array(W*H),skin=new Uint8Array(W*H);for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x,person=x>12&&x<52&&y>8,face=x>25&&x<40&&y>15&&y<35,color=mixed?(y<24?[30,20,18]:[150,110,95]):[65,45,38];data.set([...(face?color:person?[85,90,95]:[165,175,185]),255],i*4);foreground[i]=person?255:0;skin[i]=face?255:0;}return Core.analyze(data,W,H,{maps:{width:W,height:H,foreground,skin},faces:[[{x:.39,y:.19},{x:.63,y:.19},{x:.63,y:.44},{x:.39,y:.44}]]});}
 test('old color formulas acquire adaptive face light while a newly deleted face layer stays deleted',()=>{

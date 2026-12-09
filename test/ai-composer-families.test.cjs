@@ -23,7 +23,7 @@ const gap=(l,r)=>KEYS.reduce((n,k)=>n+Math.abs((l[k]||0)-(r[k]||0)),0);
 
 test('the picker shows four colour families; merged ids stay published, callable and saveable',()=>{
  const visible=Core.getVisibleStyles(),names=Object.fromEntries(visible.map(s=>[s.id,s.name]));
- assert.deepEqual(visible.map(s=>s.id),['signature','subject-pro','auto-beauty','restore-detail','film-recovery','cinematic','golden-hour','creative']);
+ assert.deepEqual(visible.map(s=>s.id),['signature','subject-pro','auto-beauty','film-recovery','cinematic','golden-hour','creative']);
  assert.equal(names['auto-beauty'],'Tự nhiên');assert.equal(names['golden-hour'],'Nắng ấm');assert.equal(names.cinematic,'Điện ảnh');
  const a=portrait();
  for(const id of ['natural','soft-dream','vintage-film','moody','editorial']){

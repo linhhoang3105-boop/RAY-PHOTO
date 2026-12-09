@@ -5,7 +5,7 @@
  const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,Number.isFinite(v)?v:a)),copy=v=>JSON.parse(JSON.stringify(v)),linear=v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4,lum=(r,g,b)=>(.2126*r+.7152*g+.0722*b)/255;
  const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
  const styles=[
-  {id:'recovery-auto-v2',name:'AI tự cứu sáng',description:'Đo ánh sáng, giữ màu gốc và tự giới hạn theo dữ liệu còn có trong ảnh.'},
+  {id:'recovery-auto-v2',name:'AI tự cứu sáng',description:'Tự đo ngược sáng, màn sáng mù, nhiễu và chi tiết của ảnh rồi chọn mức cứu cho từng phần; giữ màu gốc.'},
   {id:'recovery-backlight-v2',name:'Ngược sáng mạnh',description:'Mở vùng tối có tín hiệu, giữ vùng sáng và trang phục đen.'},
   {id:'recovery-veil-v2',name:'Khử mờ ánh sáng',description:'Giảm màn sáng mù có bằng chứng trước khi bù sáng nhẹ.'},
   {id:'recovery-flash-v2',name:'Flash máy ảnh',description:'Đèn gần trục máy, tập trung theo trường sáng riêng, giữ hậu cảnh.'},
@@ -17,6 +17,11 @@
  // pass: turning it off leaves the flash recovery in the photo's own colour.
  // v161: deeper blacks (less lift, a little more contrast) so a lit face is not veiled in grey.
  const FILM_TONE={temp:.28,tint:.16,contrast:.17,sat:-.03,lift:.05,split:.15,toneHighlights:-.05,toneBlacks:-.10};
+ // v174: Ngược sáng mạnh, Khử mờ ánh sáng và Cứu chi tiết chỉ khác AI tự cứu sáng vài hệ số nên trông gần như y hệt.
+ // Bộ chọn chỉ hiện bốn lựa chọn khác nhau thật; AI tự cứu sáng tự đo và áp đúng phần việc của ba kiểu kia.
+ // Mã cũ vẫn mở, lưu, áp và dựng đúng như trước.
+ const VISIBLE={'recovery-auto-v2':['recovery-backlight-v2','recovery-veil-v2','recovery-detail-v2'],'recovery-flash-v2':[],'recovery-sunset-v2':[],'recovery-filmflash-v2':[]};
+ const visibleStyles=()=>styles.filter(s=>Object.hasOwn(VISIBLE,s.id)).map(s=>({...s,...(VISIBLE[s.id].length?{aliases:VISIBLE[s.id].slice()}:{})}));
  const isStyle=id=>styles.some(s=>s.id===id),median=a=>{if(!a.length)return 0;a.sort((x,y)=>x-y);return a[Math.floor(a.length/2)];};
  function plane(m,name){
   const data=m?.[name],W=m?.width,H=m?.height;if(!data||!Number.isInteger(W)||!Number.isInteger(H)||W<1||H<1||data.length!==W*H)return null;
@@ -121,6 +126,13 @@
   if(film){d.field.rx=Math.min(1.5,d.field.rx*1.3);d.field.ry=Math.min(1.5,d.field.ry*1.6);d.field.softness=.9;}if(mode==='soft'){d.field.rx=Math.min(1.5,d.field.rx*1.20);d.field.ry=Math.min(1.5,d.field.ry*1.12);d.field.softness=.88;d.warmth=clamp(Number(a.warmCast)||0,0,.15)*.4;}
   if(style==='recovery-backlight-v2'){for(const p of d.people)if(p.ev>.00001)p.ev=Math.min(d.maxEV,p.ev*1.25+.08);d.sceneEV*=.85;}
   if(style==='recovery-veil-v2'){for(const p of d.people)p.ev*=.90;d.sceneEV*=.95;}if(style==='recovery-detail-v2'){for(const p of d.people)p.ev*=.85;d.sceneEV*=.95;}
+  // v174 AI tự cứu sáng thích ứng: mỗi phần việc chỉ mạnh lên khi ảnh có bằng chứng cho nó.
+  //  ngược sáng (nền sáng hơn mặt) → mở người thêm tới 25 % + 0,08 EV, giữ cảnh;
+  //  màn sáng mù/vệt flare → khử mờ mạnh hơn, bớt bù sáng; ảnh không cần sáng thêm nhưng còn kết cấu → ưu tiên chi tiết.
+  const m0=lr.metrics,s0=lr.scores,adaptive=style==='recovery-auto-v2',veil0=Math.max(s0.veil,s0.flareStreak*.75),need0=Math.max(0,...d.people.map(p=>p.ev),d.sceneEV);
+  const backK=adaptive?clamp(s0.backlight)*(1-s0.lowLightNoise*.5):0,veilK=adaptive?smooth(.32,.72,veil0)*(s0.lowLightNoise<.7?1:0):0,detailK=adaptive?(1-smooth(.25,1.1,need0))*clamp(m0.edgeConfidence)*(1-clamp(s0.trueBlur)):0;
+  if(backK>.02){for(const p of d.people)if(p.ev>.00001)p.ev=Math.min(d.maxEV,p.ev*(1+.25*backK)+.08*backK);d.sceneEV*=1-.15*backK;}
+  if(veilK>.02){for(const p of d.people)p.ev*=1-.10*veilK;d.sceneEV*=1-.05*veilK;}
   const need=Math.max(0,...d.people.map(p=>p.ev)),lampNeeded=need>.00001;d.flashEV=(lampNeeded?(mode==='hard'?.50+.45*clamp(need,0,4):mode==='soft'?.28+.28*clamp(need,0,4):.80*Math.max(0,need-1.2)):0)*(1-lr.scores.lowLightNoise*.55);d.sceneEV=Math.max(0,d.sceneEV);
   if(film&&lampNeeded){
    // Flash exposure compensation: the brighter the ambient scene, the more it is
@@ -150,10 +162,10 @@
    const desc={...copy(d),stage,skinTone:undefined,ambientEV:0,sceneEV:0,flashEV:0,warmth:0,brightnessEV:0,people:scope==='people'?copy(d.people).map(p=>({...p,ev:0})):[],restoration:{version:2,stage,strength:clamp(strength),lumaNoise:m.lumaNoise,chromaNoise:m.chromaNoise,confidence:stage==='noise'?m.noiseConfidence:stage==='veil'?veilEvidence:m.edgeConfidence,preserveGrain:false,blur:s.trueBlur,clippingRisk:s.clippingRisk,scope}};
    return component('recovery-'+stage,stage==='noise'?'Giảm nhiễu vùng tối':stage==='veil'?'Giảm màn sáng mù':'Chi tiết còn có',stage==='veil'?'light':'texture',desc,stage==='noise'?'Giảm nhiễu màu và nhiễu sáng theo vùng phẳng, giữ biên và màu nguồn.':stage==='veil'?'Ước lượng bằng bộ khử mờ RAY; correction tuyến tính có giới hạn, không cân trắng hoặc tối nền ngoài vùng.':'Dùng Chi tiết RAY ở mức theo tín hiệu, bảo vệ cực trị cục bộ; không dựng lại dữ liệu đã mất.');
   }
-  if(!a.empty&&noiseEvidence>.08)components.push(restoration('noise',clamp((.25+noiseEvidence*.65)*(style==='recovery-detail-v2'?1.15:1),0,.85)));
-  if(!a.empty&&veilEvidence>.28&&s.lowLightNoise<.7)components.push(restoration('veil',clamp(veilEvidence*(style==='recovery-veil-v2'?.8:.55),0,.65),d.people.length?'people':'field'));
+  if(!a.empty&&noiseEvidence>.08)components.push(restoration('noise',clamp((.25+noiseEvidence*.65)*(style==='recovery-detail-v2'?1.15:1+.15*detailK),0,.85)));
+  if(!a.empty&&veilEvidence>.28&&s.lowLightNoise<.7)components.push(restoration('veil',clamp(veilEvidence*(style==='recovery-veil-v2'?.8:.55+.25*veilK),0,.65),d.people.length?'people':'field'));
   if(!a.empty&&(d.sceneEV>.00001||d.people.some(p=>p.ev>.00001)||d.flashEV>.00001))components.push(component('recovery-light',mode==='natural'?'Ánh sáng tự nhiên':mode==='hard'?'Flash máy ảnh':'Flash mềm','light',d,'Một trường sáng liên tục, quyền tác động từng người và ngân sách EV chung; giữ màu và vùng đen.'));
-  const qualityNeed=Math.max(need,d.sceneEV,noiseEvidence,veilEvidence),detailStrength=(style==='recovery-detail-v2'?.72:.38)*m.edgeConfidence*(1-noiseEvidence*.75)*(1-s.trueBlur*.85)*(1-s.clippingRisk*.5);
+  const qualityNeed=Math.max(need,d.sceneEV,noiseEvidence,veilEvidence),detailStrength=(style==='recovery-detail-v2'?.72:.38+.34*detailK)*m.edgeConfidence*(1-noiseEvidence*.75)*(1-s.trueBlur*.85)*(1-s.clippingRisk*.5);
   if(!a.empty&&detailWanted&&(qualityNeed>.05||style==='recovery-detail-v2')&&detailStrength>.07&&s.trueBlur<.85)components.push(restoration('detail',detailStrength));
   if(film&&!a.empty)components.push(filmTone());
   const keys=['mean','median','p10','p50','p95','p99','shadows','highlights','clippedHighlights','clippedShadows','skinCoverage','skinLuma','skinWarmth','subjectCoverage','subjectBrightness','backgroundBrightness','texture','colorfulness','warmCast','tintCast','dynamicRange','dominantHue','recognition','fingerprint'],analysis=Object.fromEntries(keys.filter(k=>a[k]!==undefined).map(k=>[k,a[k]]));analysis.lightRecovery=copy(lr);
@@ -186,5 +198,5 @@
   const list=ordered?next.components.map(c=>saved.has(c.id)?transfer(saved.get(c.id),c):oldProposal&&!oldProposal.has(c.id)?copy(c):null).filter(Boolean):recipe.components.flatMap(old=>fresh.has(old.id)?[transfer(old,fresh.get(old.id))]:old.targetIntent?.adaptive===false||!known.includes(old.id)?[copy(old)]:[]);
   if(ordered)for(const old of recipe.components)if(!fresh.has(old.id)&&(old.targetIntent?.adaptive===false||!known.includes(old.id)))list.push(copy(old));next.components=list;return next;
  }
- return{VERSION:2,styles:styles.map(s=>({...s})),isStyle,metrics,analyze,generate,scale,adapt};
+ return{VERSION:2,styles:styles.map(s=>({...s})),visibleStyles,isStyle,metrics,analyze,generate,scale,adapt};
 });

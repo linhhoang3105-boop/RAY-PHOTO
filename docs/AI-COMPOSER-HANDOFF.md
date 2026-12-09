@@ -4,6 +4,17 @@ Bản v158 sửa đo sáng quá yếu và thêm cân sắc da bằng `skinBalanc
 
 Mã nguồn AI nằm trong repo RAY PHOTO cùng các engine, model và kiểm thử của toàn bộ dự án. Claude hoặc một công cụ phát triển khác có thể tiếp tục sửa các file này bằng workflow Git thông thường; hướng dẫn chạy độc lập nằm trong [SOURCE-HANDOFF.md](SOURCE-HANDOFF.md).
 
+## Cuộn mượt và gộp kiểu cứu sáng — v174
+
+**Cuộn cảm ứng.** Các hàng cuộn ngang (nút kiểu, phương án, lớp, thanh trượt, danh mục…) đặt `touch-action:pan-x`. Trình duyệt lấy giao của `touch-action` từ điểm chạm lên tới khung cuộn, nên vuốt dọc bắt đầu trên các hàng đó không cuộn được bảng cha: bảng AI Composer chỉ cuộn được từ 7/11 điểm vuốt, Điều chỉnh 3/7 — cảm giác khựng/lag. Nay dùng `touch-action:pan-x pan-y` (vẫn chặn phóng to hai ngón); vuốt ngang vẫn cuộn hàng, vuốt dọc cuộn bảng: 11/11 và 7/7. Đừng đặt lại `pan-x` một mình cho phần tử nằm trong khung cuộn dọc. Đo bằng `Input.dispatchTouchEvent` (CDP); `synthesizeScrollGesture` không cuộn được trong Chromium headless nên không dùng để đo.
+
+**Cứu sáng.** Ngược sáng mạnh, Khử mờ ánh sáng và Cứu chi tiết chỉ khác AI tự cứu sáng vài hệ số (EV ×0,85–1,25, khử mờ .55/.8, chi tiết .38/.72); trên ảnh thử, chênh trung bình < 0,3/255. Bộ chọn nay có bốn lựa chọn khác nhau thật: **AI tự cứu sáng · Flash máy ảnh · Flash mềm hoàng hôn · Flash phim tối ấm** (`Core.getVisibleRecoveryStyles()`; `getRecoveryStyles()` vẫn trả đủ 7 mã). AI tự cứu sáng tự làm phần việc của ba kiểu kia theo bằng chứng đo được:
+- `backK = scores.backlight × (1 − .5·lowLightNoise)`: người ×(1 + .25k) + .08k EV (≤ maxEV), cảnh ×(1 − .15k).
+- `veilK = smooth(.32,.72, max(veil, .75·flareStreak))` (tắt khi nhiễu tối ≥ .7): khử mờ .55 + .25k, người ×(1 − .10k).
+- `detailK = (1 − smooth(.25,1.1, nhu cầu sáng)) × edgeConfidence × (1 − trueBlur)`: chi tiết .38 + .34k, giảm nhiễu ×(1 + .15k). Không tự thêm lớp khi ảnh đủ sáng.
+
+Cứu sáng & nét (`restore-detail`, alias `backlight`) rời bộ chọn màu; `styleCuration` trỏ về `recovery-auto-v2`. Mã cũ (kể cả ba mã v2 đã ẩn) vẫn mở, lưu, phối lại và dựng đúng như trước; mở công thức cũ thì nút AI tự cứu sáng sáng lên, bấm Tự phối mới dùng `recovery-auto-v2`.
+
 ## Light Recovery v2 — v157
 
 Nhóm **Cứu sáng** mới là thuật toán opt-in, tách khỏi các kiểu phối màu cũ. UI lấy sáu kiểu qua `Core.getRecoveryStyles()`; mặc định `recovery-auto-v2`, một phương án với thứ tự noise → veil → light → detail. `Core.styles`/`getVisibleStyles()` lịch sử và preset thường vẫn giữ nguyên. Mở recipe cũ không thích ứng không tự chuyển renderer; 24 frozen RGBA legacy đã được đối chiếu từng byte.

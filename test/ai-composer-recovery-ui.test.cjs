@@ -20,8 +20,8 @@ function ui(options={}){
 async function compose(h,name='AI tự cứu sáng'){await h.body.querySelector('#rayAIComposerButton').click();await h.textButton(name).click();await h.flush();assert.equal(h.h.RayAIComposer.controller.state.error,null);return h.h.RayAIComposer.controller;}
 function light(controller){return controller.state.variants[0].components.find(c=>c.p.rayRecovery?.stage==='light');}
 
-test('recovery defaults to auto in its separate seven-choice row while all thirteen artistic choices stay available',async()=>{
- const h=ui();assert.equal(h.h.RayAIComposer.controller.state.style,'recovery-auto-v2');assert.equal(h.body.querySelector('.aic-recovery-styles').children.length,7);assert.equal(h.body.querySelector('.aic-styles').children.length,8);assert.equal(h.body.querySelector('.aic-recovery-advanced').open,false);
+test('recovery defaults to auto in a four-choice row of genuinely different looks while every artistic choice stays available',async()=>{
+ const h=ui();assert.equal(h.h.RayAIComposer.controller.state.style,'recovery-auto-v2');assert.deepEqual([...h.body.querySelector('.aic-recovery-styles').children].map(b=>b.textContent),['AI tự cứu sáng','Flash máy ảnh','Flash mềm hoàng hôn','Flash phim tối ấm']);assert.equal(h.body.querySelector('.aic-styles').children.length,7);for(const name of ['Ngược sáng mạnh','Khử mờ ánh sáng','Cứu chi tiết','Cứu sáng & nét'])assert.equal(h.textButton(name),undefined,name);assert.equal(h.body.querySelector('.aic-recovery-advanced').open,false);
  const controller=await compose(h);assert.equal(controller.state.variants.length,1);assert.ok(h.input('Cường độ cứu sáng'));assert.ok(h.input('Độ sáng cứu sáng'));assert.equal(h.body.querySelector('.aic-recovery-advanced').hidden,false);assert.equal(h.body.textContent.includes('rayRecovery'),false);assert.equal(h.stats.working,1);
 });
 
@@ -31,7 +31,7 @@ test('both sliders coalesce into one atomic update and a final action flushes th
 });
 
 test('recovery strength zero preserves an existing artistic AI group and manual pending state across all recovery choices',async()=>{
- const h=ui();await compose(h,'Điện ảnh');const artistic=h.capture();for(const name of ['AI tự cứu sáng','Ngược sáng mạnh','Flash máy ảnh','Flash mềm hoàng hôn']){await h.textButton(name).click();await h.flush();const c=h.h.RayAIComposer.controller;assert.deepEqual(h.layers.slice(0,artistic.layers.length),artistic.layers);c.setIntensity(0);assert.deepEqual(h.capture(),artistic);c.setIntensity(100);}assert.equal(h.stats.working,1);
+ const h=ui();await compose(h,'Điện ảnh');const artistic=h.capture();for(const name of ['AI tự cứu sáng','Flash máy ảnh','Flash mềm hoàng hôn','Flash phim tối ấm']){await h.textButton(name).click();await h.flush();const c=h.h.RayAIComposer.controller;assert.deepEqual(h.layers.slice(0,artistic.layers.length),artistic.layers);c.setIntensity(0);assert.deepEqual(h.capture(),artistic);c.setIntensity(100);}assert.equal(h.stats.working,1);
 });
 
 test('native edits reconstruct the current recovery group with baked brightness zero and reopen without stacking',async()=>{
@@ -72,4 +72,11 @@ test('brightness is unavailable for an empty recovery result and measured native
  const before=copy(h.stats),input=h.input('Cân sắc da');assert.ok(input);input.value='50';input.oninput();await h.flush();
  assert.ok(Math.abs(light(controller).p.rayRecovery.people[0].balance.amount-.06)<1e-12);assert.equal(h.stats.working,before.working);assert.equal(h.stats.qc,before.qc);
  const empty=copy(controller.state.variants[0]);empty.components=[];await controller.loadRecipe(h.h.RayAIComposerRecipes.create(empty),{adapt:false});await h.flush();assert.equal(h.input('Độ sáng cứu sáng').disabled,true);
+});
+
+test('v174: a saved Ngược sáng mạnh recipe reopens unchanged under AI tự cứu sáng, and a new composition uses the merged auto choice',async()=>{
+ const h=ui(),controller=h.h.RayAIComposer.controller;await h.body.querySelector('#rayAIComposerButton').click();assert.equal(await controller.compose('recovery-backlight-v2'),true);await h.flush();
+ const saved=controller.recipe('Ngược sáng cũ');assert.equal(saved.style,'recovery-backlight-v2');assert.equal(await controller.loadRecipe(saved,{adapt:false}),true);await h.flush();
+ assert.equal(controller.state.style,'recovery-backlight-v2');assert.deepEqual(controller.state.variants[0].components,saved.components);assert.equal(h.textButton('AI tự cứu sáng').getAttribute('aria-pressed'),'true');
+ await h.textButton('✦ Tự phối ảnh').click();await h.flush();assert.equal(controller.state.error,null);assert.equal(controller.state.style,'recovery-auto-v2');
 });
