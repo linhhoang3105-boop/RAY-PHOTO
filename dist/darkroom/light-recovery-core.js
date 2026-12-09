@@ -34,7 +34,7 @@
   return out;
  }
  function validate(value){
-  keys(value,['version','stage','field','people','sceneEV','flashEV','maxEV','mode','warmth','brightnessEV','restoration','guidanceKey','material','ambientEV','skinTone','faceLight','restoreFirst','hairLight','pop','faceKey','retouch','keyWarmth','flash','edge']);
+  keys(value,['version','stage','field','people','sceneEV','flashEV','maxEV','mode','warmth','brightnessEV','restoration','guidanceKey','material','ambientEV','skinTone','faceLight','restoreFirst','hairLight','pop','faceKey','retouch','keyWarmth','flash','edge','halo']);
   if(value.version!==2||!['light','noise','veil','detail'].includes(value.stage)||!Array.isArray(value.people)||value.people.length>10)fail();
   keys(value.field,['cx','cy','rx','ry','angle','softness']);
   const f=value.field,field={cx:number(f.cx,0,1),cy:number(f.cy,0,1),rx:number(f.rx,.01,2),ry:number(f.ry,.01,2),angle:number(f.angle??0,-180,180),softness:number(f.softness??.75,0,1)},ids=new Set(),budget={points:0};
@@ -86,6 +86,11 @@
   // behind a backlit person) that same reach read the background, so the dark rim of a cap or sleeve was gated off and
   // stayed black round a lifted subject: a dark outline. With edge, only the subject's own pixels count. Absent = as before.
   if(value.edge!==undefined){out.edge=number(value.edge,0,1);if(value.stage!=='light')fail();}
+  // v175 subject halo (0…1): many phone photos already carry a light ring round a person (HDR tone mapping), and the
+  // subject pop burnt the background down by a box round the person, so the ring next to the hair stayed bright against a
+  // darker scene. With halo, the background close to the subject is brought down to the level of the background further
+  // out in the same direction, and the burn follows the subject's outline. Absent = v174 pixel for pixel.
+  if(value.halo!==undefined){out.halo=number(value.halo,0,1);if(value.stage!=='light')fail();}
   if(value.stage==='light'){if(value.restoration!==undefined)fail();}
   else{const helper=getRestoration();if(typeof helper?.validate!=='function')throw new Error('Chưa tải công cụ phục hồi ảnh.');out.restoration=helper.validate(value.restoration);if(out.restoration.stage!==value.stage)fail();}
   return out;
@@ -461,10 +466,19 @@
    for(let gy=0;gy<h;gy++)for(let gx=0;gx<w;gx++){const x=Math.min(box.x1-1,box.x0+Math.floor((gx+.5)*step)),y=Math.min(box.y1-1,box.y0+Math.floor((gy+.5)*step));o[gy*w+gx]=b&&(x<b.x0||x>b.x1||y<b.y0||y>b.y1)?0:clamp(p.at(x,y));}
    const [A,B,,,tmp]=buffers;boxMean(o,w,h,cell,A,tmp);boxMean(A,w,h,cell,B,tmp);
    // v174 edge: the shrink also took the outer cells of a dark subject against a bright background, a dark line round a
-   // lifted silhouette. A cell no brighter than the person's own materials keeps its full mask value; a cell that mixes in
-   // the bright background (hair against the sky) is smoothed as before.
-   const ref=Math.max(p.skinColor?.linearLuma||0,p.hairColor?.linearLuma||0),keep=plan.edge>0&&ref>0?clamp(plan.edge):0;
-   for(let k=0;k<n;k++){const m=Math.min(o[k],B[k]);o[k]=keep&&o[k]>m?m+(o[k]-m)*keep*(1-smooth(1,2.5,Math.log2((Q[k]*Q[k]*Q[k]+.0005)/(ref+.0005)))):m;}return o;
+   // lifted silhouette. A shrunk cell keeps its full mask value only when its clean value is far closer to the subject
+   // inside (fully owned cells close by) than to the background outside, and the two differ by a stop or more: the rim
+   // of a dark cap against the sea. A cell that looks like the background (valley or sky showing through the outer
+   // strands, which the mask half owns) is smoothed as before, so the lamp never lifts it into a bright rim.
+   const keep=plan.edge>0?clamp(plan.edge):0;
+   if(keep){
+    const Ai=A,Ao=buffers[2],Bi=buffers[3],Bo=new Float32Array(n),M=new Float32Array(n),rr=Math.max(2,3*cell,2*r1);for(let k=0;k<n;k++)M[k]=Math.min(o[k],B[k]);
+    const I=new Float32Array(n),O=new Float32Array(n),QI=new Float32Array(n),QO=new Float32Array(n);for(let k=0;k<n;k++){I[k]=o[k]>=.98?1:0;O[k]=o[k]<=.02?1:0;QI[k]=Q[k]*I[k];QO[k]=Q[k]*O[k];}
+    boxMean(I,w,h,rr,Ai,tmp);boxMean(QI,w,h,rr,Bi,tmp);boxMean(O,w,h,rr,Ao,tmp);boxMean(QO,w,h,rr,Bo,tmp);
+    for(let k=0;k<n;k++){const m=M[k];if(!(o[k]>m)||Ai[k]<.02||Ao[k]<.02){o[k]=m;continue;}const mi=Bi[k]/Ai[k],mo=Bo[k]/Ao[k],di=Math.abs(Q[k]-mi),dq=Math.abs(Q[k]-mo),like=dq/(di+dq+1e-6),trust=smooth(.6,1.5,3*Math.abs(Math.log2((mo+1e-4)/(mi+1e-4))));o[k]=m+(o[k]-m)*keep*smooth(.55,.85,like)*trust;}
+    return o;
+   }
+   for(let k=0;k<n;k++)o[k]=Math.min(o[k],B[k]);return o;
   });
   // The bright gate reads the brightest clean value close by (a small dilation, then softened). A pixel on the soft edge
   // between a white shirt and a dark arm is therefore treated as part of the shirt: without this, every such edge pixel
@@ -678,7 +692,7 @@
    if(Math.abs(rr-R0)>1e-12)d[i]=Math.round(clamp(gamma(clamp(rr)))*255);if(Math.abs(gg-G0)>1e-12)d[i+1]=Math.round(clamp(gamma(clamp(gg)))*255);if(Math.abs(bb-B0)>1e-12)d[i+2]=Math.round(clamp(gamma(clamp(bb)))*255);
   }}
   if(plan.flash)filmFlash(d,W,H,plan,people,{amount,shift:brightnessShift,area});
-  if(plan.pop||plan.flash)surround(d,W,H,plan,people,amount*((plan.pop||0)+.35*(plan.flash||0)),area);
+  if(plan.pop||plan.flash||plan.halo)surround(d,W,H,plan,people,amount*((plan.pop||0)+.35*(plan.flash||0)),area,amount*(plan.halo||0));
   return image;
  }
  // v173 film flash. Measured on the user's three film references (OKLab, face inner ellipse): the face sits at L .76–.79
@@ -764,10 +778,11 @@
  // centred on the people. The falloff follows a rounded box (superellipse) round each person (never the mask outline), so there is
  // no halo; highlights (sun, sky glow) keep most of their level, and nothing inside the ellipse changes.
  let ENCODE=null;
- function surround(d,W,H,plan,people,pop,area){
-  const boxes=people.map(p=>p.at.bounds).filter(Boolean);if(!boxes.length||!(pop>.001))return;
+ function surround(d,W,H,plan,people,pop,area,halo=0){
+  const boxes=people.map(p=>p.at.bounds).filter(Boolean);if(!boxes.length||!(pop>.001)&&!(halo>.001))return;
   if(!ENCODE){ENCODE=new Uint8Array(65536);for(let k=0;k<65536;k++)ENCODE[k]=Math.round(clamp(gamma(k/65535))*255);}
   const pad=.02*Math.max(W,H),shapes=boxes.map(b=>({cx:(b.x0+b.x1)/2,cy:(b.y0+b.y1)/2,rx:(b.x1-b.x0)/2*1.1+pad,ry:(b.y1-b.y0)/2*1.1+pad})),most=.7*pop,row=new Float64Array(shapes.length);
+  if(halo>.001)return outline(d,W,H,people,boxes,shapes,most,halo,area);
   for(let y=0;y<H;y++){
    for(let j=0;j<shapes.length;j++){const q=shapes[j],t=(y+.5-q.cy)/q.ry;row[j]=t*t*t*t;}
    for(let x=0;x<W;x++){
@@ -775,6 +790,68 @@
     if(best<=1)continue;const reach=smooth(1,1.9,Math.sqrt(Math.sqrt(best)));if(reach<.004)continue;const i=(y*W+x)*4;if(!d[i+3])continue;
     const allowed=area?clamp(Number(area(x,y))||0):1;if(!allowed)continue;
     const r=LINEAR[d[i]],g=LINEAR[d[i+1]],b=LINEAR[d[i+2]],peak=Math.max(r,g,b),f=2**(-most*reach*allowed*(1-.6*smooth(.5,.97,peak)));
+    d[i]=ENCODE[Math.round(clamp(r*f)*65535)];d[i+1]=ENCODE[Math.round(clamp(g*f)*65535)];d[i+2]=ENCODE[Math.round(clamp(b*f)*65535)];
+   }
+  }
+ }
+ // v175 halo. On a grid of about 1/720 of the frame, per cell: the subject's coverage, and the mean linear luminance of
+ // the background seen in it (each pixel weighted by how little the subject owns it). From the subject outline:
+ //  1. dehalo, round the head: a phone's HDR draws its light ring where dark hair meets the background, the glow round a
+ //     head the user saw. Each background cell within four ring widths R of the subject whose nearest subject part is
+ //     the head (the hair mask, or the face widened to the whole head) is compared with the background further out along
+ //     the outline's normal, at 5R and 7R from the subject, past the halo's tail. The brighter of the two counts, so a
+ //     dark tree beside the person never makes the near background look like a halo, and a scene that already brightens
+ //     toward the subject (a sky toward the horizon) is extended at that rate. Brighter near than that is the halo: it
+ //     is brought down by the difference, at most 1.5 stops, fading out from 3R to 4R. Beside a hand, the body or the
+ //     legs a brighter neighbour is the scene (a rock the person sits on, sea glitter) and is left as it is;
+ //  2. the subject pop's burn is the v168 box falloff, unchanged (an outline-following burn was tried: where it met the
+ //     box falloff it drew a visible rectangle).
+ // The dehalo fades out as the subject owns the pixel (from 40 %, gone at 98 %), so skin and the body of the hair never
+ // darken.
+ function outline(d,W,H,people,boxes,shapes,most,halo,area){
+  const big=Math.max(W,H),G=Math.max(2,Math.round(big/720)),gw=Math.ceil(W/G),gh=Math.ceil(H/G),n=gw*gh;
+  const size=Math.max(...boxes.map(b=>Math.max(b.x1-b.x0,b.y1-b.y0))),R=Math.max(2*G,Math.min(.012*big,.1*size)),margin=8*R;
+  let X0=W,X1=0,Y0=H,Y1=0;for(const b of boxes){X0=Math.min(X0,b.x0-margin);X1=Math.max(X1,b.x1+margin);Y0=Math.min(Y0,b.y0-margin);Y1=Math.max(Y1,b.y1+margin);}
+  X0=Math.max(0,Math.floor(X0));X1=Math.min(W-1,Math.ceil(X1));Y0=Math.max(0,Math.floor(Y0));Y1=Math.min(H-1,Math.ceil(Y1));
+  const own=(x,y)=>{let o=0;for(const p of people){const b=p.at.bounds;if(b&&(x<b.x0||x>b.x1||y<b.y0||y>b.y1))continue;o=Math.max(o,clamp(p.at(x,y)));if(o>=1)break;}return o;};
+  const heads=people.map(p=>({hair:p.hairRegion?sampling(p.hairRegion,W,H):null,face:p.face?{cx:p.face.cx*W,cy:p.face.cy*H,rx:Math.max(1,p.face.rx*W),ry:Math.max(1,p.face.ry*H)}:null})).filter(h=>h.hair||h.face);
+  const head=(x,y)=>{let v=0;for(const h of heads){if(h.hair)v=Math.max(v,clamp(h.hair(x,y)*1.4));if(h.face){const e=Math.hypot((x+.5-h.face.cx)/h.face.rx,(y+.5-h.face.cy)/h.face.ry);v=Math.max(v,1-smooth(1.6,2.2,e));}}return v;};
+  const S=new Float32Array(n),Yw=new Float32Array(n),Wb=new Float32Array(n),cnt=new Float32Array(n);
+  for(let y=Y0;y<=Y1;y++){const gy=Math.floor(y/G)*gw;for(let x=X0;x<=X1;x++){const i=(y*W+x)*4;if(!d[i+3])continue;const o=own(x,y),k=gy+Math.floor(x/G);S[k]+=o;Yw[k]+=(LINEAR[d[i]]*.2126+LINEAR[d[i+1]]*.7152+LINEAR[d[i+2]]*.0722)*(1-o);Wb[k]+=1-o;cnt[k]++;}}
+  // Distance to the subject (chamfer), carrying the head weight of the nearest subject cell.
+  const D=new Float32Array(n),Hn=new Float32Array(n),INF=1e9,r2=Math.SQRT2;
+  for(let k=0;k<n;k++){if(cnt[k]&&S[k]/cnt[k]>=.5){D[k]=0;Hn[k]=heads.length?head((k%gw+.5)*G,(Math.floor(k/gw)+.5)*G):0;}else D[k]=INF;}
+  const relax=(k,q,c)=>{if(D[q]+c<D[k]){D[k]=D[q]+c;Hn[k]=Hn[q];}};
+  for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){const k=y*gw+x;if(x)relax(k,k-1,1);if(y){relax(k,k-gw,1);if(x)relax(k,k-gw-1,r2);if(x<gw-1)relax(k,k-gw+1,r2);}}
+  for(let y=gh-1;y>=0;y--)for(let x=gw-1;x>=0;x--){const k=y*gw+x;if(x<gw-1)relax(k,k+1,1);if(y<gh-1){relax(k,k+gw,1);if(x<gw-1)relax(k,k+gw+1,r2);if(x)relax(k,k+gw-1,r2);}}
+  const Rg=R/G,tmp=new Float32Array(n),A=new Float32Array(n),B=new Float32Array(n),near=new Float32Array(n),far=new Float32Array(n),floor=.1*G*G,F=new Float32Array(n);
+  if(heads.length&&halo>.001){
+   boxMean(Yw,gw,gh,Math.max(1,Math.round(.25*Rg)),A,tmp);boxMean(Wb,gw,gh,Math.max(1,Math.round(.25*Rg)),B,tmp);for(let k=0;k<n;k++)near[k]=B[k]>floor?A[k]/B[k]:-1;
+   boxMean(Yw,gw,gh,Math.max(1,Math.round(.6*Rg)),A,tmp);boxMean(Wb,gw,gh,Math.max(1,Math.round(.6*Rg)),B,tmp);for(let k=0;k<n;k++)far[k]=B[k]>floor?A[k]/B[k]:-1;
+   // The head weight is softened along the outline, so the correction fades out round the neck and shoulders.
+   const Hs=new Float32Array(n);boxMean(Hn,gw,gh,Math.max(1,Math.round(Rg)),Hs,tmp);
+   for(let y=1;y<gh-1;y++)for(let x=1;x<gw-1;x++){const k=y*gw+x,dk=D[k]*G;if(!(dk>0)||dk>=4*R||near[k]<0||Hs[k]<.01)continue;
+    let nx=D[k+1]-D[k-1],ny=D[k+gw]-D[k-gw];if(Math.abs(nx)>INF/2||Math.abs(ny)>INF/2)continue;const len=Math.hypot(nx,ny);if(len<.3)continue;nx/=len;ny/=len;
+    const l=[5*R,7*R].map(t=>{const s=(t-dk)/G,tx=Math.round(x+nx*s),ty=Math.round(y+ny*s);if(tx<0||ty<0||tx>=gw||ty>=gh)return null;const q=ty*gw+tx;return D[q]*G<.7*t||far[q]<0?null:Math.log2(far[q]+.002);});
+    if(l[0]===null&&l[1]===null)continue;const ref=l[0]===null||l[1]===null?(l[0]??l[1]):Math.max(l[0],l[1])+Math.max(0,(l[0]-l[1])/2)*(5*R-dk)/R;
+    F[k]=Math.min(1.5,Math.max(0,Math.log2(near[k]+.002)-ref))*(1-smooth(3*R,4*R,dk))*Hs[k];
+   }
+   // Cells the subject covers take the ratio of the background next to them (their strands show that background).
+   const Wf=new Float32Array(n);for(let k=0;k<n;k++){Wf[k]=D[k]>0?1:0;A[k]=F[k]*Wf[k];}boxMean(A,gw,gh,1,B,tmp);boxMean(Wf,gw,gh,1,A,tmp);for(let k=0;k<n;k++)if(!(D[k]>0))F[k]=A[k]>.05?B[k]/A[k]:0;
+   {const r=Math.max(1,Math.round(.3*Rg));boxMean(F,gw,gh,r,A,tmp);boxMean(A,gw,gh,r,F,tmp);}
+  }
+  const at=(M,x,y)=>{const u=Math.max(0,Math.min(gw-1,(x+.5)/G-.5)),v=Math.max(0,Math.min(gh-1,(y+.5)/G-.5)),x0=Math.floor(u),y0=Math.floor(v),x1=Math.min(gw-1,x0+1),y1=Math.min(gh-1,y0+1),fx=u-x0,fy=v-y0;
+   return (M[y0*gw+x0]*(1-fx)+M[y0*gw+x1]*fx)*(1-fy)+(M[y1*gw+x0]*(1-fx)+M[y1*gw+x1]*fx)*fy;};
+  const row=new Float64Array(shapes.length);
+  for(let y=0;y<H;y++){
+   for(let j=0;j<shapes.length;j++){const q=shapes[j],t=(y+.5-q.cy)/q.ry;row[j]=t*t*t*t;}
+   const inY=y>=Y0&&y<=Y1;
+   for(let x=0;x<W;x++){
+    let best=Infinity;for(let j=0;j<shapes.length;j++){const q=shapes[j],t=(x+.5-q.cx)/q.rx,v=t*t*t*t+row[j];if(v<best)best=v;}
+    const inside=inY&&x>=X0&&x<=X1,reach=best<=1?0:smooth(1,1.9,Math.sqrt(Math.sqrt(best))),ratio=inside?at(F,x,y):0;
+    if(reach<.004&&halo*ratio<.004)continue;const i=(y*W+x)*4;if(!d[i+3])continue;
+    const allowed=area?clamp(Number(area(x,y))||0):1;if(!allowed)continue;const free=ratio>0?1-smooth(.4,.98,own(x,y)):1;
+    const r=LINEAR[d[i]],g=LINEAR[d[i+1]],b=LINEAR[d[i+2]],peak=Math.max(r,g,b),e=(most*reach*(1-.6*smooth(.5,.97,peak))+halo*ratio*free*(1-.5*smooth(.7,.97,peak)))*allowed,f=2**-e;if(!(e>0))continue;
     d[i]=ENCODE[Math.round(clamp(r*f)*65535)];d[i+1]=ENCODE[Math.round(clamp(g*f)*65535)];d[i+2]=ENCODE[Math.round(clamp(b*f)*65535)];
    }
   }

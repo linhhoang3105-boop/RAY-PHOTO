@@ -11,14 +11,14 @@ function group({count=3,faceRGB=[75,67,61],bodyRGB=[64,70,67],backgroundRGB=[82,
  for(let n=0;n<count;n++)faces.push([{x:(n*cell+cell*.3)/W,y:40/H},{x:(n*cell+cell*.7)/W,y:40/H},{x:(n*cell+cell*.7)/W,y:68/H},{x:(n*cell+cell*.3)/W,y:68/H}]);
  return{data,W,H,options:{maps:{width:W,height:H,foreground,skin,hair},faces}};
 }
-const LIGHT=['faceLight','restoreFirst','edge','faceKey','retouch','hairLight','pop','flash','keyWarmth'];
+const LIGHT=['faceLight','restoreFirst','edge','halo','faceKey','retouch','hairLight','pop','flash','keyWarmth'];
 const lamp=(a,style)=>Core.generate(a,{style,seed:7})[0].components.find(c=>c.id==='recovery-light')?.p.rayRecovery;
 
 test('v174: with measured faces the four styles carry the post-production lamp, each with its own character',()=>{
  const f=group(),a=Core.analyze(f.data,f.W,f.H,{...f.options,lightRecovery:true});
  const auto=lamp(a,'recovery-auto-v2'),flash=lamp(a,'recovery-flash-v2'),sunset=lamp(a,'recovery-sunset-v2'),film=lamp(a,'recovery-filmflash-v2');
  for(const d of [auto,flash,sunset,film]){
-  assert.equal(d.faceLight,1);assert.equal(d.restoreFirst,1);assert.equal(d.edge,1);assert.equal(d.faceKey,1);assert.equal(d.retouch,1);
+  assert.equal(d.faceLight,1);assert.equal(d.restoreFirst,1);assert.equal(d.edge,1);assert.equal(d.halo,1);assert.equal(d.faceKey,1);assert.equal(d.retouch,1);
   assert.ok(d.people.every(p=>p.face&&p.face.rx>0),'each measured face is aimed at');assert.doesNotThrow(()=>Light.validate(d));
  }
  // Natural: no flash and no burned surround; the key light is the scene's, held back.

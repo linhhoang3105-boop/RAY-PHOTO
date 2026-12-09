@@ -42,7 +42,10 @@
    // A held-down ambient (v159) re-quantizes the whole background: one 8-bit
    // step near black is a large ratio. A floor of a few dark levels keeps that
    // rounding out of the test; a real lit band is still several levels high.
-   const floor=desc.ambientEV?.002:0,expected=sceneLuma(a,i,desc,amount),ev=Math.log2((Y(b,i)+floor+1/65535)/(expected+floor+1/65535));(d<=.025?near:far).push(ev);
+   const floor=desc.ambientEV?.002:0,expected=sceneLuma(a,i,desc,amount),ev=Math.log2((Y(b,i)+floor+1/65535)/(expected+floor+1/65535));
+   // v175 halo darkens the background next to the subject on purpose (the camera's own light ring, and the burn along
+   // the outline); light spilling onto it is still a brightening, so with halo only a brightening counts.
+   (d<=.025?near:far).push(desc.halo?Math.max(0,ev):ev);
   }
   return{nearCount:near.length,farCount:far.length,nearMedian:quantile(near.slice(),.5),farMedian:quantile(far.slice(),.5),nearP95:quantile(near.map(Math.abs),.95),farP95:quantile(far.map(Math.abs),.95)};
  }

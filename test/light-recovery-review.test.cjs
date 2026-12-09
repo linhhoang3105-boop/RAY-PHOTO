@@ -65,3 +65,11 @@ test('v174: on new clipping the first retry halves subject pop and film flash be
  const first=Review.check(plan,before,after),next=first.plan.components[0].p.rayRecovery;assert.ok(first.metrics.flags.includes('clipping'));assert.equal(next.pop,.4);assert.equal(next.flash,.7);assert.notEqual(first.plan.components[0].enabled,false);
  assert.doesNotThrow(()=>Engine.validate(next));
 });
+test('v175 halo: a background darkened next to the subject on purpose is not a boundary fault, a bright ring still is',()=>{
+ const ring=(rgb,halo)=>{const before=image([90,90,90]),after={...before,data:new Uint8ClampedArray(before.data)},plan=fixture(),d=plan.components[0].p.rayRecovery,at=Scope.weight(d.people[0].permission,96,128);if(halo)d.halo=1;
+  for(let y=0;y<128;y++)for(let x=0;x<96;x++){const r=Math.sqrt(((x/96-.5)/.25)**2+((y/128-.5)/.35)**2);if(at(x,y)<.01&&r>1&&r<1.13)after.data.set([...rgb,255],(y*96+x)*4);}
+  return Review.check(plan,before,after,{preLight:before,lightOnly:after}).metrics.flags;};
+ assert.ok(ring([55,55,55],false).includes('boundary'),'without halo any new band is checked');
+ assert.deepEqual(ring([55,55,55],true),[],'the halo pass may darken the ring round the subject');
+ assert.ok(ring([140,140,140],true).includes('boundary'),'light spilling onto the background is still caught');
+});
