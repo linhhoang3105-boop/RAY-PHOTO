@@ -23,17 +23,17 @@ body.ray-composer-open .preset-dock>:not(.aic-panel){display:none!important}
 @media(max-height:520px){.aic-panel{height:43dvh;min-height:130px}.aic-header{padding-top:6px}.aic-subtitle{display:none}.aic-styles{grid-template-columns:repeat(5,minmax(0,1fr))}}
 /* Recovery choices and controls stay inside the existing fixed photo dock. */
 .aic-group-label{margin:10px 0 3px;color:#ddca98;font-size:13px;font-weight:600}
-.aic-recovery-styles{display:flex;flex-wrap:nowrap;gap:7px;max-width:100%;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;scrollbar-width:thin;padding:3px 0 6px}
+.aic-recovery-styles{display:flex;flex-wrap:nowrap;gap:7px;max-width:100%;overflow-x:auto;overflow-y:hidden;touch-action:pan-x pan-y;scrollbar-width:thin;padding:3px 0 6px}
 .aic-recovery-styles>.aic-button{flex:0 0 auto;min-width:132px;max-width:220px;min-height:40px;white-space:normal}
 .aic-recovery-styles [aria-pressed=true]{color:#f5d78f;background:#393224;border-color:#dcc078}
-.aic-main-ranges{display:flex;gap:16px;max-width:100%;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;scrollbar-width:thin}
+.aic-main-ranges{display:flex;gap:16px;max-width:100%;overflow-x:auto;overflow-y:hidden;touch-action:pan-x pan-y;scrollbar-width:thin}
 .aic-main-ranges>.aic-range{flex:1 0 155px;min-width:155px;max-width:100%;margin:8px 0}
 .aic-main-ranges input:disabled{opacity:.4}
 .aic-recovery-advanced{border-top:1px solid #474237;margin-top:7px}
 .aic-recovery-advanced>summary{padding:8px 0;min-height:36px;color:#ecd092;cursor:pointer}
 .aic-recovery-settings{padding:0 2px 8px}
 .aic-recovery-settings>select{width:100%;min-height:40px}
-.aic-people{display:flex;flex-wrap:nowrap;gap:14px;max-width:100%;overflow-x:auto;touch-action:pan-x;scrollbar-width:thin}
+.aic-people{display:flex;flex-wrap:nowrap;gap:14px;max-width:100%;overflow-x:auto;touch-action:pan-x pan-y;scrollbar-width:thin}
 .aic-people>.aic-check{flex:0 0 auto;white-space:nowrap}
 .aic-mask-cancel{min-height:38px;flex:none;border:1px solid #d5b96f;background:#39301e;color:#f5dfad;border-radius:7px;padding:6px 10px}
 /* v172 Sắc đèn: thanh trắng → ấm, dải màu gợi ý dưới thanh. */

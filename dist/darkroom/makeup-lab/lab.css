@@ -155,7 +155,7 @@ body.sheet-collapsed .panel-scroll{display:none}
 .panel-head{display:none}
 .sheet-head{flex:0 0 auto;height:28px;display:flex;align-items:center;gap:8px;padding:0 4px 0 12px;border-bottom:1px solid #2f2a26;background:#1a1a1e;touch-action:none;user-select:none;-webkit-user-select:none}
 body.multi-faces .sheet-head{height:44px}
-.people-strip{flex:0 1 auto;max-width:62%;min-width:0;display:none;gap:7px;align-items:center;overflow-x:auto;padding:2px;scrollbar-width:none;touch-action:pan-x}
+.people-strip{flex:0 1 auto;max-width:62%;min-width:0;display:none;gap:7px;align-items:center;overflow-x:auto;padding:2px;scrollbar-width:none;touch-action:pan-x pan-y}
 .people-strip::-webkit-scrollbar{display:none}
 body.multi-faces .people-strip{display:flex}
 .person-dot{flex:0 0 auto;position:relative;width:34px;height:34px;padding:0;border-radius:50%;border:2px solid #51473d;overflow:hidden;background:#1a1716}
@@ -240,7 +240,7 @@ body.sheet-collapsed .sheet-toggle svg{transform:rotate(180deg)}
 #layerSwitchSlot .layer-switch{margin:0;padding:0;border:0;background:none;gap:3px;font-size:10px;white-space:nowrap}
 #layerSwitchSlot .layer-switch input{width:15px;height:15px;margin:0;accent-color:var(--gold)}
 .tool-groups{flex:0 0 34px;display:flex;gap:4px;padding:3px 10px;background:#141416;border-bottom:1px solid #2f2a25}.tool-groups[hidden]{display:none}.tool-groups button{flex:1 1 0;min-width:0;border:1px solid #4c4134;background:#1f1d21;color:#cdbfae;border-radius:8px;font:inherit;font-size:12px;padding:4px 2px;white-space:nowrap}.tool-groups button.active{background:#4a3c27;border-color:#c9a467;color:#f6dfb4;font-weight:600}.detail-toggle{margin-top:4px}
-.quick-tools{flex:0 0 36px;display:flex;align-items:center;gap:5px;min-width:0;overflow-x:auto;overflow-y:hidden;padding:2px 10px;border-bottom:1px solid #39312a;background:#171719;scrollbar-width:none;touch-action:pan-x}
+.quick-tools{flex:0 0 36px;display:flex;align-items:center;gap:5px;min-width:0;overflow-x:auto;overflow-y:hidden;padding:2px 10px;border-bottom:1px solid #39312a;background:#171719;scrollbar-width:none;touch-action:pan-x pan-y}
 .quick-tools::-webkit-scrollbar{display:none}
 .quick-tools button{flex:0 0 auto;border:1px solid transparent;border-radius:7px;padding:6px 10px;min-height:30px;color:#bfb6aa;font-size:11px;white-space:nowrap}
 .quick-tools button.active{border-color:#9b7b48;background:#3b3023;color:#ffe4b2}
@@ -260,7 +260,7 @@ body.tool-detailed .controls>.quick-controls{display:none}
 .controls .control-head{font-size:11px;min-height:16px}
 .controls input[type=range]{margin:1px 0;height:22px;min-height:22px;touch-action:pan-y}
 .quick-controls .control-group[data-kind="choices"]>.control-head,.quick-controls .control-group[data-kind="color"]>.control-head{display:none}
-.quick-controls .layout-choices{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;padding:2px 1px 4px;scrollbar-width:thin;touch-action:pan-x}
+.quick-controls .layout-choices{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;padding:2px 1px 4px;scrollbar-width:thin;touch-action:pan-x pan-y}
 .quick-controls .layout-choices .option-pill{flex:0 0 68px;min-width:68px;padding:4px 2px;min-height:55px;gap:2px;font-size:10px;line-height:1.2;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:8px}
 .quick-controls .layout-choices canvas{width:56px;height:28px}
 .quick-controls .option-pills:not(.layout-choices){display:flex;flex-wrap:nowrap;overflow-x:auto;gap:5px;padding:2px 0}
@@ -420,7 +420,7 @@ body{height:var(--app-height,100dvh);max-height:var(--app-height,100dvh)}
 .workspace{overflow:hidden}
 .settings-panel{overflow:hidden}
 .panel-scroll{min-height:0;overflow-x:hidden;scrollbar-gutter:stable;scroll-padding:12px;padding-bottom:18px}
-.sheet-head{height:36px;gap:8px;padding:0 10px;touch-action:pan-x}
+.sheet-head{height:36px;gap:8px;padding:0 10px;touch-action:pan-x pan-y}
 .sheet-toggle{display:flex;justify-content:center;gap:5px;min-height:34px;font-size:11px}
 .sheet-size-toggle{flex:0 0 auto;min-height:34px;padding:4px 10px;border:1px solid #625136;border-radius:7px;color:var(--gold2);font-size:11px}
 .sheet-size-toggle[aria-pressed="true"]{background:#403425}
@@ -764,10 +764,10 @@ body.ray-lab-fixed-shell{position:relative;display:block;height:var(--ray-lab-vi
 .ray-lab-fixed-dock{position:absolute;left:0;right:0;top:var(--ray-lab-stage-height,calc(100dvh - 240px));height:var(--ray-lab-dock-height,240px);display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:#17181c;border-top:1px solid #514431}
 .ray-lab-fixed-side .ray-lab-fixed-dock{left:var(--ray-lab-stage-width,60%);top:0;right:0;height:var(--ray-lab-viewport-height,100dvh);border-top:0;border-left:1px solid #514431}
 .ray-lab-fixed-nav{flex:0 0 52px;min-width:0;height:52px;overflow:hidden}
-.ray-lab-fixed-shell .ray-lab-fixed-nav .panel-nav{box-sizing:border-box;display:flex;flex-wrap:nowrap;gap:5px;width:100%;height:52px;min-height:52px;max-height:52px;flex:none;order:0;padding:4px 6px;border-top:0;border-bottom:1px solid #393329;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;touch-action:pan-x}
+.ray-lab-fixed-shell .ray-lab-fixed-nav .panel-nav{box-sizing:border-box;display:flex;flex-wrap:nowrap;gap:5px;width:100%;height:52px;min-height:52px;max-height:52px;flex:none;order:0;padding:4px 6px;border-top:0;border-bottom:1px solid #393329;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;touch-action:pan-x pan-y}
 .ray-lab-fixed-shell .ray-lab-fixed-nav .panel-nav button{flex:0 0 auto;width:auto;min-width:80px;height:43px;min-height:43px;max-height:43px;padding:3px 8px;gap:2px;white-space:nowrap;font-size:12px;line-height:1.3}
 .ray-lab-fixed-shell .ray-lab-fixed-nav .panel-nav button svg{flex:0 0 18px;width:18px;height:18px}
-.ray-lab-command-strip{display:flex;flex-wrap:nowrap;align-items:center;gap:7px;flex:0 0 48px;height:48px;min-width:0;padding:2px 6px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:thin;touch-action:pan-x;border-bottom:1px solid #3c352b}
+.ray-lab-command-strip{display:flex;flex-wrap:nowrap;align-items:center;gap:7px;flex:0 0 48px;height:48px;min-width:0;padding:2px 6px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:thin;touch-action:pan-x pan-y;border-bottom:1px solid #3c352b}
 .ray-lab-fixed-shell .ray-lab-command-strip>:is(.topbar,.ray-makeup-access,.toolbar,.sheet-head,.tool-groups){position:static;display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;flex:0 0 auto;gap:5px;order:0;width:max-content;height:42px;min-height:42px;max-height:42px;margin:0;padding:2px 4px;border:0;border-right:1px solid #4b4131;overflow:visible;background:transparent}
 .ray-lab-fixed-shell .ray-lab-command-strip :is(.topbar,.ray-makeup-access,.toolbar,.sheet-head,.tool-groups)>button{flex:0 0 auto;min-width:36px;min-height:36px;max-height:38px;height:auto;margin:0;padding:5px 8px;font-size:12px;line-height:1.35;white-space:nowrap}
 .ray-lab-fixed-shell .ray-lab-command-strip .ray-makeup-access button{min-width:94px;height:36px;min-height:36px;max-height:36px;padding:5px 8px}
@@ -788,10 +788,10 @@ body.ray-lab-fixed-shell{position:relative;display:block;height:var(--ray-lab-vi
 .ray-lab-fixed-shell .ray-lab-fixed-controls .panel-head{display:none}
 .ray-lab-fixed-shell .ray-lab-fixed-controls .panel-scroll{flex:1 1 0;min-height:0;padding-bottom:max(20px,env(safe-area-inset-bottom,0px));scroll-padding-block:10px 24px}
 .ray-lab-fixed-shell .ray-lab-fixed-controls :is(.quick-tools,.tool-dock){flex:none;min-width:0;max-width:100%}
-.ray-lab-fixed-shell .ray-lab-fixed-controls .quick-tools{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;scrollbar-width:thin}
+.ray-lab-fixed-shell .ray-lab-fixed-controls .quick-tools{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;overflow-y:hidden;touch-action:pan-x pan-y;scrollbar-width:thin}
 .ray-lab-fixed-shell .ray-lab-fixed-controls .quick-tools button{flex:none;white-space:nowrap}
 .ray-lab-fixed-shell .ray-lab-fixed-menu{position:fixed;z-index:1000;min-width:0;max-width:calc(100vw - 16px);overscroll-behavior:contain;overflow-y:auto}
-.ray-lab-fixed-shell .ray-lab-fixed-controls .tool-dock{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;height:48px;min-height:48px;max-height:48px;padding:4px 6px;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;scrollbar-width:thin}
+.ray-lab-fixed-shell .ray-lab-fixed-controls .tool-dock{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;height:48px;min-height:48px;max-height:48px;padding:4px 6px;overflow-x:auto;overflow-y:hidden;touch-action:pan-x pan-y;scrollbar-width:thin}
 .ray-lab-fixed-shell .ray-lab-fixed-controls .tool-dock>*{flex:none}
 .ray-lab-fixed-shell .ray-lab-fixed-controls .tool-picker-button{width:max-content;min-width:130px;min-height:38px;height:38px;max-height:38px;white-space:nowrap}
 .ray-lab-fixed-shell .ray-lab-fixed-controls #currentToolName{white-space:nowrap}

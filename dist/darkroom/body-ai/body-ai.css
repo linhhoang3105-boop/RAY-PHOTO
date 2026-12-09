@@ -42,7 +42,7 @@
 #rayFace55 .r60-fine-controls label{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:13px;color:#e8d9b5;margin-top:8px}
 #rayFace55 .r60-fine-controls label:first-child{margin-top:0}
 #rayFace55 .r60-fine-controls output{font-weight:750;font-variant-numeric:tabular-nums;color:#f1d18d;font-size:14px}
-#rayFace55 .r60-fine-controls input{width:100%;height:29px;accent-color:#e7c778;touch-action:pan-x}
+#rayFace55 .r60-fine-controls input{width:100%;height:29px;accent-color:#e7c778;touch-action:pan-x pan-y}
 #rayFace55 #r60Feedback{color:#e7c778}
 #rayFace55 #r55Apply,#rayFace55 #r60CommitFine{font-size:14px;min-height:48px}
 #r55Mask{position:absolute;z-index:12;pointer-events:none;max-width:none!important;max-height:none!important;border:none!important;box-shadow:none!important}
@@ -115,7 +115,7 @@ body[data-editor-tool=body] #bodyHead{display:none}
 #rayBodyLinesPane button{min-height:40px;padding:8px 11px;border:1px solid #796743;border-radius:6px;background:#25242a;color:#ead7ad;font:13px var(--sans);touch-action:manipulation}
 #rayBodyLinesPane button[aria-pressed=true]{background:#e7c778;border-color:#e7c778;color:#211b11}
 #rayBodyLinesPane button:disabled{opacity:.35}
-#rayBodyLinesPane .row{margin:13px 0;display:block}#rayBodyLinesPane input[type=range]{width:100%;accent-color:#e7c778;touch-action:pan-x}#rayBodyLinesPane output{float:right;color:#f1d18d}
+#rayBodyLinesPane .row{margin:13px 0;display:block}#rayBodyLinesPane input[type=range]{width:100%;accent-color:#e7c778;touch-action:pan-x pan-y}#rayBodyLinesPane output{float:right;color:#f1d18d}
 .ray-body-line-nudges button{flex:1;font-size:20px!important}.ray-body-line-actions button{flex:1;white-space:nowrap}
 #rayBodyLineSurface{position:absolute;z-index:10;pointer-events:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overflow:hidden}
 #rayBodyLineSurface.is-armed{pointer-events:auto;touch-action:none;cursor:crosshair}#rayBodyLineSurface[data-mode=edit].is-armed{cursor:grab}

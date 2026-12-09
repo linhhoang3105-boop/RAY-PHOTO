@@ -20,7 +20,9 @@
  ];
  // Keep every published style ID readable/callable. The picker has one rescue
  // choice because backlight and restore-detail share the same native workflow.
- const styleCuration={backlight:{visible:false,canonicalId:'restore-detail',reason:'Đã gộp vào Cứu sáng & nét.'},'restore-detail':{visible:true,canonicalId:'restore-detail',aliases:['backlight']},
+ // v174: Cứu sáng & nét làm cùng việc với AI tự cứu sáng ở nhóm Cứu sáng (bản v2 tốt hơn), nên rời bộ chọn màu;
+ // công thức cũ mang mã này vẫn mở, lưu, áp và dựng như trước.
+ const styleCuration={backlight:{visible:false,canonicalId:'recovery-auto-v2',reason:'Đã gộp vào AI tự cứu sáng.'},'restore-detail':{visible:false,canonicalId:'recovery-auto-v2',reason:'Đã gộp vào AI tự cứu sáng.'},
   // v172: kiểu màu đo ra gần trùng nhau được gộp vào bốn họ; mã cũ vẫn mở, lưu và áp công thức được.
   'auto-beauty':{visible:true,canonicalId:'auto-beauty',aliases:['natural','soft-dream']},'golden-hour':{visible:true,canonicalId:'golden-hour',aliases:['vintage-film']},cinematic:{visible:true,canonicalId:'cinematic',aliases:['moody','editorial']},
   natural:{visible:false,canonicalId:'auto-beauty',reason:'Đã gộp vào Tự nhiên (cách nhìn Màu thật).'},'soft-dream':{visible:false,canonicalId:'auto-beauty',reason:'Đã gộp vào Tự nhiên (cách nhìn Mơ nhẹ).'},'vintage-film':{visible:false,canonicalId:'golden-hour',reason:'Đã gộp vào Nắng ấm (cách nhìn Phim cổ).'},moody:{visible:false,canonicalId:'cinematic',reason:'Đã gộp vào Điện ảnh (cách nhìn Trầm lạnh).'},editorial:{visible:false,canonicalId:'cinematic',reason:'Đã gộp vào Điện ảnh (cách nhìn Thép).'}};
@@ -994,5 +996,5 @@
   return {...generated,id:'ray-ai-'+newAnalysis.fingerprint+'-'+recipe.style+'-'+chosenSeed,seed:chosenSeed,title:recipe.title||generated.title,basePreset:copy(recipe.basePreset||generated.basePreset),components};
  }
 
- return {VERSION:1,styles,STYLES:styles,styleCuration:copy(styleCuration),getVisibleStyles,getRecoveryStyles:()=>copy(getRecovery()?.styles||[]),isRecoveryStyle:id=>!!getRecovery()?.isStyle(id),needsPersonRefinement,skinBalance,analyze,generate,scale,adapt,mixParameters,effectKeys:EFFECTS.slice(),parameterRanges:copy({...NUM,...OPTIONAL})};
+ return {VERSION:1,styles,STYLES:styles,styleCuration:copy(styleCuration),getVisibleStyles,getRecoveryStyles:()=>copy(getRecovery()?.styles||[]),getVisibleRecoveryStyles:()=>copy(getRecovery()?.visibleStyles?.()||getRecovery()?.styles||[]),isRecoveryStyle:id=>!!getRecovery()?.isStyle(id),needsPersonRefinement,skinBalance,analyze,generate,scale,adapt,mixParameters,effectKeys:EFFECTS.slice(),parameterRanges:copy({...NUM,...OPTIONAL})};
 });
