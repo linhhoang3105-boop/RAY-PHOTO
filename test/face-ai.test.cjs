@@ -173,3 +173,14 @@ test('v164: before the ~550 MB model the page frees shared recognition and cache
  // Each attempt crops fresh pixels: the previous attempt's buffers were transferred to its worker.
  assert.match(js,/const prepare=\(\)=>\{for\(const face of chosen\)\{face\.rgba=crop\(image,face\)/);
 });
+test('v176 one tap: a rescue style on a measured soft face runs face AI once per photo, still behind the download consent, and can be switched off',()=>{
+ const js=read('dist/darkroom/face-ai.js');
+ // Only after a Cứu sáng style composed, only with a measured face whose blur score is at least .4.
+ assert.match(js,/const AUTO='ray-face-ai-auto-v1',SOFT=\.4;/);assert.match(js,/lr\.measurements\.length>0&&\(Number\(lr\.scores\?\.trueBlur\)\|\|0\)>=SOFT/);
+ assert.match(js,/!\/\^recovery-\/\.test\(String\(s\.style\|\|''\)\)\|\|!softFace\(s\)\|\|current\(\)\|\|autoDone===image\)return;\s*autoDone=image;await run\(\{auto:true\}\);/);
+ // Hooked after a successful compose; the consent dialog is not skipped, and a refusal is remembered for the session.
+ assert.match(js,/const done=await compose\.apply\(this,args\);if\(done\)setTimeout/);assert.match(js,/if\(!await consent\(\)\)\{if\(auto\)\{autoDeclined=true;/);
+ // The user can switch it off (stored on the device); the inserted layer hands Composer back at once.
+ assert.match(js,/autoBox\.id='rayFaceAIAuto'/);assert.match(js,/localStorage\.setItem\(AUTO,autoBox\.checked\?'1':'0'\)/);assert.match(js,/function autoOn\(\)\{try\{return localStorage\.getItem\(AUTO\)!=='0';\}catch\{return true;\}\}/);
+ assert.match(js,/controller\?\.sync\?\.\('Đã áp dụng và làm nét mặt AI\./);
+});

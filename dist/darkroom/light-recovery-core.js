@@ -34,7 +34,7 @@
   return out;
  }
  function validate(value){
-  keys(value,['version','stage','field','people','sceneEV','flashEV','maxEV','mode','warmth','brightnessEV','restoration','guidanceKey','material','ambientEV','skinTone','faceLight','restoreFirst','hairLight','pop','faceKey','retouch','keyWarmth','flash','edge','halo']);
+  keys(value,['version','stage','field','people','sceneEV','flashEV','maxEV','mode','warmth','brightnessEV','restoration','guidanceKey','material','ambientEV','skinTone','faceLight','restoreFirst','hairLight','pop','faceKey','retouch','keyWarmth','flash','edge','halo','hairTone']);
   if(value.version!==2||!['light','noise','veil','detail'].includes(value.stage)||!Array.isArray(value.people)||value.people.length>10)fail();
   keys(value.field,['cx','cy','rx','ry','angle','softness']);
   const f=value.field,field={cx:number(f.cx,0,1),cy:number(f.cy,0,1),rx:number(f.rx,.01,2),ry:number(f.ry,.01,2),angle:number(f.angle??0,-180,180),softness:number(f.softness??.75,0,1)},ids=new Set(),budget={points:0};
@@ -91,6 +91,14 @@
   // darker scene. With halo, the background close to the subject is brought down to the level of the background further
   // out in the same direction, and the burn follows the subject's outline. Absent = v174 pixel for pixel.
   if(value.halo!==undefined){out.halo=number(value.halo,0,1);if(value.stage!=='light')fail();}
+  // v176 hair tone (0…1): dark hair stays dark hair. (1) The hair light lifted every hair pixel brighter than near-black
+  // whenever the clean pass had nothing to lift (a face already bright enough), and flat hair with no strands got a
+  // third of it anyway, so soft shaded hair inside the hair mask turned into a flat grey patch with the mask's outline.
+  // With hairTone the clean local mean is always measured for the hair light, and only strands brighter than it are
+  // lifted. (2) The film flash gave the dark hair round a face most of the face's gain (the hair mask rarely covers all
+  // of it), so it turned flat grey; with hairTone, owned pixels that are not skin and sit well below the face's level
+  // get less of it. Absent = v175 pixel for pixel.
+  if(value.hairTone!==undefined){out.hairTone=number(value.hairTone,0,1);if(value.stage!=='light')fail();}
   if(value.stage==='light'){if(value.restoration!==undefined)fail();}
   else{const helper=getRestoration();if(typeof helper?.validate!=='function')throw new Error('Chưa tải công cụ phục hồi ảnh.');out.restoration=helper.validate(value.restoration);if(out.restoration.stage!==value.stage)fail();}
   return out;
@@ -527,7 +535,19 @@
    if(Wp){Wp[k]=popAmount*subject*(1-skinny);if(Wp[k]>.01)any=true;}
   }
   if(debug)debug.clean={x0:box.x0,y0:box.y0,w,h,step,weight:Wt,sigma,radii:[r1,rc,r2],native,grid:native?grid:-1,pop:Wp,body:Body};
-  if(!any)return null;
+  const sample=(a,x,y)=>{
+   if(step===1)return a[(y-box.y0)*w+x-box.x0];
+   const u=clamp((x-box.x0+.5)/step-.5,0,w-1),v=clamp((y-box.y0+.5)/step-.5,0,h-1),x0=Math.floor(u),y0=Math.floor(v),x1=Math.min(w-1,x0+1),y1=Math.min(h-1,y0+1),fx=u-x0,fy=v-y0;
+   return(a[y0*w+x0]*(1-fx)+a[y0*w+x1]*fx)*(1-fy)+(a[y1*w+x0]*(1-fx)+a[y1*w+x1]*fx)*fy;
+  };
+  const inside=(x,y)=>x>=box.x0&&x<box.x1&&y>=box.y0&&y<box.y1;
+  if(!any){
+   // v176 hairTone: nothing to clean, but the hair light still reads each strand against the clean local mean. Only that
+   // mean is given; the lamp, its gates and the ownership stay exactly as without a clean pass.
+   if(!(plan.hairTone>0&&plan.hairLight>0&&hair.some(Boolean)))return null;
+   const local=guidedSelf(Q,w,h,r2,Math.max(eps*4,.045*.045),buffers[5],buffers);
+   return{at(){return false;},gate(){return -1;},base(x,y){if(!inside(x,y))return -1;const v=sample(local,x,y);return v*v*v;},owned(){return 1;},fill(){return 0;}};
+  }
   // 2. Shading: face-scale detail over an edge-aware base, raised with the coming light (undoes the camera's toe).
   if(Body){
    // Only skin: the person's measured skin colour (chromaticity of the 8-bit values, as the lamp's skin tone uses), read
@@ -562,12 +582,6 @@
    const g1=Math.max(0,(Y1-.2126*r1-.0722*b1)/.7152);
    dr[k]=r1-r0;dg[k]=g1-g0;db[k]=b1-b0;
   }
-  const sample=(a,x,y)=>{
-   if(step===1)return a[(y-box.y0)*w+x-box.x0];
-   const u=clamp((x-box.x0+.5)/step-.5,0,w-1),v=clamp((y-box.y0+.5)/step-.5,0,h-1),x0=Math.floor(u),y0=Math.floor(v),x1=Math.min(w-1,x0+1),y1=Math.min(h-1,y0+1),fx=u-x0,fy=v-y0;
-   return(a[y0*w+x0]*(1-fx)+a[y0*w+x1]*fx)*(1-fy)+(a[y1*w+x0]*(1-fx)+a[y1*w+x1]*fx)*fy;
-  };
-  const inside=(x,y)=>x>=box.x0&&x<box.x1&&y>=box.y0&&y<box.y1;
   return{
    at(x,y,out){
     if(!inside(x,y))return false;out[0]=sample(dr,x,y);out[1]=sample(dg,x,y);out[2]=sample(db,x,y);
@@ -614,7 +628,7 @@
   const clean=plan.restoreFirst||plan.pop?clarify(d,W,H,plan,people,{amount,shift:brightnessShift,smoothMaterial,debug}):null,cleanRGB=new Float64Array(3);
   // v168 hair light: like a retoucher's hair light, the strands that already catch light (brighter than their clean local
   // mean) get most of it, the gaps between them little and pure black none, so hair shines instead of turning grey.
-  const keys=keyLights(plan,W,H),hairLight=(plan.hairLight||0)*amount,hairAt=hairLight>.001?plan.people.map(p=>p.hairRegion?sampling(p.hairRegion,W,H):null):null;
+  const keys=keyLights(plan,W,H),hairLight=(plan.hairLight||0)*amount,hairAt=hairLight>.001?plan.people.map(p=>p.hairRegion?sampling(p.hairRegion,W,H):null):null,strands=clamp(plan.hairTone||0);
   for(let y=Y0;y<=Y1;y++){for(let x=X0;x<=X1;x++){
    const n=y*W+x,i=n*4;if(!d[i+3])continue;
    const allowed=area?clamp(Number(area(x,y))||0):1;if(allowed===0&&!maps)continue;
@@ -681,8 +695,13 @@
    if(hairAt&&coverage){
     let hw=0;for(let j=0;j<people.length;j++)if(alpha[j]&&hairAt[j])hw=Math.max(hw,alpha[j]/divisor*clamp(hairAt[j](x,y)*1.4));
     if(hw>.002){
-     const Y=R*.2126+G*.7152+B*.0722,local=clean?clean.base(x,y):-1,strand=local>0?smooth(.85,1.6,Y/(local+1e-5)):smooth(.012,.06,Y);
-     const ev=hairLight*1.8*hw*lamp*(.3+.7*strand)*smooth(.001,.008,Y)*(1-smooth(.25,.6,Y));
+     const Y=R*.2126+G*.7152+B*.0722,local=clean?clean.base(x,y):-1;let share;
+     if(strands){
+      // v176: strands brighter than the clean local mean get the light; a gap darker than it keeps a little only where
+      // the hair has strand texture; flat hair (within a few percent of its mean) is left as it is.
+      const t=local>0?Math.log2((Y+1e-5)/(local+1e-5)):0;share=strands*(smooth(.04,.6,t)+.3*smooth(.12,.35,-t))+(1-strands)*(.3+.7*(local>0?smooth(.85,1.6,Y/(local+1e-5)):smooth(.012,.06,Y)));
+     }else share=.3+.7*(local>0?smooth(.85,1.6,Y/(local+1e-5)):smooth(.012,.06,Y));
+     const ev=hairLight*1.8*hw*lamp*share*smooth(.001,.008,Y)*(1-smooth(.25,.6,Y));
      if(ev>.003){const g=exposureScale(Math.max(rr,gg,bb),ev)-1;rr+=rr*g*1.06;gg+=gg*g;bb+=bb*g*.86;}
     }
    }
@@ -721,18 +740,21 @@
    const x0=Math.max(0,Math.floor(cx-2.3*rx)),x1=Math.min(W,Math.ceil(cx+2.3*rx)),y0=Math.max(0,Math.floor(cy-2.3*ry)),y1=Math.min(H,Math.ceil(cy+2.3*ry)),bw=x1-x0,bh=y1-y0;if(bw<4||bh<4)continue;
    const step=Math.max(1,Math.ceil(Math.sqrt(bw*bh/FLASH_CAP))),w=Math.ceil(bw/step),h=Math.ceil(bh/step),n=w*h;
    const skinAt=p.skinRegion?sampling(p.skinRegion,W,H):null,hairAt=p.hairRegion?sampling(p.hairRegion,W,H):null;
-   const Lg=new Float32Array(n),Ws=new Float32Array(n),We=new Float32Array(n),Sk=new Float32Array(n),A=new Float32Array(n),B=new Float32Array(n),T=new Float32Array(n);
+   const Lg=new Float32Array(n),Ws=new Float32Array(n),We=new Float32Array(n),Sk=new Float32Array(n),A=new Float32Array(n),B=new Float32Array(n),T=new Float32Array(n),Kn=plan.hairTone>0?new Float32Array(n):null;
    let sw=0,sl=0,sa=0,sb=0,sc=0;
    for(let gy=0;gy<h;gy++)for(let gx=0;gx<w;gx++){
     const k=gy*w+gx,xa=x0+gx*step,ya=y0+gy*step;let r=0,g=0,b=0,c=0;
     for(let y=ya;y<Math.min(y1,ya+step);y++)for(let x=xa;x<Math.min(x1,xa+step);x++){const i=(y*W+x)*4;r+=LINEAR[d[i]];g+=LINEAR[d[i+1]];b+=LINEAR[d[i+2]];c++;}
     r/=c;g/=c;b/=c;const Y=.2126*r+.7152*g+.0722*b;Lg[k]=Math.log2(Y+1e-4);
     const x=Math.min(x1-1,xa+(step>>1)),y=Math.min(y1-1,ya+(step>>1)),u=(x+.5-cx)/rx,v=(y+.5-cy)/ry,q=u*u+v*v,own=clamp(p.at(x,y)),hair=hairAt?clamp(hairAt(x,y)*1.4):0,skin=skinAt?clamp(skinAt(x,y)*1.6):(q<.8?1:0);
-    We[k]=Math.exp(-.5*q*q)*own*(1-.35*hair);Sk[k]=skin*own*(1-hair);Ws[k]=Sk[k]*smooth(.0004,.004,Y)*(q<2.2?1:0);
+    We[k]=Math.exp(-.5*q*q)*own*(1-.35*hair);Sk[k]=skin*own*(1-hair);if(Kn)Kn[k]=Math.max(skin*(1-hair),q<.5?1:0);Ws[k]=Sk[k]*smooth(.0004,.004,Y)*(q<2.2?1:0);
     if(q<1&&Ws[k]>.05){toLab(r,g,b,lab);const wgt=Ws[k];sw+=wgt;sl+=wgt*Lg[k];sa+=wgt*lab[1];sb+=wgt*lab[2];sc+=wgt*Math.hypot(lab[1],lab[2])/Math.max(.05,lab[0]);}
    }
    if(sw<4)continue;
    const faceLog=sl/sw,faceHue=Math.atan2(sb,sa),faceCL=sc/sw,need=clamp(target-faceLog,-.35,2);
+   // v176 hairTone: an owned cell that is not skin and sits most of a stop below the face (dark hair, a dark coat beside
+   // the face) gets up to 80 % less of the face's gain; skin and the face's centre keep all of it.
+   if(Kn)for(let k=0;k<n;k++)We[k]*=1-.8*plan.hairTone*(1-Kn[k])*smooth(.3,1.2,faceLog-Lg[k]);
    // Skin-weighted base at a quarter of the face (three box passes ≈ a Gaussian).
    const rb=Math.max(1,Math.round(.25*Math.min(rx,ry)/step)),rs=Math.max(1,Math.round(.04*Math.min(rx,ry)/step));
    for(let k=0;k<n;k++){A[k]=Ws[k]*Lg[k];B[k]=Ws[k];}

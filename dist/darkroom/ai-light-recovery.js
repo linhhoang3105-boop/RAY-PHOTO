@@ -87,7 +87,12 @@
    }
   }
   const faceMean=measurements.length?measurements.reduce((n,m)=>n+m.mean,0)/measurements.length:Number(base.subjectBrightness)||scene.mean,faceSpan=measurements.length?Math.max(...measurements.map(m=>m.p90-m.p10)):scene.p90-scene.p10,background=Number(base.backgroundBrightness)||scene.robustMean,sourceConfidence=measurements.length?measurements.reduce((n,m)=>n+m.confidence,0)/measurements.length:people[0]?.confidence||0;
-  const brightSource=scene.p99>.86&&scene.p95-scene.p50>.12,veil=smooth(.08,.24,scene.blackPoint)*(1-smooth(.10,.25,scene.localContrast))*(brightSource?.8:.25),noise=smooth(.008,.04,scene.lumaNoise+scene.chromaNoise),scores={backlight:smooth(.10,.34,background-faceMean)*sourceConfidence,severeShadow:(1-smooth(.06,.22,measurements.length?Math.min(...measurements.map(m=>m.p50)):scene.p50))*smooth(.3,.7,scene.p90),veil,flareStreak:flareEvidence(data,W,H,scene,fg,measurements),lowLightNoise:(1-smooth(.15,.4,scene.p50))*noise,mixedLight:smooth(.2,.5,faceSpan)*sourceConfidence,trueBlur:(1-scene.sharpness)*(1-noise)*scene.edgeConfidence,clippingRisk:clamp(Math.max(scene.clipR,scene.clipG,scene.clipB)*12),recognitionConfidence:sourceConfidence};
+  // v176: a black point a quarter of the way to white with flat local contrast is a veil (sun flare over the lens, haze)
+  // whether or not the brightest source reaches the frame's top 1 % (a backlit portrait read p99 .859 against .86 and
+  // got no dehaze at all). Below a black point of .2 the bright-source rule is unchanged. The raised floor only counts
+  // when it sits well below the subject (dimmest measured face, else the scene median): a dim faded group whose faces
+  // are hardly brighter than its 5 % shadows is underexposed, and dehaze would only darken those faces.
+  const floorRatio=linear(scene.blackPoint)/Math.max(.0005,measurements.length?Math.min(...measurements.map(m=>linear(m.p50))):linear(scene.p50)),brightSource=scene.p99>.86&&scene.p95-scene.p50>.12,veil=smooth(.08,.24,scene.blackPoint)*(1-smooth(.10,.25,scene.localContrast))*(brightSource?.8:.25+.55*smooth(.2,.3,scene.blackPoint)*(1-smooth(.5,.75,floorRatio))),noise=smooth(.008,.04,scene.lumaNoise+scene.chromaNoise),scores={backlight:smooth(.10,.34,background-faceMean)*sourceConfidence,severeShadow:(1-smooth(.06,.22,measurements.length?Math.min(...measurements.map(m=>m.p50)):scene.p50))*smooth(.3,.7,scene.p90),veil,flareStreak:flareEvidence(data,W,H,scene,fg,measurements),lowLightNoise:(1-smooth(.15,.4,scene.p50))*noise,mixedLight:smooth(.2,.5,faceSpan)*sourceConfidence,trueBlur:(1-scene.sharpness)*(1-noise)*scene.edgeConfidence,clippingRisk:clamp(Math.max(scene.clipR,scene.clipG,scene.clipB)*12),recognitionConfidence:sourceConfidence};
   const focus=measurements.map(m=>m.focus),cx=focus.length?focus.reduce((n,f)=>n+f.cx,0)/focus.length:groupBounds?(groupBounds.x0+groupBounds.x1)/2:.5,cy=focus.length?focus.reduce((n,f)=>n+f.cy+f.ry*.8,0)/focus.length:groupBounds?groupBounds.y0+(groupBounds.y1-groupBounds.y0)*.32:.4,rx=focus.length?clamp(Math.max(...focus.map(f=>Math.abs(f.cx-cx)+f.rx*3)),.28,.95):groupBounds?clamp((groupBounds.x1-groupBounds.x0)*.7,.10,.95):.65,ry=focus.length?clamp(Math.max(...focus.map(f=>Math.abs(f.cy-cy)+f.ry*4.5)),.48,.95):groupBounds?clamp((groupBounds.y1-groupBounds.y0)*.72,.12,.95):.75;
   // Scene recovery is independent of the silhouette. A low-key bright-source scene stays restrained.
   const sceneNeed=clamp(Math.log2(Math.max(.0005,linear(.27)) / Math.max(.0005,linear(scene.p50)))*.24,0,brightSource?.22:.65)*(1-noise*.7);
@@ -152,7 +157,7 @@
     // A face metered deep in shade or against the light has little real data: a full film flash lifts it into a bright,
     // smooth pink mask with the hair round it still dark. The darker the darkest metered face, the gentler the flash.
     const dark=Math.max(...faced.map(p=>{const m=lr.measurements.find(r=>r.id===p.id);return Number.isFinite(m?.p50)?1-smooth(.10,.34,m.p50):0;}));
-    d.faceLight=1;d.restoreFirst=1;d.edge=1;d.halo=1;d.faceKey=1;d.retouch=1;d.hairLight=LOOK.hair;if(LOOK.pop)d.pop=+(LOOK.pop*(1-.35*dark)).toFixed(3);if(LOOK.flash)d.flash=+(LOOK.flash*(1-.6*dark)).toFixed(3);
+    d.faceLight=1;d.restoreFirst=1;d.edge=1;d.halo=1;d.faceKey=1;d.retouch=1;d.hairLight=LOOK.hair;d.hairTone=1;if(LOOK.pop)d.pop=+(LOOK.pop*(1-.35*dark)).toFixed(3);if(LOOK.flash)d.flash=+(LOOK.flash*(1-.6*dark)).toFixed(3);
     // Key colour: the scene's own key, held back so a grey shadowed face turns warm skin, not olive (auto ≤ 0,35; sunset 0,5–0,65).
     const est=clamp(.25+(Number(a.warmCast)||0)*6,-.5,.9),key=LOOK.key==='scene'?clamp(est*.45,-.3,.35):LOOK.key==='sunset'?clamp(est*.8,.5,.65):clamp(est*.4,0,.3);if(Math.abs(key)>.001)d.keyWarmth=+key.toFixed(3);
    }
@@ -184,12 +189,21 @@
    const p={...FILM_TONE},focus={cx:d.field.cx,cy:d.field.cy,rx:d.field.rx,ry:d.field.ry},sun={x:.5,y:.1},leak={x:.08,y:.08};
    return{id:'recovery-film',title:'Tông phim tối ấm',role:'grade',enabled:true,p,focus,sun,leak,reason:'Lớp màu riêng: ấm, tương phản nhẹ như phim máy compact. Tắt lớp này thì ảnh giữ màu gốc.',targetIntent:{role:'grade',adaptive:true,regionSource:'all',baseline:{p:copy(p),focus:copy(focus),sun:copy(sun),leak:copy(leak)}}};
   }
-  function restoration(stage,strength,scope='scene'){
-   const desc={...copy(d),stage,skinTone:undefined,faceLight:undefined,restoreFirst:undefined,hairLight:undefined,pop:undefined,faceKey:undefined,retouch:undefined,keyWarmth:undefined,flash:undefined,edge:undefined,halo:undefined,ambientEV:0,sceneEV:0,flashEV:0,warmth:0,brightnessEV:0,people:scope==='people'?copy(d.people).map(p=>({...p,ev:0})):[],restoration:{version:2,stage,strength:clamp(strength),lumaNoise:m.lumaNoise,chromaNoise:m.chromaNoise,confidence:stage==='noise'?m.noiseConfidence:stage==='veil'?veilEvidence:m.edgeConfidence,preserveGrain:false,blur:s.trueBlur,clippingRisk:s.clippingRisk,scope}};
+  function restoration(stage,strength,scope='scene',extra=null){
+   const desc={...copy(d),stage,skinTone:undefined,faceLight:undefined,restoreFirst:undefined,hairLight:undefined,pop:undefined,faceKey:undefined,retouch:undefined,keyWarmth:undefined,flash:undefined,edge:undefined,halo:undefined,hairTone:undefined,ambientEV:0,sceneEV:0,flashEV:0,warmth:0,brightnessEV:0,people:scope==='people'?copy(d.people).map(p=>({...p,ev:0})):[],restoration:{version:2,stage,strength:clamp(strength),lumaNoise:m.lumaNoise,chromaNoise:m.chromaNoise,confidence:stage==='noise'?m.noiseConfidence:stage==='veil'?veilEvidence:m.edgeConfidence,preserveGrain:false,blur:s.trueBlur,clippingRisk:s.clippingRisk,scope,...(extra||{})}};
    return component('recovery-'+stage,stage==='noise'?'Giảm nhiễu vùng tối':stage==='veil'?'Giảm màn sáng mù':'Chi tiết còn có',stage==='veil'?'light':'texture',desc,stage==='noise'?'Giảm nhiễu màu và nhiễu sáng theo vùng phẳng, giữ biên và màu nguồn.':stage==='veil'?'Ước lượng bằng bộ khử mờ RAY; correction tuyến tính có giới hạn, không cân trắng hoặc tối nền ngoài vùng.':'Dùng Chi tiết RAY ở mức theo tín hiệu, bảo vệ cực trị cục bộ; không dựng lại dữ liệu đã mất.');
   }
   if(!a.empty&&noiseEvidence>.08)components.push(restoration('noise',clamp((.25+noiseEvidence*.65)*(style==='recovery-detail-v2'?1.15:1+.15*detailK),0,.85)));
-  if(!a.empty&&veilEvidence>.28&&s.lowLightNoise<.7)components.push(restoration('veil',clamp(veilEvidence*(style==='recovery-veil-v2'?.8:.55+.25*veilK),0,.65),d.people.length?'people':'field'));
+  // v176 veil floor: when the whole frame sits under a veil (black point above .2: sun flare over the lens, thick haze),
+  // the darkest 1 % of the frame still reads mid-grey and the bounded dehaze above removes only a few levels of it. The
+  // floor stage takes most of that common floor off the whole frame (a soft knee, so nothing is crushed and the order
+  // of tones is kept); the light stage is re-metered after it, so a face keeps its level and gains contrast.
+  // A floor is only a veil when it sits well below the subject (the dimmest measured face, or the scene median when
+  // no face is measured). A dim faded group whose faces are hardly brighter than the 5 % shadows is underexposed, not
+  // veiled: removing that floor would mostly darken the faces, by more than the re-metering can restore.
+  const subjectLevel=lr.measurements.length?Math.min(...lr.measurements.map(r=>linear(r.p50))):linear(m.p50),floorRatio=linear(m.blackPoint)/Math.max(.0005,subjectLevel);
+  const floorK=smooth(.2,.3,m.blackPoint)*(1-smooth(.10,.25,m.localContrast))*(1-s.lowLightNoise)*(1-smooth(.5,.75,floorRatio)),floor=floorK>.05?+(.85*floorK).toFixed(4):0;
+  if(!a.empty&&veilEvidence>.28&&s.lowLightNoise<.7)components.push(restoration('veil',clamp(veilEvidence*(style==='recovery-veil-v2'?.8:.55+.25*veilK),0,.65),floor?'scene':d.people.length?'people':'field',floor?{floor}:null));
   if(!a.empty&&(d.sceneEV>.00001||d.people.some(p=>p.ev>.00001)||d.flashEV>.00001))components.push(component('recovery-light',mode==='natural'?'Ánh sáng tự nhiên':mode==='hard'?'Flash máy ảnh':'Flash mềm','light',d,'Một trường sáng liên tục, quyền tác động từng người và ngân sách EV chung; giữ màu và vùng đen.'));
   const qualityNeed=Math.max(need,d.sceneEV,noiseEvidence,veilEvidence),detailStrength=(style==='recovery-detail-v2'?.72:.38+.34*detailK)*m.edgeConfidence*(1-noiseEvidence*.75)*(1-s.trueBlur*.85)*(1-s.clippingRisk*.5);
   if(!a.empty&&detailWanted&&(qualityNeed>.05||style==='recovery-detail-v2')&&detailStrength>.07&&s.trueBlur<.85)components.push(restoration('detail',detailStrength));

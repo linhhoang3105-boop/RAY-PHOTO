@@ -97,3 +97,13 @@ test('atomic controls validate both axes before one paint and preserve legacy se
 test('temporary native mask parameters cannot release Composer ownership through a rejected slider update',async()=>{
  const f=fixture();await f.controller.compose(ids[0]);const before=f.color,canonical=f.controller.state.variants;let transient=true;f.host.transient=()=>transient;f.mutate(color=>color.p.temporaryMask=true);assert.equal(f.controller.setControls({intensity:45,brightness:20}),false);assert.deepEqual(f.controller.state.variants,canonical);f.mutate(color=>{delete color.p.temporaryMask;});transient=false;assert.equal(f.controller.setBrightness(-20),true);f.controller.setControls({intensity:100,brightness:0});assert.deepEqual(f.color,before);
 });
+
+test('v176: a layer added outside Composer (Nét mặt AI) is released at once with its own note, so the next style tap composes on top of it',async()=>{
+ const face={id:'face-ai',p:{rayFaceAI:{version:2}},enabled:true};
+ // Without the release the first tap after the outside edit is spent on noticing it.
+ const old=fixture();await old.controller.compose(ids[0]);old.mutate(color=>color.layers.push(copy(face)));assert.equal(await old.controller.compose(ids[1]),false);
+ const f=fixture();assert.equal(await f.controller.compose(ids[0]),true);assert.equal(f.controller.sync('ghi chú'),true,'nothing changed yet: still owned');
+ f.mutate(color=>color.layers.push(copy(face)));assert.equal(f.controller.sync('Đã làm nét mặt AI.'),false);assert.equal(f.controller.state.status,'Đã làm nét mặt AI.');assert.equal(f.controller.state.active,false);
+ assert.equal(await f.controller.compose(ids[1]),true,'one tap composes');assert.ok(f.color.layers.some(layer=>layer.id==='face-ai'),'the face layer stays in the new base');
+ assert.equal(f.controller.sync(),true,'plain sync keeps the old ownership check');
+});

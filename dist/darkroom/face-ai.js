@@ -4,6 +4,22 @@
  'use strict';
  const Core=root.RayFaceAICore,Runtime=root.RayFaceAIRuntime;if(!Core||typeof document==='undefined')return;
  const CONSENT='ray-face-ai-consent-v1',TITLE='AI · Nét mặt AI';let busy=false,ui=null;
+ // v176 một chạm: ảnh có mặt mờ thật (bộ cứu sáng đo độ mờ ≥ 0,4 — mờ nét, rung tay, lóa phủ) thì chọn một kiểu Cứu sáng
+ // là tự gọi luôn AI làm nét mặt, như các app "AI enhance" một chạm. Mỗi ảnh một lần; lớp "Nét mặt AI" lấy chi tiết từ
+ // ảnh gốc nên đổi kiểu Cứu sáng sau đó vẫn giữ lớp, không chạy lại. Lần đầu vẫn hỏi trước khi tải mô hình; từ chối thì
+ // phiên này không hỏi lại. Tắt được bằng ô "Tự làm nét mặt mờ" (lưu trên máy).
+ const AUTO='ray-face-ai-auto-v1',SOFT=.4;let autoDone=null,autoDeclined=false;
+ function autoOn(){try{return localStorage.getItem(AUTO)!=='0';}catch{return true;}}
+ function softFace(state){const lr=state?.analysis?.lightRecovery;return !!lr&&Array.isArray(lr.measurements)&&lr.measurements.length>0&&(Number(lr.scores?.trueBlur)||0)>=SOFT;}
+ async function autoSharpen(){
+  const c=root.RayAIComposer?.controller,s=c?.state,image=typeof source!=='undefined'?source:null;
+  if(!autoOn()||autoDeclined||busy||!image||!s?.active||s.busy||!/^recovery-/.test(String(s.style||''))||!softFace(s)||current()||autoDone===image)return;
+  autoDone=image;await run({auto:true});
+ }
+ function hook(){
+  const c=root.RayAIComposer?.controller;if(!c||c.rayFaceAuto)return;const compose=c.compose;if(typeof compose!=='function')return;
+  c.compose=async function(...args){const done=await compose.apply(this,args);if(done)setTimeout(()=>{autoSharpen().catch(()=>{});},0);return done;};c.rayFaceAuto=true;
+ }
  const say=text=>{if(ui){ui.status.textContent=text;ui.status.hidden=!text;}};
  const isFaceLayer=layer=>!!layer?.p?.rayFaceAI;
  // Pixel pass: runs inside every render (preview and full-size export) after the layer's own body warp.
@@ -110,12 +126,15 @@
   if(existing>=0)next=layers.map((l,i)=>i===existing?layer:l);
   else{const grade=layers.findIndex(l=>l.aiComposer?.componentId==='recovery-film'||/-recovery-film$/.test(String(l.id)));next=grade>=0?[...layers.slice(0,grade),layer,...layers.slice(grade)]:[...layers,layer];}
   root.RaySession?.record?.();RayLayers.restore(next);root.RaySession?.showResult?.(false);if(typeof queue==='function')queue();root.RaySession?.record?.('Làm nét mặt AI');
+  // v176: the composer takes this state as its new start, so the next style tap composes at once (the face layer stays).
+  try{root.RayAIComposer?.controller?.sync?.('Đã áp dụng và làm nét mặt AI. Chọn kiểu khác để phối lại, lớp Nét mặt AI vẫn giữ.');}catch{}
  }
- async function run(){
+ async function run({auto=false}={}){
   if(busy)return;const image=typeof source!=='undefined'?source:null;if(!image){say('Mở ảnh trước khi làm nét mặt.');return;}
   const composer=root.RayAIComposer;if(composer?.busy){say('Đợi AI Composer phối xong rồi bấm lại.');return;}
   if(typeof BEAUTY!=='undefined'&&BEAUTY.busy||typeof BODY_AI!=='undefined'&&BODY_AI.busy||root.RayCompose?.busy||root.RayRemove?.busy){say('Đợi công cụ AI khác chạy xong rồi bấm lại.');return;}
-  if(!await consent()){say('');return;}
+  if(!await consent()){if(auto){autoDeclined=true;say('Bỏ qua làm nét mặt AI. Bấm nút bên dưới khi cần.');}else say('');return;}
+  if(auto)say('Mặt trong ảnh đang mờ: AI đang làm nét mặt (10–40 giây)…');
   busy=true;sync();let resume=null;
   try{
    const c=composer?.controller,s=c?.state;if(s?.active&&!s.applied&&s.variants?.length)c.apply();
@@ -147,14 +166,16 @@
   input.oninput=()=>{value.textContent=input.value+'%';};input.onchange=()=>{const layer=current();if(layer)RayLayers.setValues(layer.id,{rayFaceAIAmount:Number(input.value)/100});sync();};
   const status=make('p','','aic-reason');status.id='rayFaceAIStatus';status.setAttribute('role','status');status.setAttribute('aria-live','polite');status.hidden=true;
   const note=make('p','Tải mô hình '+(Runtime?.model?.megabytes||86)+' MB một lần · chạy trên máy, không gửi ảnh · chi tiết do AI đoán.','aic-reason');
-  group.append(label,row,range,status,note);const anchor=panel.querySelector('.aic-recovery-styles');if(anchor)anchor.after(group);else panel.append(group);
+  const autoLabel=make('label',undefined,'aic-check'),autoBox=make('input');autoBox.type='checkbox';autoBox.id='rayFaceAIAuto';autoBox.checked=autoOn();autoBox.onchange=()=>{try{localStorage.setItem(AUTO,autoBox.checked?'1':'0');}catch{}if(autoBox.checked)autoDeclined=false;};
+  autoLabel.append(autoBox,make('span',' Tự làm nét mặt mờ khi chọn kiểu Cứu sáng'));
+  group.append(label,row,autoLabel,range,status,note);const anchor=panel.querySelector('.aic-recovery-styles');if(anchor)anchor.after(group);else panel.append(group);
   ui={button,range,input,value,status};sync();
   const strip=document.querySelector('.effect-layers');if(strip&&typeof MutationObserver!=='undefined')new MutationObserver(sync).observe(strip,{childList:true});
  }
  function init(){
   if(typeof bodyWarp==='function'&&typeof P!=='undefined'){Object.assign(P,Core.defaults);const previous=bodyWarp;bodyWarp=function(ctx,W,H){const result=previous(ctx,W,H);apply(ctx,W,H,P);return result;};}
-  mount();
+  mount();hook();if(typeof document!=='undefined'&&document.readyState==='loading')document.addEventListener('DOMContentLoaded',hook,{once:true});
  }
- root.RayFaceAI={apply,run,findFaces,geometry,get busy(){return busy;}};
+ root.RayFaceAI={apply,run,findFaces,geometry,autoSharpen,get busy(){return busy;}};
  init();
 })(typeof globalThis!=='undefined'?globalThis:this);

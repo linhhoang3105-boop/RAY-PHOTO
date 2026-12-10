@@ -9,13 +9,17 @@
  const fail=()=>{throw new Error('Thông số phục hồi chi tiết v2 không hợp lệ.');};
  const plain=v=>{if(!v||typeof v!=='object'||Array.isArray(v))return false;const p=Object.getPrototypeOf(v);return p===null||Object.getPrototypeOf(p)===null&&typeof p.constructor==='function'&&p.constructor.name==='Object';};
  function validate(value){
-  const allowed=['version','stage','strength','lumaNoise','chromaNoise','confidence','preserveGrain','blur','clippingRisk','scope'];
+  const allowed=['version','stage','strength','lumaNoise','chromaNoise','confidence','preserveGrain','blur','clippingRisk','scope','floor'];
   if(!plain(value))fail();for(const [key,d]of Object.entries(Object.getOwnPropertyDescriptors(value)))if(!allowed.includes(key)||d.get||d.set)fail();
   if(value.version!==2||!['noise','veil','detail'].includes(value.stage))fail();
   const out={version:2,stage:value.stage};
   for(const [key,fallback]of [['strength',0],['lumaNoise',0],['chromaNoise',0],['confidence',0],['blur',0],['clippingRisk',0]]){const n=value[key]??fallback;if(typeof n!=='number'||!Number.isFinite(n)||n<0||n>1)fail();out[key]=n;}
   if(value.preserveGrain!==undefined&&typeof value.preserveGrain!=='boolean')fail();out.preserveGrain=value.preserveGrain??false;
-  out.scope=value.scope??'scene';if(!['scene','people','field'].includes(out.scope))fail();return out;
+  out.scope=value.scope??'scene';if(!['scene','people','field'].includes(out.scope))fail();
+  // v176 veil floor (0…1): how much of a veil laid over the whole frame (sun flare, thick haze) is taken off; its level
+  // is measured from the source pixels. Absent = as before.
+  if(value.floor!==undefined){if(value.stage!=='veil'||typeof value.floor!=='number'||!Number.isFinite(value.floor)||value.floor<0||value.floor>1)fail();out.floor=value.floor;}
+  return out;
  }
  const LIN=new Float64Array(256),SRGB=new Uint8Array(65536);for(let i=0;i<256;i++){const v=i/255;LIN[i]=v<=.04045?v/12.92:((v+.055)/1.055)**2.4;}
  for(let i=0;i<SRGB.length;i++){const v=i/65535;SRGB[i]=Math.round((v<=.0031308?v*12.92:1.055*v**(1/2.4)-.055)*255);}
@@ -92,6 +96,23 @@
    }
   }
  }
+ // v176 veil floor. A veil is light added on top of the scene (L = scene + V), so it is taken off by subtraction in linear
+ // light, then the frame is rescaled so white stays white. A soft knee, out = c − V(1 − e^(−c/V)), keeps every tone in
+ // order and never below zero: tones well above the veil lose V, the darkest keep a little of themselves. Applied per
+ // channel with one V (the floor is measured on the darkest channel), so the veil's milky grey goes and colour returns.
+ // The level: the darkest channel's 1st percentile (linear) over the source, read from the group's frozen guide when there
+ // is one, so the preview and the full-size save take off the same veil.
+ function veilLevel(image,reference){
+  const valid=reference?.data&&Number.isInteger(reference.width)&&Number.isInteger(reference.height)&&reference.data.length===reference.width*reference.height*4,src=valid?reference:image,d=src.data,n=src.width*src.height,step=Math.max(1,Math.floor(n/250000)),bins=new Float64Array(256);let count=0;
+  for(let k=0;k<n;k+=step){const i=k*4;if(d[i+3]<128)continue;bins[Math.min(d[i],d[i+1],d[i+2])]++;count++;}
+  if(count<64)return 0;let seen=0;for(let j=0;j<256;j++){seen+=bins[j];if(seen>=count*.01)return Math.min(.25,LIN[j]);}return 0;
+ }
+ function floor(image,level,amount,area,debug){
+  const V=level*amount;if(!(V>1e-4))return;const {data:d,width:W,height:H}=image,scale=1/(1-V),knee=new Float64Array(256);
+  for(let i=0;i<256;i++){const c=LIN[i];knee[i]=Math.max(0,(c-V*(1-Math.exp(-c/V)))*scale);}
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*4;if(!d[i+3])continue;const allowed=coverage(area,x,y);if(!allowed)continue;
+   putLinear(d,i,d[i],d[i+1],d[i+2],knee[d[i]],knee[d[i+1]],knee[d[i+2]],allowed,debug);}
+ }
  function detail(image,o,amount,area,debug){
   if(!Clarity?.apply)throw new Error('Chưa tải bộ chi tiết RAY.');const noiseScore=smooth(.006,.04,o.lumaNoise+o.chromaNoise);
   if(o.blur>=.85||noiseScore>=.995){if(debug)debug.skippedReason=o.blur>=.85?'blur-data-not-reliable':'noise-data-not-reliable';return;}
@@ -108,7 +129,7 @@
  function apply(image,options,{amount=1,area=null,debug=null,reference=null}={}){
   amount=Number(amount);if(!options||!Number.isFinite(amount)||amount<=0)return image;const o=validate(options),W=image?.width,H=image?.height,d=image?.data;
   if(!Number.isInteger(W)||!Number.isInteger(H)||W<1||H<1||!d||d.length!==W*H*4)fail();if(!(o.strength>0&&o.confidence>0)||W<4||H<4)return image;
-  amount=clamp(amount);const stats=startDebug(debug,W,H,o.stage);if(o.stage==='noise')noise(image,o,amount,area,stats);else if(o.stage==='veil')veil(image,o,amount,area,stats,reference);else detail(image,o,amount,area,stats);return image;
+  amount=clamp(amount);const stats=startDebug(debug,W,H,o.stage);if(o.stage==='noise')noise(image,o,amount,area,stats);else if(o.stage==='veil'){const level=o.floor>0?veilLevel(image,reference):0;veil(image,o,amount,area,stats,reference);if(level>0)floor(image,o.floor*level,amount,area,stats);}else detail(image,o,amount,area,stats);return image;
  }
  return{VERSION:2,validate,apply,clearCache(){veilCache=null;}};
 });

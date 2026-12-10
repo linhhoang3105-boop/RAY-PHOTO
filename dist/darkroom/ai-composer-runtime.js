@@ -41,9 +41,9 @@
    Object.assign(state,{variants:[],selected:0,intensity:100,brightness:0,busy:false,active:false,applied:false,analysis:null,error:null,comparing:false,status:next?'Chọn phong cách để AI phân tích ảnh gốc.':'Mở ảnh rồi chọn phong cách để AI phối.'});
   }
   function observeSource(){const next=host.getSource();if(next!==photo||geometry!==sourceGeometry(next)){resetForPhoto(next);return false;}return true;}
-  function releaseExternal(){
+  function releaseExternal(note){
    ticket++;base=baseKind=lastPaint=checkpoint=checkpointState=null;recoveryPromise=recoveryCache=recoveryKey=null;recorded=false;
-   Object.assign(state,{variants:[],selected:0,busy:false,active:false,applied:false,comparing:false,error:null,status:'Đã giữ chỉnh sửa bên ngoài Composer. Bấm phối lại để bắt đầu từ trạng thái hiện tại.'});emit();
+   Object.assign(state,{variants:[],selected:0,busy:false,active:false,applied:false,comparing:false,error:null,status:typeof note==='string'&&note?note:'Đã giữ chỉnh sửa bên ngoài Composer. Bấm phối lại để bắt đầu từ trạng thái hiện tại.'});emit();
   }
   function ownership(){
    if(writing||!base||lastPaint===null)return true;
@@ -258,7 +258,9 @@
     paint();state.busy=false;state.status=readyStatus(adapt?'Đã thích ứng công thức':'Đã mở công thức');emit();return true;
    }catch(error){if(still(job,image)){Object.assign(state,prior);restoreSession(session);}return fail(error,job,image);}
   }
-  function sync(){const same=observeSource();if(!same){emit();return false;}return ownership();}
+  // v176: a tool that adds its own layer on top (Làm nét mặt AI) calls sync with a note, so the next style tap composes
+  // at once from the new state instead of only releasing the old recipe.
+  function sync(note){const same=observeSource();if(!same){emit();return false;}if(note===undefined)return ownership();if(writing||!base||lastPaint===null||stable(view())===lastPaint)return true;releaseExternal(note);return false;}
   return{get state(){return snapshot();},snapshot,compose,reroll:()=>compose(state.style),select,setIntensity,setBrightness,setControls,setComponent,setMix,toggle,remove,compare,apply,cancel,recipe,loadRecipe,sync};
  }
  return{create};
