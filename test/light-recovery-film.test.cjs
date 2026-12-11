@@ -73,7 +73,10 @@ test('one touch on film flash gives a darker ambient, a lamp on the people and a
  const d=light.p.rayRecovery;assert.equal(d.material,'region');assert.ok(d.ambientEV<-.4,'the bright backlit scene is held down');assert.equal(d.sceneEV,0);
  for(const p of d.people)assert.ok(p.ev<=d.maxEV);assert.ok(d.flashEV<=3);
  const other=Core.generate(a,{style:'recovery-flash-v2',seed:3})[0];assert.equal(other.components.some(c=>c.id==='recovery-film'),false,'the film tone belongs to the film flash choice only');
- assert.equal(other.components.find(c=>c.id==='recovery-light').p.rayRecovery.ambientEV,undefined,'other choices keep the full ambient');
+ // v177: Flash máy ảnh holds a backlit scene down too (a real flash photo), but less than the film flash; the natural
+ // and sunset looks keep the full ambient.
+ const camera=other.components.find(c=>c.id==='recovery-light').p.rayRecovery.ambientEV;assert.ok(camera<0&&camera>d.ambientEV,`camera flash ${camera} vs film ${d.ambientEV}`);
+ for(const style of ['recovery-auto-v2','recovery-sunset-v2'])assert.equal(Core.generate(a,{style,seed:3})[0].components.find(c=>c.id==='recovery-light').p.rayRecovery.ambientEV,undefined,style+' keeps the full ambient');
  // Intensity scales the colour layer with the light; zero turns everything off.
  const half=Core.scale(plan,50),none=Core.scale(plan,0),hf=half.components.at(-1);
  assert.ok(Math.abs(hf.p.temp-film.p.temp/2)<1e-9&&Math.abs(hf.p.lift-film.p.lift/2)<1e-9);assert.equal(none.components.every(c=>c.enabled===false),true);

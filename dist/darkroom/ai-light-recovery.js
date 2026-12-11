@@ -159,7 +159,14 @@
     const dark=Math.max(...faced.map(p=>{const m=lr.measurements.find(r=>r.id===p.id);return Number.isFinite(m?.p50)?1-smooth(.10,.34,m.p50):0;}));
     d.faceLight=1;d.restoreFirst=1;d.edge=1;d.halo=1;d.faceKey=1;d.retouch=1;d.hairLight=LOOK.hair;d.hairTone=1;if(LOOK.pop)d.pop=+(LOOK.pop*(1-.35*dark)).toFixed(3);if(LOOK.flash)d.flash=+(LOOK.flash*(1-.6*dark)).toFixed(3);
     // Key colour: the scene's own key, held back so a grey shadowed face turns warm skin, not olive (auto ≤ 0,35; sunset 0,5–0,65).
-    const est=clamp(.25+(Number(a.warmCast)||0)*6,-.5,.9),key=LOOK.key==='scene'?clamp(est*.45,-.3,.35):LOOK.key==='sunset'?clamp(est*.8,.5,.65):clamp(est*.4,0,.3);if(Math.abs(key)>.001)d.keyWarmth=+key.toFixed(3);
+    // v177 Flash máy ảnh: a camera flash is white whatever the scene. Against the light most of the face's level comes
+    // from the flash, and with the white balance set by the warm backlit scene a white flash reads slightly cool on skin
+    // (the rosy skin of a real flash photo: measured hue 30° against 36° for a warm key). The key cools with the backlight
+    // score, at most to -0.3; a photo that is not backlit keeps its key. A face metered deep in shadow has little real
+    // colour left: turned cool it reads as a pale pink mask on a dark silhouette, so the darker it is the less it cools
+    // (the same 'dark' measure as the flash strength above). Flash phim keeps its warm film look.
+    const est=clamp(.25+(Number(a.warmCast)||0)*6,-.5,.9),bl=clamp(lr.scores.backlight);let key=LOOK.key==='scene'?clamp(est*.45,-.3,.35):LOOK.key==='sunset'?clamp(est*.8,.5,.65):clamp(est*.4,0,.3);
+    if(style==='recovery-flash-v2'){const cool=bl*(1-dark);key=clamp(key*(1-cool)-.7*cool,-.3,.3);}if(Math.abs(key)>.001)d.keyWarmth=+key.toFixed(3);
    }
   }
   const need=Math.max(0,...d.people.map(p=>p.ev)),lampNeeded=need>.00001;d.flashEV=(lampNeeded?(mode==='hard'?.50+.45*clamp(need,0,4):mode==='soft'?.28+.28*clamp(need,0,4):.80*Math.max(0,need-1.2)):0)*(1-lr.scores.lowLightNoise*.55);d.sceneEV=Math.max(0,d.sceneEV);
@@ -174,6 +181,18 @@
    if(ambient<-.01){d.ambientEV=+ambient.toFixed(4);d.sceneEV=0;let overflow=0;
     for(const p of d.people)if(p.ev>.00001){const want=p.ev-ambient;overflow=Math.max(overflow,want-d.maxEV);p.ev=Math.min(d.maxEV,want);}
     d.flashEV=Math.min(3,(faced.length?LOOK.punch:.80*Math.max(0,need-1.2)+.35)*(1-lr.scores.lowLightNoise*.55)+Math.max(0,overflow));}
+  }
+  // v177 Flash máy ảnh against the light: a real flash photo (a Threads before/after pair measured face +1.85 EV, the
+  // backlit background behind −0.8 EV, the sun-rimmed hair down with it) is taken with the ambient exposure held down so
+  // the bright background keeps its colour, and the flash lights the subject. The more the background outshines the face,
+  // the more the scene is held down (at most 0.9 EV, less than Flash phim); the lamp gives the person the same amount
+  // back, so every metered face keeps its level. A photo that is not backlit (backlight score 0) is unchanged.
+  if(style==='recovery-flash-v2'&&faced.length){
+   // A scene that itself needs a lift (sceneEV) cannot also be held down: its need is taken off the hold-down first,
+   // and a lit face keeps that lift too (its level is sceneEV + its own EV). The hold-down never takes from a face more
+   // than its lamp can give back (person EV at most maxEV).
+   const lift=Math.max(0,d.sceneEV),giveBack=Math.max(0,...d.people.map(p=>p.ev))+lift-d.maxEV,ambient=Math.max(Math.min(0,giveBack),Math.min(0,lift-clamp(1.6*clamp(lr.scores.backlight)*smooth(.14,.34,lr.metrics.robustMean),0,.9)));
+   if(ambient<-.1){d.ambientEV=+ambient.toFixed(4);d.sceneEV=0;for(const p of d.people)if(p.ev>.00001)p.ev=+Math.min(d.maxEV,p.ev+lift-ambient).toFixed(4);}
   }
   // Each metered face already carries its own need: the flash adds only its punch (the face pass sets the face's level).
   if(faced.length&&!(film&&d.ambientEV))d.flashEV=+(LOOK.punch*(1-lr.scores.lowLightNoise*.55)).toFixed(4);
