@@ -34,7 +34,7 @@
   return out;
  }
  function validate(value){
-  keys(value,['version','stage','field','people','sceneEV','flashEV','maxEV','mode','warmth','brightnessEV','restoration','guidanceKey','material','ambientEV','skinTone','faceLight','restoreFirst','hairLight','pop','faceKey','retouch','keyWarmth','flash','edge','halo','hairTone']);
+  keys(value,['version','stage','field','people','sceneEV','flashEV','maxEV','mode','warmth','brightnessEV','restoration','guidanceKey','material','ambientEV','skinTone','faceLight','restoreFirst','hairLight','pop','faceKey','retouch','keyWarmth','flash','edge','halo','hairTone','fill']);
   if(value.version!==2||!['light','noise','veil','detail','focus'].includes(value.stage)||!Array.isArray(value.people)||value.people.length>10)fail();
   keys(value.field,['cx','cy','rx','ry','angle','softness']);
   const f=value.field,field={cx:number(f.cx,0,1),cy:number(f.cy,0,1),rx:number(f.rx,.01,2),ry:number(f.ry,.01,2),angle:number(f.angle??0,-180,180),softness:number(f.softness??.75,0,1)},ids=new Set(),budget={points:0};
@@ -81,6 +81,10 @@
   // evenly from the lens (its shadows filled, features kept), skin is smoothed and turns a clear peach-pink, a bright
   // forehead rolls off like film instead of clipping, and the surroundings fall away darker. Absent = v172 pixel for pixel.
   if(value.flash!==undefined){out.flash=number(value.flash,0,1);if(value.stage!=='light')fail();}
+  // v180 fill: a reflector on a face lit by hard sun (one side lit, the other in deep shade). The face's shading is taken
+  // part of the way toward its mean from below only: shade gains, the sunlit side is never darkened, colour and skin
+  // texture are kept (no film-flash pink, smoothing or surround burn).
+  if(value.fill!==undefined){out.fill=number(value.fill,0,1);if(value.stage!=='light')fail();}
   // v174 subject edge (0…1): the clean pass's bright gate reads the brightest clean value close by, so the soft edge
   // between a white shirt and a dark arm is lit like the shirt (no X-ray rim). Against a bright background (a sea or sky
   // behind a backlit person) that same reach read the background, so the dark rim of a cap or sleeve was gated off and
@@ -712,6 +716,7 @@
    if(Math.abs(rr-R0)>1e-12)d[i]=Math.round(clamp(gamma(clamp(rr)))*255);if(Math.abs(gg-G0)>1e-12)d[i+1]=Math.round(clamp(gamma(clamp(gg)))*255);if(Math.abs(bb-B0)>1e-12)d[i+2]=Math.round(clamp(gamma(clamp(bb)))*255);
   }}
   if(plan.flash)filmFlash(d,W,H,plan,people,{amount,shift:brightnessShift,area});
+  else if(plan.fill)filmFlash(d,W,H,{...plan,flash:plan.fill},people,{amount,shift:brightnessShift,area,fill:true});
   if(plan.pop||plan.flash||plan.halo)surround(d,W,H,plan,people,amount*((plan.pop||0)+.35*(plan.flash||0)),area,amount*(plan.halo||0));
   return image;
  }
@@ -731,7 +736,7 @@
  function toLab(r,g,b,o){const l=Math.cbrt(.4122214708*r+.5363325363*g+.0514459929*b),m=Math.cbrt(.2119034982*r+.6806995451*g+.1073969566*b),s=Math.cbrt(.0883024619*r+.2817188376*g+.6299787005*b);o[0]=.2104542553*l+.793617785*m-.0040720468*s;o[1]=1.9779984951*l-2.428592205*m+.4505937099*s;o[2]=.0259040371*l+.7827717662*m-.808675766*s;return o;}
  function fromLab(L,a,b,o){const l=(L+.3963377774*a+.2158037573*b)**3,m=(L-.1055613458*a-.0638541728*b)**3,s=(L-.0894841775*a-1.291485548*b)**3;o[0]=4.0767416621*l-3.3077115913*m+.2309699292*s;o[1]=-1.2684380046*l+2.6097574011*m-.3413193965*s;o[2]=-.0041960863*l-.7034186147*m+1.707614701*s;return o;}
  const FLASH_CAP=160000,FLASH_TARGET=.42;
- function filmFlash(d,W,H,plan,people,{amount,shift,area}){
+ function filmFlash(d,W,H,plan,people,{amount,shift,area,fill=false}){
   const strength=plan.flash*clamp(amount*1.25);if(!(strength>.001))return;
   const warm=clamp(plan.keyWarmth||0),hueT=(28+22*warm)*Math.PI/180,clT=.07+.035*warm,lab=new Float64Array(3),rgb=new Float64Array(3);
   const target=Math.log2(FLASH_TARGET)+shift+1.2*Math.max(0,amount-.8);
@@ -752,7 +757,7 @@
     if(q<1&&Ws[k]>.05){toLab(r,g,b,lab);const wgt=Ws[k];sw+=wgt;sl+=wgt*Lg[k];sa+=wgt*lab[1];sb+=wgt*lab[2];sc+=wgt*Math.hypot(lab[1],lab[2])/Math.max(.05,lab[0]);}
    }
    if(sw<4)continue;
-   const faceLog=sl/sw,faceHue=Math.atan2(sb,sa),faceCL=sc/sw,need=clamp(target-faceLog,-.35,2);
+   const faceLog=sl/sw,faceHue=Math.atan2(sb,sa),faceCL=sc/sw,need=fill?clamp(target-faceLog,0,.5):clamp(target-faceLog,-.35,2);
    // v176 hairTone: an owned cell that is not skin and sits most of a stop below the face (dark hair, a dark coat beside
    // the face) gets up to 80 % less of the face's gain; skin and the face's centre keep all of it.
    if(Kn)for(let k=0;k<n;k++)We[k]*=1-.8*plan.hairTone*(1-Kn[k])*smooth(.3,1.2,faceLog-Lg[k]);
@@ -762,7 +767,7 @@
    for(let pass=0;pass<3;pass++){boxMean(A,w,h,rb,A,T);boxMean(B,w,h,rb,B,T);}
    // Gain (log2) per cell: the face to the target, its shading 70 % of the way to the face mean; never past maxEV.
    const flat=.7,G=A;
-   for(let k=0;k<n;k++){const base=B[k]>1e-3?A[k]/B[k]:faceLog,mix=smooth(1e-3,.05,B[k]),gain=need-flat*mix*(base-faceLog);G[k]=We[k]*strength*clamp(gain,-.6,plan.maxEV);}
+   for(let k=0;k<n;k++){const base=B[k]>1e-3?A[k]/B[k]:faceLog,mix=smooth(1e-3,.05,B[k]),gain=fill?need+flat*mix*Math.max(0,faceLog-base):need-flat*mix*(base-faceLog);G[k]=We[k]*strength*clamp(gain,-.6,plan.maxEV);}
    for(let pass=0;pass<2;pass++)boxMean(G,w,h,Math.max(1,rb>>1),G,T);
    // Fine base for the skin ripples (log luminance at pore scale).
    const S=B;S.set(Lg);for(let pass=0;pass<2;pass++)boxMean(S,w,h,rs,S,T);
@@ -778,11 +783,11 @@
     const i=(y*W+x)*4;if(!d[i+3])continue;const allowed=area?clamp(Number(area(x,y))||0):1;if(!allowed)continue;
     const R0=LINEAR[d[i]],G0=LINEAR[d[i+1]],B0=LINEAR[d[i+2]],Y0=.2126*R0+.7152*G0+.0722*B0,l0=Math.log2(Y0+1e-4);
     // Skin ripples: small departures from the pore-scale base are flattened; edges (> ~.3 stop) are kept.
-    const detail=l0-sample(S,x,y),soften=.65*strength*skin*sample(We,x,y)*(1-smooth(.08,.32,Math.abs(detail)));
+    const detail=l0-sample(S,x,y),soften=fill?0:.65*strength*skin*sample(We,x,y)*(1-smooth(.08,.32,Math.abs(detail)));
     // Film shoulder: bright skin rolls toward a soft ceiling (L ≈ .92) instead of clipping; never darker than the source.
     const delta=g-soften*detail,raw=Y0*2**delta;let Y1=raw>knee?knee+room*(-Math.expm1(-(raw-knee)/room)):raw;Y1=Math.max(Y1,Math.min(Y0,raw));
     const scale=Y0>1e-6?Y1/Y0:1;let r=R0*scale,gg=G0*scale,b=B0*scale;
-    const wc=strength*skin*clamp(sample(We,x,y)*1.4),top=Math.max(r,gg,b);
+    const wc=fill?0:strength*skin*clamp(sample(We,x,y)*1.4),top=Math.max(r,gg,b);
     // Lips, blush and make-up (far more colourful than the face's skin) keep their colour.
     const vivid=wc>.002||top>cap?smooth(1.5,2.3,(toLab(R0,G0,B0,lab),Math.hypot(lab[1],lab[2])/Math.max(.05,lab[0])/Math.max(.02,faceCL))):0;
     // A channel past white: skin turns toward warm white (less colour), a colourful pixel is dimmed instead.

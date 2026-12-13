@@ -117,6 +117,18 @@
   if(motion>.5){out.motion=+clamp(motion/L,0,.06).toFixed(6);out.angle=+(m.angle%180).toFixed(2);}
   return out;
  }
+ // v180: how hard the light on a face is — the median skin level of its two halves (left/right and top/bottom), the
+ // larger gap in stops. Hair, eyes and brows are left to the skin map, so an evenly lit face reads a fraction of a stop
+ // and a face cut in two by hard sun one stop and more. null when a half holds too little skin to tell.
+ function faceShade(data,W,H,f,fg,skin){
+  const R=(u,v)=>[(u-f.cx)/Math.max(.004,f.rx*.78),(v-f.cy)/Math.max(.004,f.ry*.78)],halves=[0,1,2,3].map(()=>({h:new Float64Array(64),n:0}));
+  const x0=Math.max(0,Math.floor((f.cx-f.rx*.78)*W)),x1=Math.min(W-1,Math.ceil((f.cx+f.rx*.78)*W)),y0=Math.max(0,Math.floor((f.cy-f.ry*.78)*H)),y1=Math.min(H-1,Math.ceil((f.cy+f.ry*.78)*H));
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const u=(x+.5)/W,v=(y+.5)/H,[du,dv]=R(u,v);if(du*du+dv*dv>=1)continue;const w=(fg?fg.at(u,v):1)*(skin?skin.at(u,v):1);if(w<.3)continue;
+   const i=(y*W+x)*4,b=Math.min(63,Math.floor(lum(data[i],data[i+1],data[i+2])*64));if(du<-.15){halves[0].h[b]+=w;halves[0].n+=w;}if(du>.15){halves[1].h[b]+=w;halves[1].n+=w;}if(dv<-.15){halves[2].h[b]+=w;halves[2].n+=w;}if(dv>.15){halves[3].h[b]+=w;halves[3].n+=w;}}
+  if(halves.some(q=>q.n<12))return null;
+  const med=q=>{let t=0;for(let b=0;b<64;b++){t+=q.h[b];if(t>=q.n/2)return(b+.5)/64;}return 1;},gap=(a,b)=>Math.abs(Math.log2((linear(med(a))+.002)/(linear(med(b))+.002)));
+  return+Math.min(8,Math.max(gap(halves[0],halves[1]),gap(halves[2],halves[3]))).toFixed(3);
+ }
  function analyze(data,W,H,{maps=null,faces=[],base={},probe=null}={}){
   const scene=metrics(data,W,H),fg=plane(maps,'foreground'),skin=plane(maps,'skin'),hair=plane(maps,'hair'),boxes=faceBoxes(faces),scale=Math.min(1,384/Math.max(W,H)),w=Math.max(2,Math.round(W*scale)),h=Math.max(2,Math.round(H*scale)),people=[],measurements=[];
   let foregroundCount=0,semanticSupport=0;for(let y=0;y<h;y++)for(let x=0;x<w;x++){const u=(x+.5)/w,v=(y+.5)/h,p=fg?.at(u,v)||0;foregroundCount+=p;semanticSupport+=p*Math.max(skin?.at(u,v)||0,hair?.at(u,v)||0);}
@@ -128,7 +140,8 @@
    const region=vector(permission,w,h);if(!region)continue;const m=metrics(data,W,H,(u,v)=>{const radius=((u-f.cx)/Math.max(.004,f.rx*.78))**2+((v-f.cy)/Math.max(.004,f.ry*.78))**2;return radius<1?fg.at(u,v)*Math.max(.7,skin?.at(u,v)||0):0;});
    const confidence=clamp(.78+.17*fg.at(f.cx,f.cy)),signal=smooth(.008,.055,m.p10),noiseScore=smooth(.008,.045,m.lumaNoise+m.chromaNoise),target=clamp(m.p90*.72+scene.robustMean*.15,.26,scene.robustMean<.14?.32:.43),maxEV=(.35+2.05*confidence)*signal*(1-.65*noiseScore),ev=clamp(Math.log2(Math.max(.0005,linear(target))/Math.max(.0005,linear(m.p50))),0,maxEV),id='person-'+index;
    const record={id,permission:region,ev,confidence,noise:clamp(m.lumaNoise+m.chromaNoise)},skinRegion=vector(skinValues,w,h,.32),hairRegion=vector(hairValues,w,h,.25);if(skinRegion)record.skinRegion=skinRegion;if(hairRegion)record.hairRegion=hairRegion;people.push(record);
-   measurements.push({id,focus:copy(f),mean:m.mean,p10:m.p10,p50:m.p50,p90:m.p90,p95:m.p95,channelP95:m.channelP95,noise:m.lumaNoise,chromaNoise:m.chromaNoise,confidence,warmCast:m.warmCast,tintCast:m.tintCast});
+   const shade=faceShade(data,W,H,f,fg,skin);
+   measurements.push({id,focus:copy(f),mean:m.mean,p10:m.p10,p50:m.p50,p90:m.p90,p95:m.p95,channelP95:m.channelP95,noise:m.lumaNoise,chromaNoise:m.chromaNoise,confidence,warmCast:m.warmCast,tintCast:m.tintCast,...(shade!==null?{shade}:{})});
   }
   let groupBounds=null;
   if(!people.length&&hasPerson&&foregroundCount>w*h*.04&&semanticSupport>w*h*.001){
@@ -181,7 +194,8 @@
  // v179 Lấy nét: the focus pass. It runs after noise (deconvolution would sharpen the noise too) and before every light
  // and colour pass, only when the photo needs it (need) and the measure is sure of it (confidence). Strength follows
  // the need; only the people when the focus landed behind them.
- const LIGHT_ONLY=['skinTone','faceLight','restoreFirst','hairLight','pop','faceKey','retouch','keyWarmth','flash','edge','halo','hairTone','guidanceKey'];
+ const FILL_SHADE=[.8,1.6],FILL_MAX=.6,FILL_EV=.45;
+ const LIGHT_ONLY=['skinTone','faceLight','restoreFirst','hairLight','pop','faceKey','retouch','keyWarmth','flash','edge','halo','hairTone','fill','guidanceKey'];
  function focusComponent(lr,people=[]){
   const f=lr?.focus;if(!f||!(f.need>.05)||!(f.confidence>.2)||!(f.radius>0||f.motion>0)||!lr.descriptor)return null;
   const m=lr.metrics||{},s=lr.scores||{},scope=f.scope==='people'&&people.length?'people':'scene',d=copy(lr.descriptor);for(const key of LIGHT_ONLY)delete d[key];
@@ -240,7 +254,22 @@
     if(style==='recovery-flash-v2'){const cool=bl*(1-dark);key=clamp(key*(1-cool)-.7*cool,-.3,.3);}if(Math.abs(key)>.001)d.keyWarmth=+key.toFixed(3);
    }
   }
-  const need=Math.max(0,...d.people.map(p=>p.ev)),lampNeeded=need>.00001;d.flashEV=(lampNeeded?(mode==='hard'?.50+.45*clamp(need,0,4):mode==='soft'?.28+.28*clamp(need,0,4):.80*Math.max(0,need-1.2)):0)*(1-lr.scores.lowLightNoise*.55);d.sceneEV=Math.max(0,d.sceneEV);
+  // v180 đèn bù nắng gắt (AI tự cứu sáng): a face in hard sun meters bright on average (no lamp needed) while one side
+  // sits in deep shade, and the old auto plan left such a photo unchanged ("Tác động hiện rất nhẹ"). The gap between the
+  // skin of the face's two halves (faceShade, in stops) measures it. A reflector's fill takes the shade part of the way
+  // to the face's mean; the lit side, the colour and the skin texture stay (core 'fill'). Faces dark enough for the lamp
+  // get their lamp as before, and the fill only adds to the shade.
+  let fillOnly=false;if(adaptive&&faced.length){let fill=0;
+   for(const p of faced){const r=lr.measurements.find(q=>q.id===p.id);if(!r||!(r.confidence>.6)||!Number.isFinite(r.shade)||!Number.isFinite(r.p50))continue;
+    fill=Math.max(fill,smooth(FILL_SHADE[0],FILL_SHADE[1],r.shade)*smooth(.18,.32,r.p50));}
+   if(fill>.05){const quiet=1-.5*lr.scores.lowLightNoise;fillOnly=!d.people.some(p=>p.ev>.00001)&&!(d.sceneEV>.00001);d.fill=+(FILL_MAX*fill*quiet).toFixed(3);
+    // The reflector also reaches the rest of the figure in shade (hair, clothes): a small lamp, which the core's bright
+    // gate keeps off what the sun already lights.
+    for(const p of d.people)p.ev=+Math.max(p.ev,FILL_EV*fill*quiet).toFixed(4);}
+  }
+  const need=Math.max(0,...d.people.map(p=>p.ev)),lampNeeded=need>.00001;
+  // A fill alone is a reflector, not a lamp: no light ring burnt into the background round the subject.
+  if(fillOnly)delete d.halo;d.flashEV=(lampNeeded?(mode==='hard'?.50+.45*clamp(need,0,4):mode==='soft'?.28+.28*clamp(need,0,4):.80*Math.max(0,need-1.2)):0)*(1-lr.scores.lowLightNoise*.55);d.sceneEV=Math.max(0,d.sceneEV);
   if(film&&(lampNeeded||faced.length)){
    // Flash exposure compensation: the brighter the ambient scene, the more it is
    // held down. The lit subject receives the same amount back from the lamp.
@@ -280,7 +309,7 @@
    return{id:'recovery-film',title:'Tông phim tối ấm',role:'grade',enabled:true,p,focus,sun,leak,reason:'Lớp màu riêng: ấm, tương phản nhẹ như phim máy compact. Tắt lớp này thì ảnh giữ màu gốc.',targetIntent:{role:'grade',adaptive:true,regionSource:'all',baseline:{p:copy(p),focus:copy(focus),sun:copy(sun),leak:copy(leak)}}};
   }
   function restoration(stage,strength,scope='scene',extra=null){
-   const desc={...copy(d),stage,skinTone:undefined,faceLight:undefined,restoreFirst:undefined,hairLight:undefined,pop:undefined,faceKey:undefined,retouch:undefined,keyWarmth:undefined,flash:undefined,edge:undefined,halo:undefined,hairTone:undefined,ambientEV:0,sceneEV:0,flashEV:0,warmth:0,brightnessEV:0,people:scope==='people'?copy(d.people).map(p=>({...p,ev:0})):[],restoration:{version:2,stage,strength:clamp(strength),lumaNoise:m.lumaNoise,chromaNoise:m.chromaNoise,confidence:stage==='noise'?m.noiseConfidence:stage==='veil'?veilEvidence:m.edgeConfidence,preserveGrain:false,blur:s.trueBlur,clippingRisk:s.clippingRisk,scope,...(extra||{})}};
+   const desc={...copy(d),stage,skinTone:undefined,faceLight:undefined,restoreFirst:undefined,hairLight:undefined,pop:undefined,faceKey:undefined,retouch:undefined,keyWarmth:undefined,flash:undefined,edge:undefined,halo:undefined,hairTone:undefined,fill:undefined,ambientEV:0,sceneEV:0,flashEV:0,warmth:0,brightnessEV:0,people:scope==='people'?copy(d.people).map(p=>({...p,ev:0})):[],restoration:{version:2,stage,strength:clamp(strength),lumaNoise:m.lumaNoise,chromaNoise:m.chromaNoise,confidence:stage==='noise'?m.noiseConfidence:stage==='veil'?veilEvidence:m.edgeConfidence,preserveGrain:false,blur:s.trueBlur,clippingRisk:s.clippingRisk,scope,...(extra||{})}};
    return component('recovery-'+stage,stage==='noise'?'Giảm nhiễu vùng tối':stage==='veil'?'Giảm màn sáng mù':'Chi tiết còn có',stage==='veil'?'light':'texture',desc,stage==='noise'?'Giảm nhiễu màu và nhiễu sáng theo vùng phẳng, giữ biên và màu nguồn.':stage==='veil'?'Ước lượng bằng bộ khử mờ RAY; correction tuyến tính có giới hạn, không cân trắng hoặc tối nền ngoài vùng.':'Dùng Chi tiết RAY ở mức theo tín hiệu, bảo vệ cực trị cục bộ; không dựng lại dữ liệu đã mất.');
   }
   if(!a.empty&&noiseEvidence>.08)components.push(restoration('noise',clamp((.25+noiseEvidence*.65)*(style==='recovery-detail-v2'?1.15:1+.15*detailK),0,.85)));
@@ -295,7 +324,7 @@
   const subjectLevel=lr.measurements.length?Math.min(...lr.measurements.map(r=>linear(r.p50))):linear(m.p50),floorRatio=linear(m.blackPoint)/Math.max(.0005,subjectLevel);
   const floorK=smooth(.2,.3,m.blackPoint)*(1-smooth(.10,.25,m.localContrast))*(1-s.lowLightNoise)*(1-smooth(.5,.75,floorRatio)),floor=floorK>.05?+(.85*floorK).toFixed(4):0;
   if(!a.empty&&veilEvidence>.28&&s.lowLightNoise<.7)components.push(restoration('veil',clamp(veilEvidence*(style==='recovery-veil-v2'?.8:.55+.25*veilK),0,.65),floor?'scene':d.people.length?'people':'field',floor?{floor}:null));
-  if(!a.empty&&(d.sceneEV>.00001||d.people.some(p=>p.ev>.00001)||d.flashEV>.00001))components.push(component('recovery-light',mode==='natural'?'Ánh sáng tự nhiên':mode==='hard'?'Flash máy ảnh':'Flash mềm','light',d,'Một trường sáng liên tục, quyền tác động từng người và ngân sách EV chung; giữ màu và vùng đen.'));
+  if(!a.empty&&(d.sceneEV>.00001||d.people.some(p=>p.ev>.00001)||d.flashEV>.00001||d.fill>0))components.push(component('recovery-light',mode==='natural'?(fillOnly?'Đèn bù nắng gắt':'Ánh sáng tự nhiên'):mode==='hard'?'Flash máy ảnh':'Flash mềm','light',d,'Một trường sáng liên tục, quyền tác động từng người và ngân sách EV chung; giữ màu và vùng đen.'));
   const qualityNeed=Math.max(need,d.sceneEV,noiseEvidence,veilEvidence),detailStrength=(style==='recovery-detail-v2'?.72:.38+.34*detailK)*m.edgeConfidence*(1-noiseEvidence*.75)*(1-s.trueBlur*.85)*(1-s.clippingRisk*.5)*(1-.5*focusPower);
   if(!a.empty&&detailWanted&&(qualityNeed>.05||style==='recovery-detail-v2')&&detailStrength>.07&&s.trueBlur<.85)components.push(restoration('detail',detailStrength));
   if(film&&!a.empty)components.push(filmTone());
