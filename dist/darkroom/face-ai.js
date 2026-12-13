@@ -10,10 +10,13 @@
  // phiên này không hỏi lại. Tắt được bằng ô "Tự làm nét mặt mờ" (lưu trên máy).
  const AUTO='ray-face-ai-auto-v1',SOFT=.4;let autoDone=null,autoDeclined=false;
  function autoOn(){try{return localStorage.getItem(AUTO)!=='0';}catch{return true;}}
- function softFace(state){const lr=state?.analysis?.lightRecovery;return !!lr&&Array.isArray(lr.measurements)&&lr.measurements.length>0&&(Number(lr.scores?.trueBlur)||0)>=SOFT;}
+ // v179: also a face the focus measure reads out of focus (need × confidence ≥ 0,4), and then with every Composer style
+ // (the style's own "Lấy nét" layer sharpens the frame; the face AI rebuilds the face detail the blur took).
+ function focusSoft(lr){const f=lr?.focus;return !!f&&(Number(f.need)||0)*(Number(f.confidence)||0)>=SOFT;}
+ function softFace(state){const lr=state?.analysis?.lightRecovery;return !!lr&&Array.isArray(lr.measurements)&&lr.measurements.length>0&&((Number(lr.scores?.trueBlur)||0)>=SOFT||focusSoft(lr));}
  async function autoSharpen(){
   const c=root.RayAIComposer?.controller,s=c?.state,image=typeof source!=='undefined'?source:null;
-  if(!autoOn()||autoDeclined||busy||!image||!s?.active||s.busy||!/^recovery-/.test(String(s.style||''))||!softFace(s)||current()||autoDone===image)return;
+  if(!autoOn()||autoDeclined||busy||!image||!s?.active||s.busy||!(/^recovery-/.test(String(s.style||''))||focusSoft(s.analysis?.lightRecovery))||!softFace(s)||current()||autoDone===image)return;
   autoDone=image;await run({auto:true});
  }
  function hook(){

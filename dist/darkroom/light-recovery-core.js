@@ -35,7 +35,7 @@
  }
  function validate(value){
   keys(value,['version','stage','field','people','sceneEV','flashEV','maxEV','mode','warmth','brightnessEV','restoration','guidanceKey','material','ambientEV','skinTone','faceLight','restoreFirst','hairLight','pop','faceKey','retouch','keyWarmth','flash','edge','halo','hairTone']);
-  if(value.version!==2||!['light','noise','veil','detail'].includes(value.stage)||!Array.isArray(value.people)||value.people.length>10)fail();
+  if(value.version!==2||!['light','noise','veil','detail','focus'].includes(value.stage)||!Array.isArray(value.people)||value.people.length>10)fail();
   keys(value.field,['cx','cy','rx','ry','angle','softness']);
   const f=value.field,field={cx:number(f.cx,0,1),cy:number(f.cy,0,1),rx:number(f.rx,.01,2),ry:number(f.ry,.01,2),angle:number(f.angle??0,-180,180),softness:number(f.softness??.75,0,1)},ids=new Set(),budget={points:0};
   const people=Array.from(value.people,p=>{
@@ -609,7 +609,8 @@
   const reference=referenceFor(plan,image)||(regional(plan.material)&&plan.stage==='light'?buildReference(plan,image,null):null);
   // Interactive previews omit expensive residual work; the retained guide is still
   // captured before any later pass. Release/export render the complete recipe.
-  if(draft===true&&(plan.stage==='noise'||plan.stage==='detail'))return image;
+  // A drag preview skips the slow texture passes (v179 Lấy nét too); the settled frame and the export run them.
+  if(draft===true&&(plan.stage==='noise'||plan.stage==='detail'||plan.stage==='focus'))return image;
   if(plan.stage!=='light')return restore(image,plan,{amount,area,debug,reference});
   const smoothMaterial=regional(plan.material)&&!!reference?.material;
   const maps=debugMaps(debug,W,H),people=prepare(plan,d,W,H,reference),readReference=reference?referenceSampler(reference.material?{width:reference.width,height:reference.height,data:reference.material}:reference,W,H):null,referenceRGB=new Float64Array(3);

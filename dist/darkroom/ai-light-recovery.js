@@ -62,7 +62,62 @@
   }
   return eligible>12?smooth(.008,.08,hits/eligible)*clamp(energy/Math.max(1,hits)):0;
  }
- function analyze(data,W,H,{maps=null,faces=[],base={}}={}){
+ // ---- v179 Lấy nét: how far the focus missed ----------------------------------------------------------------------
+ // Measured on a probe of the photo (about 1280 px on the long side): the strongest edges are found (non-maximum
+ // suppression on the luma gradient) and each one's profile across the edge (33 samples) is fitted with a blurred step
+ // a + b·erf(t/(σ√2)); clean fits (R² ≥ 0,985) give that edge's blur σ. A lens defocus disc of radius r reads
+ // σ ≈ 0,63 r over the probe's own softness (≈ 0,5 px). A shaken camera blurs the edges across its motion and leaves
+ // those along it sharp, so σ² over the edge's direction φ is fitted as a + b·cos 2φ + c·sin 2φ: the swing gives the
+ // motion's length and direction, the low side the defocus. On the subject when one is found (a sharp subject over a
+ // soft background is a portrait with bokeh, not a missed focus); otherwise on the sharper part of the frame.
+ const FOCUS_SIGMAS=Array.from({length:40},(_,i)=>Math.exp(Math.log(.4)+Math.log(25)*i/39)),FOCUS_HALF=16,FOCUS_BASE=.5,FOCUS_DISC=.63,FOCUS_MOTION=.33;
+ const erf=x=>{const t=1/(1+.3275911*Math.abs(x)),y=1-((((1.061405429*t-1.453152027)*t+1.421413741)*t-.284496736)*t+.254829592)*t*Math.exp(-x*x);return x<0?-y:y;};
+ let focusBases=null;
+ function erfBases(){if(!focusBases)focusBases=FOCUS_SIGMAS.map(s=>{const e=new Float64Array(2*FOCUS_HALF+1);let ee=0;for(let j=0;j<e.length;j++){e[j]=erf((j-FOCUS_HALF)/(s*Math.SQRT2));ee+=e[j]*e[j];}return{s,e,ee};});return focusBases;}
+ function focusMeasure(img,weight=null){
+  const W=img?.width,H=img?.height,d=img?.data;if(!d||!Number.isInteger(W)||!Number.isInteger(H)||Math.min(W,H)<64||d.length!==W*H*4)return null;
+  const N=W*H,Y=new Float32Array(N),gx=new Float32Array(N),gy=new Float32Array(N),g=new Float32Array(N),b=FOCUS_HALF+2;
+  for(let n=0,i=0;n<N;n++,i+=4)Y[n]=lum(d[i],d[i+1],d[i+2]);
+  for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x,u=(Y[i+1]-Y[i-1])/2,v=(Y[i+W]-Y[i-W])/2;gx[i]=u;gy[i]=v;g[i]=Math.hypot(u,v);}
+  // Edge pixels (local maxima across the edge), then the strongest 12 000 by a histogram cut.
+  const steps=[1,W+1,W,W-1],hist=new Uint32Array(1024),cand=[];
+  for(let y=b;y<H-b;y++)for(let x=b;x<W-b;x++){const i=y*W+x,m=g[i];if(m<.003)continue;const a=((Math.round(Math.atan2(gy[i],gx[i])/(Math.PI/4))%4)+4)%4,o=steps[a];if(m>=g[i-o]&&m>=g[i+o]){cand.push(i);hist[Math.min(1023,Math.floor(m*2048))]++;}}
+  let cut=0;for(let k=1023,acc=0;k>=0;k--){acc+=hist[k];if(acc>=12000){cut=k/2048;break;}}
+  const top=cand.filter(i=>g[i]>=cut).sort((p,q)=>g[q]-g[p]).slice(0,12000),B=erfBases(),prof=new Float64Array(2*FOCUS_HALF+1),sig=[],phi=[],wt=[];
+  const at=(x,y)=>{const x0=Math.floor(x),y0=Math.floor(y),ax=x-x0,ay=y-y0,i=y0*W+x0;return(Y[i]*(1-ax)+Y[i+1]*ax)*(1-ay)+(Y[i+W]*(1-ax)+Y[i+W+1]*ax)*ay;};
+  for(const i of top){
+   const x=i%W,y=(i-x)/W,ux=gx[i]/g[i],uy=gy[i]/g[i];let mean=0;
+   for(let j=0;j<prof.length;j++){const t=j-FOCUS_HALF;prof[j]=at(x+ux*t,y+uy*t);mean+=prof[j];}mean/=prof.length;let tot=0;for(let j=0;j<prof.length;j++)tot+=(prof[j]-mean)**2;if(tot<1e-8)continue;
+   // The erf basis is odd and the window symmetric, so it is orthogonal to the constant: c = e·p, residual = tot − c²/ee.
+   let best=-1,bs=0,bc=0;for(const basis of B){let c=0;const e=basis.e;for(let j=0;j<prof.length;j++)c+=e[j]*prof[j];const score=c*c/basis.ee;if(score>best){best=score;bs=basis.s;bc=c/basis.ee;}}
+   if(best/tot>=.985&&bc>.02){sig.push(bs);let p=Math.atan2(uy,ux);if(p<0)p+=Math.PI;if(p>=Math.PI)p-=Math.PI;phi.push(p);wt.push(weight?clamp(weight((x+.5)/W,(y+.5)/H)):0);if(sig.length>=3000)break;}
+  }
+  const quantile=(list,q)=>{if(!list.length)return 0;const v=list.map(k=>sig[k]).sort((p,r)=>p-r);return v[Math.min(v.length-1,Math.floor(q*(v.length-1)+.5))];};
+  const all=sig.map((_,k)=>k),subject=all.filter(k=>wt[k]>=.5),rest=all.filter(k=>wt[k]<.15),useSubject=subject.length>=24,set=useSubject?subject:all,q=useSubject?.5:.3;
+  if(set.length<12)return{sigma:0,sigmaMin:0,sigmaMax:0,angle:0,edges:set.length,total:all.length,subject:0,background:0,probe:Math.max(W,H)};
+  // σ² over the edge direction, from a quantile per 22,5° bin (natural edges crowd at 0° and 90°: per-bin values keep
+  // that from steering the fit).
+  const rows=[];for(let k=0;k<8;k++){const inBin=set.filter(j=>Math.floor(phi[j]/(Math.PI/8))%8===k);if(inBin.length>=6)rows.push([(k+.5)*Math.PI/8,quantile(inBin,q)**2,Math.sqrt(inBin.length)]);}
+  let a=quantile(set,q)**2,bb=0,cc=0;
+  if(rows.length>=5){const M=[[0,0,0],[0,0,0],[0,0,0]],V=[0,0,0];for(const [p,v,w]of rows){const f=[1,Math.cos(2*p),Math.sin(2*p)];for(let r=0;r<3;r++){V[r]+=w*f[r]*v;for(let c=0;c<3;c++)M[r][c]+=w*f[r]*f[c];}}
+   const det=m=>m[0][0]*(m[1][1]*m[2][2]-m[1][2]*m[2][1])-m[0][1]*(m[1][0]*m[2][2]-m[1][2]*m[2][0])+m[0][2]*(m[1][0]*m[2][1]-m[1][1]*m[2][0]),D=det(M);
+   if(Math.abs(D)>1e-9){const sol=[0,1,2].map(c=>det(M.map((row,r)=>row.map((x,k)=>k===c?V[r]:x)))/D);[a,bb,cc]=sol;}}
+  const A=Math.hypot(bb,cc),lo=Math.max(.0001,a-A),hi=Math.max(lo,a+A);let angle=Math.atan2(cc,bb)/2*180/Math.PI;if(angle<0)angle+=180;if(angle>=180)angle-=180;
+  return{sigma:Math.sqrt(Math.max(.0001,a)),sigmaMin:Math.sqrt(lo),sigmaMax:Math.sqrt(hi),angle,edges:set.length,total:all.length,subject:useSubject?quantile(subject,.5):0,background:rest.length>=24?quantile(rest,.5):0,probe:Math.max(W,H)};
+ }
+ // From the probe's measure to the focus pass: the disc radius and the motion length (fractions of the long side), how
+ // much the photo needs it (σ 0,95 px on the probe reads in focus on a phone screen; 1,7 px is plainly soft), how sure
+ // the measure is, and whether only the people need it (the focus landed behind them).
+ function focusPlan(m,hasPeople){
+  if(!m||!(m.probe>0))return null;const L=m.probe,swing=Math.max(0,m.sigmaMax**2-m.sigmaMin**2),shaken=m.sigmaMax>m.sigmaMin*1.5&&swing>.6,motion=shaken?Math.sqrt(swing)/FOCUS_MOTION:0;
+  // Edges a little off the motion's normal still carry part of it (≈ 0,14 of the length): that part is not defocus.
+  const disc=Math.sqrt(Math.max(0,m.sigmaMin**2-FOCUS_BASE**2-(.14*motion)**2))/FOCUS_DISC,need=smooth(.95,1.7,m.sigma),confidence=smooth(24,240,m.edges)*(shaken?.85:1);
+  const people=hasPeople&&m.subject>1.15&&m.background>0&&m.background<.95&&m.background<m.subject*.75;
+  const out={radius:+clamp(disc/L,0,.03).toFixed(6),need:+need.toFixed(4),confidence:+confidence.toFixed(4),scope:people?'people':'scene',sigma:+clamp(m.sigma,0,12).toFixed(4),subject:+clamp(m.subject,0,12).toFixed(4),background:+clamp(m.background,0,12).toFixed(4),edges:Math.min(3000,m.edges)};
+  if(motion>.5){out.motion=+clamp(motion/L,0,.06).toFixed(6);out.angle=+(m.angle%180).toFixed(2);}
+  return out;
+ }
+ function analyze(data,W,H,{maps=null,faces=[],base={},probe=null}={}){
   const scene=metrics(data,W,H),fg=plane(maps,'foreground'),skin=plane(maps,'skin'),hair=plane(maps,'hair'),boxes=faceBoxes(faces),scale=Math.min(1,384/Math.max(W,H)),w=Math.max(2,Math.round(W*scale)),h=Math.max(2,Math.round(H*scale)),people=[],measurements=[];
   let foregroundCount=0,semanticSupport=0;for(let y=0;y<h;y++)for(let x=0;x<w;x++){const u=(x+.5)/w,v=(y+.5)/h,p=fg?.at(u,v)||0;foregroundCount+=p;semanticSupport+=p*Math.max(skin?.at(u,v)||0,hair?.at(u,v)||0);}
   const hasPerson=!!fg&&foregroundCount>w*h*.002&&foregroundCount<w*h*.97,credibleFaces=hasPerson?boxes.filter(f=>(fg.at(f.cx,f.cy)+fg.at(f.cx,f.cy+f.ry*.4))/2>.45):[];
@@ -115,9 +170,25 @@
    p.ev=Math.max(p.ev,clamp(Math.max(0,commonNeed-sceneEV),0,ceiling));
   }
   const descriptor={version:2,stage:'light',material:'region',skinTone:1,field:{cx,cy:clamp(cy),rx,ry,angle:0,softness:.7},people,sceneEV,flashEV:0,maxEV:4,mode:'natural',warmth:0,brightnessEV:.7*(1-noise*.65)*(1-scores.clippingRisk*.75)};
+  // v179: the focus measure, on the probe when the host gave one (else on these pixels), weighted to the subject: the
+  // faces found and the person mask.
+  const focusWeight=boxes.length||hasPerson?(u,v)=>{for(const f of boxes)if(((u-f.cx)/(f.rx*1.6))**2+((v-f.cy)/(f.ry*1.8))**2<=1)return 1;return hasPerson?fg.at(u,v):0;}:null;
+  const sharpness=focusPlan(focusMeasure(probe?.data?probe:{data,width:W,height:H},focusWeight),people.length>0);
   const warnings=[];if(!measurements.length)warnings.push('no-people');if(boxes.length&&!measurements.length||hasPerson&&!boxes.length||faces.length>10)warnings.push('weak-mask');if(scene.p10<=8/255)warnings.push('lost-shadows');if(Math.max(scene.clipR,scene.clipG,scene.clipB)>.005)warnings.push('clipped-source');if(scores.trueBlur>.35)warnings.push('uncertain-blur');
   const metricNames=['p05','p10','p50','p90','p95','p99','robustMean','shadowCoverage','highlightCoverage','clipR','clipG','clipB','lumaNoise','chromaNoise','noiseConfidence','edgeStrength','edgeConfidence','blackPoint','localContrast'];
-  return{version:2,metrics:Object.fromEntries(metricNames.map(k=>[k,scene[k]])),scores,descriptor:getEngine().validate(descriptor),measurements,warnings};
+  return{version:2,metrics:Object.fromEntries(metricNames.map(k=>[k,scene[k]])),scores,descriptor:getEngine().validate(descriptor),measurements,warnings,...(sharpness?{focus:sharpness}:{})};
+ }
+ // v179 Lấy nét: the focus pass. It runs after noise (deconvolution would sharpen the noise too) and before every light
+ // and colour pass, only when the photo needs it (need) and the measure is sure of it (confidence). Strength follows
+ // the need; only the people when the focus landed behind them.
+ const LIGHT_ONLY=['skinTone','faceLight','restoreFirst','hairLight','pop','faceKey','retouch','keyWarmth','flash','edge','halo','hairTone','guidanceKey'];
+ function focusComponent(lr,people=[]){
+  const f=lr?.focus;if(!f||!(f.need>.05)||!(f.confidence>.2)||!(f.radius>0||f.motion>0)||!lr.descriptor)return null;
+  const m=lr.metrics||{},s=lr.scores||{},scope=f.scope==='people'&&people.length?'people':'scene',d=copy(lr.descriptor);for(const key of LIGHT_ONLY)delete d[key];
+  Object.assign(d,{stage:'focus',ambientEV:0,sceneEV:0,flashEV:0,warmth:0,brightnessEV:0,people:scope==='people'?copy(people).map(p=>({...p,ev:0})):[],restoration:{version:2,stage:'focus',strength:+clamp(.8*f.need).toFixed(4),lumaNoise:clamp(m.lumaNoise),chromaNoise:clamp(m.chromaNoise),confidence:clamp(f.confidence),preserveGrain:false,blur:clamp(s.trueBlur),clippingRisk:clamp(s.clippingRisk),scope,radius:f.radius,...(f.motion>0?{motion:f.motion,angle:f.angle}:{})}});
+  for(const p of d.people){delete p.face;delete p.balance;}
+  const shaken=f.motion>0,title=scope==='people'?'Lấy nét chủ thể':shaken?'Lấy nét · chống rung':'Lấy nét';
+  return component('recovery-focus',title,'texture',d,'Đo độ mờ trên chính ảnh (bề rộng các cạnh'+(shaken?', hướng rung máy':'')+') rồi giải chập theo đúng độ mờ đó trên kênh sáng: lấy lại chi tiết còn trong ảnh, chặn viền sáng và lưới trên da, trời; không bịa chi tiết đã mất.');
  }
  function component(id,title,role,descriptor,reason){
   const d=getEngine().validate(descriptor),focus={cx:d.field.cx,cy:d.field.cy,rx:d.field.rx,ry:d.field.ry},p={rayRecovery:d,rayRecoveryAmount:1,rayRecoveryBrightness:0},sun={x:.5,y:.1},leak={x:.08,y:.08},targetIntent={role,adaptive:true,regionSource:d.people.length?'ai':'all'};
@@ -213,6 +284,7 @@
    return component('recovery-'+stage,stage==='noise'?'Giảm nhiễu vùng tối':stage==='veil'?'Giảm màn sáng mù':'Chi tiết còn có',stage==='veil'?'light':'texture',desc,stage==='noise'?'Giảm nhiễu màu và nhiễu sáng theo vùng phẳng, giữ biên và màu nguồn.':stage==='veil'?'Ước lượng bằng bộ khử mờ RAY; correction tuyến tính có giới hạn, không cân trắng hoặc tối nền ngoài vùng.':'Dùng Chi tiết RAY ở mức theo tín hiệu, bảo vệ cực trị cục bộ; không dựng lại dữ liệu đã mất.');
   }
   if(!a.empty&&noiseEvidence>.08)components.push(restoration('noise',clamp((.25+noiseEvidence*.65)*(style==='recovery-detail-v2'?1.15:1+.15*detailK),0,.85)));
+  const focusLayer=a.empty?null:focusComponent(lr,d.people),focusPower=focusLayer?lr.focus.need*lr.focus.confidence:0;if(focusLayer)components.push(focusLayer);
   // v176 veil floor: when the whole frame sits under a veil (black point above .2: sun flare over the lens, thick haze),
   // the darkest 1 % of the frame still reads mid-grey and the bounded dehaze above removes only a few levels of it. The
   // floor stage takes most of that common floor off the whole frame (a soft knee, so nothing is crushed and the order
@@ -224,7 +296,7 @@
   const floorK=smooth(.2,.3,m.blackPoint)*(1-smooth(.10,.25,m.localContrast))*(1-s.lowLightNoise)*(1-smooth(.5,.75,floorRatio)),floor=floorK>.05?+(.85*floorK).toFixed(4):0;
   if(!a.empty&&veilEvidence>.28&&s.lowLightNoise<.7)components.push(restoration('veil',clamp(veilEvidence*(style==='recovery-veil-v2'?.8:.55+.25*veilK),0,.65),floor?'scene':d.people.length?'people':'field',floor?{floor}:null));
   if(!a.empty&&(d.sceneEV>.00001||d.people.some(p=>p.ev>.00001)||d.flashEV>.00001))components.push(component('recovery-light',mode==='natural'?'Ánh sáng tự nhiên':mode==='hard'?'Flash máy ảnh':'Flash mềm','light',d,'Một trường sáng liên tục, quyền tác động từng người và ngân sách EV chung; giữ màu và vùng đen.'));
-  const qualityNeed=Math.max(need,d.sceneEV,noiseEvidence,veilEvidence),detailStrength=(style==='recovery-detail-v2'?.72:.38+.34*detailK)*m.edgeConfidence*(1-noiseEvidence*.75)*(1-s.trueBlur*.85)*(1-s.clippingRisk*.5);
+  const qualityNeed=Math.max(need,d.sceneEV,noiseEvidence,veilEvidence),detailStrength=(style==='recovery-detail-v2'?.72:.38+.34*detailK)*m.edgeConfidence*(1-noiseEvidence*.75)*(1-s.trueBlur*.85)*(1-s.clippingRisk*.5)*(1-.5*focusPower);
   if(!a.empty&&detailWanted&&(qualityNeed>.05||style==='recovery-detail-v2')&&detailStrength>.07&&s.trueBlur<.85)components.push(restoration('detail',detailStrength));
   if(film&&!a.empty)components.push(filmTone());
   const keys=['mean','median','p10','p50','p95','p99','shadows','highlights','clippedHighlights','clippedShadows','skinCoverage','skinLuma','skinWarmth','subjectCoverage','subjectBrightness','backgroundBrightness','texture','colorfulness','warmCast','tintCast','dynamicRange','dominantHue','recognition','fingerprint'],analysis=Object.fromEntries(keys.filter(k=>a[k]!==undefined).map(k=>[k,a[k]]));analysis.lightRecovery=copy(lr);
@@ -233,7 +305,7 @@
  const FILM_KEYS=Object.keys(FILM_TONE);
  function scale(plan,intensity=100,brightness=0){const out=copy(plan),amount=clamp(Number(intensity)/100),offset=clamp(Number(brightness)/100,-1,1);out.components=out.components.map(c=>!c.p?.rayRecovery?{...c,enabled:c.enabled!==false&&amount>0,p:Object.fromEntries(Object.entries(c.p).map(([k,v])=>[k,FILM_KEYS.includes(k)&&typeof v==='number'?v*amount:v]))}:({...c,enabled:c.enabled!==false&&amount>0,p:{...c.p,rayRecoveryAmount:clamp(Number(c.p.rayRecoveryAmount??1))*amount,rayRecoveryBrightness:clamp((Number(c.p.rayRecoveryBrightness)||0)+(c.p.rayRecovery?.stage==='light'?offset:0),-1,1)}}));return out;}
  function adapt(recipe,a,{seed=recipe.seed}={}){
-  const next=generate(a,{style:recipe.style,seed})[0],fresh=new Map(next.components.map(c=>[c.id,c])),saved=new Map(recipe.components.map(c=>[c.id,c])),known=['recovery-noise','recovery-veil','recovery-light','recovery-detail','recovery-film'],samePhoto=recipe.analysis?.fingerprint===a.fingerprint;
+  const next=generate(a,{style:recipe.style,seed})[0],fresh=new Map(next.components.map(c=>[c.id,c])),saved=new Map(recipe.components.map(c=>[c.id,c])),known=['recovery-noise','recovery-focus','recovery-veil','recovery-light','recovery-detail','recovery-film'],samePhoto=recipe.analysis?.fingerprint===a.fingerprint;
   let oldProposal=null;try{oldProposal=new Set(generate({...recipe.analysis,version:1,empty:false},{style:recipe.style,seed:recipe.seed})[0].components.map(c=>c.id));}catch{/* Missing old analysis cannot prove a component was never removed. */}
   function transfer(old,current){
    if(old.targetIntent?.adaptive===false)return copy(old);const out=copy(current),base=old.targetIntent?.baseline?.p;out.title=old.title;out.enabled=old.enabled!==false;
@@ -257,5 +329,5 @@
   const list=ordered?next.components.map(c=>saved.has(c.id)?transfer(saved.get(c.id),c):oldProposal&&!oldProposal.has(c.id)?copy(c):null).filter(Boolean):recipe.components.flatMap(old=>fresh.has(old.id)?[transfer(old,fresh.get(old.id))]:old.targetIntent?.adaptive===false||!known.includes(old.id)?[copy(old)]:[]);
   if(ordered)for(const old of recipe.components)if(!fresh.has(old.id)&&(old.targetIntent?.adaptive===false||!known.includes(old.id)))list.push(copy(old));next.components=list;return next;
  }
- return{VERSION:2,styles:styles.map(s=>({...s})),visibleStyles,isStyle,metrics,analyze,generate,scale,adapt};
+ return{VERSION:2,styles:styles.map(s=>({...s})),visibleStyles,isStyle,metrics,focusMeasure,focusPlan,focusComponent,analyze,generate,scale,adapt};
 });

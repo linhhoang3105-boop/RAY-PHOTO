@@ -123,7 +123,9 @@
     const pixels=typeof host.readWorkingImage==='function'?await host.readWorkingImage(image,inputBase,recognitionCache):pixelsCache;if(!sameInput())return null;
     if(!pixels?.data||!pixels.width||!pixels.height)throw Error('Chưa đọc được ảnh đang chỉnh để cứu sáng.');
     const recognition=Object.hasOwn(pixels,'recognition')?pixels.recognition:recognitionCache;
-    const result=core.analyze(pixels.data,pixels.width,pixels.height,{...(recognition||{}),...(pixels.detail?{detail:pixels.detail}:{}),lightRecovery:true});
+    // v179: the working image is small; the focus measure keeps the source photo's probe (blur is the source's own).
+    const probe=pixels.detail?.probe||pixelsCache?.detail?.probe,detail=pixels.detail?{...pixels.detail,...(probe?{probe}:{})}:null;
+    const result=core.analyze(pixels.data,pixels.width,pixels.height,{...(recognition||{}),...(detail?{detail}:{}),lightRecovery:true});
     if(sameInput())recoveryCache=result;return result;
    })();recoveryPromise=pending;
    try{return await pending;}finally{if(recoveryPromise===pending)recoveryPromise=null;}

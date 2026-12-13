@@ -172,7 +172,7 @@
   const percentile=q=>{if(!count)return 0;let cumulative=0;for(let i=0;i<256;i++){cumulative+=histogram[i];if(cumulative>=count*q)return i/255;}return 1;},mean=count?sum/count:0,p10=percentile(.1),p50=percentile(.5),p95=percentile(.95),p99=percentile(.99),dynamicRange=clamp(p95-p10),lightX=brightW?brightX/brightW:.5,lightY=brightW?brightY/brightW:.08,confidence=clamp(dynamicRange*1.2)*clamp(Math.hypot(lightX-.5,lightY-.5)*3);
   const result={version:1,width:W,height:H,fingerprint:((hash^W^Math.imul(H,31))>>>0).toString(16).padStart(8,'0'),histogram,mean,median:p50,p10,p50,p95,p99,shadows:count?shadows/count:0,highlights:count?highlights/count:0,clippedHighlights:count?clippedHighlights/count:0,clippedShadows:count?clippedShadows/count:0,colorfulness:count?chroma/count:0,warmCast:count?clamp(warm/count,-1,1):0,tintCast:count?clamp(tint/count,-1,1):0,skinCoverage:count?skinWeight/count:0,skinLuma:skinWeight?skinL/skinWeight:mean,skinWarmth:skinWeight?clamp(skinWarm/skinWeight,-1,1):0,texture:textureN?clamp(texture/textureN):0,dynamicRange,subjectCoverage:count?subjectWeight/count:0,subjectBrightness:subjectWeight?subjectL/subjectWeight:mean,backgroundBrightness:bgWeight?bgL/bgWeight:mean,recognition:region.source,region,light:{x:lightX,y:lightY,angle:Math.atan2(.5-lightY,.5-lightX)*180/Math.PI,confidence},dominantHue:hue.indexOf(Math.max(...hue))/12,empty:!count};
   const d=detail?.data&&Number.isInteger(detail.width)&&Number.isInteger(detail.height)&&detail.data.length===detail.width*detail.height*4?detail:{data,width:W,height:H};result.recovery=recoveryAnalysis(d.data,d.width,d.height,faces,skin,foreground,region,normalizedPlane(maps,'hair'),maps?.personGuided===true);if(maps?.personGuided===true)result.recovery.personGuided=true;
-  result.palette=Regions?.analyze(data,W,H,{foreground,skin,hair:normalizedPlane(maps,'hair'),faces:result.recovery.faces,region})||{version:1,sky:null,land:null};if(lightRecovery)result.lightRecovery=getRecovery().analyze(d.data,d.width,d.height,{maps,faces,base:result});return result;
+  result.palette=Regions?.analyze(data,W,H,{foreground,skin,hair:normalizedPlane(maps,'hair'),faces:result.recovery.faces,region})||{version:1,sky:null,land:null};if(lightRecovery)result.lightRecovery=getRecovery().analyze(d.data,d.width,d.height,{maps,faces,base:result,probe:detail?.probe?.data?detail.probe:null});return result;
  }
  const INTENTS={
   'subject-pro':{temp:0,tint:0,contrast:.04,sat:.02,lift:0,grain:0,glow:0,depth:.10,mood:0},
@@ -738,7 +738,7 @@
  }
  function family(a,{style,seed,count,presets,keepNeutralComponents}){
   const looks=LOOKS[style],n=Math.round(clamp(count,3,5)),built={};
-  return Array.from({length:n},(_,v)=>{const look=looks[v%looks.length],plans=built[look.base]||(built[look.base]=generate(a,{style:look.base,seed,count:n,presets,keepNeutralComponents,looks:false}));return withLook(copy(plans[v]),look,a);});
+  return Array.from({length:n},(_,v)=>{const look=looks[v%looks.length],plans=built[look.base]||(built[look.base]=generateStyle(a,{style:look.base,seed,count:n,presets,keepNeutralComponents,looks:false}));return withLook(copy(plans[v]),look,a);});
  }
  function signature(analysis,{seed=1,count=4,presets=[],keepNeutralComponents=false,compact:layout=true}={}){
   // Hạt của từng phương án mang mã cách nhìn (bit 28–30) để mở lại hay áp công thức sang ảnh khác giữ đúng cách nhìn đó.
@@ -748,7 +748,7 @@
    // Họ tông = inner % 3. Hạt mới (Phối lại tăng hạt thêm 1) chuyển mọi cách nhìn sang họ tông kế tiếp, nên bộ phương án đổi hẳn.
    if(!(tagged&&variant===0)){inner=inner-inner%3+((s&0x0fffffff)+SIGNATURE_IDS.indexOf(id))%3;if(inner>0x0fffffff)inner-=3;}
    const family=toneFamily(id,inner%3),direction=id==='own'?ownDirection(a,inner):null;
-   const generated=generate(a,{style:look.base,seed:inner,count:3,presets,keepNeutralComponents,directions:direction?[direction]:null,compact:false}),plan=copy(generated[inner%generated.length]);
+   const generated=generateStyle(a,{style:look.base,seed:inner,count:3,presets,keepNeutralComponents,directions:direction?[direction]:null,compact:false}),plan=copy(generated[inner%generated.length]);
    const planSeed=(0x80000000|(SIGNATURE_IDS.indexOf(id)<<28)|inner)>>>0,palette=String(plan.title||'').split(' · ').slice(1).join(' · ');
    Object.assign(plan,{id:'ray-ai-'+a.fingerprint+'-signature-'+planSeed,style:'signature',seed:planSeed,title:'Độc bản AI · '+look.name+(family.name?' · '+family.name:palette?' · '+palette:'')});
    sculpt(plan,a,id,inner,signatureColors(id,direction),family,direction);
@@ -765,7 +765,7 @@
    {name:'Fuji ấm',id:'fujicam2',amount:.83,body:.23,temp:.025,tint:0,split:.01,sat:.025,contrast:-.005},
    {name:'Fuji điện ảnh',id:'fujicam3',amount:.74,body:.16,temp:.015,tint:.015,split:.10,sat:-.05,contrast:.035},
    {name:'Fuji dịu',id:'fujicam',amount:.69,body:.15,temp:.025,tint:.01,split:.02,sat:-.015,contrast:-.015}
-  ],foundation=generate(a,{style:'backlight',seed,count,presets,keepNeutralComponents});
+  ],foundation=generateStyle(a,{style:'backlight',seed,count,presets,keepNeutralComponents});
   return foundation.map((plan,index)=>{
    const profile=profiles[index],preferred=available.find(r=>r.id===profile.id),target=INTENTS['film-recovery'],preset=preferred||available.slice().sort((l,r)=>presetScore(l,target,a)-presetScore(r,target,a)||l.id.localeCompare(r.id))[0],jitter=random()-.5,certainty=a.region.source==='estimated'?.55:1,colorBudget=clamp(1-Math.max(0,a.colorfulness-.18)*1.6,.56,1),amount=clamp(profile.amount*colorBudget+(random()-.5)*.12,.48,1),neutral=a.recovery?.zones?.background,neutralConfidence=clamp((neutral?.neutralCoverage||0)/.20),grade={};
    for(const key of ['temp','tint','split','contrast','sat','lift','film'])if(finite(preset.p[key]))grade[key]=preset.p[key]*amount;
@@ -848,7 +848,18 @@
   }
   return plans;
  }
- function generate(analysis,{style='auto-beauty',seed=1,count=4,presets=[],keepNeutralComponents=false,directions=null,compact:layout=true,looks=true}={}){
+ // v179 Lấy nét: every colour style starts from a photo in focus. When the analysis measured the photo out of focus
+ // (or shaken), the focus pass leads the plan, before the person lamp and every colour layer (the recovery styles place
+ // it themselves, after their noise pass). It is a Cứu sáng v2 restoration layer: the strength slider scales it, the
+ // user can switch it off, and a saved recipe re-measures it on each new photo.
+ const FOCUS_ID='recovery-focus';
+ function withFocus(plans,a){
+  const R=getRecovery();if(a?.empty||typeof R?.focusComponent!=='function'||a?.lightRecovery?.version!==2)return plans;
+  for(const plan of plans){if(plan.components.some(c=>c.id===FOCUS_ID))continue;let c=null;try{c=R.focusComponent(a.lightRecovery,a.lightRecovery.descriptor?.people||[]);}catch{c=null;}if(c)plan.components.unshift(c);}
+  return plans;
+ }
+ function generate(analysis,options={}){const plans=generateStyle(analysis,options);return getRecovery()?.isStyle(options?.style)?plans:withFocus(plans,analysis);}
+ function generateStyle(analysis,{style='auto-beauty',seed=1,count=4,presets=[],keepNeutralComponents=false,directions=null,compact:layout=true,looks=true}={}){
   if(!analysis||analysis.version!==1||!finite(analysis.mean))throw Error('Cần phân tích ảnh trước khi tự phối.');
   if(getRecovery()?.isStyle(style))return getRecovery().generate(analysis,{style,seed});
   if(style==='film-recovery')return filmRecovery(analysis,{seed,count,presets,keepNeutralComponents});
@@ -948,7 +959,7 @@
   }
   return a.empty?plans.map(plan=>scale(plan,0)):plans;
  }
- function scale(plan,intensity=100,brightness=0){if(!plan||!Array.isArray(plan.components))throw Error('Công thức AI không hợp lệ.');if(getRecovery()?.isStyle(plan.style))return getRecovery().scale(plan,intensity,brightness);const out=copy(plan),amount=clamp(Number(intensity)/100);out.components=out.components.map(c=>c.id===LAMP_ID?{...c,enabled:c.enabled!==false&&amount>0}:{...c,enabled:c.enabled!==false&&amount>0,p:scaledParams(c.p,amount)});return out;}
+ function scale(plan,intensity=100,brightness=0){if(!plan||!Array.isArray(plan.components))throw Error('Công thức AI không hợp lệ.');if(getRecovery()?.isStyle(plan.style))return getRecovery().scale(plan,intensity,brightness);const out=copy(plan),amount=clamp(Number(intensity)/100);out.components=out.components.map(c=>c.id===LAMP_ID?{...c,enabled:c.enabled!==false&&amount>0}:c.id===FOCUS_ID&&c.p?.rayRecovery?{...c,enabled:c.enabled!==false&&amount>0,p:{...c.p,rayRecoveryAmount:clamp(Number(c.p.rayRecoveryAmount??1))*amount}}:{...c,enabled:c.enabled!==false&&amount>0,p:scaledParams(c.p,amount)});return out;}
  function adapt(recipe,newAnalysis,{seed,presets=[]}={}){
   if(getRecovery()?.isStyle(recipe?.style))return getRecovery().adapt(recipe,newAnalysis,{seed:seed??recipe.seed});
   if(!recipe||!Array.isArray(recipe.components)||!INTENTS[recipe.style])throw Error('Công thức AI không hợp lệ.');
@@ -962,6 +973,9 @@
   for(const old of recipe.components){
    // The person lamp belongs to the photo it measured: take the new photo's lamp, keep the user's on/off and level.
    if(old.id===LAMP_ID){const lamp=fresh.get(LAMP_ID);if(lamp){const next=copy(lamp);next.enabled=old.enabled!==false;next.p.rayRecoveryAmount=clamp(Number(old.p?.rayRecoveryAmount??1));components.push(next);}continue;}
+   // The focus pass is measured on each photo: the new photo's own (none when it is sharp), with the user's on/off
+   // and their change to its level.
+   if(old.id===FOCUS_ID){const focus=fresh.get(FOCUS_ID);if(focus){const next=copy(focus),base=Number(old.targetIntent?.baseline?.p?.rayRecoveryAmount??1);next.enabled=old.enabled!==false;next.p.rayRecoveryAmount=clamp(Number(next.p.rayRecoveryAmount??1)+Number(old.p?.rayRecoveryAmount??1)-base);components.push(next);}continue;}
    const base=old.targetIntent?.baseline,current=fresh.get(old.id),oldReference=oldById.get(old.id),paletteRegion=old.id.startsWith('palette-');if(!current||old.targetIntent?.adaptive===false){if(current||old.targetIntent?.adaptive===false||!paletteRegion&&!/^(subject-)?face-/.test(old.id))components.push(copy(old));continue;}
    const legacyFace=recipe.analysis?.recovery?.personLightVersion!==1&&/^face-\d+$/.test(old.id)&&!!base?.p,next=copy(current),newBase=legacyFace?copy(current.targetIntent.baseline):base?copy(base):{p:copy(old.p),focus:copy(old.focus),sun:copy(old.sun),leak:copy(old.leak)};next.title=old.title;next.enabled=old.enabled!==false;if(old.mix)next.mix=copy(old.mix);else delete next.mix;
    // Transfer the image-dependent change, rather than regenerating a different
@@ -992,6 +1006,9 @@
    for(const c of generated.components.filter(c=>c.id.startsWith('face-')&&!ids.has(c.id))){const main=oldFaces.find(old=>c.id==='face-shadow-'+old.id.slice(5));if(canIntroduce)added.push(copy(c));else if(main){const next=copy(c);next.enabled=main.enabled!==false&&['toneExposure','toneBrightness','toneShadows','filmExp'].some(k=>Math.abs(Number(main.p[k])||0)>.001);added.push(next);}}
    if(added.length){const index=components.findIndex(c=>c.id==='clarity'||c.id==='texture');components.splice(index<0?components.length:index,0,...added);}
   }
+  // A photo that is out of focus gets the focus pass even from a recipe saved on a sharp photo (not on the same photo,
+  // where the user's removal stands).
+  const focus=fresh.get(FOCUS_ID),samePhoto=!!recipe.analysis?.fingerprint&&recipe.analysis.fingerprint===newAnalysis.fingerprint;if(focus&&!samePhoto&&!components.some(c=>c.id===FOCUS_ID))components.unshift(copy(focus));
   const chosenSeed=(seed??recipe.seed)>>>0;
   return {...generated,id:'ray-ai-'+newAnalysis.fingerprint+'-'+recipe.style+'-'+chosenSeed,seed:chosenSeed,title:recipe.title||generated.title,basePreset:copy(recipe.basePreset||generated.basePreset),components};
  }

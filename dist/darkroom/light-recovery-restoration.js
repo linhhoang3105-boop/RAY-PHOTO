@@ -9,9 +9,15 @@
  const fail=()=>{throw new Error('Thông số phục hồi chi tiết v2 không hợp lệ.');};
  const plain=v=>{if(!v||typeof v!=='object'||Array.isArray(v))return false;const p=Object.getPrototypeOf(v);return p===null||Object.getPrototypeOf(p)===null&&typeof p.constructor==='function'&&p.constructor.name==='Object';};
  function validate(value){
-  const allowed=['version','stage','strength','lumaNoise','chromaNoise','confidence','preserveGrain','blur','clippingRisk','scope','floor'];
+  const allowed=['version','stage','strength','lumaNoise','chromaNoise','confidence','preserveGrain','blur','clippingRisk','scope','floor','radius','motion','angle'];
   if(!plain(value))fail();for(const [key,d]of Object.entries(Object.getOwnPropertyDescriptors(value)))if(!allowed.includes(key)||d.get||d.set)fail();
-  if(value.version!==2||!['noise','veil','detail'].includes(value.stage))fail();
+  if(value.version!==2||!['noise','veil','detail','focus'].includes(value.stage))fail();
+  // v179 focus: the measured defocus disc radius and, for a shaken camera, the motion's length (both fractions of the
+  // image's long side) and direction (degrees from +x toward +y, 0…180). Required for, and only on, the focus stage;
+  // relative sizes let the same recipe sharpen the preview and the full-size export alike.
+  const size=(v,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=max;
+  if(value.stage==='focus'){if(!size(value.radius,.03)||value.motion!==undefined&&!size(value.motion,.06)||value.angle!==undefined&&(value.motion===undefined||!size(value.angle,180)||value.angle===180)||!(value.radius>0||value.motion>0))fail();}
+  else if(value.radius!==undefined||value.motion!==undefined||value.angle!==undefined)fail();
   const out={version:2,stage:value.stage};
   for(const [key,fallback]of [['strength',0],['lumaNoise',0],['chromaNoise',0],['confidence',0],['blur',0],['clippingRisk',0]]){const n=value[key]??fallback;if(typeof n!=='number'||!Number.isFinite(n)||n<0||n>1)fail();out[key]=n;}
   if(value.preserveGrain!==undefined&&typeof value.preserveGrain!=='boolean')fail();out.preserveGrain=value.preserveGrain??false;
@@ -19,6 +25,7 @@
   // v176 veil floor (0…1): how much of a veil laid over the whole frame (sun flare, thick haze) is taken off; its level
   // is measured from the source pixels. Absent = as before.
   if(value.floor!==undefined){if(value.stage!=='veil'||typeof value.floor!=='number'||!Number.isFinite(value.floor)||value.floor<0||value.floor>1)fail();out.floor=value.floor;}
+  if(value.stage==='focus'){out.radius=value.radius;if(value.motion!==undefined){out.motion=value.motion;out.angle=value.angle??0;}}
   return out;
  }
  const LIN=new Float64Array(256),SRGB=new Uint8Array(65536);for(let i=0;i<256;i++){const v=i/255;LIN[i]=v<=.04045?v/12.92:((v+.055)/1.055)**2.4;}
@@ -126,10 +133,179 @@
    d[i]=r;d[i+1]=g;d[i+2]=b;put(d,i,r,g,b,clamp((r+delta)/255),clamp((g+delta)/255),clamp((b+delta)/255),allowed,debug);
   }
  }
+ // ---- v179 Lấy nét: a photo whose focus missed ----------------------------------------------------------------------
+ // Out of focus, every point of the scene is spread over the lens's defocus disc. The plan carries the disc radius that
+ // was measured on the photo (a fraction of the long side); here it becomes this image's pixels and the luma is
+ // deconvolved with a regularised Wiener filter: PSF = disc ⊛ a small Gaussian (the soft rim of a real lens), prior =
+ // image gradients, weight λ from the noise measured on this image. The filter runs on FFT tiles (two real tiles share
+ // one complex transform), so the full-size export never holds more than a luma copy and two tile buffers.
+ // The proposal is then bounded twice: it may not leave the local range of the source by more than a small overshoot
+ // (no halo or ringing round edges), and in flat areas it is held to a quarter (no mesh on skin, sky or JPEG blocks).
+ // Only luma changes; colour follows in linear light through put(). Lost detail is not invented: what the blur left
+ // above the noise is brought back.
+ const FFT_PLANS=new Map();
+ function fftPlan(n){let p=FFT_PLANS.get(n);if(p)return p;const bits=Math.round(Math.log2(n)),rev=new Uint32Array(n),cos=new Float64Array(n>>1),sin=new Float64Array(n>>1);
+  for(let i=0;i<n;i++){let r=0;for(let b=0;b<bits;b++)r|=((i>>b)&1)<<(bits-1-b);rev[i]=r;}for(let i=0;i<n>>1;i++){cos[i]=Math.cos(2*Math.PI*i/n);sin[i]=Math.sin(2*Math.PI*i/n);}
+  p={n,rev,cos,sin,tr:new Float64Array(n),ti:new Float64Array(n)};FFT_PLANS.set(n,p);return p;}
+ function fftRows(re,im,n,sign,p){
+  // Radix-2 on every row: each row (contiguous) is read once into double-precision scratch, in bit-reversed order.
+  const {rev,cos,sin,tr,ti}=p;
+  for(let row=0;row<n*n;row+=n){
+   for(let i=0;i<n;i++){const j=row+rev[i];tr[i]=re[j];ti[i]=im[j];}
+   for(let size=2;size<=n;size<<=1){const half=size>>1,step=n/size;for(let s=0;s<n;s+=size)for(let k=0,t=0;k<half;k++,t+=step){const c=cos[t],q=sign*sin[t],a=s+k,b=a+half,br=tr[b],bi=ti[b],xr=br*c-bi*q,xi=br*q+bi*c,ar=tr[a],ai=ti[a];tr[b]=ar-xr;ti[b]=ai-xi;tr[a]=ar+xr;ti[a]=ai+xi;}}
+   for(let i=0;i<n;i++){re[row+i]=tr[i];im[row+i]=ti[i];}
+  }
+ }
+ function transpose(a,n){const B=32;for(let by=0;by<n;by+=B)for(let bx=by;bx<n;bx+=B){const ye=Math.min(by+B,n),xe=Math.min(bx+B,n);for(let y=by;y<ye;y++)for(let x=bx===by?y+1:bx;x<xe;x++){const i=y*n+x,j=x*n+y,t=a[i];a[i]=a[j];a[j]=t;}}}
+ // sign −1: forward; +1: inverse (unscaled; the 1/n² is folded into the transfer function). Rows, a blocked transpose,
+ // rows again: the spectrum is left transposed, and the inverse (the same three steps) brings the tile back upright.
+ // Every multiplier is built with this same transform, so it is transposed alike.
+ function fft2(re,im,n,sign){const p=fftPlan(n);fftRows(re,im,n,sign,p);transpose(re,n);transpose(im,n);fftRows(re,im,n,sign,p);}
+ function focusKernel(r,len=0,angle=0){
+  // Disc of radius r (4×4 supersampled coverage), swept along the camera's motion (a segment of length len at angle,
+  // finely sampled and centred, so the kernel stays point-symmetric and its spectrum real), then blurred by a Gaussian
+  // of max(0,35; 0,2 r): the soft rim of a lens.
+  const gs=Math.max(.35,.2*r),R=Math.ceil(r+len/2+3*gs)+1,S=2*R+1,disc=new Float64Array(S*S),swept=new Float64Array(S*S),tmp=new Float64Array(S*S),out=new Float64Array(S*S),gk=[];
+  if(r<.3)disc[R*S+R]=1;else{const rr=Math.ceil(r)+1;for(let y=R-rr;y<=R+rr;y++)for(let x=R-rr;x<=R+rr;x++){let c=0;for(let v=0;v<4;v++)for(let u=0;u<4;u++){const dx=x-R+(u+.5)/4-.5,dy=y-R+(v+.5)/4-.5;if(dx*dx+dy*dy<=r*r)c++;}disc[y*S+x]=c/16;}}
+  if(len>.5){
+   const M=2*Math.ceil(len*2)+1,ca=Math.cos(angle*Math.PI/180),sa=Math.sin(angle*Math.PI/180),taps=[];
+   for(let m=0;m<M;m++){const t=(m/(M-1)-.5)*len,fx=t*ca,fy=t*sa,x0=Math.floor(fx),y0=Math.floor(fy),ax=fx-x0,ay=fy-y0;taps.push([x0,y0,(1-ax)*(1-ay)/M],[x0+1,y0,ax*(1-ay)/M],[x0,y0+1,(1-ax)*ay/M],[x0+1,y0+1,ax*ay/M]);}
+   for(let y=0;y<S;y++)for(let x=0;x<S;x++){const v=disc[y*S+x];if(!v)continue;for(const [dx,dy,w]of taps){const xx=x+dx,yy=y+dy;if(xx>=0&&yy>=0&&xx<S&&yy<S)swept[yy*S+xx]+=v*w;}}
+  }else swept.set(disc);
+  const G=Math.ceil(3*gs);let gsum=0;for(let i=-G;i<=G;i++){const w=Math.exp(-.5*(i/gs)**2);gk.push(w);gsum+=w;}for(let i=0;i<gk.length;i++)gk[i]/=gsum;
+  for(let y=0;y<S;y++)for(let x=0;x<S;x++){let s=0;for(let i=-G;i<=G;i++){const xx=x+i;if(xx>=0&&xx<S)s+=swept[y*S+xx]*gk[i+G];}tmp[y*S+x]=s;}
+  let total=0;for(let y=0;y<S;y++)for(let x=0;x<S;x++){let s=0;for(let i=-G;i<=G;i++){const yy=y+i;if(yy>=0&&yy<S)s+=tmp[yy*S+x]*gk[i+G];}out[y*S+x]=s;total+=s;}
+  for(let i=0;i<out.length;i++)out[i]/=total;return{R,S,k:out};
+ }
+ function focusTransfer(n,kernel,lambda){
+  // H: the kernel's spectrum (centred and point-symmetric, so real). G = H / (H² + λ|D|²) / n²: the Wiener start.
+  // D2 = |Dx|² + |Dy|² of forward differences.
+  const re=new Float64Array(n*n),im=new Float64Array(n*n),{R,S,k}=kernel;
+  for(let y=0;y<S;y++)for(let x=0;x<S;x++){const yy=(y-R+n)%n,xx=(x-R+n)%n;re[yy*n+xx]+=k[y*S+x];}
+  fft2(re,im,n,-1);const G=new Float64Array(n*n),D2=new Float64Array(n*n),scale=1/(n*n),cs=new Float64Array(n);for(let i=0;i<n;i++)cs[i]=2-2*Math.cos(2*Math.PI*i/n);
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){const i=y*n+x,H=re[i];D2[i]=cs[x]+cs[y];G[i]=H/(H*H+lambda*D2[i])*scale;}
+  return{G,H:re,D2};
+ }
+ function shrunkDivergence(src,out,n,t,wx,wy){
+  // w = soft-threshold(∇x, t); out = Dᵀw (periodic: the tile is tapered to its mean at the wrap).
+  for(let y=0;y<n;y++){const row=y*n,down=((y+1)%n)*n;for(let x=0;x<n;x++){const i=row+x,v=src[i],dx=src[row+(x+1)%n]-v,dy=src[down+x]-v;wx[i]=dx>t?dx-t:dx<-t?dx+t:0;wy[i]=dy>t?dy-t:dy<-t?dy+t:0;}}
+  for(let y=0;y<n;y++){const row=y*n,up=((y+n-1)%n)*n;for(let x=0;x<n;x++){const i=row+x;out[i]=wx[row+(x+n-1)%n]-wx[i]+wy[up+x]-wy[i];}}
+ }
+ function slide(src,off,stride,len,rad,lo,hi,dq){
+  // Running min and max over [i−rad, i+rad] (clipped) along one line, with monotonic deques: O(len) per line.
+  let lh=0,lt=0,hh=len,ht=len;
+  for(let i=0,j=0;i<len;i++){
+   for(;j<len&&j<=i+rad;j++){const v=src[off+j*stride];while(lt>lh&&src[off+dq[lt-1]*stride]>=v)lt--;dq[lt++]=j;while(ht>hh&&src[off+dq[ht-1]*stride]<=v)ht--;dq[ht++]=j;}
+   while(dq[lh]<i-rad)lh++;while(dq[hh]<i-rad)hh++;lo[off+i*stride]=src[off+dq[lh]*stride];hi[off+i*stride]=src[off+dq[hh]*stride];
+  }
+ }
+ function rangeFilter(src,n,rad,lo,hi,tmpLo,tmpHi){
+  // Separable running min/max over (2·rad+1)² inside an n×n tile (window clipped at the tile edge).
+  const dqLo=new Int32Array(2*n),scratch=new Float32Array(n*n);
+  for(let y=0;y<n;y++)slide(src,y*n,1,n,rad,tmpLo,tmpHi,dqLo);
+  for(let x=0;x<n;x++){slide(tmpLo,x,n,n,rad,lo,scratch,dqLo);slide(tmpHi,x,n,n,rad,scratch,hi,dqLo);}
+ }
+ function focusNoise(Y,W,H){
+  // Robust luma noise: the median absolute horizontal step on a sparse grid (flat and edge pixels alike; the median
+  // lands in the flat majority), as a standard deviation.
+  const bins=new Uint32Array(1024);let count=0;const sy=Math.max(1,Math.floor(H/256)),sx=Math.max(1,Math.floor(W/256));
+  for(let y=0;y<H;y+=sy)for(let x=0;x+1<W;x+=sx){const d=Math.abs(Y[y*W+x+1]-Y[y*W+x])/65535;bins[Math.min(1023,Math.round(d*4096))]++;count++;}
+  let half=count/2,acc=0,m=0;for(;m<1024;m++){acc+=bins[m];if(acc>=half)break;}return 1.4826*(m/4096)/Math.SQRT2;
+ }
+ // The preview re-renders the whole stack whenever any layer changes; the focus pass usually sees the same input each
+ // time. Its last two results on preview-sized frames are kept, keyed by the exact input (a hash of every pixel), the
+ // pass's settings and its coverage, so only a real change to what it sharpens runs the deconvolution again.
+ const FOCUS_CACHE=[];
+ function focusKey(d,W,H,o,amount,area){
+  const words=new Uint32Array(d.buffer,d.byteOffset,d.length>>2);let h=2166136261;for(let i=0;i<words.length;i++)h=Math.imul(h^words[i],16777619);
+  let c=2166136261;if(area){const step=Math.max(4,Math.ceil(Math.sqrt(W*H/40000)));for(let y=step>>1;y<H;y+=step)for(let x=step>>1;x<W;x+=step)c=Math.imul(c^Math.round(coverage(area,x,y)*1023),16777619);}
+  return[W,H,o.radius,o.motion||0,o.angle||0,o.strength,o.confidence,o.clippingRisk,amount,h>>>0,area?c>>>0:'all'].join('|');
+ }
+ function focus(image,o,amount,area,debug){
+  const {data:d,width:W,height:H}=image,L=Math.max(W,H),r=o.radius*L,len=(o.motion||0)*L,reach=r+len/2,power=o.strength*o.confidence*amount*(1-o.clippingRisk*.35);
+  if(reach<.6||power<.005){if(debug)debug.skippedReason=reach<.6?'focus-below-a-pixel':'focus-no-strength';return;}
+  const key=!debug&&W*H<=2600000&&d.byteOffset%4===0?focusKey(d,W,H,o,amount,area):null,hit=key&&FOCUS_CACHE.find(e=>e.key===key);
+  if(hit){d.set(hit.out);return;}
+  focusPass(d,W,H,r,len,reach,o,power,area,debug);
+  if(key){FOCUS_CACHE.unshift({key,out:new Uint8ClampedArray(d)});FOCUS_CACHE.length=Math.min(FOCUS_CACHE.length,2);}
+ }
+ function focusPass(d,W,H,r0,len0,reach0,o,power,area,debug){
+  // Working scale, for large frames only (a full-size export; the preview always runs at its own size): a blur wider
+  // than 4 px has already taken most detail finer than a quarter of its width, so the deconvolution may run on the
+  // luma averaged down, to about 5 MP but never so far that the blur spans less than 4 px, and its correction is
+  // brought back up smoothly. The noise (which sets λ and τ) is then measured on the full-size luma, as tuned.
+  const k=W*H>5e6&&reach0>4?Math.min(1,Math.max(Math.sqrt(5e6/(W*H)),4/reach0)):1,w=k<1?Math.max(1,Math.round(W*k)):W,h=k<1?Math.max(1,Math.round(H*k)):H,r=r0*k,len=len0*k,reach=reach0*k;
+  // The source luma (16-bit), kept whole because neighbouring tiles read it after a tile has written its pixels.
+  const Y=new Uint16Array(w*h);let noiseLevel=0;
+  if(k<1){
+   // Noise on the full-size luma (sparse grid), as at full scale.
+   const bins=new Uint32Array(1024),sy=Math.max(1,Math.floor(H/256)),sx=Math.max(1,Math.floor(W/256)),L=i=>.2126*d[i]+.7152*d[i+1]+.0722*d[i+2];let count=0;
+   for(let y=0;y<H;y+=sy)for(let x=0;x+1<W;x+=sx){const i=(y*W+x)*4;bins[Math.min(1023,Math.round(Math.abs(L(i+4)-L(i))/255*4096))]++;count++;}
+   let acc=0,m=0;for(;m<1024;m++){acc+=bins[m];if(acc>=count/2)break;}noiseLevel=1.4826*(m/4096)/Math.SQRT2;
+   // Box average, one destination row at a time (no full-size scratch: memory matters on a phone).
+   const fx=w/W,fy=h/H,col=new Int32Array(W),sum=new Float64Array(w),cnt=new Uint32Array(w);for(let x=0;x<W;x++)col[x]=Math.min(w-1,Math.floor(x*fx));
+   for(let y=0,row=-1;y<=H;y++){const by=y<H?Math.min(h-1,Math.floor(y*fy)):h;
+    if(by!==row){if(row>=0)for(let j=0;j<w;j++)Y[row*w+j]=cnt[j]?Math.round(sum[j]/cnt[j]*257):0;sum.fill(0);cnt.fill(0);row=by;}if(y===H)break;
+    for(let x=0,i=y*W*4;x<W;x++,i+=4){const j=col[x];sum[j]+=L(i);cnt[j]++;}}
+  }
+  else for(let n=0,i=0;n<W*H;n++,i+=4)Y[n]=Math.round((.2126*d[i]+.7152*d[i+1]+.0722*d[i+2])*257);
+  const DL=k<1?new Int16Array(w*h):null;// the correction at working scale, ×32767
+  if(k===1)noiseLevel=focusNoise(Y,w,h);const lambda=clamp(.006+noiseLevel,.006,.05),kernel=focusKernel(r,len,o.angle||0),margin=Math.ceil(4*reach+3*Math.max(.35,.2*r))+12;
+  // 512 px tiles (256 when the whole frame fits one): the margin re-read by neighbouring tiles costs less than with
+  // smaller tiles; 1024 only for a very wide blur.
+  let n=Math.max(w,h)+2*margin<=256?256:512;while(n-2*margin<.6*n&&n<1024)n<<=1;const step=n-2*margin,{G,H:OTF,D2}=focusTransfer(n,kernel,lambda),rad=Math.max(2,Math.ceil(reach)+1),tol=.12;
+  if(debug){debug.workingBytes=Y.byteLength+(DL?DL.byteLength:0)+n*n*4*15+n*n*16;debug.focusRadius=r0;debug.focusMotion=len0;debug.focusScale=k;debug.focusTile=n;debug.focusLambda=lambda;debug.focusNoise=noiseLevel;}
+  const re=new Float32Array(n*n),im=new Float32Array(n*n),srcA=new Float32Array(n*n),srcB=new Float32Array(n*n),lo=new Float32Array(n*n),hi=new Float32Array(n*n),tl=new Float32Array(n*n),th=new Float32Array(n*n),box=new Float32Array(n*n);
+  const reflect=(v,N)=>{if(N===1)return 0;const period=2*N;v%=period;if(v<0)v+=period;return v<N?v:period-1-v;};
+  const tiles=[];for(let ty=0;ty<h;ty+=step)for(let tx=0;tx<w;tx+=step)tiles.push([tx,ty]);
+  // Edge taper: the outer band of each tile fades to the tile mean, so the FFT's wrap-around has no step to ring on
+  // (a hard wrap leaves visible seams between tiles). The band lies in the discarded margin, outside the reach that
+  // the kept pixels read.
+  const taper=new Float64Array(n);{const tw=Math.ceil(1.5*reach)+8;for(let i=0;i<n;i++){const e=Math.min(i,n-1-i);taper[i]=e>=tw?1:.5-.5*Math.cos(Math.PI*e/tw);}}
+  const fill=(dst,t)=>{const ox=t[0]-margin,oy=t[1]-margin;let mean=0;for(let y=0;y<n;y++){const yy=reflect(oy+y,h)*w;for(let x=0;x<n;x++){const v=Y[yy+reflect(ox+x,w)]/65535;dst[y*n+x]=v;mean+=v;}}mean/=n*n;
+   for(let y=0;y<n;y++){const wy=taper[y];for(let x=0;x<n;x++){const v=wy*taper[x];if(v<1){const i=y*n+x;dst[i]=mean+(dst[i]-mean)*v;}}}};
+  const write=(out,src,t)=>{
+   // Box-smoothed source for the structure test (noise-robust), then its local range and the source's local range.
+   for(let y=1;y<n-1;y++)for(let x=1;x<n-1;x++){const i=y*n+x;box[i]=(src[i-n-1]+src[i-n]+src[i-n+1]+src[i-1]+src[i]+src[i+1]+src[i+n-1]+src[i+n]+src[i+n+1])/9;}
+   const x1=Math.min(w,t[0]+step),y1=Math.min(h,t[1]+step),floorN=Math.max(noiseLevel,.002);
+   rangeFilter(src,n,rad,lo,hi,tl,th);
+   for(let y=t[1];y<y1;y++)for(let x=t[0];x<x1;x++){
+    const q=(y-t[1]+margin)*n+(x-t[0]+margin),y0=src[q],range=hi[q]-lo[q],proposal=clamp(out[q],lo[q]-tol*range,hi[q]+tol*range);
+    let bl=Infinity,bh=-Infinity;for(let v=-rad;v<=rad;v+=rad)for(let u=-rad;u<=rad;u+=rad){const b=box[q+v*n+u];if(b<bl)bl=b;if(b>bh)bh=b;}
+    const delta=(proposal-y0)*Math.max(.25,smooth(2.5*floorN,8.5*floorN,bh-bl))*power;
+    if(DL){DL[y*w+x]=Math.round(clamp(delta,-1,1)*32767);continue;}
+    if(Math.abs(delta)<.5/255)continue;const i=(y*W+x)*4;if(!d[i+3])continue;const allowed=coverage(area,x,y);if(!allowed)continue;
+    const r0=d[i],g0=d[i+1],b0=d[i+2];put(d,i,r0,g0,b0,clamp(r0/255+delta),clamp(g0/255+delta),clamp(b0/255+delta),allowed,debug);
+   }
+  };
+  // Wiener alone leaves ripples round every edge (the disc's spectrum has zeros): concentric waves on skin, streaks
+  // after a shake. From the Wiener start, three half-quadratic steps of a total-variation prior (gradients soft-
+  // thresholded, then an exact FFT solve, β rising) keep edges and texture and flatten the ripples. τ: the TV weight,
+  // higher after a shake (its kernel is the less certain) and with noise.
+  const BETAS=[.03,.15,.6],tau=(len>.5?.003:.0015)+.15*noiseLevel,scale=1/(n*n),yr=new Float32Array(n*n),yi=new Float32Array(n*n),gr=new Float32Array(n*n),gi=new Float32Array(n*n),wx=new Float32Array(n*n),wy=new Float32Array(n*n);
+  if(debug)debug.focusTau=tau;
+  for(let q=0;q<tiles.length;q+=2){
+   const a=tiles[q],b=tiles[q+1];fill(srcA,a);if(b)fill(srcB,b);else srcB.fill(0);re.set(srcA);im.set(srcB);
+   fft2(re,im,n,-1);yr.set(re);yi.set(im);for(let i=0;i<n*n;i++){re[i]*=G[i];im[i]*=G[i];}fft2(re,im,n,1);
+   for(const beta of BETAS){
+    const t=tau/(2*beta);shrunkDivergence(re,gr,n,t,wx,wy);shrunkDivergence(im,gi,n,t,wx,wy);fft2(gr,gi,n,-1);
+    for(let i=0;i<n*n;i++){const v=OTF[i],den=(v*v+beta*D2[i])/scale;re[i]=(v*yr[i]+beta*gr[i])/den;im[i]=(v*yi[i]+beta*gi[i])/den;}
+    fft2(re,im,n,1);
+   }
+   write(re,srcA,a);if(b)write(im,srcB,b);
+  }
+  if(!DL)return;
+  // The correction, brought back to full size (bilinear), added to every channel in linear light as at full scale.
+  const fx=w/W,fy=h/H;
+  for(let y=0;y<H;y++){const sy=Math.min(h-1,Math.max(0,(y+.5)*fy-.5)),y0=Math.floor(sy),y1=Math.min(h-1,y0+1),ay=sy-y0;
+   for(let x=0;x<W;x++){const i=(y*W+x)*4;if(!d[i+3])continue;const sx=Math.min(w-1,Math.max(0,(x+.5)*fx-.5)),x0=Math.floor(sx),x1=Math.min(w-1,x0+1),ax=sx-x0;
+    const delta=((DL[y0*w+x0]*(1-ax)+DL[y0*w+x1]*ax)*(1-ay)+(DL[y1*w+x0]*(1-ax)+DL[y1*w+x1]*ax)*ay)/32767;if(Math.abs(delta)<.5/255)continue;
+    const allowed=coverage(area,x,y);if(!allowed)continue;const r1=d[i],g1=d[i+1],b1=d[i+2];put(d,i,r1,g1,b1,clamp(r1/255+delta),clamp(g1/255+delta),clamp(b1/255+delta),allowed,debug);}}
+ }
  function apply(image,options,{amount=1,area=null,debug=null,reference=null}={}){
   amount=Number(amount);if(!options||!Number.isFinite(amount)||amount<=0)return image;const o=validate(options),W=image?.width,H=image?.height,d=image?.data;
   if(!Number.isInteger(W)||!Number.isInteger(H)||W<1||H<1||!d||d.length!==W*H*4)fail();if(!(o.strength>0&&o.confidence>0)||W<4||H<4)return image;
-  amount=clamp(amount);const stats=startDebug(debug,W,H,o.stage);if(o.stage==='noise')noise(image,o,amount,area,stats);else if(o.stage==='veil'){const level=o.floor>0?veilLevel(image,reference):0;veil(image,o,amount,area,stats,reference);if(level>0)floor(image,o.floor*level,amount,area,stats);}else detail(image,o,amount,area,stats);return image;
+  amount=clamp(amount);const stats=startDebug(debug,W,H,o.stage);if(o.stage==='noise')noise(image,o,amount,area,stats);else if(o.stage==='veil'){const level=o.floor>0?veilLevel(image,reference):0;veil(image,o,amount,area,stats,reference);if(level>0)floor(image,o.floor*level,amount,area,stats);}else if(o.stage==='focus')focus(image,o,amount,area,stats);else detail(image,o,amount,area,stats);return image;
  }
- return{VERSION:2,validate,apply,clearCache(){veilCache=null;}};
+ return{VERSION:2,validate,apply,clearCache(){veilCache=null;FOCUS_CACHE.length=0;}};
 });
