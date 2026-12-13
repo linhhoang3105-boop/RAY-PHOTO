@@ -63,3 +63,13 @@ test('the Gọn màu link opens the same app with the curated set for the whole 
  assert.match(fs.readFileSync(path.join(root,'dist/studio.js'),'utf8'),/RAY_FILTER_SET==='curated'\?'presets-gon-mau\.json':'presets\.json'/);
  const list=JSON.parse(fs.readFileSync(path.join(root,'dist/presets-gon-mau.json'),'utf8'));assert.equal(list.length,26);assert.deepEqual(list.map(r=>r.id),Catalog.curated(rolls()).map(r=>r.id));
 });
+
+test('v178: the home colour cards are never empty: the Gọn màu list fills its six cards, the 90-colour list keeps its own six',()=>{
+ // The card choice in dist/studio.js, run on both lists (the Gọn màu ids carry 'gon-', so the 90-colour ids found none).
+ const shell=fs.readFileSync(path.join(root,'dist/studio.js'),'utf8'),body=shell.match(/function renderFilmCards\(\)\{([\s\S]*?)\$\('filmCards'\)\.replaceChildren\(\);/)[1];
+ const choose=list=>[...vm.runInNewContext(body+';chosen.map(r=>r.id)',{rolls:list})];
+ const full=JSON.parse(fs.readFileSync(path.join(root,'dist/presets.json'),'utf8')),gon=JSON.parse(fs.readFileSync(path.join(root,'dist/presets-gon-mau.json'),'utf8'));
+ assert.deepEqual(choose(full),['trongveo','ngocdiep','trongxanh','tanhoc','portra400','gold200'],'the 90-colour home is unchanged');
+ const cards=choose(gon);assert.equal(cards.length,6);assert.equal(new Set(cards).size,6);assert.equal(cards[0],'gon-trongveo','a featured colour that has a Gọn màu version keeps its place');
+ for(const id of cards){assert.match(id,/^gon-/);assert.ok(gon.some(r=>r.id===id));}
+});
