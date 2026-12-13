@@ -111,3 +111,26 @@ test('hair over confident skin at a dyed face edge fades smoothly instead of a s
   assert.equal(row[W-1],26,'confident skin stays original');assert.ok(row[0]>180,'owned hair is dyed');
   for(let x=1;x<W;x++)assert.ok(row[x-1]-row[x]<=24,'no hard one-pixel cut at y='+y+' x='+x+' ('+row[x-1]+' → '+row[x]+')');}
 });
+// A light color over dark hair must keep the strands' shading ratio (not a
+// flat pastel fill), turn deep folds into a richer version of the color
+// instead of a gray-olive one, and keep very bright pixels from clipping white.
+function stripes(values){const d=new Uint8ClampedArray(values.flatMap(v=>[v,v,v,255]));return{d,W:values.length,m:{width:values.length,height:1,hair:new Uint8Array(values.length).fill(255),skin:new Uint8Array(values.length)}};}
+const lum=(d,i)=>linear(d[i*4])*.2126+linear(d[i*4+1])*.7152+linear(d[i*4+2])*.0722;
+test('light dye over dark hair keeps strand contrast instead of a flat painted fill',()=>{
+ // Median strand is the middle value; dark and lit strands sit either side.
+ const {d,W,m}=stripes([26,26,38,38,38,38,48,48]);Hair.apply(d,W,1,m,[{hair:1,hairColor:'#e8d3a0'}]);
+ const dark=lum(d,0),lit=lum(d,7);
+ assert.ok(lit/dark>2,`lit/dark strand ratio ${(lit/dark).toFixed(2)} stays visibly contrasted`);
+ assert.ok(Math.abs(lum(d,3)-(linear(0xe8)*.2126+linear(0xd3)*.7152+linear(0xa0)*.0722))<.003,'the median strand is the chosen shade');
+});
+test('deep folds carry a richer version of the dye rather than a gray one',()=>{
+ const {d,W,m}=stripes([6,40,40,40,40,40]);Hair.apply(d,W,1,m,[{hair:1,hairColor:'#e8d3a0'}]);
+ const fold=linear(d[0])/Math.max(1e-6,linear(d[1])),base=linear(d[4])/linear(d[5]),target=linear(0xe8)/linear(0xd3);
+ assert.ok(fold>target*1.08,`fold red/green ${fold.toFixed(3)} is warmer than the shade ${target.toFixed(3)}`);
+ assert.ok(Math.abs(base-target)<.03,'the median keeps the exact hue');
+});
+test('pixels far brighter than the hair roll off below white and keep the dye',()=>{
+ const {d,W,m}=stripes([30,30,30,30,30,200,230]);Hair.apply(d,W,1,m,[{hair:1,hairColor:'#9b83ad'}]);
+ for(const i of [5,6]){assert.ok(Math.min(d[i*4],d[i*4+1],d[i*4+2])<235,`pixel ${i} does not clip to white`);assert.ok(d[i*4+2]>d[i*4+1]+6,`pixel ${i} stays lavender`);}
+ assert.ok(lum(d,6)>lum(d,5),'brighter input stays brighter');
+});

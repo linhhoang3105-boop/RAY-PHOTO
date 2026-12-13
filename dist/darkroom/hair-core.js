@@ -1,7 +1,7 @@
 /* Shade-aware hair dye: preserve strand shading while matching the selected color. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.RayHair=api;})(typeof globalThis!=='undefined'?globalThis:this,()=>{
  'use strict';
- const clamp=x=>Math.max(0,Math.min(1,Number(x)||0)),smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);},linear=new Float64Array(256),srgb=new Uint8ClampedArray(16385);
+ const GAMMA=.95,DEPTH=.8,SHINE=.35,clamp=x=>Math.max(0,Math.min(1,Number(x)||0)),smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);},linear=new Float64Array(256),srgb=new Uint8ClampedArray(16385);
  const luminance=(r,g,b)=>r*.2126+g*.7152+b*.0722;
  for(let i=0;i<256;i++){const x=i/255;linear[i]=x<=.04045?x/12.92:((x+.055)/1.055)**2.4;}
  for(let i=0;i<srgb.length;i++){const x=i/(srgb.length-1);srgb[i]=(x<=.0031308?12.92*x:1.055*x**(1/2.4)-.055)*255;}
@@ -23,16 +23,23 @@
    const at=i=>luminance(linear[d[i]],linear[d[i+1]],linear[d[i+2]]),l=(at(a)*wa+at(b)*wb+at(c)*wc+at(e)*we)/alpha,bin=Math.min(255,Math.round(Math.sqrt(l)*255)),weight=mask*mask*alpha;
    s.hist[bin]+=weight;s.energy[bin]+=l*weight;s.weight+=weight;
   }
-  const odds=x=>{x=Math.max(.00001,Math.min(.99999,x));return x/(1-x);};
   for(const s of styles){
    if(!s.strength)continue;let accumulated=0,anchor=s.l;
    for(let i=0;i<256;i++){accumulated+=s.hist[i];if(s.weight>0&&accumulated>=s.weight*.5){anchor=s.energy[i]/s.hist[i];break;}}
-   const base=odds(Math.max(.002,anchor)),shade=odds(s.l),table=[new Float32Array(4097),new Float32Array(4097),new Float32Array(4097)];
+   anchor=Math.max(.002,anchor);const lt=s.l,room=.82*(1-lt),table=[new Float32Array(4097),new Float32Array(4097),new Float32Array(4097)];
    for(let i=0;i<=4096;i++){
-    const l=i/4096,z=shade*Math.pow(odds(l)/base,.85);let target=i===0?0:i===4096?1:z/(1+z);
-    // The relative tone curve itself reaches true black continuously. An absolute
-    // shadow cutoff here would leave untreated black stripes on dark, covered hair.
-    const shine=1-.3*smooth(anchor+(1-anchor)*.5,.999,l),delta=s.q.map(q=>q*target*shine);let gamut=1;
+    // Dye changes the fibre's albedo, so a strand keeps its shading ratio to
+    // the hair's median: folds scale with the new color instead of being
+    // lifted flat. Brighter hair rolls off logarithmically below white, so
+    // sunlit hair and blurred edges keep their color instead of clipping.
+    const l=i/4096,r=l/anchor;let target;
+    if(r<=1)target=lt*Math.pow(r,GAMMA);else{const u=GAMMA*lt*Math.log(r)/room;target=lt+room*u/Math.sqrt(1+u*u);}
+    // Light that travels deeper into the fibre is filtered by the pigment
+    // again, so folds are a richer version of the color, not a gray one;
+    // the brightest sheen stays paler than the dye.
+    const depth=1+DEPTH*(1-smooth(.12,1,r)),pale=1-SHINE*smooth(1.6,6,r);
+    let norm=0;const tint=s.q.map(q=>Math.pow(1+q,depth));norm=luminance(...tint)||1;
+    const delta=tint.map(v=>(v/norm-1)*target*pale);let gamut=1;
     for(const v of delta)if(v>0)gamut=Math.min(gamut,(1-target)/v);else if(v<0)gamut=Math.min(gamut,target/-v);
     for(let c=0;c<3;c++)table[c][i]=clamp(target+delta[c]*gamut);
    }
