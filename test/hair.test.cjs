@@ -81,3 +81,33 @@ test('the same uniform photo uses the same shade across preview and export resol
  const small=uniform([75,60,45],'#bd9967',{width:24,height:12,mapWidth:6,mapHeight:3}),large=uniform([75,60,45],'#bd9967',{width:240,height:120,mapWidth:6,mapHeight:3});
  assert.deepEqual(small.slice(0,4),large.slice(0,4));
 });
+// v181: uncertain ownership between people who are all being dyed.
+function seamFixture(){
+ const MW=64,MH=32,W=640,H=320,hair=new Uint8Array(MW*MH).fill(255),owners=new Uint8Array(MW*MH),skin=new Uint8Array(MW*MH);
+ for(let y=0;y<MH;y++)for(let x=0;x<MW;x++)owners[y*MW+x]=x<31?1:x>=33?2:0;
+ const d=new Uint8ClampedArray(W*H*4);for(let i=0;i<d.length;i+=4){d[i]=30;d[i+1]=24;d[i+2]=22;d[i+3]=255;}
+ return{W,H,d,m:{width:MW,height:MH,hair,skin,hairOwners:owners},row:(o,y=160)=>Array.from({length:W},(_,x)=>o[(y*W+x)*4])};
+}
+test('two dyed heads with an uncertain shared boundary meet without an undyed stripe',()=>{
+ const f=seamFixture(),same=f.d.slice();Hair.apply(same,f.W,f.H,f.m,[{hair:1,hairColor:'#bd9967'},{hair:1,hairColor:'#bd9967'}]);
+ const red=f.row(same);assert.ok(Math.min(...red)>=185,'one continuous shade across the boundary, never the original black');
+ const mixed=f.d.slice();Hair.apply(mixed,f.W,f.H,f.m,[{hair:1,hairColor:'#bd9967'},{hair:1,hairColor:'#6b466e'}]);
+ const r=f.row(mixed);assert.ok(Math.min(...r)>=100,'no dip to the original between two colors');
+ for(let x=250;x<390;x++)assert.ok(r[x+1]<=r[x]+1,'blonde fades into purple monotonically at x='+x);
+});
+test('an undyed neighbour keeps the uncertain boundary and their own hair exact',()=>{
+ const f=seamFixture(),o=f.d.slice();Hair.apply(o,f.W,f.H,f.m,[{hair:1,hairColor:'#bd9967'},{hair:0,hairColor:'#6b466e'}]);
+ const red=f.row(o);for(let x=318;x<640;x++)assert.equal(red[x],30,'no borrowed dye at x='+x);assert.ok(red[100]>180);
+});
+test('hair over confident skin at a dyed face edge fades smoothly instead of a staircase of untouched cells',()=>{
+ // Ownership marks hair over confident skin as owner 0; in a group photo this left
+ // cell-sized undyed squares along the jaw.
+ const MW=24,MH=24,W=240,H=240,hair=new Uint8Array(MW*MH),skin=new Uint8Array(MW*MH),owners=new Uint8Array(MW*MH);
+ for(let y=0;y<MH;y++)for(let x=0;x<MW;x++){const k=y*MW+x,edge=x-(8+(y>>2));hair[k]=edge<0?255:edge<2?200:0;skin[k]=edge<0?0:edge<2?170:255;owners[k]=edge<0?1:0;}
+ owners[MW*MH-1]=2;hair[MW*MH-1]=0;// a second person elsewhere keeps the ownership map active
+ const d=new Uint8ClampedArray(W*H*4);for(let i=0;i<d.length;i+=4){d[i]=26;d[i+1]=20;d[i+2]=18;d[i+3]=255;}
+ Hair.apply(d,W,H,{width:MW,height:MH,hair,skin,hairOwners:owners},[{hair:1,hairColor:'#bd9967'},{hair:1,hairColor:'#bd9967'}]);
+ for(let y=20;y<220;y+=7){const row=Array.from({length:W},(_,x)=>d[(y*W+x)*4]);
+  assert.equal(row[W-1],26,'confident skin stays original');assert.ok(row[0]>180,'owned hair is dyed');
+  for(let x=1;x<W;x++)assert.ok(row[x-1]-row[x]<=24,'no hard one-pixel cut at y='+y+' x='+x+' ('+row[x-1]+' → '+row[x]+')');}
+});

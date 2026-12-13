@@ -40,29 +40,73 @@
   }
   return styles;
  }
+ // Hair that ownership left uncertain (a shared boundary, or a strand over
+ // confident skin) only between people who are all being dyed. Each such cell
+ // blends the two nearest owners by proximity, so two dyed heads meet without
+ // an undyed stripe or a staircase along the face. A nearby person who is not
+ // dyed blocks the fill: their hair is never tinted by a neighbour's color.
+ function fillOwners(m,active,R=4){
+  const W=m.width,H=m.height,owners=m.hairOwners,first=new Uint8Array(W*H),second=new Uint8Array(W*H),share=new Float32Array(W*H),weight=new Float64Array(256),seen=[];
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+   const k=y*W+x;if(owners[k]||!m.hair[k])continue;
+   let blocked=false;seen.length=0;
+   for(let yy=Math.max(0,y-R);yy<=Math.min(H-1,y+R)&&!blocked;yy++)for(let xx=Math.max(0,x-R);xx<=Math.min(W-1,x+R);xx++){
+    const j=yy*W+xx,o=owners[j];if(!o||!m.hair[j])continue;
+    if(!active(o)){blocked=true;break;}
+    if(!weight[o])seen.push(o);weight[o]+=m.hair[j]/255/(1+(xx-x)**2+(yy-y)**2);
+   }
+   if(!blocked&&seen.length){
+    seen.sort((p,q)=>weight[q]-weight[p]);const a=seen[0],b=seen[1]||0;
+    first[k]=a;second[k]=b;share[k]=b?weight[b]/(weight[a]+weight[b]):0;
+   }
+   for(const o of seen)weight[o]=0;
+  }
+  return{first,second,share};
+ }
  function apply(d,W,H,m,settings){
   if(!m?.hair||!m.width||!m.height||!settings.some(s=>s.hair>.001))return;
-  const MW=m.width,MH=m.height,styles=makeStyles(d,W,H,m,settings),X=new Int32Array(W),FX=new Float32Array(W);
+  const MW=m.width,MH=m.height,styles=makeStyles(d,W,H,m,settings),owners=m.hairOwners||null,X=new Int32Array(W),FX=new Float32Array(W);
   for(let x=0;x<W;x++){const u=Math.max(0,Math.min(MW-1,(x+.5)*MW/W-.5));X[x]=Math.floor(u);FX[x]=u-X[x];}
-  const sample=(map,a,b,c,e,wa,wb,wc,we,owner=0)=>{
-   if(!map)return 0;const owners=owner&&m.hairOwners;
-   return((!owners||owners[a]===owner?map[a]*wa:0)+(!owners||owners[b]===owner?map[b]*wb:0)+(!owners||owners[c]===owner?map[c]*wc:0)+(!owners||owners[e]===owner?map[e]*we:0))/255;
-  };
+  const live=new Uint8Array(256);styles.forEach((s,k)=>{if(k<255&&s.strength)live[k+1]=1;});
+  const fill=owners?fillOwners(m,o=>live[o]===1):null,skin=m.skin||null,hair=m.hair,ids=new Int32Array(8),shares=new Float64Array(8);
   for(let y=0;y<H;y++){
    const v=Math.max(0,Math.min(MH-1,(y+.5)*MH/H-.5)),y0=Math.floor(v),fy=v-y0,y1=Math.min(MH-1,y0+1);
    for(let x=0;x<W;x++){
     const i=(y*W+x)*4;if(!d[i+3])continue;const x0=X[x],fx=FX[x],x1=Math.min(MW-1,x0+1),a=y0*MW+x0,b=y0*MW+x1,c=y1*MW+x0,e=y1*MW+x1,wa=(1-fx)*(1-fy),wb=fx*(1-fy),wc=(1-fx)*fy,we=fx*fy;
-    const nearest=(fy>=.5?y1:y0)*MW+(fx>=.5?x1:x0);let owner=m.hairOwners?m.hairOwners[nearest]:1;
-    if(!owner){
-     // Missing ownership on actual hair is not permission to borrow another person.
-     if(m.hair[nearest])continue;
-     let best=0;for(const [k,weight] of [[a,wa],[b,wb],[c,wc],[e,we]])if(m.hairOwners[k]&&m.hair[k]*weight>best){owner=m.hairOwners[k];best=m.hair[k]*weight;}
+    let count=0;
+    if(owners){
+     const nearest=(fy>=.5?y1:y0)*MW+(fx>=.5?x1:x0),owner=owners[nearest];
+     // A pixel of an undyed person, or of uncertain hair next to one, stays exact.
+     if(owner?!live[owner]:hair[nearest]&&!fill.first[nearest])continue;
+     const oa=owners[a];
+     if(oa&&oa===owners[b]&&oa===owners[c]&&oa===owners[e]){
+      const h=(hair[a]*wa+hair[b]*wb+hair[c]*wc+hair[e]*we)/255;if(h){ids[0]=oa;shares[0]=h;count=1;}
+     }else for(let k=0;k<4;k++){
+      const cell=k===0?a:k===1?b:k===2?c:e,h=hair[cell]*(k===0?wa:k===1?wb:k===2?wc:we)/255;if(!h)continue;
+      const o=owners[cell];let first=0,second=0,t=0;
+      if(o){if(!live[o])continue;first=o;}else{first=fill.first[cell];if(!first)continue;second=fill.second[cell];t=fill.share[cell];}
+      for(let part=0;part<2;part++){
+       const id=part?second:first,w=part?h*t:h*(1-t);if(!id||!w)continue;
+       let n=0;while(n<count&&ids[n]!==id)n++;
+       if(n===count){ids[count]=id;shares[count++]=w;}else shares[n]+=w;
+      }
+     }
+    }else if(live[1]){
+     const h=(hair[a]*wa+hair[b]*wb+hair[c]*wc+hair[e]*we)/255;if(h){ids[0]=1;shares[0]=h;count=1;}
     }
-    const s=styles[owner-1];if(!s?.strength)continue;
-    const mask=sample(m.hair,a,b,c,e,wa,wb,wc,we,owner)*(1-sample(m.skin,a,b,c,e,wa,wb,wc,we)),alpha=mask*s.strength;if(alpha<.001)continue;
+    if(!count)continue;
+    const protect=skin?1-(skin[a]*wa+skin[b]*wb+skin[c]*wc+skin[e]*we)/255:1;
     const r=linear[d[i]],g=linear[d[i+1]],blue=linear[d[i+2]],position=luminance(r,g,blue)*4096,index=Math.min(4095,Math.floor(position)),fraction=position-index;
-    const [red,green,blueTone]=s.table,rr=red[index]+(red[index+1]-red[index])*fraction,gg=green[index]+(green[index+1]-green[index])*fraction,bb=blueTone[index]+(blueTone[index+1]-blueTone[index])*fraction;
-    d[i]=srgb[Math.round(clamp(r+(rr-r)*alpha)*16384)];d[i+1]=srgb[Math.round(clamp(g+(gg-g)*alpha)*16384)];d[i+2]=srgb[Math.round(clamp(blue+(bb-blue)*alpha)*16384)];
+    let rr=r,gg=g,bb=blue,total=0;
+    for(let n=0;n<count;n++){
+     const s=styles[ids[n]-1],alpha=shares[n]*protect*s.strength;if(alpha<.0005)continue;total+=alpha;
+     const red=s.table[0],green=s.table[1],blueTone=s.table[2];
+     rr+=(red[index]+(red[index+1]-red[index])*fraction-r)*alpha;
+     gg+=(green[index]+(green[index+1]-green[index])*fraction-g)*alpha;
+     bb+=(blueTone[index]+(blueTone[index+1]-blueTone[index])*fraction-blue)*alpha;
+    }
+    if(total<.001)continue;
+    d[i]=srgb[Math.round(clamp(rr)*16384)];d[i+1]=srgb[Math.round(clamp(gg)*16384)];d[i+2]=srgb[Math.round(clamp(bb)*16384)];
    }
   }
  }

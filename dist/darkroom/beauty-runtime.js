@@ -28,7 +28,7 @@ async function engine(assets,loadLibrary=url=>import(url)){
       if(from>to){const left=i*from/to,right=(i+1)*from/to,weights=[];for(let j=Math.floor(left);j<Math.ceil(right);j++)weights.push([Math.min(from-1,j),(Math.min(right,j+1)-Math.max(left,j))/(right-left)]);return weights;}
       const p=Math.max(0,Math.min(from-1,(i+.5)*from/to-.5)),a=Math.floor(p),f=p-a;return [[a,1-f],[Math.min(from-1,a+1),f]];
     });
-    const X=sw===W?null:axes(sw,W),Y=sh===H?null:axes(sh,H),hair=new Uint8Array(W*H),distance=new Uint8Array(W*H).fill(255),queue=new Int32Array(W*H),limit=Math.max(3,Math.min(32,Math.ceil(Math.min(W,H)*.04)));let tail=0;
+    const X=sw===W?null:axes(sw,W),Y=sh===H?null:axes(sh,H),hair=new Uint8Array(W*H),limit=Math.max(3,Math.min(32,Math.ceil(Math.min(W,H)*.04))),reach=limit*5,distance=new Uint16Array(W*H).fill(65535),buckets=Array.from({length:reach+1},()=>[]);
     for(let y=0;y<H;y++)for(let x=0;x<W;x++){
       let a=0,p=0;if(!X&&!Y){a=alpha[y*W+x];p=raw[y*W+x];}
       else for(const [yy,wy]of Y?Y[y]:[[y,1]])for(const [xx,wx]of X?X[x]:[[x,1]]){const k=yy*sw+xx,w=wy*wx;a+=alpha[k]*w;p+=(Number.isFinite(raw[k])?clamp01(raw[k]):0)*w;}
@@ -43,18 +43,24 @@ async function engine(assets,loadLibrary=url=>import(url)){
       // The multiclass model can be uncertain across an entire soft/blurred
       // head. Let agreement with very confident dedicated hair establish a
       // core too, without accepting fur that has no semantic hair evidence.
-      if(hair[k]&&(originalHair[k]>80||p>=.90&&h>=.12&&skin<.55&&other<.94)){distance[k]=0;queue[tail++]=k;}
+      if(hair[k]&&(originalHair[k]>80||p>=.90&&h>=.12&&skin<.55&&other<.94)){distance[k]=0;buckets[0].push(k);}
     }
     // New detail must stay attached to a known hair core. A bounded expansion
     // prevents a false-positive blob from growing into a cat or the backdrop.
-    for(let head=0;head<tail;head++){
-      const k=queue[head],d=distance[k];if(d>=limit)continue;const x=k%W,y=Math.floor(k/W);
-      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
-        const xx=x+dx,yy=y+dy;if((!dx&&!dy)||xx<0||xx>=W||yy<0||yy>=H)continue;const next=yy*W+xx;
-        if(distance[next]!==255||!hair[next])continue;distance[next]=d+1;queue[tail++]=next;
+    // Chamfer steps (5 straight, 7 diagonal) give round reach instead of the
+    // square an 8-neighbour count gives, and the outer part fades: a hard cut
+    // there left straight-edged blocks of dye beside the head.
+    for(let d=0;d<=reach;d++){
+      const list=buckets[d];buckets[d]=null;
+      for(let q=0;q<list.length;q++){
+        const k=list[q];if(distance[k]!==d)continue;const x=k%W,y=(k-x)/W;
+        for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+          const xx=x+dx,yy=y+dy;if((!dx&&!dy)||xx<0||xx>=W||yy<0||yy>=H)continue;const next=yy*W+xx,step=d+(dx&&dy?7:5);
+          if(step>reach||!hair[next]||step>=distance[next])continue;distance[next]=step;buckets[step].push(next);
+        }
       }
     }
-    for(let k=0;k<hair.length;k++)if(distance[k]===255)hair[k]=0;
+    for(let k=0;k<hair.length;k++){const d=distance[k];if(d>reach)hair[k]=0;else if(d>reach*.6)hair[k]=Math.round(hair[k]*(1-ramp(d,reach*.6,reach+5)));}
     return hair;
   }
   const tasks={};let plainCanvas=false;

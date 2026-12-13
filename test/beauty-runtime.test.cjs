@@ -180,3 +180,16 @@ test('per-person instances split the person map by the nearest body landmarks wi
  const run=await engine(m.assets,async()=>m.api),out=await run.detect({},()=>{});assert.equal(configs[0].outputSegmentationMasks,false);
  assert.equal(out.instances.length,2);assert.deepEqual(Array.from(out.instances[0].data.slice(0,4)),[255,255,0,0]);assert.deepEqual(Array.from(out.instances[1].data.slice(0,4)),[0,0,255,255]);
 });
+test('new weak hair grows round from a core and fades out instead of a square hard-edged block',async()=>{
+ // v181: an 8-neighbour count made the reach a square with a hard edge, which showed
+ // as straight-edged blocks of dye on a sweater beside the head.
+ const width=41,height=41,n=width*height,c=20*width+20,segmentValues=Array.from({length:6},()=>Array(n).fill(0));
+ segmentValues[0].fill(.65);segmentValues[1].fill(.35);segmentValues[0][c]=0;segmentValues[1][c]=1;
+ const p=Array(n).fill(.35);p[c]=1;const m=models({width,height,segmentValues,hairValues:[p.map(v=>1-v),p]}),out=await(await engine(withHair(m),async()=>m.api)).detect({},()=>{});
+ const at=(dx,dy)=>out.maps.hair[(20+dy)*width+20+dx];
+ assert.equal(at(0,0),255);assert.ok(at(1,0)>80,'near detail kept');
+ for(let dx=1;dx<6;dx++)assert.ok(at(dx,0)<=at(dx-1,0),'fades with distance at '+dx);
+ assert.ok(at(3,0)>0&&at(3,0)<at(1,0),'the edge of the reach is soft');
+ assert.equal(at(3,3),0,'a diagonal corner beyond the round reach is not kept');assert.equal(at(4,0),0);
+ for(const [dx,dy] of [[2,0],[0,2],[-2,0],[0,-2]])assert.equal(at(dx,dy),at(2,0),'symmetric reach');
+});
