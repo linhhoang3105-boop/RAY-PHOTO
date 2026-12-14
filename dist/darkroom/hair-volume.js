@@ -10,7 +10,8 @@
  fill();
  BEAUTY_SLIDERS.push([KEY,NAME,'hair']);
  function lift(c,W,H){
-  const m=BEAUTY.maps;if(!m?.hair||!BEAUTY.people.length||!BEAUTY.people.some(p=>p.values?.[KEY]>.001))return;
+  // the hair map with Nối tóc's new lengths when it ran (hair-extend.js)
+  const m=typeof rayHairMaps==='function'?rayHairMaps():BEAUTY.maps;if(!m?.hair||!BEAUTY.people.length||!BEAUTY.people.some(p=>p.values?.[KEY]>.001))return;
   const people=BEAUTY.people.map((p,i)=>({g:p.g,owner:m.hairOwners?i+1:0,amount:Number(p.values?.[KEY])||0}));
   const image=c.getImageData(0,0,W,H);if(RayHairVolume.apply(image.data,W,H,m,people))c.putImageData(image,0,0);
  }

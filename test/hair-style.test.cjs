@@ -97,6 +97,22 @@ test('the same slider looks the same on the preview and on the full-size photo',
  const [c,d]=pair(1,-1);assert.ok(c[1]<c[0]*.5&&d[1]<d[0]*.5,'straightening '+c.map(v=>v.toFixed(1))+' vs '+d.map(v=>v.toFixed(1)));
 });
 
+test('Lọn to theo nếp tóc: big S-curls along the strands, growing towards the ends; face and far background stay',()=>{
+ const lon=(s,curl,o)=>people(s,curl,o).map(p=>({...p,kind:'lon'}));let last=0;
+ for(const curl of [.5,1]){const s=scene(),before=s.d.slice();assert.equal(Style.apply(s.d,s.W,s.H,s.m,lon(s,curl)),true);
+  const up=tilt(s,.3,.42),low=tilt(s,.55,.7);assert.ok(low>last*1.3&&low>15,'lower curls '+low.toFixed(1)+' at '+curl);assert.ok(low>up*1.15,'more curl at the ends: '+up.toFixed(1)+' vs '+low.toFixed(1));last=low;
+  const{face,far}=faceAndFar(s,before);assert.equal(face,0,'face changed at '+curl);assert.equal(far,0,'background far from the hair changed at '+curl);
+  const a=stats(s,before),b=stats(s,s.d);assert.ok(Math.abs(b.mean-a.mean)<a.mean*.06,'hair brightness '+a.mean.toFixed(1)+' -> '+b.mean.toFixed(1));}
+ const run=kind=>{const s=scene();Style.apply(s.d,s.W,s.H,s.m,people(s,1).map(p=>({...p,kind})));return s.d;};
+ assert.notDeepEqual(run('lon'),run(''),'not the same as Sóng');assert.deepEqual(run('lon'),run('lon'),'the same again');
+ // hair that already waves keeps and deepens its own waves
+ const w=scene({amp:.5}),w0=tilt(w,.55,.7);Style.apply(w.d,w.W,w.H,w.m,lon(w,1));assert.ok(tilt(w,.55,.7)>w0*1.6,'own waves '+w0.toFixed(1)+' -> '+tilt(w,.55,.7).toFixed(1));
+ // a hand on the hair stays, and the preview looks like the full-size photo
+ const h=scene({hand:true}),hb=h.handBox,hand0=h.d.slice();Style.apply(h.d,h.W,h.H,h.m,lon(h,1));let worst=0;
+ for(let y=Math.ceil(hb.y0)+2;y<hb.y1-2;y++)for(let x=Math.ceil(hb.x0)+2;x<hb.x1-2;x++)worst=Math.max(worst,diff(h.d,hand0,(y*h.W+x)*4));assert.ok(worst<=6,'hand changed by '+worst);
+ const [p1,p2]=[1,2].map(scale=>{const s=scene({scale});Style.apply(s.d,s.W,s.H,s.m,lon(s,.8));return tilt(s,.55,.7);});assert.ok(p1/p2>.8&&p1/p2<1.25,'preview '+p1.toFixed(1)+' vs full '+p2.toFixed(1));
+});
+
 // A small DOM for the adapters: enough HTML parsing for their own markup and the selectors they use.
 function dom(){
  const node=(tag,attrs={})=>{const n={tagName:tag.toUpperCase(),attrs,children:[],parent:null,_text:'',value:attrs.value??'0',disabled:'disabled' in attrs,dataset:{},listeners:{},onclick:null,
@@ -169,6 +185,17 @@ test('wave and zone chips set the size and the stretch of hair, and light up',()
  calls.length=0;h.beautyApply(c,2,2);assert.deepEqual(calls,['style:0.6/0/0.85/0.7/1']);
  const from=h.beautyControls.find(x=>x.key==='hairFrom').input;from.value='0.3';from.fire('input');assert.equal(values.hairFrom,.3);assert.ok(zones.every(b=>!b.classList.contains('on')),'custom stretch: no chip lit');
  h.BEAUTY.people=[];h.beautyUI();assert.ok(box.querySelector('.ray-hair-curl input').disabled&&waves.every(b=>b.disabled),'needs a recognised face');
+});
+
+test('Kiểu xoăn chips choose Sóng or Lọn to theo nếp tóc and pass it to the core',()=>{
+ const{h,host,values,c}=editor(),box=host.children[1],kinds=box.querySelectorAll('.ray-hair-kinds button'),on=()=>kinds.map(b=>b.classList.contains('on'));
+ assert.deepEqual(kinds.map(b=>b.textContent),['Sóng','Lọn to theo nếp tóc']);assert.equal(h.BEAUTY_DEFAULT.hairCurlKind,0);assert.deepEqual(on(),[false,false],'nothing lit while the curl is off');
+ const seen=[];h.RayHairStyle.apply=(_d,W,H,m,p)=>{seen.push(p.map(q=>q.kind+':'+q.curl).join());return false;};
+ kinds[1].fire('click');assert.equal(values.hairCurlKind,1);assert.equal(values.hairCurl,.6,'a kind chip starts the curl when it is off');assert.deepEqual(on(),[false,true]);
+ h.beautyApply(c,2,2);kinds[0].fire('click');assert.equal(values.hairCurlKind,0);assert.deepEqual(on(),[true,false]);h.beautyApply(c,2,2);
+ assert.deepEqual(seen,['lon:0.6',':0.6']);
+ values.hairCurl=0;values.hairStraight=.5;kinds[1].fire('click');assert.equal(values.hairCurl,.6);assert.equal(values.hairStraight,0,'from straightening to curls');
+ h.BEAUTY.people=[];h.beautyUI();assert.ok(kinds.every(b=>b.disabled),'needs a recognised face');
 });
 
 test('the editor loads the hair style between the dye and Tóc phồng, caches it offline and the Makeup Lab redraws for it',()=>{
