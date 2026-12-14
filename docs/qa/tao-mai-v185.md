@@ -1,5 +1,33 @@
 # v185 — Tạo mái bằng sợi tóc thật
 
+## v186b — Mái thưa mềm, không nhọn, có độ bay
+
+### Yêu cầu
+"ĐIỀU CHỈNH MÁI THƯA 1 CÁCH MỀM MẠI, KHÔNG NHỌN VÀ CÓ ĐỘ BAY".
+
+### Nguyên nhân đuôi nhọn
+Phóng to từng điểm ảnh (ảnh 2048², mặt nhỏ) cho thấy hai nguyên nhân.
+- Các sợi trong một lọn chụm lại hoặc xòe ra ở ngọn. Mật độ vì thế dày ở trên, loãng ở dưới, thành hình kim.
+- Sợi dừng rải rác trên cả nửa dưới, nên mỗi lọn thành một tam giác.
+
+Nếu lọn gom mạnh, hoặc các sợi cùng trôi về một phía ở ngọn, mũi nhọn lại xuất hiện.
+
+### Cách làm mới (chỉ mái thưa)
+- Sợi song song, mật độ đều suốt chiều dài. Các lọn chồng lên nhau và thưa sợi, nên trán lộ qua từng sợi chứ không lộ giữa các mũi nhọn.
+- Ngọn cụp vào trán (C-curl): sợi đi chậm lại ở ngọn, nên đuôi tròn và mềm, chỉ nhạt dần ở đoạn rất ngắn cuối.
+- Đường đuôi là một đường cong mềm liền, không có lọn nào thò ra. Độ so le nằm ở từng sợi.
+- Độ bay:
+  - sợi gợn nhẹ;
+  - mỗi lọn hơi nghiêng và cong ngọn;
+  - đầu tròn đẩy các lọn ngoài cong ra;
+  - khoảng 14% sợi bay lơi, gợn nhiều hơn.
+- Chân mái dày hơn, không còn sọc sáng.
+- Các lọn ôm mặt hai bên: ngọn cụp vào mặt, không nhọn.
+
+Các kiểu ngang, chéo, rèm giữ nguyên.
+
+Kiểm thử: `test/hair-bangs.test.cjs` 8/8 đạt, không phải đổi ngưỡng.
+
 ## v186 — Mái từ tóc thật của người trong ảnh
 
 ### Yêu cầu
