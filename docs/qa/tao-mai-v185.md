@@ -1,5 +1,38 @@
 # v185 — Tạo mái bằng sợi tóc thật
 
+## v186 — Mái từ tóc thật của người trong ảnh
+
+### Yêu cầu
+Người dùng xem v185b: "nhìn sợ quá bà, dựng tiếp đi, lấy tóc thật của người trong ảnh, vẽ lại các sợi tóc và theo ảnh mẫu trước" (4 ảnh mẫu mái Hàn ở v185b).
+
+### Sửa gì
+Phóng to v185b thấy 4 lỗi. Mỗi lỗi được sửa như sau.
+
+| Lỗi | Nguyên nhân | Cách sửa |
+|---|---|---|
+| Sợi tóc trông như vẽ, đều màu | màu sợi là một màu nền + vệt bóng giả | mỗi sợi lấy chi tiết từ dải tóc thật đang rủ hai bên mặt, đi theo hướng sợi tóc. Mỗi điểm giữ tỉ lệ với màu trung bình mềm của dải, nên sợi mang đúng ánh, sắc và kết cấu của tóc thật. Bỏ vệt bóng giả. Màu nền được nâng lên màu trung bình của tóc. |
+| Viền cong như mũ bảo hiểm ở chân mái | mái mờ dần ngay ở đường chân tóc, để lộ da | chân mái so le và mọc ra từ tóc cũ: chỉ mờ dần ở sâu trong tóc. Ở đường chân tóc, mái đã che kín da. |
+| Đuôi như răng lược, kim nhọn | lọn gom thành mũi nhọn, sợi thẳng song song | mái ngang gần như không gom lọn: đuôi là viền mềm, các sợi dừng so le. Mái thưa có lọn mảnh và nhạt hơn, ít nhọn hơn. Mỗi lọn hơi nghiêng một chút. Sợi lệch nhẹ qua nhau, đầu đỉnh tròn đẩy lọn ngoài cong ra. Ngọn hơi uốn. |
+| Mái chéo thành mũi nêm đen, có vệt da | lọn đi ngang rồi mới rủ xuống, khe giữa các lọn | lọn rủ chéo đều suốt chiều dài thành một dải chéo che trán, các lọn chồng lên nhau. |
+
+Ngoài ra, những thứ tối lọt vào bản đồ tóc (tay áo đen trên đầu) được kéo về màu tóc giữa. Trước đây mái chéo ở ảnh tay đặt lên đầu có một mảng đen.
+
+Tốc độ: đường cong mỗi lọn được tính một lần và các sợi dùng chung. Mỗi sợi lấy mẫu theo độ rộng sợi, và phép mũ dùng bảng tra. Kết quả nhanh hơn khoảng 30%, ảnh gần như không đổi (lệch trung bình 0,15/255).
+
+### Đo trong app (Chromium giả lập iPhone 13, 2 lượt chạy song song)
+| Ảnh | Xem trước | Bản đầy đủ |
+|---|---|---|
+| Ảnh ghép 4 khung, 5 người | 101–383 ms (800×800) | 312–692 ms cho cả 5 người (2048×2048) |
+| Tay đặt lên đầu, có mái sẵn | 50–206 ms (533×800) | 152–370 ms (1179×1769) |
+
+Không có lỗi trang. Trên Node, chân dung 1206×1606 mất 450–830 ms (trước đó 650–1300 ms).
+
+Kiểm thử: `test/hair-bangs.test.cjs` 8/8 đạt, không phải đổi ngưỡng; `npm test` 1327 đạt, 0 lỗi.
+
+### Giới hạn còn lại
+- Ảnh đã có mái sẵn: mái mới nằm chồng lên mái cũ.
+- Mái thưa trên tóc đen dày vẫn hơi nhọn ở đuôi.
+
 ## v185b — Mái mềm như mái Hàn
 
 ### Yêu cầu

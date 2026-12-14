@@ -4,13 +4,17 @@
      hairline, but strands root above it); the side hair at mid forehead marks where the bangs tuck in.
    - Each style is a set of locks (clumps). A lock is a bundle of fine strands sharing one guide curve: they
      spread over the lock's width at the root, gather towards its tip and stop a little short of it at random,
-     so a lock thins out into soft points. Neighbouring locks sway together, so no gaps open between them.
+     so a lock thins out into soft points. Neighbouring locks sway together, so no gaps open between them;
+     roots are staggered and grow out of the person's own hair (faded in only well inside it, so no line shows
+     at the hairline), the head's roundness bows the outer locks out, and the ends turn a little.
      ngang (full, ending just above the brows in a short wispy edge), thưa (see-through "air" bangs: dense at the root, airy lower
      down, with wisps framing the face), chéo (swept to one side, the lower edge made of tips), rèm (curtain:
      parted in the middle, an arch from the brows out to the cheekbones). Nothing ends over the eyes.
-   - Colour: the diffuse colour of the hair just above the hairline at that spot (sunlit patches tamed towards
-     the hair's median colour), with strand detail from strips of the person's real hair traced along its flow,
-     a sheen band as strong as the hair's own highlights, and the forehead's own light and shade under it.
+   - Colour: the diffuse colour of the hair just above the hairline at that spot (sunlit patches and dark things
+     caught in the hair map, like a black sleeve, tamed towards the hair's median colour), brought up to the
+     hair's mean colour, times real strands: strips of the person's own hanging side hair, traced along its
+     flow, each pixel kept relative to its strip's soft mean, so every strand carries the real hair's own
+     highlights, tint and texture; plus the forehead's own light and shade under it.
    - The ends are softer than the roots, the layer is softened as much as the photo is blurred, it only veils
      the person's own hair where it lies over it, and the forehead gets a soft contact shadow.
    - Bangs only lie on the person's own hair, the forehead and (framing wisps) the sides of the face, never on
@@ -21,6 +25,7 @@
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.RayHairBangs=api;})(typeof globalThis!=='undefined'?globalThis:this,()=>{
  'use strict';
  const STYLES=['','ngang','thua','cheo','rem'];
+ const EXP=new Float32Array(1025);for(let i=0;i<=1024;i++)EXP[i]=Math.exp(-(i+.5)/128); // exp(-x), x in [0,8)
  const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
  const LIN=new Float32Array(256);for(let i=0;i<256;i++){const x=i/255;LIN[i]=x<=.04045?x/12.92:((x+.055)/1.055)**2.4;}
  const gam=v=>255*(v<=.0031308?v*12.92:1.055*Math.pow(v,1/2.4)-.055);
@@ -65,26 +70,27 @@
   const hairTop=curve(hl.map(([s],i)=>[s,Math.max(...hl.slice(Math.max(0,i-2),i+3).map(h=>h[1]))]));
   {const v=hl.map(h=>h[1]),r=3,er=v.map((_,i)=>Math.min(...v.slice(Math.max(0,i-r),i+r+1)));for(let i=0;i<hl.length;i++)hl[i][1]=Math.max(...er.slice(Math.max(0,i-r),i+r+1));}
   const hair=curve(hl.map(([s],i)=>{let a=0,c=0;for(let k=-3;k<=3;k++){const j=i+k;if(j>=0&&j<hl.length){a+=hl[j][1];c++;}}return[s,a/c];}));
-  // ---- hair colour just above the hairline (diffuse = 20-60th percentile by luminance), sheen, per 0.1 of width ----
+  // ---- hair colour just above the hairline (diffuse = 20-60th percentile by luminance), per 0.1 of width ----
   const q3=[0,0,0];
   const sampleBand=(s0,s1,v0,v1)=>{const out=[];for(let s=s0;s<=s1;s+=.02)for(let v=v0;v<v1;v+=.03){const q=toP(s,hair(s)+v);if(!inside(q)||hairAt(q[0],q[1])<.8)continue;rgb(q[0],q[1],q3);out.push([luma(q3),q3[0],q3[1],q3[2]]);}return out.sort((a,b)=>a[0]-b[0]);};
   const diffuse=px=>{if(px.length<6)return null;const lo=Math.floor(px.length*.2),hi=Math.max(lo+1,Math.floor(px.length*.6)),a=[0,0,0];for(let i=lo;i<hi;i++)for(let c=0;c<3;c++)a[c]+=px[i][c+1]/(hi-lo);return a;};
   const all=sampleBand(-1,1,.05,.55);let tgt=diffuse(all);
   if(!tgt){const wide=[];for(let s=-2.4;s<=2.4;s+=.05)for(let v=-2.4;v<3.4;v+=.05){const q=toP(s,v);if(!inside(q)||hairAt(q[0],q[1])<.8)continue;rgb(q[0],q[1],q3);wide.push([luma(q3),q3[0],q3[1],q3[2]]);}wide.sort((a,b)=>a[0]-b[0]);tgt=diffuse(wide);}
   if(!tgt)return false; // no hair to make bangs from
-  const bins=[],sheen=[];
-  for(let s=-1.6;s<=1.6001;s+=.1){const px=sampleBand(s-.12,s+.12,.05,.5);let b=diffuse(px)||tgt;bins.push(b);const wide=px.length>20?px:sampleBand(s-.15,s+.15,.05,.75);sheen.push(wide.length>20?clamp((wide[Math.floor(wide.length*.92)][0]/Math.max(1e-4,wide[Math.floor(wide.length*.3)][0])-1)*.4,0,2.5):.3);}
+  const bins=[];
+  for(let s=-1.6;s<=1.6001;s+=.1){const px=sampleBand(s-.12,s+.12,.05,.5);let b=diffuse(px)||tgt;bins.push(b);}
   const sm=(a,i,c)=>{let s=0,n=0;for(let k=-2;k<=2;k++){const j=i+k;if(j>=0&&j<a.length){s+=c==null?a[j]:a[j][c];n++;}}return s/n;};
-  const B2=bins.map((_,i)=>[0,1,2].map(c=>sm(bins,i,c))),S2=sheen.map((_,i)=>sm(sheen,i));
+  const B2=bins.map((_,i)=>[0,1,2].map(c=>sm(bins,i,c)));
   {const side=[];for(const sg of [-1,1])for(let s=1.05;s<=1.7;s+=.05)for(let v=-.9;v<.4;v+=.05){const q=toP(sg*s,v);if(!inside(q)||hairAt(q[0],q[1])<.85)continue;rgb(q[0],q[1],q3);side.push([luma(q3),q3[0],q3[1],q3[2]]);}
    side.sort((a,b)=>a[0]-b[0]);const ds=diffuse(side);const med=B2.slice(6,27).map(b=>luma(b)).sort((a,b)=>a-b)[10];
    if(ds){const ls=luma(ds);if(med>1.3*ls){const k=Math.pow(1.3*ls/med,.7);for(const b of B2)for(let c=0;c<3;c++)b[c]*=k;}}
    // a sunlit patch on the crown is not the colour of bangs hanging over the face: compress anything far above the median
    const m2=B2.slice(6,27).map(b=>luma(b)).sort((a,b)=>a-b)[10];const mc=B2.slice(6,27).sort((a,b)=>luma(a)-luma(b))[10],ml=luma(mc);
-   for(const b of B2){const l=luma(b);if(l>1.5*m2){const l2=1.5*m2*Math.pow(l/(1.5*m2),.4),w=smooth(1.2,2.5,l/m2);for(let c=0;c<3;c++)b[c]=l2*((1-w)*b[c]/l+w*mc[c]/ml);}}}
+   for(const b of B2){const l=luma(b);if(l>1.5*m2){const l2=1.5*m2*Math.pow(l/(1.5*m2),.4),w=smooth(1.2,2.5,l/m2);for(let c=0;c<3;c++)b[c]=l2*((1-w)*b[c]/l+w*mc[c]/ml);}
+    // nor is something dark caught in the hair map (a black sleeve or hat over the hairline): lift it to the median
+    else if(l<m2/1.8){const l2=m2/1.8*Math.pow(l/(m2/1.8),.4),w=smooth(1.8,3.5,m2/Math.max(1e-5,l));for(let c=0;c<3;c++)b[c]=l2*((1-w)*b[c]/Math.max(1e-5,l)+w*mc[c]/ml);}}}
   const at=(arr,s)=>{const f=clamp((s+1.6)/.1,0,arr.length-1.001),i=f|0,t=f-i;return[i,t];};
   const baseAt=(s,o)=>{const [i,t]=at(B2,s);for(let c=0;c<3;c++)o[c]=B2[i][c]*(1-t)+B2[i+1][c]*t;return o;};
-  const shAt=s=>{const [i,t]=at(S2,s);return S2[i]*(1-t)+S2[i+1]*t;};
   // ---- strand direction on a coarse grid (about 80 px per eye distance) over the head ----
   const corners=[[-3,-3.5],[3,-3.5],[3,3.6],[-3,3.6]].map(([s,v])=>toP(s,v));
   const bx0=Math.max(0,Math.floor(Math.min(...corners.map(q=>q[0])))),bx1=Math.min(W-1,Math.ceil(Math.max(...corners.map(q=>q[0])))),by0=Math.max(0,Math.floor(Math.min(...corners.map(q=>q[1])))),by1=Math.min(H-1,Math.ceil(Math.max(...corners.map(q=>q[1]))));
@@ -133,23 +139,28 @@
   const locks=[];
   // o: s0 root, sE/vE tip, w width; shape fs/fv easings, bow sideways sag; pinch, taper (share of the length over
   // which strands stop), alpha; frame: may lie on the sides of the face. Each lock gets its own small variations.
-  const lock=o=>{const L=Object.assign({fs:t=>t*t,fv:t=>t,bow:0,pinch:.4,taper:.2,alpha:.7,layer:0,frame:false,vary:.2},o);if(L.taperAbs)L.taper=Math.min(L.taper,L.taperAbs/Math.max(.1,rootV(L.s0)-L.vE));L.alpha*=1-L.vary*rnd();L.sway=(vn(L.s0*4+L.layer*3.7+11)-.5)*.05+(rnd()-.5)*.01;locks.push(L);};
+  const lock=o=>{const L=Object.assign({fs:t=>t*t,fv:t=>t,bow:0,pinch:.4,taper:.2,alpha:.7,layer:0,frame:false,vary:.2},o);if(L.taperAbs)L.taper=Math.min(L.taper,L.taperAbs/Math.max(.1,rootV(L.s0)-L.vE));L.rv=.12*rnd();L.curl=(rnd()-.5)*.05;L.sE+=(rnd()-.5)*.05;L.alpha*=1-L.vary*rnd();L.sway=(vn(L.s0*4+L.layer*3.7+11)-.5)*.05+(rnd()-.5)*.01;locks.push(L);};
   const outAt=(s,lo,hi)=>{const side=Math.sign(s-sc)||1;return smooth(lo,hi,Math.abs(s-sc)/Math.max(.3,side<0?sc-sideL:sideR-sc));};
   const lerp=(a,b,t)=>a+(b-a)*t;
-  if(style==='ngang')for(let L=0;L<2;L++){let s=sideL-.05;while(s<sideR+.05){const w=R_(.05,.12),s0=s+w/2,side=clamp((s0-sc)/.25,-1,1),out=outAt(s0,.55,1.05);
-    lock({s0,sE:s0+side*.06*out+R_(-.015,.015),vE:browMax+.08+dv-.16*out*out-.03*L+.1*(vn(s0*6+17)-.5)+R_(-.03,.03),w,fs:t=>t*t,fv:t=>t,pinch:.06+.04*L,taper:.55+.05*L,taperAbs:.24+.04*L,tp:.85,edge:.2,alpha:.98-.14*L,layer:L,vary:.06});s+=w*R_(.55,.7);}}
-  if(style==='thua'){const lo=sideL+.05,hi=sideR-.05;
-   for(let L=0;L<2;L++){let s=lo-L*.04;while(s<hi){const w=R_(.035,.11),s0=s+w/2,side=clamp((s0-sc)/.25,-1,1),out=outAt(s0,.4,1);
-     lock({s0,sE:s0+side*(.02+.1*out)+R_(-.02,.02),vE:browTop(s0)+.05+dv-.18*out*out-.04*L+.12*(vn(s0*7+5)-.5)+R_(-.03,.03),w,fs:t=>t*t,fv:t=>t,pinch:.45,taper:.48,alpha:L?.6:.45,layer:L,sparse:1.7});s+=w*(L?R_(.85,1.15):R_(.7,.9));}}
+  if(style==='ngang'){for(let L=0;L<2;L++){let s=sideL-.05+L*.03;while(s<sideR+.05){const w=R_(.06,.12),s0=s+w/2,side=clamp((s0-sc)/.25,-1,1),out=outAt(s0,.55,1.05);
+    lock({s0,sE:s0+side*.06*out+R_(-.015,.015),vE:browMax+.08+dv-.16*out*out-.03*L+.07*(vn(s0*6+17)-.5)+R_(-.025,.025),w,fs:t=>t*t,fv:t=>t,pinch:.04+.05*L,taper:.5,taperAbs:.12+.03*L,tp:1.6,edge:.1,alpha:.97-.1*L,layer:L,vary:.06});s+=w*R_(.6,.75);}}}
+  if(style==='thua'){const lo=sideL+.04,hi=sideR-.04;
+   // dense and short at the root, so no scalp shows where the bangs leave the head
    {let s=lo-.02;while(s<hi+.02){const w=R_(.1,.15),s0=s+w/2,side=clamp((s0-sc)/.25,-1,1),out=outAt(s0,.4,1),vR=rootV(s0),vT=browTop(s0)+.05+dv-.18*out*out;
-     lock({s0,sE:s0+side*(.01+.05*out),vE:vR+(vT-vR)*R_(.45,.6),w,fs:t=>t*t,fv:t=>t,pinch:.15,taper:.6,tp:.8,alpha:.75,layer:-1,vary:.1});s+=w*R_(.55,.7);}}
-   // wisps that frame the face from the temples down past the cheekbones
-   for(const side of [-1,1])for(let k=0;k<3;k++){const s0=sc+side*(eyeSpan-.12+.07*k+R_(-.02,.02)),w=R_(.06,.09);
-    lock({s0,sE:sc+side*(eyeSpan+.12+.06*k),vE:eyeTop(sc+side*eyeSpan)-.7-.28*k+dv*1.5+R_(-.06,.06),w,fs:t=>Math.sqrt(t),fv:t=>t,bow:side*.035,pinch:.7,taper:.4,alpha:.55,layer:1,frame:true});}}
+     lock({s0,sE:s0+side*(.01+.05*out),vE:vR+(vT-vR)*R_(.4,.55),w,fs:t=>t*t,fv:t=>t,pinch:.2,taper:.6,tp:.8,edge:.3,alpha:.8,layer:-1,vary:.1});s+=w*R_(.55,.7);}}
+   // pieces: bundles that gather into points, so the forehead shows between pieces (not between single hairs)
+   {let s=lo-.02;while(s<hi+.02){const w=.04+.11*Math.pow(rnd(),1.6),s0=s+w/2,side=clamp((s0-sc)/.25,-1,1),out=outAt(s0,.4,1),mid=smooth(.12,0,Math.abs(s0-sc));
+     lock({s0,sE:s0+side*(.01+.04*out)+R_(-.02,.02),vE:browTop(s0)+.04+dv-.18*out*out+.05*mid+.1*(vn(s0*5+5)-.5)+R_(-.04,.04),w,fs:t=>t*t,fv:t=>t,bow:R_(-.015,.015),pinch:R_(.15,.32),taper:R_(.4,.55),tp:1.3,edge:.35,alpha:R_(.6,.78),layer:0,vary:.1});s+=w*R_(.75,1.2);}}
+   // thinner pieces in between, a little shorter
+   {let s=lo+.04;while(s<hi-.02){const w=R_(.03,.06),s0=s,side=clamp((s0-sc)/.25,-1,1),out=outAt(s0,.4,1);
+     lock({s0,sE:s0+side*(.01+.04*out)+R_(-.02,.02),vE:browTop(s0)+.08+dv-.18*out*out+R_(-.05,.06),w,fs:t=>t*t,fv:t=>t,bow:R_(-.02,.02),pinch:R_(.15,.3),taper:R_(.4,.6),tp:1.2,edge:.4,alpha:R_(.45,.62),layer:1,vary:.1});s+=R_(.08,.22);}}
+   // pieces that frame the face from the temples down past the cheekbones
+   for(const side of [-1,1])for(let k=0;k<2;k++){const s0=sc+side*(eyeSpan-.1+.08*k+R_(-.02,.02)),w=R_(.07,.1);
+    lock({s0,sE:sc+side*(eyeSpan+.14+.06*k),vE:eyeTop(sc+side*eyeSpan)-.75-.3*k+dv*1.5+R_(-.06,.06),w,fs:t=>Math.sqrt(t),fv:t=>t,bow:side*.035,pinch:.45,taper:.45,tp:1,edge:.35,alpha:.7,layer:1,frame:true});}}
   if(style==='cheo'){const part=sc-.45*half,far=sideR+.06,v0=browTop(part)+.32,v1=browTop(Math.min(far,sc+half))-.1;
    // swept locks: the nearer to the part, the shorter the sweep, so the lower edge is made of tips, not of one lock
-   for(let L=0;L<2;L++){let s=part-.04;while(s<sideR+.02){const w=R_(.06,.1),s0=s+w/2,sE=Math.min(far+.02,s0+R_(.5,.75)),f=clamp((sE-part)/(far-part));
-    lock({s0,sE,vE:lerp(v0,v1,Math.pow(f,1.1))+dv+R_(-.04,.03),w,fs:t=>1-Math.pow(1-t,1.6),fv:t=>Math.pow(t,1.3),pinch:.45,taper:.3,alpha:.84-.12*L,layer:L});s+=w*R_(.7,.85);}}
+   for(let L=0;L<2;L++){let s=part-.04;while(s<sideR+.02){const w=R_(.07,.11),s0=s+w/2,sE=Math.min(far+.02,s0+R_(.5,.75)),f=clamp((sE-part)/(far-part));
+    lock({s0,sE,vE:lerp(v0,v1,Math.pow(f,1.1))+dv+R_(-.04,.03),w,fs:t=>1-Math.pow(1-t,1.35),fv:t=>Math.pow(t,.9),pinch:.18,taper:.35,tp:1.3,edge:.15,alpha:.9-.1*L,layer:L});s+=w*R_(.55,.7);}}
    // a few short locks falling the other way from the part
    for(let k=0;k<3;k++){const s0=part-.04-.07*k,w=R_(.05,.08);lock({s0,sE:s0-R_(.1,.2),vE:browTop(s0)+.35+dv+R_(-.04,.04),w,fs:t=>1-Math.pow(1-t,1.6),fv:t=>Math.pow(t,1.2),pinch:.5,taper:.35,alpha:.6,layer:0});}}
   if(style==='rem')for(const side of [-1,1])for(let L=0;L<2;L++){const edge=side<0?sideL:sideR,span=Math.abs(edge-sc)+.06;let a=.02;
@@ -157,21 +168,42 @@
    // out past the eyes to the cheekbones, so the opening is an arch and nothing ends over the eyes
    while(a<span){const w=R_(.05,.09),ac=a+w/2,u=clamp(ac/span),s0=sc+side*(.02+ac*.85),sE=sc+side*half*(.32+.82*u),d=Math.abs(sE-sc),
      deep=smooth(eyeSpan-.12,eyeSpan+.18,d),vE=browTop(sE)+.05-deep*(browTop(sE)+.05-(eyeTop(sE)-.62))+dv*(1+.4*deep)+R_(-.04,.04);
-    lock({s0,sE,vE,w,fs:t=>1-Math.pow(1-t,1.7),fv:t=>Math.pow(t,1.15),pinch:.55,taper:.32+.2*(1-u),alpha:(.84-.1*L)*(.45+.55*smooth(0,.4,u)),layer:L,frame:deep>.3});a+=w*R_(.72,.88);}}
+    lock({s0,sE,vE,w,fs:t=>1-Math.pow(1-t,1.7),fv:t=>Math.pow(t,1.15),pinch:.25,taper:.32+.2*(1-u),tp:1.2,edge:.15,alpha:(.84-.1*L)*(.45+.55*smooth(0,.4,u)),layer:L,frame:deep>.3});a+=w*R_(.72,.88);}}
   if(!locks.length)return false;
-  const path=(R,t,o)=>{const vR=rootV(R.s0);o[0]=R.s0+(R.sE-R.s0)*R.fs(t)+(R.bow+R.sway)*Math.sin(Math.PI*t);o[1]=vR+(R.vE-vR)*R.fv(t);return o;};
+  const path=(R,t,o)=>{const vR=rootV(R.s0)+R.rv,rb=clamp((R.s0-sc)/Math.max(.3,half),-1,1);o[0]=R.s0+(R.sE-R.s0)*R.fs(t)+(R.bow+R.sway+.07*rb*Math.abs(rb))*Math.sin(Math.PI*Math.min(1,t*.85));o[0]+=R.curl*t*t*t;o[1]=vR+(R.vE-vR)*R.fv(t);return o;};
   // ---- donor pool: strips of the person's real hair, traced along its flow near the hairline first ----
-  const wr=Math.max(4,Math.round(.07*D)),pool=[];
-  for(let k=0;k<8;k++){const s=sc+(k/7-.5)*1.6*half,r=trace(Math.round(1.1*D)+4,wr,[s,rootV(s)]);if(r)pool.push(r);}
+  // each donor keeps its real colour relative to its own soft mean: strands, highlights and tint of this hair
+  const wr=Math.max(6,Math.round(.14*D)),pool=[],rndC=rng(5531+index*71+style.length*13);
+  const traceC=(len,near)=>{for(let tries=0;tries<400;tries++){
+    let s=(rndC()*2-1)*2.4,v=-2.4+rndC()*5.4;if(tries<250){const r=.25+.9*tries/250;s=near[0]+(rndC()*2-1)*r;v=near[1]+rndC()*r*1.2;}
+    const q=toP(s,v);if(!inside(q)||Math.hypot(s/1.15,(v-.1)/1.75)<1)continue;let ok=true;for(const [ox,oy] of [[0,0],[wr,0],[-wr,0],[0,wr],[0,-wr]])if(hairAt(q[0]+ox,q[1]+oy)<.85){ok=false;break;}if(!ok)continue;
+    let [dx,dy,co]=dirAt(q[0],q[1]);if(co<.25)continue;if(dx*-F.n[0]+dy*-F.n[1]<0){dx=-dx;dy=-dy;}
+    const cl=[];let x=q[0],y=q[1],px=dx,py=dy;
+    for(let k=0;k<len;k++){const d=dirAt(x,y);let qx=d[0],qy=d[1];if(qx*px+qy*py<0){qx=-qx;qy=-qy;}px=px*.7+qx*.3;py=py*.7+qy*.3;const l=Math.hypot(px,py);px/=l;py/=l;
+     if(x<1||y<1||x>W-2||y>H-2||hairAt(x+py*wr/2,y-px*wr/2)<.6||hairAt(x-py*wr/2,y+px*wr/2)<.6)break;const f=toF(x,y);if(Math.hypot(f[0]/1.1,(f[1]-.1)/1.7)<1)break;cl.push(x,y,px,py);x+=px;y+=py;}
+    const L=cl.length/4;if(L<len*.55)continue;
+    const N=L*wr,ch=[new Float32Array(N),new Float32Array(N),new Float32Array(N)],cc=[0,0,0];
+    for(let l=0;l<L;l++){const cx=cl[l*4],cy=cl[l*4+1],tx=cl[l*4+2],ty=cl[l*4+3];for(let a=0;a<wr;a++){const o=a-(wr-1)/2;rgb(cx-ty*o,cy+tx*o,cc);for(let c=0;c<3;c++)ch[c][l*wr+a]=cc[c];}}
+    const r1=Math.max(4,Math.round(.45*D)),rel=new Float32Array(N*3),t1=new Float32Array(N);let s2=0;
+    for(let c=0;c<3;c++){const m=box(box(ch[c],wr,L,r1,t1),wr,L,r1,t1,new Float32Array(N));for(let i=0;i<N;i++){const v2=clamp(ch[c][i]/Math.max(1e-4,m[i]),.25,2.6);rel[i*3+c]=v2;if(c===1)s2+=(v2-1)*(v2-1);}}
+    if(Math.sqrt(s2/N)>.75)continue;return{L,rel};}return null;};
+  for(let k=0;k<10;k++){const sd=k%2?1:-1,r=traceC(Math.round(1.1*D)+4,[sd*(1.05+.08*(k>>1)),.5-.1*(k>>1)]);if(r)pool.push(r);}
+  if(pool.length<3)for(let k=0;k<6;k++){const s=sc+(k/5-.5)*1.6*half,r=traceC(Math.round(1.1*D)+4,[s,rootV(s)]);if(r)pool.push(r);}
+  // the hair's mean colour, not its darker diffuse part: real strands with their highlights average to it
+  const kM=[1,1,1];{const lo2=Math.floor(all.length*.1),hi2=Math.max(lo2+1,Math.floor(all.length*.9)),m=[0,0,0],d=diffuse(all);if(d){for(let i=lo2;i<hi2;i++)for(let c=0;c<3;c++)m[c]+=all[i][c+1]/(hi2-lo2);for(let c=0;c<3;c++)kM[c]=clamp(m[c]/Math.max(1e-5,d[c]),1,1.5);}}
   // ---- strands ----
-  const sig=Math.max(.55,.0065*D),fW=sig*1.1; // strand half width (px) and spacing
+  const sig=Math.max(.55,.0045*D),fW=Math.max(.85,sig*1.3); // strand half width (px) and spacing
   const strands=[];
   for(const R of locks){const n=Math.max(3,Math.ceil(R.w*D/(fW*(R.sparse||1)))),ld=pool.length?Math.floor(rnd()*pool.length):-1,lc=Math.floor(rnd()*wr);for(let j=0;j<n;j++){
-   const fly=rnd()<.07;strands.push({R,o:((j+.5)/n-.5+(rnd()-.5)*.6/n+(fly?(rnd()-.5)*1.2:0))*R.w,tip:1-R.taper*Math.pow(rnd(),fly?.6:(R.tp||1.2)),tone:.93+.14*rnd()*rnd()+.04*rnd(),a:(fly?.45:1)*(1-(R.edge??.45)*smooth(.28,.5,Math.abs((j+.5)/n-.5))),d:ld,c:(lc+Math.round(j*wr/n))%wr,ph:rnd()*6.283,fq:.6+rnd(),wa:(rnd()-.5)*(fly?.05:.014),ord:R.layer+rnd()});}}
+   const fly=rnd()<.07;strands.push({R,o:((j+.5)/n-.5+(rnd()-.5)*.6/n+(fly?(rnd()-.5)*1.2:0))*R.w,tip:1-R.taper*Math.pow(rnd(),fly?.6:(R.tp||1.2)),tone:(1.03-.25*Math.pow((j+.5)/n-.5,2)*4),a:(fly?.45:1)*(1-(R.edge??.45)*smooth(.28,.5,Math.abs((j+.5)/n-.5))),d:ld,c:Math.min(wr-1,Math.round(j*Math.min(wr,n)/n)),ph:rnd()*6.283,fq:.6+rnd(),wa:(rnd()-.5)*(fly?.06:.025),dr:(rnd()-.5)*.05,ord:R.layer+rnd()});}}
   strands.sort((a,b)=>a.ord-b.ord);
   const q2=[0,0],q4=[0,0];
-  const strandAt=(S,t,o)=>{const R=S.R;path(R,t,q2);path(R,Math.min(1,t+.02),q4);let ts=q4[0]-q2[0],tv=q4[1]-q2[1];const l=Math.hypot(ts,tv)||1;ts/=l;tv/=l;
-   const off=S.o*(1+.3*(1-smooth(0,.3,t)))*(1-R.pinch*smooth(.2,1,t/S.tip))+S.wa*Math.sin(S.ph+S.fq*6.283*t);o[0]=q2[0]+tv*off;o[1]=q2[1]-ts*off;return o;};
+  // each lock's guide curve, sampled once and shared by its strands (positions and unit tangents)
+  const PK=48;for(const R of locks){const P=new Float32Array((PK+1)*4);for(let k=0;k<=PK;k++){path(R,k/PK,q2);P[k*4]=q2[0];P[k*4+1]=q2[1];}
+   for(let k=0;k<=PK;k++){const a=Math.min(k,PK-1);let ts=P[a*4+4]-P[a*4],tv=P[a*4+5]-P[a*4+1];const l=Math.hypot(ts,tv)||1;P[k*4+2]=ts/l;P[k*4+3]=tv/l;}R.P=P;}
+  const strandAt=(S,t,o)=>{const R=S.R,P=R.P,f=clamp(t)*PK,i=Math.min(PK-1,f|0),u=f-i,b=i*4;q2[0]=P[b]+(P[b+4]-P[b])*u;q2[1]=P[b+1]+(P[b+5]-P[b+1])*u;
+   let ts=P[b+2]+(P[b+6]-P[b+2])*u,tv=P[b+3]+(P[b+7]-P[b+3])*u;const l=Math.hypot(ts,tv)||1;ts/=l;tv/=l;
+   const off=S.o*(1+.3*(1-smooth(0,.3,t)))*(1-R.pinch*smooth(.2,1,t/S.tip))+S.wa*Math.sin(S.ph+S.fq*6.283*t)*smooth(0,.4,t)+S.dr*t*t;o[0]=q2[0]+tv*off;o[1]=q2[1]-ts*off;return o;};
   // ---- render box: the locks' extent ----
   let rx0=W,ry0=H,rx1=0,ry1=0;const qq=[0,0];
   for(const R of locks){const pad=R.w*D+4;for(let k=0;k<=12;k++){const q=toP(...path(R,k/12,qq));rx0=Math.min(rx0,q[0]-pad);ry0=Math.min(ry0,q[1]-pad);rx1=Math.max(rx1,q[0]+pad);ry1=Math.max(ry1,q[1]+pad);}}
@@ -196,28 +228,23 @@
   const tw=new Float32Array(RN),cov=new Float32Array(RN),cv=new Float32Array(RN*3),ct=new Float32Array(RN),stamp=new Int32Array(RN).fill(-1),touched=new Int32Array(RN);
   const bc=[0,0,0],pp=[0,0];let drawn=0;
   for(let si=0;si<strands.length;si++){const S=strands[si],R=S.R;
-   let plen=0,pq=toP(...path(R,0,qq));for(let k=1;k<=20;k++){const q=toP(...path(R,k/20*S.tip,qq));plen+=Math.hypot(q[0]-pq[0],q[1]-pq[1]);pq=q;}
-   const n=Math.max(4,Math.ceil(plen*2)),dn=S.d>=0?pool[S.d]:null;baseAt(S.R.s0+S.o,bc);let nt=0;
+   let plen=0,pq=toP(R.P[0],R.P[1]);for(let k=1;k<=20;k++){const f=k/20*S.tip*PK,i=Math.min(PK-1,f|0),u=f-i,P=R.P,q=toP(P[i*4]+(P[i*4+4]-P[i*4])*u,P[i*4+1]+(P[i*4+5]-P[i*4+1])*u);plen+=Math.hypot(q[0]-pq[0],q[1]-pq[1]);pq=q;}
+   const n=Math.max(4,Math.ceil(plen/Math.max(.6,sig*.8))),dn=S.d>=0?pool[S.d]:null;baseAt(S.R.s0+S.o,bc);let nt=0;
    for(let l=0;l<=n;l++){const t=l/n*S.tip;strandAt(S,t,pp);const q=toP(pp[0],pp[1]),x=q[0]-rx0,y=q[1]-ry0;
-    const s1=1-.45*smooth(S.tip-.3,S.tip,t),sg=sig*s1,a=R.alpha*S.a*smooth(0,.08,t)*(1-.75*smooth(S.tip-.35,S.tip,t));if(a<.01)continue;
-    const hf=dn?clamp(dn.hf[Math.min(dn.L-1,Math.round(t*(dn.L-1)))*wr+S.c],-.6,.7):0,sh=Math.min(.45,shAt(pp[0]))*Math.exp(-Math.pow((t-.4-.1*(vn(pp[0]*2.3+11)-.5))/.13,2))*(.35+.65*vn(pp[0]*5+3));
-    const g=(1+.42*hf)*S.tone*(1+sh)*(R.layer?1:.92);
+    const s1=1-.5*smooth(S.tip-.3,S.tip,t),sg=sig*s1,a=R.alpha*S.a*smooth(-.01,.04,t)*(1-.75*smooth(S.tip-.3,S.tip,t));if(a<.01)continue;
+    const di=dn?(Math.min(dn.L-1,Math.round(t*(dn.L-1)))*wr+S.c)*3:-1;
+    const g=S.tone*(R.layer>0?1:.95);
     const r=Math.ceil(sg*2.2),xi=Math.round(x),yi=Math.round(y),inv=1/(2*sg*sg);
-    for(let yy=yi-r;yy<=yi+r;yy++){if(yy<0||yy>=RH)continue;for(let xx=xi-r;xx<=xi+r;xx++){if(xx<0||xx>=RW)continue;const dd=(xx-x)*(xx-x)+(yy-y)*(yy-y),c=a*Math.exp(-dd*inv);if(c<.004)continue;
-     const k=yy*RW+xx;if(stamp[k]!==si){stamp[k]=si;touched[nt++]=k;cov[k]=0;}if(c>cov[k]){cov[k]=c;ct[k]=t;cv[k*3]=bc[0]*g;cv[k*3+1]=bc[1]*g;cv[k*3+2]=bc[2]*g;}}}}
+    for(let yy=yi-r;yy<=yi+r;yy++){if(yy<0||yy>=RH)continue;for(let xx=xi-r;xx<=xi+r;xx++){if(xx<0||xx>=RW)continue;const dd=(xx-x)*(xx-x)+(yy-y)*(yy-y),x2=dd*inv,c=x2<8?a*EXP[(x2*128)|0]:0;if(c<.004)continue;
+     const k=yy*RW+xx;if(stamp[k]!==si){stamp[k]=si;touched[nt++]=k;cov[k]=0;}if(c>cov[k]){cov[k]=c;ct[k]=t;for(let c=0;c<3;c++)cv[k*3+c]=bc[c]*kM[c]*g*(di>=0?dn.rel[di+c]:1);}}}}
    // lay this strand over the ones before ('over', premultiplied)
    const ok=R.frame?okFrame:okCore;
-   for(let m=0;m<nt;m++){const k=touched[m],a=cov[k]*ok[k];if(a<.004)continue;const lk=lit[k];for(let c=0;c<3;c++)col[k*3+c]=col[k*3+c]*(1-a)+cv[k*3+c]*lk*a;al[k]=al[k]*(1-a)+a;tw[k]=tw[k]*(1-a)+ct[k]/S.tip*a;}
+   for(let m=0;m<nt;m++){const k=touched[m],a=cov[k]*ok[k]*(1-smooth(.7,.95,hb[k])*(1-smooth(-.02,.3,ct[k])));if(a<.004)continue;const lk=lit[k];for(let c=0;c<3;c++)col[k*3+c]=col[k*3+c]*(1-a)+cv[k*3+c]*lk*a;al[k]=al[k]*(1-a)+a;tw[k]=tw[k]*(1-a)+ct[k]/S.tip*a;}
    if(nt)drawn++;
   }
   // over the person's own hair the bangs only veil it (applied to the whole layer, not per strand, so many
   // overlapping strands do not add up to an opaque sheet over sunlit or textured hair)
-  for(let k=0;k<RN;k++){if(al[k]<1e-4)continue;const f=1-Math.min(1,hb[k]*1.15)*(.22+.63*smooth(.3,.6,tw[k]/al[k]));al[k]*=f;col[k*3]*=f;col[k*3+1]*=f;col[k*3+2]*=f;}
-  // the ends are softer than the roots: blur the layer and lean on the blurred copy towards the tips
-  {const rb=Math.max(1,Math.round(.014*D)),t1=new Float32Array(RN),o1=new Float32Array(RN),ch=new Float32Array(RN);
-   const mix=new Float32Array(RN);for(let k=0;k<RN;k++)mix[k]=al[k]>1e-4?.85*smooth(.45,.95,tw[k]/al[k]):0;
-   for(let c=0;c<=3;c++){for(let k=0;k<RN;k++)ch[k]=c<3?col[k*3+c]:al[k];box(box(ch,RW,RH,rb,t1,o1),RW,RH,rb,t1,o1);
-    for(let k=0;k<RN;k++){const m=mix[k];if(c<3)col[k*3+c]+=(o1[k]-col[k*3+c])*m;else al[k]+=(o1[k]-al[k])*m;}}}
+  for(let k=0;k<RN;k++){if(al[k]<1e-4)continue;const f=1-smooth(.45,.9,hb[k])*(.22+.63*smooth(.3,.6,tw[k]/al[k]));al[k]*=f;col[k*3]*=f;col[k*3+1]*=f;col[k*3+2]*=f;}
   if(!drawn)return false;
   // soften the bangs as much as the photo itself is soft (measured at this resolution)
   {let m1=0,m2=0;const rS=rng(77+index),L=(x,y)=>{const i=(y*W+x)*4;return .299*data[i]+.587*data[i+1]+.114*data[i+2];},Lb=(x,y)=>{let s=0;for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++)s+=L(x+i,y+j);return s/25;};
