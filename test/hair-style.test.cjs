@@ -1,0 +1,180 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const Style=require('../dist/darkroom/hair-style-core.js');
+const root=path.join(__dirname,'../dist/darkroom');
+
+// A head with long hair: skin oval face, a crown cap and two side curtains made of vertical strands (optionally
+// wavy towards the ends), on a softly patterned background.
+const SKIN=[226,186,166];
+function scene({W=240,H=360,amp=0,faces=[{cx:.5,cy:.2,w:.3,h:.2}],hand=false,scale=1}={}){
+ W*=scale;H*=scale;const d=new Uint8ClampedArray(W*H*4),MW=Math.round(W/2),MH=Math.round(H/2);
+ const m={width:MW,height:MH,hair:new Uint8Array(MW*MH),skin:new Uint8Array(MW*MH),foreground:new Uint8Array(MW*MH),hairOwners:faces.length>1?new Uint8Array(MW*MH):undefined};
+ const lam=.17*H,str=5*scale,A=amp*.03*W;
+ const at=(x,y)=>{for(let f=0;f<faces.length;f++){const g=faces[f],cx=g.cx*W,cy=g.cy*H,ax=.5*g.w*W,ay=.5*g.h*H,e=Math.hypot((x-cx)/ax,(y-cy)/ay);
+   if(e<1)return{kind:'skin',f};if((e<1.6&&y<cy)||(Math.abs(x-cx)<1.6*ax&&y>=cy-.3*ay&&y<cy+6*ay))return{kind:'hair',f,cy,ay};}return{kind:'bg'};};
+ const handBox=hand?{x0:.31*W,x1:.39*W,y0:.48*H,y1:.54*H}:null,inHand=(x,y)=>handBox&&x>=handBox.x0&&x<handBox.x1&&y>=handBox.y0&&y<handBox.y1;
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*4,p=at(x+.5,y+.5);let c;
+  if(inHand(x,y)||p.kind==='skin')c=SKIN;
+  else if(p.kind==='hair'){const k=Math.min(1,Math.max(0,(y-p.cy)/(2*p.ay))),xs=x-A*k*Math.sin(2*Math.PI*y/lam),f=.55+.45*Math.cos(2*Math.PI*xs/str),tone=.8+.2*Math.sin(Math.floor(xs/str)*2.39);c=[110*f*tone,70*f*tone,42*f*tone];}
+  else c=[150+30*Math.sin(x/(9*scale)),160,140+20*Math.sin(y/(13*scale))];
+  d[i]=c[0];d[i+1]=c[1];d[i+2]=c[2];d[i+3]=255;}
+ for(let y=0;y<MH;y++)for(let x=0;x<MW;x++){const k=y*MW+x,px=(x+.5)*W/MW,py=(y+.5)*H/MH,p=at(px,py);
+  if(p.kind==='hair'){m.hair[k]=255;if(m.hairOwners)m.hairOwners[k]=p.f+1;}if(p.kind==='skin')m.skin[k]=255;if(p.kind!=='bg')m.foreground[k]=255;}
+ return{d,W,H,m,faces,handBox,at};
+}
+const people=(s,curl,o={})=>s.faces.map((g,i)=>({g,owner:s.m.hairOwners?i+1:0,curl:o.only===undefined||o.only===i?curl:0,size:o.size??.5,from:o.from??0,to:o.to??1}));
+// mean tilt of the strands away from vertical (degrees) over rows [y0,y1) of the hair: local structure tensors in
+// small blocks, so blur and image size do not change it
+function tilt(s,y0,y1){const B=Math.round(s.W/40),L=j=>s.d[j]+s.d[j+1]+s.d[j+2];let sum=0,n=0;
+ for(let by=Math.round(y0*s.H);by+B<=Math.round(y1*s.H);by+=B)for(let bx=1;bx+B<s.W-1;bx+=B){let xx=0,yy=0,xy=0,ok=true;
+  for(let y=by;y<by+B&&ok;y++)for(let x=bx;x<bx+B;x++){if(s.at(x+.5,y+.5).kind!=='hair'){ok=false;break;}const i=(y*s.W+x)*4,gx=L(i+4)-L(i-4),gy=L(i+s.W*4)-L(i-s.W*4);xx+=gx*gx;yy+=gy*gy;xy+=gx*gy;}
+  if(ok){sum+=Math.abs(.5*Math.atan2(2*xy,xx-yy))*180/Math.PI;n++;}}
+ return sum/n;}
+const diff=(a,b,i)=>Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2]);
+function faceAndFar(s,before){let face=0,far=0;const g=s.faces[0];for(let y=0;y<s.H;y++)for(let x=0;x<s.W;x++){const i=(y*s.W+x)*4,e=Math.hypot((x+.5-g.cx*s.W)/(.5*g.w*s.W),(y+.5-g.cy*s.H)/(.5*g.h*s.H));
+ if(e<.9)face+=diff(s.d,before,i);if(x<.1*s.W||x>.9*s.W||y>.95*s.H)far+=diff(s.d,before,i);}return{face,far};}
+function stats(s,a){let m=0,q=0,n=0;for(let y=Math.round(.4*s.H);y<.7*s.H;y++)for(let x=Math.round(.38*s.W);x<.62*s.W;x++){const i=(y*s.W+x)*4,l=a[i]+a[i+1]+a[i+2];m+=l;q+=l*l;n++;}m/=n;return{mean:m,sd:Math.sqrt(q/n-m*m)};}
+
+test('no curl, no people or no hair map leave the photo byte for byte',()=>{
+ const s=scene(),before=s.d.slice();
+ assert.equal(Style.apply(s.d,s.W,s.H,s.m,people(s,0)),false);assert.equal(Style.apply(s.d,s.W,s.H,s.m,people(s,.0005)),false);
+ assert.equal(Style.apply(s.d,s.W,s.H,s.m,[]),false);assert.equal(Style.apply(s.d,s.W,s.H,{width:1,height:1},people(s,1)),false);
+ assert.equal(Style.apply(s.d,s.W,s.H,s.m,[{curl:1}]),false);assert.deepEqual(s.d,before);
+});
+
+test('Xoăn sóng bends straight strands more as the slider grows; face and far background stay untouched',()=>{
+ const base=scene(),t0=tilt(base,.4,.7),tilts=[];
+ for(const curl of [.4,.8,1]){const s=scene(),before=s.d.slice();assert.equal(Style.apply(s.d,s.W,s.H,s.m,people(s,curl)),true);tilts.push(tilt(s,.4,.7));
+  const{face,far}=faceAndFar(s,before);assert.equal(face,0,'face changed at '+curl);assert.equal(far,0,'background far from the hair changed at '+curl);}
+ assert.ok(t0<2,'straight to start with: '+t0);assert.ok(tilts[0]>6&&tilts[1]>tilts[0]*1.4&&tilts[2]>tilts[1],'tilt '+t0.toFixed(1)+' -> '+tilts.map(t=>t.toFixed(1)).join(','));
+});
+
+test('Duỗi tóc takes most of the waviness out and keeps the hair’s colour',()=>{
+ const s=scene({amp:1}),before=s.d.slice(),w0=tilt(s,.4,.7);assert.ok(w0>20,'wavy to start with: '+w0);
+ assert.equal(Style.apply(s.d,s.W,s.H,s.m,people(s,-1)),true);const w1=tilt(s,.4,.7);assert.ok(w1<w0*.5,'waviness '+w0.toFixed(1)+' -> '+w1.toFixed(1));
+ const{face,far}=faceAndFar(s,before);assert.equal(face,0,'face changed');assert.equal(far,0,'far background changed');
+ const a=stats(s,before),b=stats(s,s.d);assert.ok(Math.abs(b.mean-a.mean)<a.mean*.05,'hair brightness '+a.mean.toFixed(1)+' -> '+b.mean.toFixed(1));
+ const half=scene({amp:1});Style.apply(half.d,half.W,half.H,half.m,people(half,-.5));const wh=tilt(half,.4,.7);assert.ok(wh<w0&&wh>w1,'half slider in between: '+wh.toFixed(1));
+});
+
+test('straightening hair that is already straight keeps its look (no doubled grain)',()=>{
+ const s=scene(),before=s.d.slice();Style.apply(s.d,s.W,s.H,s.m,people(s,-1));
+ const a=stats(s,before),b=stats(s,s.d);assert.ok(Math.abs(b.mean-a.mean)<a.mean*.03,'brightness '+a.mean.toFixed(1)+' -> '+b.mean.toFixed(1));
+ assert.ok(Math.abs(b.sd-a.sd)<a.sd*.15,'contrast '+a.sd.toFixed(1)+' -> '+b.sd.toFixed(1));assert.ok(tilt(s,.4,.7)<2,'still straight');
+});
+
+test('Vùng xoăn: from the ends only leaves the upper hair, up to the middle leaves the ends',()=>{
+ const ends=scene(),before=ends.d.slice();Style.apply(ends.d,ends.W,ends.H,ends.m,people(ends,1,{from:.7}));
+ assert.ok(tilt(ends,.4,.55)<2,'upper hair curled: '+tilt(ends,.4,.55));assert.ok(tilt(ends,.6,.7)>15,'ends not curled: '+tilt(ends,.6,.7));
+ let top=0;for(let y=Math.round(.1*ends.H);y<.35*ends.H;y++)for(let x=0;x<ends.W;x++)top+=diff(ends.d,before,(y*ends.W+x)*4);assert.equal(top,0,'crown changed');
+ const upper=scene();Style.apply(upper.d,upper.W,upper.H,upper.m,people(upper,1,{to:.45}));
+ assert.ok(tilt(upper,.25,.45)>12,'upper part not curled: '+tilt(upper,.25,.45));assert.ok(tilt(upper,.58,.7)<2,'ends curled: '+tilt(upper,.58,.7));
+});
+
+test('Cỡ lọn changes the waves and every setting renders the same again (cached analysis)',()=>{
+ const run=(curl,size=.5)=>{const s=scene();Style.apply(s.d,s.W,s.H,s.m,people(s,curl,{size}));return s.d;};
+ const small=run(1,.15),big=run(1,.85);assert.notDeepEqual(small,big);
+ const one=run(1),half=run(.5),again=run(1),flat=run(-1),flatAgain=run(-1);assert.notDeepEqual(one,half);assert.deepEqual(one,again);assert.deepEqual(flat,flatAgain);
+ assert.deepEqual(run(1,.15),small);
+});
+
+test('a hand resting on the hair keeps its place for waves and for straightening',()=>{
+ for(const [amp,curl] of [[0,1],[1,-1]]){const s=scene({hand:true,amp}),before=s.d.slice(),b=s.handBox;Style.apply(s.d,s.W,s.H,s.m,people(s,curl));
+  let worst=0;for(let y=Math.ceil(b.y0)+2;y<b.y1-2;y++)for(let x=Math.ceil(b.x0)+2;x<b.x1-2;x++)worst=Math.max(worst,diff(s.d,before,(y*s.W+x)*4));
+  assert.ok(worst<=6,'hand changed by '+worst+' at curl '+curl);}
+});
+
+test('only the chosen person’s hair changes',()=>{
+ const faces=[{cx:.28,cy:.2,w:.2,h:.16},{cx:.72,cy:.2,w:.2,h:.16}];
+ for(const curl of [1,-1]){const s=scene({W:320,faces,amp:curl<0?1:0}),before=s.d.slice();assert.equal(Style.apply(s.d,s.W,s.H,s.m,people(s,curl,{only:0})),true);
+  let own=0,other=0;for(let y=0;y<s.H;y++)for(let x=0;x<s.W;x++){const i=(y*s.W+x)*4;if(!diff(s.d,before,i))continue;if(x<s.W/2)own++;else other++;
+   const k=s.m,mk=Math.floor(y*k.height/s.H)*k.width+Math.floor(x*k.width/s.W);assert.notEqual(k.hairOwners[mk],2,'other person’s hair changed at '+x+','+y);}
+  assert.ok(own>2000,'own hair changed: '+own);assert.ok(other<own*.02,'other side barely touched: '+other);}
+});
+
+test('the same slider looks the same on the preview and on the full-size photo',()=>{
+ const pair=(amp,curl)=>[1,2].map(scale=>{const s=scene({amp,scale}),w0=tilt(s,.4,.7);Style.apply(s.d,s.W,s.H,s.m,people(s,curl));return[w0,tilt(s,.4,.7)];});
+ const [a,b]=pair(0,.8);assert.ok(a[1]/b[1]>.8&&a[1]/b[1]<1.25,'waves '+a[1].toFixed(1)+' vs '+b[1].toFixed(1));
+ const [c,d]=pair(1,-1);assert.ok(c[1]<c[0]*.5&&d[1]<d[0]*.5,'straightening '+c.map(v=>v.toFixed(1))+' vs '+d.map(v=>v.toFixed(1)));
+});
+
+// A small DOM for the adapters: enough HTML parsing for their own markup and the selectors they use.
+function dom(){
+ const node=(tag,attrs={})=>{const n={tagName:tag.toUpperCase(),attrs,children:[],parent:null,_text:'',value:attrs.value??'0',disabled:'disabled' in attrs,dataset:{},listeners:{},onclick:null,
+  get className(){return this.attrs.class||'';},set className(v){this.attrs.class=v;},
+  get classList(){const n=this;return{contains:c=>n.className.split(/\s+/).includes(c),toggle(c,on){const set=new Set(n.className.split(/\s+/).filter(Boolean));on?set.add(c):set.delete(c);n.className=[...set].join(' ');}};},
+  get textContent(){return this._text+this.children.map(c=>c.textContent).join('');},set textContent(v){this._text=String(v);this.children=[];},
+  get innerHTML(){return this._html||'';},set innerHTML(h){this._html=h;this.children=[];parse(this,h);},
+  addEventListener(t,f){(this.listeners[t]||(this.listeners[t]=[])).push(f);},fire(t){for(const f of this.listeners[t]||[])f();if(t==='click'&&this.onclick)this.onclick();},
+  matches(sel){const m=/^(\w+)?((?:\.[\w-]+)*)(?:\[([\w-]+)\])?$/.exec(sel);if(!m)throw Error('selector '+sel);if(m[1]&&m[1].toUpperCase()!==this.tagName)return false;
+   for(const c of m[2].split('.').filter(Boolean))if(!this.classList.contains(c))return false;return !m[3]||m[3] in this.attrs;},
+  closest(sel){let n=this;while(n&&!n.matches(sel))n=n.parent;return n;},
+  all(){return this.children.flatMap(c=>[c,...c.all()]);},
+  querySelectorAll(sel){if(sel.startsWith(':scope > '))return this.children.filter(c=>c.matches(sel.slice(9)));const parts=sel.split(' '),last=parts.pop();
+   return this.all().filter(n=>{if(!n.matches(last))return false;let p=n.parent,i=parts.length-1;while(i>=0&&p&&p!==this){if(p.matches(parts[i]))i--;p=p.parent;}return i<0;});},
+  querySelector(sel){return this.querySelectorAll(sel)[0]||null;},
+  append(c){c.parent=this;this.children.push(c);},
+  insertBefore(c,ref){c.parent=this;const i=ref?this.children.indexOf(ref):-1;i<0?this.children.push(c):this.children.splice(i,0,c);},
+  after(c){const p=this.parent;c.parent=p;p.children.splice(p.children.indexOf(this)+1,0,c);}};
+  for(const k in attrs)if(k.startsWith('data-'))n.dataset[k.slice(5)]=attrs[k];return n;};
+ function parse(into,html){let cur=into;const re=/<(\/?)(\w+)([^>]*)>|([^<]+)/g;let m;
+  while((m=re.exec(html))){if(m[4]){cur._text+=m[4];continue;}if(m[1]){cur=cur.parent;continue;}
+   const attrs={};for(const a of m[3].matchAll(/([\w-]+)(?:="([^"]*)")?/g))attrs[a[1]]=a[2]??'';const n=node(m[2],attrs);cur.append(n);if(m[2]!=='input')cur=n;}}
+ return{node};
+}
+
+function editor(){
+ const d=dom(),host=d.node('div',{id:'beautyHair'});
+ const dye=d.node('div',{class:'row'}),hint=d.node('p',{class:'hint'});host.append(dye);host.append(hint);
+ const calls=[],values={hair:0,hairColor:'#794437'},h={BEAUTY:{values,people:[{g:{cx:.5,cy:.3,w:.3,h:.3},values}],maps:{width:2,height:2,hair:new Uint8Array(4)},peek:false,busy:false,source:1},source:1,
+  BEAUTY_DEFAULT:{hair:0},BEAUTY_SLIDERS:[['hair','Độ phủ màu tóc','hair']],beautyControls:[],clamp:(x,a,b)=>Math.max(a,Math.min(b,x)),
+  beautySettings:()=>[values],beautySelectedReady:()=>({hair:true}),beautyUI(){calls.push('ui');},queue(){},beautySetValue(k,v){values[k]=v;h.beautyUI();},
+  beautySkinHair(){calls.push('dye');},beautyApply(c,W,H){if(values.hair>.001)h.beautySkinHair(c,W,H);},
+  RayHairStyle:{apply(_d,W,H,m,p){calls.push('style:'+p.map(q=>[q.curl,q.owner,q.size,q.from,q.to].join('/')).join());return false;}},
+  RayHairVolume:{apply(_d,W,H,m,p){calls.push('lift:'+p.map(q=>q.amount).join());return false;}},
+  document:{getElementById:id=>id==='beautyHair'?host:null,createElement:t=>d.node(t)}};
+ h.window=h;vm.createContext(h);
+ for(const f of ['hair-style.js','hair-volume.js'])vm.runInContext(fs.readFileSync(path.join(root,f),'utf8'),h);
+ return{h,host,values,calls,c:{getImageData:()=>({data:new Uint8ClampedArray(16)}),putImageData(){}}};
+}
+
+test('the Kiểu tóc controls sit in the hair section, after the colour and before Tóc phồng',()=>{
+ const{h,host,values}=editor();
+ assert.deepEqual(host.children.map(n=>n.className),['row','ray-hair-style','row ray-hair-volume','hint','hint']);
+ for(const [k,v] of Object.entries({hairCurl:0,hairStraight:0,hairWave:.5,hairFrom:0,hairTo:1})){assert.equal(h.BEAUTY_DEFAULT[k],v,k);assert.equal(values[k],v,k);}
+ assert.ok(h.BEAUTY_SLIDERS.some(([k,n])=>k==='hairCurl'&&n==='Xoăn sóng')&&h.BEAUTY_SLIDERS.some(([k,n])=>k==='hairStraight'&&n==='Duỗi tóc'));
+ assert.deepEqual(h.beautyControls.map(c=>c.key+':'+c.ready),['hairWave:hair','hairFrom:hair','hairTo:hair','hairVolume:hair']);
+ const box=host.children[1];assert.match(box.textContent,/Kiểu tóc/);assert.match(box.textContent,/Vùng xoăn/);
+ assert.deepEqual(box.querySelectorAll('.ray-hair-waves button').map(b=>b.textContent),['Sóng nhỏ','Sóng lơi','Sóng to']);
+ assert.deepEqual(box.querySelectorAll('.ray-hair-zones button').map(b=>b.textContent),['Từ đỉnh','Nửa dưới','Chỉ đuôi']);
+ assert.equal(box.querySelector('.ray-hair-curl input').disabled,false,'enabled once the hair is ready');
+});
+
+test('one Thẳng ⟷ Xoăn slider: right curls, left straightens, and it runs after the dye and before Tóc phồng',()=>{
+ const{h,host,values,calls,c}=editor(),box=host.children[1],curl=box.querySelector('.ray-hair-curl input'),label=box.querySelector('.ray-hair-curl em');
+ calls.length=0;h.beautyApply(c,2,2);assert.deepEqual(calls,[],'nothing to do at zero');
+ curl.value='0.7';curl.fire('input');assert.equal(values.hairCurl,.7);assert.equal(values.hairStraight,0);assert.equal(label.textContent,'Xoăn 70');
+ calls.length=0;h.beautyApply(c,2,2);assert.deepEqual(calls,['style:0.7/0/0.5/0/1'],'style alone');
+ curl.value='-0.4';curl.fire('input');assert.equal(values.hairCurl,0);assert.equal(values.hairStraight,.4);assert.equal(label.textContent,'Duỗi 40');
+ values.hair=.5;values.hairVolume=.6;calls.length=0;h.beautyApply(c,2,2);assert.deepEqual(calls,['dye','style:-0.4/0/0.5/0/1','lift:0.6'],'dye, then style, then lift, each once');
+ curl.value='0.003';curl.fire('input');assert.equal(values.hairCurl,0);assert.equal(values.hairStraight,0);assert.equal(label.textContent,'0');
+ values.hairCurl=.5;h.BEAUTY.peek=true;values.hair=0;values.hairVolume=0;calls.length=0;h.beautyApply(c,2,2);assert.deepEqual(calls,[],'compare view shows the original');
+});
+
+test('wave and zone chips set the size and the stretch of hair, and light up',()=>{
+ const{h,host,values,calls,c}=editor(),box=host.children[1],waves=box.querySelectorAll('.ray-hair-waves button'),zones=box.querySelectorAll('.ray-hair-zones button');
+ waves[0].fire('click');assert.equal(values.hairWave,.15);assert.equal(values.hairCurl,.6,'a wave chip starts the curl when it is off');
+ assert.deepEqual(waves.map(b=>b.classList.contains('on')),[true,false,false]);
+ values.hairCurl=0;values.hairStraight=.8;waves[2].fire('click');assert.equal(values.hairWave,.85);assert.equal(values.hairCurl,.6);assert.equal(values.hairStraight,0);
+ zones[2].fire('click');assert.equal(values.hairFrom,.7);assert.equal(values.hairTo,1);assert.deepEqual(zones.map(b=>b.classList.contains('on')),[false,false,true]);
+ calls.length=0;h.beautyApply(c,2,2);assert.deepEqual(calls,['style:0.6/0/0.85/0.7/1']);
+ const from=h.beautyControls.find(x=>x.key==='hairFrom').input;from.value='0.3';from.fire('input');assert.equal(values.hairFrom,.3);assert.ok(zones.every(b=>!b.classList.contains('on')),'custom stretch: no chip lit');
+ h.BEAUTY.people=[];h.beautyUI();assert.ok(box.querySelector('.ray-hair-curl input').disabled&&waves.every(b=>b.disabled),'needs a recognised face');
+});
+
+test('the editor loads the hair style between the dye and Tóc phồng, caches it offline and the Makeup Lab redraws for it',()=>{
+ const html=fs.readFileSync(path.join(root,'index.html'),'utf8'),sw=fs.readFileSync(path.join(__dirname,'../dist/sw.js'),'utf8'),lab=fs.readFileSync(path.join(root,'makeup-lab-editor.js'),'utf8');
+ const at=f=>html.indexOf('<script src="'+f+'"></script>');
+ assert.ok(at('hair-editor.js')>0&&at('hair-editor.js')<at('hair-style-core.js')&&at('hair-style-core.js')<at('hair-style.js')&&at('hair-style.js')<at('hair-volume-core.js'));
+ for(const f of ['darkroom/hair-style-core.js','darkroom/hair-style.js'])assert.ok(sw.includes("'"+f+"'"),f);
+ assert.match(lab,/v\.hairCurl>\.001\|\|v\.hairStraight>\.001/);
+});

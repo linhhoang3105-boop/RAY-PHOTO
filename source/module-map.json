@@ -149,6 +149,14 @@
       "type": "classic"
     },
     {
+      "path": "dist/darkroom/hair-style-core.js",
+      "type": "classic"
+    },
+    {
+      "path": "dist/darkroom/hair-style.js",
+      "type": "classic"
+    },
+    {
       "path": "dist/darkroom/hair-volume-core.js",
       "type": "classic"
     },
@@ -658,10 +666,12 @@
     {
       "id": "hair",
       "name": "Tóc",
-      "description": "Màu tóc, tóc phồng và adapter áp lên matte đã nhận diện.",
+      "description": "Màu tóc, kiểu tóc (xoăn sóng, duỗi), tóc phồng và adapter áp lên matte đã nhận diện.",
       "sourceFiles": [
         "dist/darkroom/hair-core.js",
         "dist/darkroom/hair-editor.js",
+        "dist/darkroom/hair-style-core.js",
+        "dist/darkroom/hair-style.js",
         "dist/darkroom/hair-volume-core.js",
         "dist/darkroom/hair-volume.js"
       ],
