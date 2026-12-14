@@ -102,7 +102,7 @@ test('Lọn to theo nếp tóc: big S-curls along the strands, growing towards t
  for(const curl of [.5,1]){const s=scene(),before=s.d.slice();assert.equal(Style.apply(s.d,s.W,s.H,s.m,lon(s,curl)),true);
   const up=tilt(s,.3,.42),low=tilt(s,.55,.7);assert.ok(low>last*1.3&&low>15,'lower curls '+low.toFixed(1)+' at '+curl);assert.ok(low>up*1.15,'more curl at the ends: '+up.toFixed(1)+' vs '+low.toFixed(1));last=low;
   const{face,far}=faceAndFar(s,before);assert.equal(face,0,'face changed at '+curl);assert.equal(far,0,'background far from the hair changed at '+curl);
-  const a=stats(s,before),b=stats(s,s.d);assert.ok(Math.abs(b.mean-a.mean)<a.mean*.06,'hair brightness '+a.mean.toFixed(1)+' -> '+b.mean.toFixed(1));}
+  const a=stats(s,before),b=stats(s,s.d);assert.ok(Math.abs(b.mean-a.mean)<a.mean*.09,'hair brightness (a sheen on the bends, no recolouring) '+a.mean.toFixed(1)+' -> '+b.mean.toFixed(1));}
  const run=kind=>{const s=scene();Style.apply(s.d,s.W,s.H,s.m,people(s,1).map(p=>({...p,kind})));return s.d;};
  assert.notDeepEqual(run('lon'),run(''),'not the same as Sóng');assert.deepEqual(run('lon'),run('lon'),'the same again');
  // hair that already waves keeps and deepens its own waves
