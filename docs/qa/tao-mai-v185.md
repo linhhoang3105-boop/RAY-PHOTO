@@ -1,5 +1,29 @@
 # v185 — Tạo mái bằng sợi tóc thật
 
+## v186d — Mái mọc ra từ chân tóc, không đè lên tóc đã có
+
+### Phản hồi
+"mái k ổn đâu bà. mái ăn vào tóc bị lộ, mái ăn trên phần tóc đã có, rồi kéo xuống" (ảnh chụp màn hình: cô gái chụp đêm đã có mái thưa sẵn, chọn Thưa).
+
+### Nguyên nhân
+- Gốc lọn nằm sâu trong tóc (trên chân tóc 0,25 D). Phần mái nằm trên tóc chỉ mờ đi chứ không ẩn: gốc lọn vẫn phủ khoảng 78%. Vì vậy mái thành một lớp nhạt vẽ đè lên tóc sẵn có rồi kéo xuống trán. Trên tóc đen, lớp này lộ thành vệt xám.
+- Màu mái bị kéo tối theo tóc hai bên khi tóc hai bên nằm trong bóng. Ví dụ ảnh "girl": độ sáng tóc hai bên 11, tóc trên chân tóc 44. Mái vì thế tối hơn hẳn tóc ngay trên nó, tách thành một mảng riêng.
+- Ánh xanh lạnh trên tóc hai bên (lấy làm sợi mẫu) thành vệt xanh xám trên mái.
+
+### Sửa
+- Mái không vẽ lên tóc sẵn có. Lọn vẫn có gốc trong tóc, nhưng chỉ hiện từ mép tóc trở xuống: phủ mép mềm của tóc rồi chảy xuống trán. Tóc thật giữ nguyên, không còn lớp nào kéo từ trên đầu xuống.
+- Mái thưa: lớp gốc bắt đầu ngay chân tóc, dày (0,92) và dài khoảng 50–62% chiều dài mái, mờ dần về 0 ở đuôi (không còn răng cưa). Vì thế mái nối liền với tóc rồi mới thưa dần.
+- Màu:
+  - tóc hai bên tối chỉ làm mái tối đi tối đa 30% (độ sáng tuyến tính);
+  - mức nâng lên độ sáng trung bình của tóc tính theo độ sáng, không theo từng kênh màu;
+  - sợi mẫu giữ nửa sắc màu riêng.
+
+  Kết quả: mái cùng màu với tóc ngay trên chân tóc.
+
+Áp dụng cho cả 4 kiểu (ngang, thưa, chéo, rèm). Đã thử ở cỡ xem trước (~800 px) và ảnh gốc trên 5 ảnh.
+
+Giới hạn: người đã có mái sẵn thì mái cũ giữ nguyên, mái mới chỉ thêm phần trán còn trống bên dưới (không xóa mái cũ).
+
 ## v186c — Mái thưa mịn ở cỡ xem trước
 
 ### Phản hồi

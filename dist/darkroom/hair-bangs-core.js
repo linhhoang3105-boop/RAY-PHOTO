@@ -5,20 +5,20 @@
    - Each style is a set of locks (clumps). A lock is a bundle of fine strands sharing one guide curve: they
      spread over the lock's width at the root, gather towards its tip and stop a little short of it at random,
      so a lock thins out into soft points. Neighbouring locks sway together, so no gaps open between them;
-     roots are staggered and grow out of the person's own hair (faded in only well inside it, so no line shows
-     at the hairline), the head's roundness bows the outer locks out, and the ends turn a little.
-     ngang (full, ending just above the brows in a short wispy edge), thưa (see-through "air" bangs: dense at the root, then single
+     the locks root inside the person's own hair but are drawn only from its edge down: they come out from under
+     the hair at the hairline, dense there, the head's roundness bows the outer locks out, and the ends turn a little.
+     ngang (full, ending just above the brows in a short wispy edge), thưa (see-through "air" bangs: dense where they leave the hair, fading softly, then single
      hairs side by side that wave a little and curl in at the ends, so the ends are rounded and soft, never
      points; a few fly loose; wisps frame the face), chéo (swept to one side, the lower edge made of tips), rèm (curtain:
      parted in the middle, an arch from the brows out to the cheekbones). Nothing ends over the eyes.
    - Colour: the diffuse colour of the hair just above the hairline at that spot (sunlit patches and dark things
-     caught in the hair map, like a black sleeve, tamed towards the hair's median colour), brought up to the
-     hair's mean colour, times real strands: strips of the person's own hanging side hair, traced along its
+     caught in the hair map, like a black sleeve, tamed towards the hair's median colour; shaded hanging side hair darkens it only a little), brought up to
+     the hair's mean brightness, times real strands: strips of the person's own hanging side hair, traced along its
      flow, each pixel kept relative to its strip's soft mean, so every strand carries the real hair's own
-     highlights, tint and texture; plus the forehead's own light and shade under it.
-   - The ends are softer than the roots, the layer is softened as much as the photo is blurred, it only veils
-     the person's own hair where it lies over it, and the forehead gets a soft contact shadow.
-   - Bangs only lie on the person's own hair, the forehead and (framing wisps) the sides of the face, never on
+     highlights and texture (its tint halved, so a cool sheen does not streak the bangs); plus the forehead's own light and shade under it.
+   - The ends are softer than the roots, the layer is softened as much as the photo is blurred, it is never drawn
+     over the person's own hair (only over its soft edge), and the forehead gets a soft contact shadow.
+   - Bangs only lie on the edge of the person's own hair, the forehead and (framing wisps) the sides of the face, never on
      a hand or sleeve in front.
    apply(data,W,H,maps,people) edits RGBA data in place and returns true when something was drawn;
    maps: {width,height,hair,hairOwners?}; people: [{face (478 landmarks, 0-1, {x,y} or [x,y]), owner,
@@ -84,7 +84,7 @@
   const B2=bins.map((_,i)=>[0,1,2].map(c=>sm(bins,i,c)));
   {const side=[];for(const sg of [-1,1])for(let s=1.05;s<=1.7;s+=.05)for(let v=-.9;v<.4;v+=.05){const q=toP(sg*s,v);if(!inside(q)||hairAt(q[0],q[1])<.85)continue;rgb(q[0],q[1],q3);side.push([luma(q3),q3[0],q3[1],q3[2]]);}
    side.sort((a,b)=>a[0]-b[0]);const ds=diffuse(side);const med=B2.slice(6,27).map(b=>luma(b)).sort((a,b)=>a-b)[10];
-   if(ds){const ls=luma(ds);if(med>1.3*ls){const k=Math.pow(1.3*ls/med,.7);for(const b of B2)for(let c=0;c<3;c++)b[c]*=k;}}
+   if(ds){const ls=luma(ds);if(med>1.3*ls){const k=Math.max(.7,Math.pow(1.3*ls/med,.7));for(const b of B2)for(let c=0;c<3;c++)b[c]*=k;}}
    // a sunlit patch on the crown is not the colour of bangs hanging over the face: compress anything far above the median
    const m2=B2.slice(6,27).map(b=>luma(b)).sort((a,b)=>a-b)[10];const mc=B2.slice(6,27).sort((a,b)=>luma(a)-luma(b))[10],ml=luma(mc);
    for(const b of B2){const l=luma(b);if(l>1.5*m2){const l2=1.5*m2*Math.pow(l/(1.5*m2),.4),w=smooth(1.2,2.5,l/m2);for(let c=0;c<3;c++)b[c]=l2*((1-w)*b[c]/l+w*mc[c]/ml);}
@@ -151,8 +151,8 @@
    // few fly loose, so the fringe reads light and airy, never spiky
    const air={jit:1,fs:t=>t*t,fv:t=>1-Math.pow(1-t,1.25),tp:1.3,tipThin:0,tipLen:.16,arch:.11,waA:.055,drA:.04,flyP:.14,vary:.15};
    // dense and short at the root, so no scalp shows where the bangs leave the head
-   {let s=lo-.02;while(s<hi+.02){const w=R_(.1,.15),s0=s+w/2,side=clamp((s0-sc)/.25,-1,1),out=outAt(s0,.4,1),vR=rootV(s0),vT=browTop(s0)+.05+dv-.18*out*out;
-     lock({...air,s0,sE:s0+side*(.01+.05*out),vE:vR+(vT-vR)*R_(.4,.55),w,pinch:0,taper:.6,edge:.3,alpha:.82,layer:-1,flyP:.05,curlA:.03});s+=w*R_(.55,.7);}}
+   {let s=lo-.02;while(s<hi+.02){const w=R_(.1,.15),s0=s+w/2,side=clamp((s0-sc)/.25,-1,1),out=outAt(s0,.4,1),hv=hair(s0),vT=browTop(s0)+.05+dv-.18*out*out;
+     lock({...air,s0,sE:s0+side*(.01+.05*out),vE:hv-(hv-vT)*R_(.5,.62),w,pinch:0,taper:.15,tipLen:.45,tipA:1,edge:.2,alpha:.92,layer:-1,flyP:.05,curlA:.03});s+=w*R_(.55,.7);}}
    // soft locks, overlapping: the forehead shows between single hairs, not between spikes
    {let s=lo-.02;while(s<hi+.02){const w=R_(.07,.13),s0=s+w/2,side=clamp((s0-sc)/.25,-1,1),out=outAt(s0,.4,1),mid=smooth(.12,0,Math.abs(s0-sc));
      lock({...air,s0,sE:s0+side*(.015+.05*out)+R_(-.02,.02),vE:browTop(s0)+.04+dv-.18*out*out+.04*mid+.06*(vn(s0*2.2+5)-.5)+R_(-.008,.008),w,bow:R_(-.03,.03),pinch:R_(-.03,.03),taper:R_(.22,.3),edge:.12,alpha:R_(.62,.72),sparse:2.1,curlA:.12,layer:0});s+=w*R_(.62,.8);}}
@@ -191,11 +191,11 @@
     for(let l=0;l<L;l++){const cx=cl[l*4],cy=cl[l*4+1],tx=cl[l*4+2],ty=cl[l*4+3];for(let a=0;a<wr;a++){const o=a-(wr-1)/2;rgb(cx-ty*o,cy+tx*o,cc);for(let c=0;c<3;c++)ch[c][l*wr+a]=cc[c];}}
     const r1=Math.max(4,Math.round(.45*D)),rel=new Float32Array(N*3),t1=new Float32Array(N);let s2=0;
     for(let c=0;c<3;c++){const m=box(box(ch[c],wr,L,r1,t1),wr,L,r1,t1,new Float32Array(N));for(let i=0;i<N;i++){const v2=clamp(ch[c][i]/Math.max(1e-4,m[i]),.25,2.6);rel[i*3+c]=v2;if(c===1)s2+=(v2-1)*(v2-1);}}
-    if(Math.sqrt(s2/N)>.75)continue;return{L,rel};}return null;};
+    if(Math.sqrt(s2/N)>.75)continue;for(let i=0;i<N;i++){const l=.2126*rel[i*3]+.7152*rel[i*3+1]+.0722*rel[i*3+2];for(let c=0;c<3;c++)rel[i*3+c]=.5*(l+rel[i*3+c]);}return{L,rel};}return null;};
   for(let k=0;k<10;k++){const sd=k%2?1:-1,r=traceC(Math.round(1.1*D)+4,[sd*(1.05+.08*(k>>1)),.5-.1*(k>>1)]);if(r)pool.push(r);}
   if(pool.length<3)for(let k=0;k<6;k++){const s=sc+(k/5-.5)*1.6*half,r=traceC(Math.round(1.1*D)+4,[s,rootV(s)]);if(r)pool.push(r);}
   // the hair's mean colour, not its darker diffuse part: real strands with their highlights average to it
-  const kM=[1,1,1];{const lo2=Math.floor(all.length*.1),hi2=Math.max(lo2+1,Math.floor(all.length*.9)),m=[0,0,0],d=diffuse(all);if(d){for(let i=lo2;i<hi2;i++)for(let c=0;c<3;c++)m[c]+=all[i][c+1]/(hi2-lo2);for(let c=0;c<3;c++)kM[c]=clamp(m[c]/Math.max(1e-5,d[c]),1,1.5);}}
+  const kM=[1,1,1];{const lo2=Math.floor(all.length*.1),hi2=Math.max(lo2+1,Math.floor(all.length*.9)),m=[0,0,0],d=diffuse(all);if(d){for(let i=lo2;i<hi2;i++)for(let c=0;c<3;c++)m[c]+=all[i][c+1]/(hi2-lo2);const k=clamp(luma(m)/Math.max(1e-5,luma(d)),1,1.5);kM[0]=kM[1]=kM[2]=k;}}
   // ---- strands ----
   const sig=Math.max(.7,.0045*D),fW=sig*1.3,kS=clamp((.0045*D-.45)/.35);
   // sparse locks: on a large face the forehead shows between single hairs; on a small one (hairs under a pixel)
@@ -233,13 +233,13 @@
    box(box(lw,RW,RH,r,t1,o1),RW,RH,r,t1,o1);box(box(wt,RW,RH,r,t1,o2),RW,RH,r,t1,o2);let s=0,n=0;
    for(let k=0;k<RN;k++){const f0=fac[k*2],f1=fac[k*2+1];if(Math.abs(f0-sc)<.6*half&&f1>browTop(f0)+.05&&f1<hair(f0)&&wt[k]>.8&&o2[k]>.3){s+=o1[k]/o2[k];n++;}}
    const ref=n>20?s/n:0;for(let k=0;k<RN;k++)lit[k]=ref>0&&o2[k]>.05?clamp(Math.pow(o1[k]/o2[k]/ref,.5),.72,1.12):1;}
-  const tw=new Float32Array(RN),cov=new Float32Array(RN),cv=new Float32Array(RN*3),ct=new Float32Array(RN),stamp=new Int32Array(RN).fill(-1),touched=new Int32Array(RN);
+  const cov=new Float32Array(RN),cv=new Float32Array(RN*3),ct=new Float32Array(RN),stamp=new Int32Array(RN).fill(-1),touched=new Int32Array(RN);
   const bc=[0,0,0],pp=[0,0];let drawn=0;
   for(let si=0;si<strands.length;si++){const S=strands[si],R=S.R;
    let plen=0,pq=toP(R.P[0],R.P[1]);for(let k=1;k<=20;k++){const f=k/20*S.tip*PK,i=Math.min(PK-1,f|0),u=f-i,P=R.P,q=toP(P[i*4]+(P[i*4+4]-P[i*4])*u,P[i*4+1]+(P[i*4+5]-P[i*4+1])*u);plen+=Math.hypot(q[0]-pq[0],q[1]-pq[1]);pq=q;}
    const n=Math.max(4,Math.ceil(plen/Math.max(.6,sig*.8))),dn=S.d>=0?pool[S.d]:null;baseAt(S.R.s0+S.o,bc);let nt=0;
    for(let l=0;l<=n;l++){const t=l/n*S.tip;strandAt(S,t,pp);const q=toP(pp[0],pp[1]),x=q[0]-rx0,y=q[1]-ry0;
-    const tl=R.tipLen||.3,ft=smooth(S.tip-tl,S.tip,t),s1=1-(R.tipThin??.5)*ft,sg=sig*s1,a=R.alpha*R.aS*S.a*smooth(-.01,.04,t)*(1-.75*ft);if(a<.01)continue;
+    const tl=R.tipLen||.3,ft=smooth(S.tip-tl,S.tip,t),s1=1-(R.tipThin??.5)*ft,sg=sig*s1,a=R.alpha*R.aS*S.a*smooth(-.01,.04,t)*(1-(R.tipA??.75)*ft);if(a<.01)continue;
     const di=dn?(Math.min(dn.L-1,Math.round(t*(dn.L-1)))*wr+S.c)*3:-1;
     const g=S.tone*(R.layer>0?1:.95);
     const r=Math.ceil(sg*2.2),xi=Math.round(x),yi=Math.round(y),inv=1/(2*sg*sg);
@@ -247,12 +247,12 @@
      const k=yy*RW+xx;if(stamp[k]!==si){stamp[k]=si;touched[nt++]=k;cov[k]=0;}if(c>cov[k]){cov[k]=c;ct[k]=t;for(let c=0;c<3;c++)cv[k*3+c]=bc[c]*kM[c]*g*(di>=0?dn.rel[di+c]:1);}}}}
    // lay this strand over the ones before ('over', premultiplied)
    const ok=R.frame?okFrame:okCore;
-   for(let m=0;m<nt;m++){const k=touched[m],a=cov[k]*ok[k]*(1-smooth(.7,.95,hb[k])*(1-smooth(-.02,.3,ct[k])));if(a<.004)continue;const lk=lit[k];for(let c=0;c<3;c++)col[k*3+c]=col[k*3+c]*(1-a)+cv[k*3+c]*lk*a;al[k]=al[k]*(1-a)+a;tw[k]=tw[k]*(1-a)+ct[k]/S.tip*a;}
+   for(let m=0;m<nt;m++){const k=touched[m],a=cov[k]*ok[k];if(a<.004)continue;const lk=lit[k];for(let c=0;c<3;c++)col[k*3+c]=col[k*3+c]*(1-a)+cv[k*3+c]*lk*a;al[k]=al[k]*(1-a)+a;}
    if(nt)drawn++;
   }
-  // over the person's own hair the bangs only veil it (applied to the whole layer, not per strand, so many
-  // overlapping strands do not add up to an opaque sheet over sunlit or textured hair)
-  for(let k=0;k<RN;k++){if(al[k]<1e-4)continue;const f=1-smooth(.45,.9,hb[k])*(.22+.63*smooth(.3,.6,tw[k]/al[k]));al[k]*=f;col[k*3]*=f;col[k*3+1]*=f;col[k*3+2]*=f;}
+  // nothing is drawn over the person's own hair: the bangs come out from under it at the hairline (they cover
+  // only its soft edge), so the hair already there is never painted over and dragged down
+  for(let k=0;k<RN;k++){if(al[k]<1e-4)continue;const f=1-smooth(.8,.97,hb[k]);al[k]*=f;col[k*3]*=f;col[k*3+1]*=f;col[k*3+2]*=f;}
   if(!drawn)return false;
   // soften the bangs as much as the photo itself is soft (measured at this resolution)
   {let m1=0,m2=0;const rS=rng(77+index),L=(x,y)=>{const i=(y*W+x)*4;return .299*data[i]+.587*data[i+1]+.114*data[i+2];},Lb=(x,y)=>{let s=0;for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++)s+=L(x+i,y+j);return s/25;};
