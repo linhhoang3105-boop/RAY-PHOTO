@@ -1,4 +1,7 @@
-# v185 — Tạo mái bằng sợi tóc thật
+# Tạo mái — lịch sử (v185 → v187)
+
+## v187 — Tách khỏi RAY
+Người dùng: "bà cắt phần mái đi đi, thành 1 modul riêng ko vào Ray". Tạo mái được gỡ khỏi trình sửa ảnh (thẻ script, bộ nhớ offline, danh mục module, điều kiện vẽ lại của Makeup Lab) và chuyển nguyên vẹn sang `modules/tao-mai/` (lõi, phần gắn giao diện, kiểm thử, lịch sử). Cách gắn lại: xem README.md. Phiên làm việc cũ có lưu giá trị mái chỉ bị bỏ qua, không lỗi.
 
 ## v186d — Mái mọc ra từ chân tóc, không đè lên tóc đã có
 

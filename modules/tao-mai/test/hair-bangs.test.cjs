@@ -1,6 +1,8 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
-const Bangs=require('../dist/darkroom/hair-bangs-core.js');
-const root=path.join(__dirname,'../dist/darkroom');
+// Tạo mái is a module of its own, outside the RAY editor: the editor's hair adapters (Kiểu tóc, Tóc phồng) are
+// loaded from the app only to check that the glue still fits them if the module is attached again.
+const Bangs=require('../hair-bangs-core.js');
+const root=path.join(__dirname,'../../../dist/darkroom');
 
 // A front-facing head drawn in eye-distance units D (as measured on real photos: brows ~.45 D above the eye line,
 // hairline ~.9 D, face sides ~1.15 D, chin ~1.8 D): bare forehead up to a fairly flat hairline, a crown cap and two side
@@ -128,7 +130,8 @@ function editor(){
   RayHairBangs:{apply(_d,W,H,m,p){calls.push('bangs:'+p.map(q=>[q.style,q.owner,q.length,q.side,q.face===face].join('/')).join());return false;}},
   document:{getElementById:id=>id==='beautyHair'?host:null,createElement:t=>d.node(t)}};
  h.window=h;vm.createContext(h);
- for(const f of ['hair-style.js','hair-volume.js','hair-bangs.js'])vm.runInContext(fs.readFileSync(path.join(root,f),'utf8'),h);
+ for(const f of ['hair-style.js','hair-volume.js'])vm.runInContext(fs.readFileSync(path.join(root,f),'utf8'),h);
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'../hair-bangs.js'),'utf8'),h);
  return{h,host,values,calls,c:{getImageData:()=>({data:new Uint8ClampedArray(16)}),putImageData(){}}};
 }
 
@@ -158,13 +161,4 @@ test('a kind chip draws the bangs last, after the dye, Kiểu tóc and Tóc ph�
  h.BEAUTY.peek=true;values.hair=0;values.hairCurl=0;values.hairVolume=0;calls.length=0;h.beautyApply(c,2,2);assert.deepEqual(calls,[],'compare view shows the original');
  h.BEAUTY.peek=false;kinds[0].fire('click');calls.length=0;h.beautyApply(c,2,2);assert.deepEqual(calls,[],'Không removes the bangs');assert.equal(len.disabled,true);
  h.BEAUTY.people=[];h.beautyUI();assert.ok(kinds.every(b=>b.disabled),'needs a recognised face');
-});
-
-test('the editor loads Tạo mái after Tóc phồng, caches it offline and the Makeup Lab redraws for it',()=>{
- const html=fs.readFileSync(path.join(root,'index.html'),'utf8'),tpl=fs.readFileSync(path.join(__dirname,'../source/editor/index.template.html'),'utf8');
- const sw=fs.readFileSync(path.join(__dirname,'../dist/sw.js'),'utf8'),lab=fs.readFileSync(path.join(root,'makeup-lab-editor.js'),'utf8');
- for(const page of [html,tpl]){const at=f=>page.indexOf('<script src="'+f+'"></script>');
-  assert.ok(at('hair-volume.js')>0&&at('hair-volume.js')<at('hair-bangs-core.js')&&at('hair-bangs-core.js')<at('hair-bangs.js')&&at('hair-bangs.js')<at('makeup-lab-core.js'));}
- for(const f of ['darkroom/hair-bangs-core.js','darkroom/hair-bangs.js'])assert.ok(sw.includes("'"+f+"'"),f);
- assert.match(lab,/v\.hairBang>\.001/);
 });
