@@ -56,7 +56,7 @@ test('each style covers its own part of the forehead in hair colour and leaves t
  const skin=lum(scene(),-.5,.5,.65,.85),ngang=run(1),thua=run(2),cheo=run(3),cheoB=run(3,{side:1}),rem=run(4);
  assert.ok(ngang.C>.95&&ngang.lum<.45*skin,'mái ngang: a full fringe '+ngang.C.toFixed(2)+', brightness '+ngang.lum.toFixed(0)+' of '+skin.toFixed(0));
  assert.ok(thua.C>.9&&thua.lum>ngang.lum*1.4&&thua.lum<.85*skin,'mái thưa: the forehead shows through '+thua.lum.toFixed(0)+' vs '+ngang.lum.toFixed(0)+' / '+skin.toFixed(0));
- assert.ok(cheo.R>.7&&cheo.L<.05&&cheo.mid<cheo.R-.25,'mái chéo sweeps to the right, lower on the far side: '+[cheo.L,cheo.mid,cheo.R].map(v=>v.toFixed(2)));
+ assert.ok(cheo.R>.7&&cheo.L<.05&&cheo.mid<cheo.R-.2,'mái chéo sweeps to the right, lower on the far side: '+[cheo.L,cheo.mid,cheo.R].map(v=>v.toFixed(2)));
  assert.ok(cheoB.L>.7&&cheoB.R<.05,'Đổi bên sweeps to the left: '+[cheoB.L,cheoB.R].map(v=>v.toFixed(2)));
  assert.ok(rem.sideL>.9&&rem.sideR>.9&&rem.mid<.05,'mái rèm parts in the middle and falls at both sides: '+[rem.sideL,rem.mid,rem.sideR].map(v=>v.toFixed(2)));
  // the hair's own colour: reddish brown like the strands, not skin or grey

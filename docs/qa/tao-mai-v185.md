@@ -1,5 +1,33 @@
 # v185 — Tạo mái bằng sợi tóc thật
 
+## v186c — Mái thưa mịn ở cỡ xem trước
+
+### Phản hồi
+Người dùng gửi ảnh chụp màn hình trên iPhone: ảnh chụp đêm, mặt nhỏ, chọn mái Thưa. Phóng to thấy hai lỗi:
+- sọc sáng tối đều như mã vạch, đuôi bằng như rèm sợi;
+- một dải xám ở đuôi.
+
+### Nguyên nhân
+App xem trước ở ảnh khoảng 800 px. Ở cỡ đó mặt chỉ rộng 27–34 điểm ảnh (D). Các lần thử v186/v186b chạy ở ảnh gốc nên không thấy lỗi.
+- Mỗi lọn bị ép tối thiểu 3 sợi. Ở mặt nhỏ, lọn chỉ rộng vài điểm ảnh nên mái đặc gấp rưỡi so với cùng khuôn mặt ở ảnh gốc.
+- Mái thưa thể hiện độ thưa bằng khoảng hở giữa các sợi. Ở cỡ dưới 1 điểm ảnh, khoảng hở đều nhau lộ thành sọc.
+- Mỗi lọn có tông và mép nhạt riêng, nên ở cỡ nhỏ thành từng thanh.
+
+### Sửa
+- Số sợi theo đúng bề rộng lọn, làm tròn ngẫu nhiên, bỏ mức tối thiểu 3 sợi. Lượng tóc vì thế như nhau ở mọi cỡ ảnh.
+- Sợi rộng tối thiểu 0,7 điểm ảnh (trước 0,55) để không răng cưa. Khoảng cách giữa các sợi theo bề rộng sợi.
+- Mái thưa:
+  - trên mặt lớn: trán lộ giữa từng sợi;
+  - trên mặt nhỏ: cùng độ thưa đó, nhưng sợi mờ hơn và xếp sít hơn, thành một lớp tóc mờ mịn;
+  - vị trí sợi ngẫu nhiên trong ô của nó, nên không có nhịp đều;
+  - độ phủ trung bình thấp hơn (alpha 0,62–0,72, lọn chồng ít hơn);
+  - ngọn cụp nhẹ hơn, đỡ thành dải đậm ở đuôi.
+- Trên mặt nhỏ, tông riêng, mép nhạt và độ đậm riêng của từng lọn giảm còn 25%, để không thành thanh.
+
+Ngang, chéo, rèm gần như không đổi, chỉ mịn hơn ở cỡ xem trước.
+
+Kiểm thử: ngưỡng mái chéo "giữa trán thấp hơn bên phải" nới từ 0,25 xuống 0,2. Sợi rộng hơn làm số điểm ảnh bị đổi trên ảnh thử nhỏ tăng nhẹ (giữa 0,75, phải 0,99, trái 0), hình mái không đổi.
+
 ## v186b — Mái thưa mềm, không nhọn, có độ bay
 
 ### Yêu cầu
