@@ -51,15 +51,16 @@ test('each style covers its own part of the forehead in hair colour and leaves t
  const run=(style,o={})=>{const s=scene(),before=s.d.slice();assert.equal(Bangs.apply(s.d,s.W,s.H,s.m,people(s,style,o)),true,'style '+style);
   const e=eyes(s,before);assert.ok(e<=6,'eyes changed by '+e+' for style '+style);assert.equal(far(s,before),0,'background changed for style '+style);
   return{s,C:cover(s,before,-.5,.5,.55,.82),L:cover(s,before,-.8,-.3,.6,.85),R:cover(s,before,.3,.8,.6,.85),mid:cover(s,before,-.15,.15,.55,.82),
-   sideL:cover(s,before,-1.1,-.85,.1,.5),sideR:cover(s,before,.85,1.1,.1,.5),lum:lum(s,-.5,.5,.55,.82)};};
- const skin=lum(scene(),-.5,.5,.55,.82),ngang=run(1),thua=run(2),cheo=run(3),cheoB=run(3,{side:1}),rem=run(4);
- assert.ok(ngang.C>.95&&ngang.lum<.4*skin,'mái ngang: a full blunt fringe '+ngang.C.toFixed(2)+', brightness '+ngang.lum.toFixed(0)+' of '+skin.toFixed(0));
- assert.ok(thua.C>.9&&thua.lum>ngang.lum*1.3&&thua.lum<.85*skin,'mái thưa: the forehead shows through '+thua.lum.toFixed(0)+' vs '+ngang.lum.toFixed(0)+' / '+skin.toFixed(0));
- assert.ok(cheo.R>.7&&cheo.L<.05&&cheo.mid<.1,'mái chéo sweeps to the right: '+[cheo.L,cheo.mid,cheo.R].map(v=>v.toFixed(2)));
+   sideL:cover(s,before,-1.1,-.85,.1,.5),sideR:cover(s,before,.85,1.1,.1,.5),lum:lum(s,-.5,.5,.65,.85)};};
+ // brightness over the body of the bangs (their soft wispy ends lie lower)
+ const skin=lum(scene(),-.5,.5,.65,.85),ngang=run(1),thua=run(2),cheo=run(3),cheoB=run(3,{side:1}),rem=run(4);
+ assert.ok(ngang.C>.95&&ngang.lum<.45*skin,'mái ngang: a full fringe '+ngang.C.toFixed(2)+', brightness '+ngang.lum.toFixed(0)+' of '+skin.toFixed(0));
+ assert.ok(thua.C>.9&&thua.lum>ngang.lum*1.4&&thua.lum<.85*skin,'mái thưa: the forehead shows through '+thua.lum.toFixed(0)+' vs '+ngang.lum.toFixed(0)+' / '+skin.toFixed(0));
+ assert.ok(cheo.R>.7&&cheo.L<.05&&cheo.mid<cheo.R-.25,'mái chéo sweeps to the right, lower on the far side: '+[cheo.L,cheo.mid,cheo.R].map(v=>v.toFixed(2)));
  assert.ok(cheoB.L>.7&&cheoB.R<.05,'Đổi bên sweeps to the left: '+[cheoB.L,cheoB.R].map(v=>v.toFixed(2)));
  assert.ok(rem.sideL>.9&&rem.sideR>.9&&rem.mid<.05,'mái rèm parts in the middle and falls at both sides: '+[rem.sideL,rem.mid,rem.sideR].map(v=>v.toFixed(2)));
  // the hair's own colour: reddish brown like the strands, not skin or grey
- let r=0,g=0,b=0,n=0;area(ngang.s,0,-.4,.4,.55,.8,i=>{r+=ngang.s.d[i];g+=ngang.s.d[i+1];b+=ngang.s.d[i+2];n++;});
+ let r=0,g=0,b=0,n=0;area(ngang.s,0,-.4,.4,.68,.85,i=>{r+=ngang.s.d[i];g+=ngang.s.d[i+1];b+=ngang.s.d[i+2];n++;});
  assert.ok(r>g*1.2&&g>b*1.2,'bangs colour '+[r,g,b].map(v=>Math.round(v/n)));
 });
 

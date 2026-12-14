@@ -1,5 +1,55 @@
 # v185 — Tạo mái bằng sợi tóc thật
 
+## v185b — Mái mềm như mái Hàn
+
+### Yêu cầu
+Người dùng gửi 4 ảnh mẫu mái Hàn và yêu cầu: "các loại mái phải mềm mại như này".
+- mái thưa kiểu "air bangs": lộ trán qua kẽ tóc;
+- mái dày mềm trên tóc bob;
+- mái rèm rẽ giữa;
+- các lọn ôm mặt.
+
+Bản v185 dựng mái bằng các dải tóc liền. Kết quả bị thành mảng, ngọn răng cưa đều, có vệt sáng ở đường ngôi.
+
+### Thay đổi trong `hair-bangs-core.js`
+1. **Sợi và lọn thay cho dải liền**:
+   - mỗi lọn là một bó sợi rất mảnh, dùng chung một đường cong;
+   - sợi xoè ở gốc, chụm dần về ngọn, mỗi sợi dừng ngẫu nhiên trước ngọn, nên lọn thon thành mũi mềm;
+   - sợi ở mép lọn nhạt hơn, nên các lọn hoà vào nhau, không lộ viền.
+2. **Các lọn cạnh nhau đung đưa cùng nhau** (nhiễu theo chân tóc): không mở ra khe hở giữa hai lọn.
+3. **Ngọn mềm hơn gốc**: phần ngọn được làm mờ nhẹ.
+4. **Từng kiểu mái**:
+   - **Ngang**: thân dày; chỉ đoạn đuôi ngắn (khoảng 1/4 khoảng cách hai mắt) thưa dần. Không còn răng cưa dài.
+   - **Thưa**: dày ở chân, thưa dần xuống dưới. Có 3 lọn ôm mặt mỗi bên, rủ qua gò má.
+   - **Chéo**: lọn gần ngôi vuốt ngắn, nên mép dưới là các ngọn chứ không phải một mảng. Có vài lọn ngắn rủ ngược phía bên kia ngôi.
+   - **Rèm**: vòm từ lông mày ra gò má. Lọn sát ngôi nhạt và thon hơn.
+5. **Đường ngôi**:
+   - ngôi hẹp không bị coi là chân tóc;
+   - sợi mọc từ trên đường ngôi, nên không còn vệt da sáng ở giữa mái.
+6. **Tóc dưới nắng**:
+   - mảng tóc loá nắng trên đỉnh đầu được kéo về màu tóc trung bình, nên mái không còn xám bạc;
+   - trên tóc sẵn có, mái chỉ phủ mờ, tính cho cả lớp chứ không cộng dồn từng sợi;
+   - gốc mái vẫn đậm để che chân tóc, lọn vuốt dài ra hai bên thì nhẹ;
+   - nhờ vậy không còn tấm mái phẳng đè lên tóc nắng.
+
+### Đo trong app (Chromium giả lập iPhone 13)
+Thời gian là của riêng bước tạo mái, đo cho cả bốn kiểu. Không có lỗi trang.
+
+| Ảnh | Xem trước | Bản đầy đủ |
+|---|---|---|
+| Ảnh ghép 2048×2048, 1 người | 42–161 ms (800 và 1265 px) | 202–416 ms |
+| Ảnh dọc 1179×1769, tay trên đầu | 70–308 ms (533×800 và 1033×1549) | 192–275 ms |
+| Chân dung mờ 1206×1606 (chạy bằng Node, cả ảnh) | — | 750–1010 ms |
+
+### Giới hạn còn lại
+- Tóc nắng gắt (sáng bạc dưới nắng): mái chéo ở gần ngôi vẫn hơi phẳng.
+- Người đã có mái thật: mái mới chồng lên mái cũ.
+
+### Kiểm thử
+`test/hair-bangs.test.cjs` đổi vùng đo:
+- độ tối và màu được đo trên thân mái (cao hơn lông mày 0,65–0,85 khoảng cách hai mắt), vì đuôi mái giờ thưa mềm;
+- mái chéo phủ phần giữa trán thấp hơn phía bên kia (vuốt chéo xuống).
+
 ## Yêu cầu
 Lấy tóc thật của người trong ảnh để tạo các kiểu mái: mái chéo, mái lưa thưa, mái ngang, ...
 
