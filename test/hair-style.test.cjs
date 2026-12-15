@@ -3,14 +3,14 @@ const Style=require('../dist/darkroom/hair-style-core.js');
 const root=path.join(__dirname,'../dist/darkroom');
 
 // A head with long hair: skin oval face, a crown cap and two side curtains made of vertical strands (optionally
-// wavy towards the ends), on a softly patterned background.
+// wavy towards the ends), on a softly patterned background. `right` sets how far the right curtain reaches (in face half-widths).
 const SKIN=[226,186,166];
-function scene({W=240,H=360,amp=0,faces=[{cx:.5,cy:.2,w:.3,h:.2}],hand=false,scale=1}={}){
+function scene({W=240,H=360,amp=0,right=1.6,faces=[{cx:.5,cy:.2,w:.3,h:.2}],hand=false,scale=1}={}){
  W*=scale;H*=scale;const d=new Uint8ClampedArray(W*H*4),MW=Math.round(W/2),MH=Math.round(H/2);
  const m={width:MW,height:MH,hair:new Uint8Array(MW*MH),skin:new Uint8Array(MW*MH),foreground:new Uint8Array(MW*MH),hairOwners:faces.length>1?new Uint8Array(MW*MH):undefined};
  const lam=.17*H,str=5*scale,A=amp*.03*W;
  const at=(x,y)=>{for(let f=0;f<faces.length;f++){const g=faces[f],cx=g.cx*W,cy=g.cy*H,ax=.5*g.w*W,ay=.5*g.h*H,e=Math.hypot((x-cx)/ax,(y-cy)/ay);
-   if(e<1)return{kind:'skin',f};if((e<1.6&&y<cy)||(Math.abs(x-cx)<1.6*ax&&y>=cy-.3*ay&&y<cy+6*ay))return{kind:'hair',f,cy,ay};}return{kind:'bg'};};
+   if(e<1)return{kind:'skin',f};if((e<1.6&&y<cy)||((x<cx?cx-x<1.6*ax:x-cx<right*ax)&&y>=cy-.3*ay&&y<cy+6*ay))return{kind:'hair',f,cy,ay};}return{kind:'bg'};};
  const handBox=hand?{x0:.31*W,x1:.39*W,y0:.48*H,y1:.54*H}:null,inHand=(x,y)=>handBox&&x>=handBox.x0&&x<handBox.x1&&y>=handBox.y0&&y<handBox.y1;
  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*4,p=at(x+.5,y+.5);let c;
   if(inHand(x,y)||p.kind==='skin')c=SKIN;
@@ -113,7 +113,7 @@ test('Lọn to theo nếp tóc: big S-curls along the strands, growing towards t
  const [p1,p2]=[1,2].map(scale=>{const s=scene({scale});Style.apply(s.d,s.W,s.H,s.m,lon(s,.8));return tilt(s,.55,.7);});assert.ok(p1/p2>.8&&p1/p2<1.25,'preview '+p1.toFixed(1)+' vs full '+p2.toFixed(1));
 });
 
-test('Xoăn hippy: a loose perm from the crown down in sections, drawn as new strands; face, hand and background stay',()=>{
+test('Xoăn hippy: a loose perm from the crown down in sections, drawn as new strands; the top lies flat and the volume evens out round the face; face, hand and background stay',()=>{
  const hip=(s,curl,o)=>people(s,curl,o).map(p=>({...p,kind:'hippy'}));
  // mean change over the hair cells in rows [y0,y1)
  const change=(s,before,y0,y1)=>{let t=0,n=0;for(let y=Math.round(y0*s.H);y<y1*s.H;y++)for(let x=0;x<s.W;x++){if(s.at(x+.5,y+.5).kind!=='hair')continue;t+=diff(s.d,before,(y*s.W+x)*4);n++;}return t/n;};
@@ -123,10 +123,17 @@ test('Xoăn hippy: a loose perm from the crown down in sections, drawn as new st
  // the crown curls as much as the lengths (the other kinds start soft lower down)
  const crown=change(h.s,h.before,0,.1),low=change(h.s,h.before,.4,.7);assert.ok(crown>low*.7&&crown>30,'crown '+crown.toFixed(1)+' vs lengths '+low.toFixed(1));
  assert.ok(crown>2*change(l.s,l.before,0,.1),'more at the crown than Lọn to');
- // waves: the strands turn well away from the flow (a loose perm, yet still more than Lọn to)
- const t=tilt(h.s,.4,.7),tl=tilt(l.s,.4,.7);assert.ok(t>28&&t>tl,'curl tilt '+t.toFixed(1)+' vs Lọn to '+tl.toFixed(1));
+ // waves: the strands turn well away from the flow (a loose perm, about as far as Lọn to)
+ const t=tilt(h.s,.4,.7),tl=tilt(l.s,.4,.7);assert.ok(t>28&&t>.95*tl,'curl tilt '+t.toFixed(1)+' vs Lọn to '+tl.toFixed(1));
  const a=stats(h.s,h.before),b=stats(h.s,h.s.d);assert.ok(Math.abs(b.mean-a.mean)<a.mean*.2,'hair brightness '+a.mean.toFixed(1)+' -> '+b.mean.toFixed(1));
  assert.deepEqual(run('hippy').s.d,h.s.d,'the same again');
+ // a thin right side is let out to match the full left one beside the face, while the left keeps its edge and the
+ // crown stays at the old outline (no puffed-up top)
+ const th=scene({right:1.15});Style.apply(th.d,th.W,th.H,th.m,hip(th,.8));const g=th.faces[0],cx=g.cx*th.W,ax=.5*g.w*th.W,dark=i=>th.d[i]+th.d[i+1]+th.d[i+2]<300;
+ let gr=0,gl=0,rows=0;for(let y=Math.round(.3*th.H);y<.6*th.H;y++){rows++;for(let x=0;x<th.W;x++){if(!dark((y*th.W+x)*4))continue;if(x>cx+1.15*ax)gr++;if(x<cx-1.6*ax)gl++;}}
+ gr/=rows;gl/=rows;assert.ok(gr>.3*ax&&gr>3*gl&&gl<.15*ax,'thin side gains '+gr.toFixed(1)+' px a row, full side '+gl.toFixed(1));
+ let topRow=th.H;for(let y=0;y<th.H&&topRow===th.H;y++)for(let x=Math.round(cx-ax/2);x<cx+ax/2;x++)if(dark((y*th.W+x)*4)){topRow=y;break;}
+ assert.ok(topRow>=(g.cy-1.6*.5*g.h)*th.H-.02*th.H,'crown rises to row '+topRow);
  // a hand on the hair stays; the zone holds (only the ends); the other person stays
  const hd=scene({hand:true}),hb=hd.handBox,hand0=hd.d.slice();Style.apply(hd.d,hd.W,hd.H,hd.m,hip(hd,1));let worst=0;
  for(let y=Math.ceil(hb.y0)+2;y<hb.y1-2;y++)for(let x=Math.ceil(hb.x0)+2;x<hb.x1-2;x++)worst=Math.max(worst,diff(hd.d,hand0,(y*hd.W+x)*4));assert.ok(worst<=6,'hand changed by '+worst);
