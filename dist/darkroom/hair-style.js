@@ -1,7 +1,7 @@
 /* Makeup → Nhuộm tóc → "Kiểu tóc": one slider Thẳng ⟷ Xoăn (left straightens wavy hair, right adds waves), the
    kind of curl (Sóng: the hair waves together; Lọn to: locks that follow the hair's own flow curl each in their own
    phase, softly at the roots and more towards the ends, and the hair's own waves are drawn out with them; Xoăn hippy:
-   small ringlets from the crown down, drawn as new strands in the hair's own colour), the wave size (three presets and a slider) and where along the hair it applies (from the crown, the lower
+   a loose hippie perm from the crown down in broad sections, drawn as new strands in the hair's own colour), the wave size (three presets and a slider) and where along the hair it applies (from the crown, the lower
    half, the ends only, or Từ % – Đến %). Runs with RayHairStyle after the dye and before Tóc phồng. The values
    live in each person's beauty values, so sessions, undo and the Makeup Lab carry them like the others. */
 (()=>{
@@ -38,7 +38,7 @@
   '<p class="lbl">Vùng xoăn / duỗi</p>'+
   chips('ray-hair-zones',ZONES)+
   slider('hairFrom','Từ % chiều dài')+slider('hairTo','Đến % chiều dài')+
-  '<p class="hint">Kéo sang phải để làm xoăn, sang trái để duỗi tóc gợn sóng, bằng chính sợi tóc trong ảnh. Sóng: cả mái tóc gợn cùng nhịp; Lọn to: từng lọn uốn theo đúng chiều rủ của tóc, chân tóc mềm, càng xuống đuôi lọn càng rõ, tóc đã gợn thì lọn theo nếp có sẵn; Xoăn hippy: lọn nhỏ xoăn tít từ đỉnh đầu xuống, vẽ bằng sợi mới theo màu tóc của bạn, Cỡ lọn chỉnh lọn nhỏ hay to. 0% là chân tóc, 100% là đuôi tóc. Mặt, tay đặt trên tóc và nền giữ nguyên; tóc xoăn tít chỉ duỗi mềm bớt. Cần AI nhận diện được khuôn mặt.</p>';
+  '<p class="hint">Kéo sang phải để làm xoăn, sang trái để duỗi tóc gợn sóng, bằng chính sợi tóc trong ảnh. Sóng: cả mái tóc gợn cùng nhịp; Lọn to: từng lọn uốn theo đúng chiều rủ của tóc, chân tóc mềm, càng xuống đuôi lọn càng rõ, tóc đã gợn thì lọn theo nếp có sẵn; Xoăn hippy: uốn lơi từ đỉnh đầu xuống, tóc chia thành từng tép rõ ràng rủ tự nhiên, vẽ bằng sợi mới theo màu tóc của bạn, Cỡ lọn chỉnh tép nhỏ hay to, kéo Xoăn mạnh hơn thì sóng dày hơn. 0% là chân tóc, 100% là đuôi tóc. Mặt, tay đặt trên tóc và nền giữ nguyên; tóc xoăn tít chỉ duỗi mềm bớt. Cần AI nhận diện được khuôn mặt.</p>';
  host.insertBefore(box,host.querySelector(':scope > .hint'));
  for(const input of box.querySelectorAll('input[data-beauty]')){
   const key=input.dataset.beauty,value=input.closest('.row').querySelector('em');
@@ -50,7 +50,7 @@
  const setCurl=v=>{v=clamp(Number(v)||0,-1,1);if(Math.abs(v)<.005)v=0;BEAUTY.values.hairCurl=Math.max(0,v);BEAUTY.values.hairStraight=Math.max(0,-v);beautyUI();queue();};
  curl.addEventListener('input',()=>setCurl(curl.value));curl.addEventListener('dblclick',()=>setCurl(0));
  const kinds=[...box.querySelectorAll('.ray-hair-kinds button')],waves=[...box.querySelectorAll('.ray-hair-waves button')],zones=[...box.querySelectorAll('.ray-hair-zones button')];
- kinds.forEach((b,i)=>b.onclick=()=>{const k=KINDS[i][1];BEAUTY.values.hairCurlKind=k;if(amount(BEAUTY.values)<=.001){BEAUTY.values.hairCurl=k===2?.8:.6;BEAUTY.values.hairStraight=0;}
+ kinds.forEach((b,i)=>b.onclick=()=>{const k=KINDS[i][1];BEAUTY.values.hairCurlKind=k;if(amount(BEAUTY.values)<=.001){BEAUTY.values.hairCurl=.6;BEAUTY.values.hairStraight=0;}
   // hippy curls start at the roots: the whole length
   if(k===2){BEAUTY.values.hairFrom=0;BEAUTY.values.hairTo=1;}beautyUI();queue();});
  waves.forEach((b,i)=>b.onclick=()=>{BEAUTY.values.hairWave=WAVES[i][1];if(amount(BEAUTY.values)<=.001){BEAUTY.values.hairCurl=.6;BEAUTY.values.hairStraight=0;}beautyUI();queue();});
