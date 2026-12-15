@@ -796,3 +796,13 @@ body.ray-lab-fixed-shell{position:relative;display:block;height:var(--ray-lab-vi
 .ray-lab-fixed-shell .ray-lab-fixed-controls .tool-picker-button{width:max-content;min-width:130px;min-height:38px;height:38px;max-height:38px;white-space:nowrap}
 .ray-lab-fixed-shell .ray-lab-fixed-controls #currentToolName{white-space:nowrap}
 .ray-lab-fixed-shell .ray-lab-fixed-controls .tool-dock .steps-dock{min-width:78px;height:38px;min-height:38px;max-height:38px;white-space:nowrap}
+
+/* RAY v190 · bản Gọn màu: Makeup chỉ còn chi tiết gương mặt (Nhuộm tóc là công cụ riêng của RAY).
+   Hàng chọn 3 nút; trên dải công cụ, nhóm Nền / Mắt · mày / Má · môi / Da đứng ngay sau hàng chọn, trước hoàn tác/so sánh. */
+.ray-gon .ray-makeup-access{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ray-gon #rayAccessHair,.ray-gon #rayNativeHair{display:none!important}
+.ray-lab-fixed-shell.ray-gon .ray-lab-command-strip>.topbar{order:0}
+.ray-lab-fixed-shell.ray-gon .ray-lab-command-strip>.ray-makeup-access{order:1}
+.ray-lab-fixed-shell.ray-gon .ray-lab-command-strip>.tool-groups{order:2}
+.ray-lab-fixed-shell.ray-gon .ray-lab-command-strip>.toolbar{order:3}
+.ray-lab-fixed-shell.ray-gon .ray-lab-command-strip>.sheet-head{order:4}

@@ -2,7 +2,12 @@
    các màu na ná nhau (gom chặt: mọi cặp trong nhóm cách nhau ≤ 0,02). Mỗi nhóm lấy màu đại diện nhất
    (base) rồi chỉnh sắc nét, đậm đà: tương phản +0,08, độ rực +0,08, nhiệt màu/tông/tách tông ×1,25,
    đen bạc ×0,55, quầng ×0,6, bóng ×0,5, hạt ×0,4, bụi ×0,3, vệt sáng ×0,6, lệch màu ×0,5, bỏ Mềm chi tiết,
-   Chi tiết 0,22. Chỉ dùng khi RAY_FILTER_SET = 'curated' (bản Gọn màu); bộ 90 màu gốc không đổi. */
+   Chi tiết 0,22. Chỉ dùng khi RAY_FILTER_SET = 'curated' (bản Gọn màu); bộ 90 màu gốc không đổi.
+   v190 — màu phim: mỗi màu (trừ Thu Nhật, Nắng Phố đã có máy màu riêng) thêm một "cuộn phim" dựng trong OKLab và chạy
+   bằng bộ máy bảng tra 3D của RayFilmLooks (lưu ở P.rayMatch/P.rayMatchLook như công thức màu ảnh mẫu, nên lưu phiên,
+   công thức, lớp và thanh độ đậm dùng được ngay): đường tông có vùng sáng cuộn mềm (không cháy bệt) và vùng tối mở
+   chi tiết như độ dung sai của phim, độ rực giảm ở đen sâu/trắng sáng, sắc riêng theo dải màu (lá ngả olive hoặc
+   lục lam, trời lục lam, hồng sen bớt chói), ám màu vùng tối/vùng sáng (crossover) và giữ da. Bản 90 màu không đổi. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.RayPresetCurated=api;})(typeof globalThis!=='undefined'?globalThis:this,()=>{
  'use strict';
  const items=[
@@ -32,5 +37,83 @@
   {id:'gon-denrang',g:'Đơn sắc',name:'Đen trắng',dot:'#C8C2B4',base:'denrang',from:["denrang"],description:"Giữ màu riêng Đen trắng. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết.",p:{temp:0,tint:0,split:0,contrast:.54,sat:-1,lift:.066,halation:.096,grain:.264,vignette:.34,leak:0,dust:.066,ca:0,flash:0,frame:"none",detail:.22}},
   {id:'gon-sepia',g:'Đơn sắc',name:'Sepia',dot:'#C9B896',base:'sepia',from:["sepia"],description:"Giữ màu riêng Sepia. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết.",p:{temp:.625,tint:.125,split:0,contrast:-.09,sat:-.75,lift:.22,halation:.09,grain:.048,vignette:.08,leak:0,dust:.009,ca:.01,flash:0,frame:"none",detail:.22}}
  ];
- return{VERSION:1,items};
+ /* ---------- v190: cuộn phim cho từng màu ----------
+    Hue OKLab: đỏ≈29 · cam/da≈55-70 · vàng≈110 · lục≈142 · lục lam≈195 · trời≈230 · lam≈264 · hồng sen≈330-355.
+    tone: contrast (cong S), shoulder (cuộn vùng sáng), toe (>0 đen đặc, <0 mở vùng tối), black (đen bạc), gamma.
+    chromaL: độ rực theo độ sáng [[L,hệ số]]. hues: [tâm hue, độ rộng, quay hue (độ), ±độ rực, ±độ sáng].
+    shadow/high: ám màu [a (lục−/hồng+), b (lam−/vàng+)] ở vùng tối/vùng sáng. skin: mức giữ da. */
+ const FILM={
+  'gon-trongveo':{tone:{contrast:.06,shoulder:.28,toe:-.04},chromaL:[[0,.9],[.25,1],[.6,1.04],[.9,.9],[1,.82]],hues:[[142,30,-6,-.04],[230,30,-4,.06,-.012],[340,25,0,-.12]],shadow:[-.002,-.006],high:[.002,.008],skin:.6},
+  'gon-trungtinh':{tone:{contrast:.04,shoulder:.32,black:.008,toe:-.06},chromaL:[[0,.85],[.5,1],[.9,.88],[1,.8]],hues:[[130,35,12,-.06],[210,30,-6,.04],[340,25,-4,-.14],[60,20,0,-.04,.006]],shadow:[-.006,-.004],high:[.001,.004],skin:.7},
+  'gon-portra':{tone:{contrast:-.02,shoulder:.4,black:.012,gamma:.97,toe:-.08},chromaL:[[0,.82],[.3,.95],[.6,1],[.85,.86],[1,.75]],hues:[[130,40,-10,-.14],[215,35,-10,-.04],[350,30,4,-.16],[60,22,0,.02,.01]],shadow:[-.004,-.008],high:[.004,.014],skin:.75},
+  'gon-dienanh':{tone:{contrast:.1,shoulder:.3,toe:0},chromaL:[[0,.95],[.5,1.05],[.85,.92],[1,.84]],hues:[[140,40,18,-.1],[230,40,-14,.04],[300,30,-10,-.2],[345,25,10,-.12],[60,22,0,.04,.008]],shadow:[-.012,-.014],high:[.004,.012],skin:.7},
+  'gon-cinestill':{tone:{contrast:.06,shoulder:.34,toe:-.02},chromaL:[[0,.92],[.5,1],[.9,.9],[1,.8]],hues:[[29,25,-4,.08],[140,35,16,-.12],[230,35,-6,.04],[330,25,-6,-.12]],shadow:[-.008,-.016],high:[0,-.002],skin:.65},
+  'gon-lamtroi':{tone:{contrast:.06,shoulder:.3,toe:-.03},chromaL:[[0,.92],[.5,1.04],[.9,.92],[1,.84]],hues:[[230,40,-8,.12,-.02],[195,25,6,.04],[142,35,8,.04],[340,25,0,-.12]],shadow:[-.004,-.012],high:[0,.002],skin:.65},
+  'gon-vang':{tone:{contrast:.02,shoulder:.36,black:.01,toe:-.06},chromaL:[[0,.88],[.5,1.02],[.85,.9],[1,.8]],hues:[[110,30,-8,.08,.01],[142,35,-10,-.08],[220,35,-8,-.1],[340,25,6,-.14],[70,22,0,.06]],shadow:[0,-.004],high:[.002,.018],skin:.7},
+  'gon-fujiluc':{tone:{contrast:.06,shoulder:.32,toe:-.03},chromaL:[[0,.9],[.5,1.03],[.9,.9],[1,.82]],hues:[[142,35,14,.08],[110,25,10,-.06],[220,30,-10,.06],[340,25,-6,-.16],[60,20,0,-.04]],shadow:[-.012,-.004],high:[.004,.002],skin:.7},
+  'gon-caphe':{tone:{contrast:.06,shoulder:.32,toe:0},chromaL:[[0,.92],[.5,1],[.9,.86],[1,.78]],hues:[[60,30,-4,.06,-.01],[142,40,-20,-.3],[230,40,-10,-.3],[340,30,8,-.24]],shadow:[.004,.006],high:[.004,.012],skin:.6},
+  'gon-suonglanh':{tone:{contrast:-.06,shoulder:.4,black:.03,gamma:.95,toe:-.06},chromaL:[[0,.7],[.5,.9],[.9,.8],[1,.7]],hues:[[142,40,16,-.16],[230,40,-6,-.04],[340,30,-6,-.2],[60,25,0,-.06]],shadow:[-.006,-.014],high:[-.002,-.004],skin:.6},
+  'gon-pastel':{tone:{contrast:-.08,shoulder:.44,black:.025,gamma:.94,toe:-.08},chromaL:[[0,.78],[.5,.92],[.9,.85],[1,.74]],hues:[[142,40,22,-.2],[230,40,-10,-.12],[340,30,-6,-.14],[60,25,-2,0,.01]],shadow:[.002,-.006],high:[.008,.008],skin:.75},
+  'gon-anhrua':{tone:{contrast:.06,shoulder:.3,toe:-.04},chromaL:[[0,.9],[.5,1.04],[.9,.92],[1,.84]],hues:[[142,35,10,.04],[220,30,-12,.08],[340,25,-4,-.12],[60,22,0,.02,.006]],shadow:[-.008,-.006],high:[.004,.008],skin:.7},
+  'gon-polaroid':{tone:{contrast:-.08,shoulder:.44,black:.035,gamma:.96,toe:-.06},chromaL:[[0,.8],[.5,.94],[.9,.86],[1,.76]],hues:[[142,40,16,-.18],[230,40,-14,-.14],[340,30,6,-.16]],shadow:[-.008,-.004],high:[.006,.014],skin:.6},
+  'gon-gr':{tone:{contrast:.12,shoulder:.26,toe:.04},chromaL:[[0,.8],[.5,.95],[.9,.85],[1,.75]],hues:[[29,25,1,.14],[142,40,10,-.22],[230,40,-6,-.18],[340,25,0,-.14]],shadow:[-.006,-.004],high:[0,.004],skin:.6},
+  'gon-hk':{tone:{contrast:.06,shoulder:.32,toe:-.02},chromaL:[[0,.95],[.5,1.04],[.9,.9],[1,.82]],hues:[[142,40,22,-.06],[110,25,-6,.06],[29,25,2,.1],[230,35,-18,-.08],[330,30,-10,-.16]],shadow:[-.016,-.004],high:[.004,.016],skin:.7},
+  'gon-e100':{tone:{contrast:.1,shoulder:.24,toe:.05},chromaL:[[0,.95],[.5,1.08],[.9,.95],[1,.86]],hues:[[264,35,-6,.12,-.02],[230,30,-4,.08,-.01],[142,35,-4,.06],[340,25,-4,-.12]],shadow:[0,-.008],high:[0,0],skin:.7},
+  'gon-ccd':{tone:{contrast:.08,shoulder:.22,toe:-.02},chromaL:[[0,.92],[.5,1.04],[.9,.95],[1,.88]],hues:[[230,40,6,.1],[29,25,-1.5,.08],[142,35,10,-.06],[340,25,0,-.1]],shadow:[.002,-.012],high:[.002,-.006],skin:.65},
+  'gon-nguocnang':{tone:{contrast:-.04,shoulder:.42,black:.015,gamma:.97,toe:-.1},chromaL:[[0,.82],[.5,.98],[.9,.86],[1,.76]],hues:[[142,40,-12,-.12],[220,35,-10,-.1],[340,25,6,-.16],[70,25,0,.06,.008]],shadow:[-.002,-.006],high:[.004,.02],skin:.75},
+  'gon-demflash':{tone:{contrast:.08,shoulder:.36,toe:0},chromaL:[[0,.9],[.5,1.02],[.9,.9],[1,.82]],hues:[[142,35,14,-.08],[340,25,-4,-.14],[60,22,0,0,.008]],shadow:[-.008,-.004],high:[.002,.008],skin:.75},
+  'gon-flash':{tone:{contrast:.08,shoulder:.4,toe:.03},chromaL:[[0,.86],[.5,.98],[.9,.86],[1,.76]],hues:[[142,35,16,-.14],[340,25,-4,-.16],[230,35,-6,-.06]],shadow:[-.006,-.008],high:[0,-.004],skin:.75},
+  'gon-hkdem':{tone:{contrast:.08,shoulder:.32,toe:0},chromaL:[[0,.98],[.5,1.06],[.9,.92],[1,.84]],hues:[[142,40,16,0],[330,30,-6,.04],[230,35,-14,.06],[29,25,4,.08]],shadow:[-.014,-.008],high:[.006,.006],skin:.65},
+  // Đơn sắc: sắc màu trước khi bỏ màu đóng vai kính lọc (trời tối hơn như kính vàng, da sáng hơn).
+  'gon-denrang':{tone:{contrast:.06,shoulder:.32,toe:0},chromaL:[[0,1],[1,1]],hues:[[230,40,0,0,-.05],[264,30,0,0,-.04],[60,25,0,0,.02],[142,35,0,0,.01],[29,20,0,0,-.01]],skin:0},
+  'gon-sepia':{tone:{contrast:-.02,shoulder:.4,black:.02,toe:-.04},chromaL:[[0,1],[1,1]],hues:[[230,40,0,0,-.04],[60,25,0,0,.02]],skin:0}
+ };
+ const FILM_NOTES={
+  'gon-trongveo':'vùng sáng cuộn mềm, trời lam sâu, hồng/đỏ rực bớt chói',
+  'gon-trungtinh':'lá ngả bạc hà, vùng tối hơi lục lam, da sáng trong',
+  'gon-portra':'da ấm màu kem, lá ngả olive, trời lục lam nhạt, vùng sáng mềm',
+  'gon-dienanh':'vùng tối xanh két, da cam ấm, lá và trời ngả lục lam',
+  'gon-cinestill':'vùng tối lam lạnh, đỏ ấm nổi, lá ngả lục lam',
+  'gon-lamtroi':'trời lam sâu và trong, lá tươi, vùng tối lạnh nhẹ',
+  'gon-vang':'vùng sáng vàng nắng, lá ngả vàng úa, trời bớt gắt',
+  'gon-fujiluc':'lá xanh ngọc, vùng tối ám lục, hồng/tím dịu lại',
+  'gon-caphe':'cam ngả nâu, lá và trời dịu màu, vùng tối ấm',
+  'gon-suonglanh':'đen nhạt như sương, vùng tối lam lạnh, màu dịu',
+  'gon-pastel':'tương phản mềm, vùng sáng hồng ấm, lá bạc hà nhạt',
+  'gon-anhrua':'trời lục lam, lá tươi, vùng tối ám lục nhẹ, da ấm',
+  'gon-polaroid':'đen bạc, vùng tối lục lam, vùng sáng vàng ấm, màu phai',
+  'gon-gr':'đỏ nổi, lá và trời bạc màu, vùng tối đặc',
+  'gon-hk':'vùng tối xanh két, vùng sáng vàng đỏ, lá ngả lục lam',
+  'gon-e100':'trời lam đậm, màu sạch và rực, đen đặc',
+  'gon-ccd':'trời lam tươi, đỏ nổi, vùng sáng hơi lạnh',
+  'gon-nguocnang':'vùng sáng vàng ấm cuộn mềm, vùng tối mở, lá ngả olive',
+  'gon-demflash':'da sáng ấm, nền tối ám lục, vùng sáng không cháy',
+  'gon-flash':'vùng sáng trong lạnh, nền tối đặc, lá ngả lục lam',
+  'gon-hkdem':'vùng tối xanh két, đèn đỏ ấm, lá ngả lục lam',
+  'gon-denrang':'trời tối hơn như kính lọc vàng, da sáng, vùng sáng cuộn mềm',
+  'gon-sepia':'vùng sáng cuộn mềm, trời tối hơn, đen hơi bạc'
+ };
+ // Dựng mảng số v2 của RayColorMatchCore (105 số): đường tông 11 mốc, độ rực theo độ sáng 11, 12 dải hue × (quay, độ rực,
+ // độ sáng), ám màu a/b 11 mốc, giữ da, cổng dải màu (da nhận một phần) và cổng độ sáng (0: chỉ theo dải màu).
+ const X=Array.from({length:11},(_,i)=>i/10),K=Array.from({length:12},(_,i)=>i*30),CROSS=2,HUE=1.4;
+ const sm=t=>t*t*(3-2*t),clamp=(x,a,b)=>x<a?a:x>b?b:x,round=(v,d)=>Math.round(v*d)/d;
+ const bump=(h,c,w)=>{const d=((h-c+540)%360)-180;return Math.exp(-.5*(d/w)*(d/w));};
+ function tone({black=0,contrast=0,shoulder=0,gamma=1,toe=-.06}){
+  return X.map(x=>{let t=Math.pow(x,gamma);t+=contrast*(sm(t)-t);
+   if(toe)t-=toe*t*Math.pow(1-t,3)*3;
+   if(t>.72)t=.72+(t-.72)*(1-shoulder*((t-.72)/.28)*.5);
+   return black+(1-black)*t;});
+ }
+ const byL=points=>X.map(x=>{if(x<=points[0][0])return points[0][1];for(let i=1;i<points.length;i++)if(x<=points[i][0]){const [a,va]=points[i-1],[b,vb]=points[i];return va+(vb-va)*(x-a)/(b-a);}return points[points.length-1][1];});
+ function film(s){
+  const rot=K.map(()=>0),chromaH=K.map(()=>1),lightH=K.map(()=>0);
+  for(const [c,w,r=0,ch=0,li=0]of s.hues||[])K.forEach((h,i)=>{const k=bump(h,c,w);rot[i]+=r*k*HUE;chromaH[i]+=ch*k*HUE;lightH[i]+=li*k;});
+  // Cổng màu (v148): da (hue ≈ 30–90) chỉ nhận một phần ám màu vùng tối/sáng và độ rực theo độ sáng; màu gần xám nhận đủ.
+  const sh=s.shadow||[0,0],hi=s.high||[0,0],skinGate=s.skin?.6:0;
+  const cross=j=>X.map(x=>(sh[j]*Math.pow(1-sm(clamp(x/.48,0,1)),1.3)+hi[j]*sm(clamp((x-.45)/.5,0,1)))*CROSS);
+  const toneY=tone(s.tone||{}).map(v=>round(clamp(v,0,1),1000));for(let i=1;i<toneY.length;i++)if(toneY[i]<toneY[i-1])toneY[i]=toneY[i-1];
+  return[2,...toneY,...byL(s.chromaL||[[0,1],[1,1]]).map(v=>round(clamp(v,0,2),1000)),...rot.map(v=>round(clamp(v,-30,30),10)),...chromaH.map(v=>round(clamp(v,0,2),1000)),...lightH.map(v=>round(clamp(v,-.1,.1),1000)),...cross(0).map(v=>round(clamp(v,-.1,.1),10000)),...cross(1).map(v=>round(clamp(v,-.1,.1),10000)),round(clamp(s.skin??.6,0,1),100),...K.map(h=>round(1-skinGate*bump(h,50,22),100)),...X.map(()=>0)];
+ }
+ for(const r of items){const s=FILM[r.id];if(!s)continue;Object.assign(r.p,{rayMatch:1,rayMatchLook:Object.freeze(film(s))});r.description+=' Màu phim: '+FILM_NOTES[r.id]+'.';}
+ return{VERSION:2,items,FILM,film};
 });

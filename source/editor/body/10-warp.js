@@ -25,6 +25,10 @@ const BODY_DEF = [
   ["chin","Cằm / nọng",.5,.20,.065,.04,0]
 ];
 const BODY = { parts:[], sel:null, open:false, hide:false, peek:false };
+// v190 · bản Gọn màu (RAY_FILTER_SET='curated', đặt bởi filter-set.js nạp sau): Chỉnh dáng bỏ khỏi app (module riêng
+// modules/chinh-dang). Mọi lượt biến dạng dáng (vòng, nét, đường viền, AI) đều bỏ qua khi BODY.peek đúng, nên ở bản này
+// peek luôn đúng: phiên/công thức cũ có chỉnh dáng cũng không làm méo ảnh. Bản 90 màu giữ nguyên.
+{let peek=false;Object.defineProperty(BODY,"peek",{enumerable:true,get(){return peek||globalThis.RAY_FILTER_SET==="curated";},set(v){peek=!!v;}});}
 function bodyDefaults(){
   BODY.parts = BODY_DEF.map(d => ({ id:d[0], name:d[1], cx:d[2], cy:d[3], rx:d[4], ry:d[5], rot:d[6],
                                     size:0, wid:0, len:0, push:0, dir:0, soft:.5, place:"default" }));

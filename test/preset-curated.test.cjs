@@ -23,7 +23,7 @@ test('each curated color is the crisper, richer version of its representative co
 function harness(){
  const script=read('index.html').match(/<script>([\s\S]*?)<\/script>/)[1].split('/* ============ nối dây giao diện ============ */')[0],make=()=>createCanvas(1,1);
  const h={DOMMatrix,document:{createElement:make,body:{classList:{contains:()=>false}}},view:{},beautyApply(){},BEAUTY:{peek:false,values:{},people:[],ready:{},maps:null,faces:[]}};h.window=h;vm.createContext(h);vm.runInContext(script,h);
- for(const n of ['tone-core.js','ray-preset-thu-nhat.js','thu-nhat-adapter.js','clarity-core.js','clarity-adapter.js','ray-film-looks.js','film-looks-adapter.js'])vm.runInContext(read(n),h);vm.runInContext('this.e={P,render};',h);const defaults={...h.e.P,stamp:false,frame:'none'};
+ for(const n of ['tone-core.js','ray-preset-thu-nhat.js','thu-nhat-adapter.js','clarity-core.js','clarity-adapter.js','ray-film-looks.js','color-match-core.js','film-looks-adapter.js'])vm.runInContext(read(n),h);vm.runInContext('this.e={P,render};',h);const defaults={...h.e.P,stamp:false,frame:'none'};
  return(src,p={})=>{Object.assign(h.e.P,defaults,p,{frame:'none'});const out=make();h.e.render(out,src);return out.getContext('2d').getImageData(0,0,out.width,out.height).data;};
 }
 test('curated colors stay visibly distinct from each other and from Gốc through the native renderer',()=>{

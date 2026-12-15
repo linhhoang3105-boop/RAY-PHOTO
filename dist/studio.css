@@ -162,3 +162,5 @@ body.ray-lab-immersive[data-view="darkroom"] #darkroomView{height:100dvh;box-siz
 body.ray-fixed-editor-host.ray-lab-immersive[data-view="darkroom"] #darkroomView>.editor-bar{display:flex}
 body.ray-fixed-editor-host.ray-lab-immersive[data-view="darkroom"] #darkroomView{padding-top:0}
 @media(min-width:761px){body.ray-fixed-editor-host.ray-lab-immersive[data-view="darkroom"] .rail{display:flex}}
+/* v190 · bản Gọn màu: thẻ Nhuộm tóc thay chỗ Chỉnh dáng (Chỉnh dáng thành module riêng). Bản 90 màu không đổi. */
+html:not([data-ray-filter-set="curated"]) [data-ray-set="curated"]{display:none!important}html[data-ray-filter-set="curated"] .body-tool{display:none!important}

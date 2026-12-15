@@ -8302,6 +8302,10 @@ function rayIsMobile(){return rayViewWidth()<720;}
 // Ảnh ngang hiện theo bề rộng màn hình; ảnh dọc theo khoảng 62% chiều cao màn hình. Trần 1280 điểm ảnh.
 function rayMobileCap(min,width=1,height=1){const dpr=Math.min(3,window.devicePixelRatio||1),across=Math.max(globalThis.screen?.width||0,rayViewWidth()),edge=(width>=height?across:Math.max(across,(globalThis.screen?.height||0)*.62))*dpr;return Math.round(Math.max(min,Math.min(1280,edge)));}
 const rayDocumentMode=window.RAY_LAB_DOCUMENT_MODE===true||new URLSearchParams(location.search).get('ray')==='1';
+// RAY v190 · bản Gọn màu (RAY_FILTER_SET='curated' ở trang RAY cùng nguồn): Nhuộm tóc là công cụ riêng của RAY nên Makeup
+// chỉ giữ chi tiết gương mặt. Bỏ lối Nhuộm tóc trong Lab; hàng chọn còn AI tự make / Các look / Chỉnh tay. Bản 90 màu giữ nguyên.
+const rayCurated=rayDocumentMode&&(()=>{try{return new URLSearchParams(location.search).get('gon')==='1'||window.parent!==window&&window.parent.RAY_FILTER_SET==='curated';}catch{return false;}})();
+if(rayCurated)document.body.classList.add('ray-gon');
 const rayLabCodec=createRayLabDocumentCodec({validateFace:rayValidateFace,makeCanvas:(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;}});
 // Quarter turns/crops can place the unused part of a visible face beyond the
 // interactive Lab's original -4..5 bounds. Validate a bounded projection, then
@@ -8350,8 +8354,9 @@ function rayShowSection(section){
  raySyncAccess();return true;
 }
 if(rayDocumentMode){
- const navigation=document.createElement('nav');navigation.id='rayMakeupAccess';navigation.className='ray-makeup-access';navigation.setAttribute('aria-label','Nhuộm tóc, AI và look trang điểm');
+ const navigation=document.createElement('nav');navigation.id='rayMakeupAccess';navigation.className='ray-makeup-access';navigation.setAttribute('aria-label',rayCurated?'AI, look và chỉnh tay trang điểm':'Nhuộm tóc, AI và look trang điểm');
  for(const [key,id,label]of [['hair','rayAccessHair','Nhuộm tóc'],['ai','rayAccessAI','AI tự make'],['looks','rayAccessLooks','Các look'],['makeup','rayAccessManual','Chỉnh tay']]){
+  if(rayCurated&&key==='hair')continue;
   const button=document.createElement('button');button.type='button';button.id=id;button.textContent=label;button.addEventListener('click',()=>{void rayShowSection(key);});rayAccessButtons.set(key,button);navigation.append(button);
  }
  document.querySelector('.topbar').after(navigation);
@@ -8463,8 +8468,8 @@ async function raySendDocument(save,action){
  finally{if(epoch===rayOpenEpoch){state.busy=false;updateActions();}}
 }
 if(rayDocumentMode){
- const nativeHair=document.createElement('button');nativeHair.id='rayNativeHair';nativeHair.type='button';nativeHair.textContent='Nhuộm tóc RAY';
- nativeHair.addEventListener('click',()=>{closeMoreMenu();void raySendDocument(undefined,'hair');});$('moreMenu').append(nativeHair);
+ if(!rayCurated){const nativeHair=document.createElement('button');nativeHair.id='rayNativeHair';nativeHair.type='button';nativeHair.textContent='Nhuộm tóc RAY';
+ nativeHair.addEventListener('click',()=>{closeMoreMenu();void raySendDocument(undefined,'hair');});$('moreMenu').append(nativeHair);}
  for(const [id,save]of [['btnEmbedDone',undefined],['btnExport','image'],['btnDownloadNow','image'],['btnConfirmSaveImage','image'],['btnKeepInRay','draft'],['btnSaveSession','draft']]){
   $(id)?.addEventListener('click',event=>{event.preventDefault();event.stopImmediatePropagation();void raySendDocument(save);},true);
  }

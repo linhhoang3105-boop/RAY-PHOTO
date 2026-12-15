@@ -10,6 +10,8 @@
   else if(!set&&root.sessionStorage?.getItem('ray-filter-set')==='curated')set='curated';
  }catch{}
  root.RAY_FILTER_SET=set==='curated'?'curated':'full';
+ // v190: đánh dấu bộ màu lên thẻ <html> để CSS ẩn/hiện công cụ riêng của bản Gọn màu (Nhuộm tóc tách khỏi Makeup, không có Chỉnh dáng).
+ try{if(root.document?.documentElement)root.document.documentElement.dataset.rayFilterSet=root.RAY_FILTER_SET;}catch{}
  if(root.RAY_FILTER_SET==='curated'&&root.document){
   const d=root.document,mark=()=>{if(!/Gọn màu/.test(d.title))d.title+=' · Gọn màu';};if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',mark);else mark();
   // Thêm vào Màn hình chính (iPhone/Android): app dùng manifest của trang. Manifest gốc mở ./#home (90 màu) và app ngoài

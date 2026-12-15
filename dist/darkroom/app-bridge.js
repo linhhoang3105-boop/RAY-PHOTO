@@ -50,6 +50,11 @@
  icons.background='<rect x="3" y="3" width="18" height="18" rx="2"/><path d="m3 17 6-7 4 4 3-3 5 6"/><circle cx="16" cy="7" r="1"/>';icons.remove='<path d="m4 13 8-9 9 8-8 9H9zM7 17l8-9M13 21h9"/>';icons.people='<circle cx="9" cy="7" r="4"/><path d="M2 22v-3a7 7 0 0 1 14 0v3M20 8v8m-4-4h8"/>';icons.text='<path d="M4 5h16M12 5v16M8 21h8"/>';
  icons.sun='<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>';
  const toolLabels={film:'Bộ lọc',adjust:'Điều chỉnh',sun:'Nắng',beauty:'Makeup',body:'Chỉnh dáng',background:'Thay nền',remove:'Xóa người',people:'Ghép / sticker',text:'Chữ',all:'Tất cả công cụ'};
+ // v190 · bản Gọn màu: Nhuộm tóc là công cụ riêng (không nằm trong Makeup); Chỉnh dáng bỏ khỏi app (xem modules/chinh-dang).
+ // Bản 90 màu giữ nguyên thứ tự và công cụ cũ.
+ const curatedTools=window.RAY_FILTER_SET==='curated';
+ icons.hair='<path d="M6 21c-1.4-2.2-2-5-2-9a8 8 0 0 1 16 0c0 4-.6 6.8-2 9"/><path d="M9 21c.6-2.2.6-4.6 0-7m6 7c-.6-2.2-.6-4.6 0-7M7.5 9.5c2.5 1.4 6.5 1.2 9-1.5"/>';
+ if(curatedTools){toolLabels.hair='Nhuộm tóc';delete toolLabels.body;}
  const controlHead=document.createElement('div');controlHead.className='editor-control-head';controlHead.hidden=true;
  const controlTitle=document.createElement('span');
  const done=document.createElement('button');done.type='button';done.textContent='Xong ✓';done.setAttribute('aria-label','Xong, trở lại bộ lọc');done.onclick=()=>setTools('film');controlHead.append(controlTitle,done);
@@ -62,14 +67,14 @@
   document.body.dataset.editorTool=tool;scroller.scrollTop=0;host?.onToolChanged?.(tool);
   tabs.querySelectorAll('button').forEach(b=>{const active=b.dataset.tool===tool;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
   dock.hidden=tool!=='film';scroller.hidden=tool==='film';controlHead.hidden=tool==='film';controlTitle.textContent=toolLabels[tool];
-  [...scroller.querySelectorAll(':scope>.grp')].forEach(g=>{if(g===presetGroup)return;g.hidden=g.dataset.toolOnly?g.dataset.toolOnly!==tool:tool==='all'?false:['sun','background','remove','people','text'].includes(tool)?true:tool==='beauty'?g.id!=='grpBeauty':tool==='body'?g.id!=='grpBody':['grpBeauty','grpBody'].includes(g.id);});
+  [...scroller.querySelectorAll(':scope>.grp')].forEach(g=>{if(g===presetGroup)return;g.hidden=curatedTools&&g.id==='grpBody'?true:g.dataset.toolOnly?g.dataset.toolOnly!==tool:tool==='all'?false:['sun','background','remove','people','text'].includes(tool)?true:tool==='beauty'||tool==='hair'?g.id!=='grpBeauty':tool==='body'?g.id!=='grpBody':['grpBeauty','grpBody'].includes(g.id);});
   search.hidden=tool!=='film'||!searchExpanded;
-  if(tool==='beauty'&&!BEAUTY.open)document.getElementById('beautyHead').click();
+  if((tool==='beauty'||tool==='hair')&&!BEAUTY.open)document.getElementById('beautyHead').click();
    if(tool==='body'&&document.getElementById('bodyBox').hidden)document.getElementById('bodyHead').click();
   window.RayControls?.onToolChange(tool);
   requestAnimationFrame(syncOverlays);
  }
- for(const tool of ['film','adjust','sun','beauty','body','background','remove','people','text']){
+ for(const tool of curatedTools?['film','adjust','sun','beauty','hair','background','remove','people','text']:['film','adjust','sun','beauty','body','background','remove','people','text']){
   const b=document.createElement('button');b.type='button';b.dataset.tool=tool;
   b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[tool]+'</svg><span>'+toolLabels[tool]+'</span>';
   b.onclick=()=>{setTools(tool);if(tool==='sun')window.RayControls?.activateLight();};tabs.append(b);
