@@ -113,6 +113,30 @@ test('Lọn to theo nếp tóc: big S-curls along the strands, growing towards t
  const [p1,p2]=[1,2].map(scale=>{const s=scene({scale});Style.apply(s.d,s.W,s.H,s.m,lon(s,.8));return tilt(s,.55,.7);});assert.ok(p1/p2>.8&&p1/p2<1.25,'preview '+p1.toFixed(1)+' vs full '+p2.toFixed(1));
 });
 
+test('Xoăn hippy: small ringlets from the crown down, drawn as new strands; face, hand and background stay',()=>{
+ const hip=(s,curl,o)=>people(s,curl,o).map(p=>({...p,kind:'hippy'}));
+ // mean change over the hair cells in rows [y0,y1)
+ const change=(s,before,y0,y1)=>{let t=0,n=0;for(let y=Math.round(y0*s.H);y<y1*s.H;y++)for(let x=0;x<s.W;x++){if(s.at(x+.5,y+.5).kind!=='hair')continue;t+=diff(s.d,before,(y*s.W+x)*4);n++;}return t/n;};
+ const run=kind=>{const s=scene(),before=s.d.slice();assert.equal(Style.apply(s.d,s.W,s.H,s.m,people(s,.8).map(p=>({...p,kind}))),true);return{s,before};};
+ const h=run('hippy'),l=run('lon');
+ const{face,far}=faceAndFar(h.s,h.before);assert.equal(face,0,'face changed');assert.equal(far,0,'background far from the hair changed');
+ // the crown curls as much as the lengths (the other kinds start soft lower down)
+ const crown=change(h.s,h.before,0,.1),low=change(h.s,h.before,.4,.7);assert.ok(crown>low*.7&&crown>30,'crown '+crown.toFixed(1)+' vs lengths '+low.toFixed(1));
+ assert.ok(crown>2*change(l.s,l.before,0,.1),'more at the crown than Lọn to');
+ // tight curls: the strands turn far from the flow, more than in Lọn to
+ const t=tilt(h.s,.4,.7);assert.ok(t>40&&t>1.5*tilt(l.s,.4,.7),'curl tilt '+t.toFixed(1));
+ const a=stats(h.s,h.before),b=stats(h.s,h.s.d);assert.ok(Math.abs(b.mean-a.mean)<a.mean*.2,'hair brightness '+a.mean.toFixed(1)+' -> '+b.mean.toFixed(1));
+ assert.deepEqual(run('hippy').s.d,h.s.d,'the same again');
+ // a hand on the hair stays; the zone holds (only the ends); the other person stays
+ const hd=scene({hand:true}),hb=hd.handBox,hand0=hd.d.slice();Style.apply(hd.d,hd.W,hd.H,hd.m,hip(hd,1));let worst=0;
+ for(let y=Math.ceil(hb.y0)+2;y<hb.y1-2;y++)for(let x=Math.ceil(hb.x0)+2;x<hb.x1-2;x++)worst=Math.max(worst,diff(hd.d,hand0,(y*hd.W+x)*4));assert.ok(worst<=6,'hand changed by '+worst);
+ const z=scene(),z0=z.d.slice();Style.apply(z.d,z.W,z.H,z.m,hip(z,.8,{from:.7}));assert.equal(change(z,z0,0,.1),0,'crown with Chỉ đuôi');assert.ok(change(z,z0,.6,.8)>20,'ends with Chỉ đuôi');
+ const two=scene({faces:[{cx:.27,cy:.2,w:.22,h:.15},{cx:.73,cy:.2,w:.22,h:.15}]}),two0=two.d.slice();Style.apply(two.d,two.W,two.H,two.m,hip(two,.8,{only:0}));
+ let right=0;for(let y=0;y<two.H;y++)for(let x=Math.ceil(two.W/2);x<two.W;x++)right+=diff(two.d,two0,(y*two.W+x)*4);assert.equal(right,0,'the other person');
+ // the preview looks like the full-size photo
+ const [p1,p2]=[1,2].map(scale=>{const s=scene({scale});Style.apply(s.d,s.W,s.H,s.m,hip(s,.8));return tilt(s,.4,.7);});assert.ok(p1/p2>.8&&p1/p2<1.25,'preview '+p1.toFixed(1)+' vs full '+p2.toFixed(1));
+});
+
 // A small DOM for the adapters: enough HTML parsing for their own markup and the selectors they use.
 function dom(){
  const node=(tag,attrs={})=>{const n={tagName:tag.toUpperCase(),attrs,children:[],parent:null,_text:'',value:attrs.value??'0',disabled:'disabled' in attrs,dataset:{},listeners:{},onclick:null,
@@ -187,13 +211,15 @@ test('wave and zone chips set the size and the stretch of hair, and light up',()
  h.BEAUTY.people=[];h.beautyUI();assert.ok(box.querySelector('.ray-hair-curl input').disabled&&waves.every(b=>b.disabled),'needs a recognised face');
 });
 
-test('Kiểu xoăn chips choose Sóng or Lọn to theo nếp tóc and pass it to the core',()=>{
+test('Kiểu xoăn chips choose Sóng, Lọn to or Xoăn hippy and pass it to the core',()=>{
  const{h,host,values,c}=editor(),box=host.children[1],kinds=box.querySelectorAll('.ray-hair-kinds button'),on=()=>kinds.map(b=>b.classList.contains('on'));
- assert.deepEqual(kinds.map(b=>b.textContent),['Sóng','Lọn to theo nếp tóc']);assert.equal(h.BEAUTY_DEFAULT.hairCurlKind,0);assert.deepEqual(on(),[false,false],'nothing lit while the curl is off');
+ assert.deepEqual(kinds.map(b=>b.textContent),['Sóng','Lọn to','Xoăn hippy']);assert.equal(h.BEAUTY_DEFAULT.hairCurlKind,0);assert.deepEqual(on(),[false,false,false],'nothing lit while the curl is off');
  const seen=[];h.RayHairStyle.apply=(_d,W,H,m,p)=>{seen.push(p.map(q=>q.kind+':'+q.curl).join());return false;};
- kinds[1].fire('click');assert.equal(values.hairCurlKind,1);assert.equal(values.hairCurl,.6,'a kind chip starts the curl when it is off');assert.deepEqual(on(),[false,true]);
- h.beautyApply(c,2,2);kinds[0].fire('click');assert.equal(values.hairCurlKind,0);assert.deepEqual(on(),[true,false]);h.beautyApply(c,2,2);
- assert.deepEqual(seen,['lon:0.6',':0.6']);
+ kinds[1].fire('click');assert.equal(values.hairCurlKind,1);assert.equal(values.hairCurl,.6,'a kind chip starts the curl when it is off');assert.deepEqual(on(),[false,true,false]);
+ h.beautyApply(c,2,2);kinds[0].fire('click');assert.equal(values.hairCurlKind,0);assert.deepEqual(on(),[true,false,false]);h.beautyApply(c,2,2);
+ values.hairFrom=.7;kinds[2].fire('click');assert.equal(values.hairCurlKind,2);assert.deepEqual(on(),[false,false,true]);assert.equal(values.hairFrom,0,'hippy curls start at the roots');assert.equal(values.hairTo,1);h.beautyApply(c,2,2);
+ assert.deepEqual(seen,['lon:0.6',':0.6','hippy:0.6']);
+ values.hairCurl=0;kinds[2].fire('click');assert.equal(values.hairCurl,.8,'hippy starts stronger');values.hairCurl=.6;
  values.hairCurl=0;values.hairStraight=.5;kinds[1].fire('click');assert.equal(values.hairCurl,.6);assert.equal(values.hairStraight,0,'from straightening to curls');
  h.BEAUTY.people=[];h.beautyUI();assert.ok(kinds.every(b=>b.disabled),'needs a recognised face');
 });
