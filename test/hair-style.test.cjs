@@ -3,18 +3,23 @@ const Style=require('../dist/darkroom/hair-style-core.js');
 const root=path.join(__dirname,'../dist/darkroom');
 
 // A head with long hair: skin oval face, a crown cap and two side curtains made of vertical strands (optionally
-// wavy towards the ends), on a softly patterned background. `right` sets how far the right curtain reaches (in face half-widths).
+// wavy towards the ends), on a softly patterned background. `right` sets how far the right curtain reaches (in face half-widths);
+// `part` combs the top away from a centre parting (strands left of it run down to the left, right of it down to the
+// right, that much across per row at the top), `darkTop` makes the hair by the parting dark with hardly any strands
+// showing (as a dark crown in a phone photo).
 const SKIN=[226,186,166];
-function scene({W=240,H=360,amp=0,right=1.6,faces=[{cx:.5,cy:.2,w:.3,h:.2}],hand=false,scale=1}={}){
+function scene({W=240,H=360,amp=0,right=1.6,part=0,darkTop=false,faces=[{cx:.5,cy:.2,w:.3,h:.2}],hand=false,scale=1}={}){
  W*=scale;H*=scale;const d=new Uint8ClampedArray(W*H*4),MW=Math.round(W/2),MH=Math.round(H/2);
  const m={width:MW,height:MH,hair:new Uint8Array(MW*MH),skin:new Uint8Array(MW*MH),foreground:new Uint8Array(MW*MH),hairOwners:faces.length>1?new Uint8Array(MW*MH):undefined};
  const lam=.17*H,str=5*scale,A=amp*.03*W;
  const at=(x,y)=>{for(let f=0;f<faces.length;f++){const g=faces[f],cx=g.cx*W,cy=g.cy*H,ax=.5*g.w*W,ay=.5*g.h*H,e=Math.hypot((x-cx)/ax,(y-cy)/ay);
-   if(e<1)return{kind:'skin',f};if((e<1.6&&y<cy)||((x<cx?cx-x<1.6*ax:x-cx<right*ax)&&y>=cy-.3*ay&&y<cy+6*ay))return{kind:'hair',f,cy,ay};}return{kind:'bg'};};
+   if(e<1)return{kind:'skin',f};if((e<1.6&&y<cy)||((x<cx?cx-x<1.6*ax:x-cx<right*ax)&&y>=cy-.3*ay&&y<cy+6*ay))return{kind:'hair',f,cx,cy,ax,ay};}return{kind:'bg'};};
  const handBox=hand?{x0:.31*W,x1:.39*W,y0:.48*H,y1:.54*H}:null,inHand=(x,y)=>handBox&&x>=handBox.x0&&x<handBox.x1&&y>=handBox.y0&&y<handBox.y1;
  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*4,p=at(x+.5,y+.5);let c;
   if(inHand(x,y)||p.kind==='skin')c=SKIN;
-  else if(p.kind==='hair'){const k=Math.min(1,Math.max(0,(y-p.cy)/(2*p.ay))),xs=x-A*k*Math.sin(2*Math.PI*y/lam),f=.55+.45*Math.cos(2*Math.PI*xs/str),tone=.8+.2*Math.sin(Math.floor(xs/str)*2.39);c=[110*f*tone,70*f*tone,42*f*tone];}
+  else if(p.kind==='hair'){const k=Math.min(1,Math.max(0,(y-p.cy)/(2*p.ay))),yy=y+.5,I=yy>=p.cy?0:yy>=p.cy-p.ay?part*(p.cy-yy)**2/(2*p.ay):part*(p.ay/2+p.cy-p.ay-yy),
+   xs=x-A*k*Math.sin(2*Math.PI*y/lam)+(x+.5<p.cx?-I:I),dk=darkTop&&yy<p.cy-.9*p.ay&&Math.abs(x+.5-p.cx)<.45*p.ax,f=dk?.8+.05*Math.cos(2*Math.PI*xs/str):.55+.45*Math.cos(2*Math.PI*xs/str),
+   tone=dk?.45:.8+.2*Math.sin(Math.floor(xs/str)*2.39);c=[110*f*tone,70*f*tone,42*f*tone];}
   else c=[150+30*Math.sin(x/(9*scale)),160,140+20*Math.sin(y/(13*scale))];
   d[i]=c[0];d[i+1]=c[1];d[i+2]=c[2];d[i+3]=255;}
  for(let y=0;y<MH;y++)for(let x=0;x<MW;x++){const k=y*MW+x,px=(x+.5)*W/MW,py=(y+.5)*H/MH,p=at(px,py);
@@ -120,8 +125,9 @@ test('Xoăn hippy: a loose perm from the crown down in sections, drawn as new st
  const run=kind=>{const s=scene(),before=s.d.slice();assert.equal(Style.apply(s.d,s.W,s.H,s.m,people(s,.8).map(p=>({...p,kind}))),true);return{s,before};};
  const h=run('hippy'),l=run('lon');
  const{face,far}=faceAndFar(h.s,h.before);assert.equal(face,0,'face changed');assert.equal(far,0,'background far from the hair changed');
- // the crown curls as much as the lengths (the other kinds start soft lower down)
- const crown=change(h.s,h.before,0,.1),low=change(h.s,h.before,.4,.7);assert.ok(crown>low*.7&&crown>30,'crown '+crown.toFixed(1)+' vs lengths '+low.toFixed(1));
+ // the crown takes new strands too (the other kinds start soft lower down), lying flat with the old hair showing
+ // through them, so it changes less than the lengths
+ const crown=change(h.s,h.before,0,.1),low=change(h.s,h.before,.4,.7);assert.ok(crown>low*.4&&crown<low&&crown>30,'crown '+crown.toFixed(1)+' vs lengths '+low.toFixed(1));
  assert.ok(crown>2*change(l.s,l.before,0,.1),'more at the crown than Lọn to');
  // waves: the strands turn well away from the flow (a loose perm, about as far as Lọn to)
  const t=tilt(h.s,.4,.7),tl=tilt(l.s,.4,.7);assert.ok(t>28&&t>.95*tl,'curl tilt '+t.toFixed(1)+' vs Lọn to '+tl.toFixed(1));
@@ -142,6 +148,20 @@ test('Xoăn hippy: a loose perm from the crown down in sections, drawn as new st
  let right=0;for(let y=0;y<two.H;y++)for(let x=Math.ceil(two.W/2);x<two.W;x++)right+=diff(two.d,two0,(y*two.W+x)*4);assert.equal(right,0,'the other person');
  // the preview looks like the full-size photo
  const [p1,p2]=[1,2].map(scale=>{const s=scene({scale});Style.apply(s.d,s.W,s.H,s.m,hip(s,.8));return tilt(s,.4,.7);});assert.ok(p1/p2>.8&&p1/p2<1.25,'preview '+p1.toFixed(1)+' vs full '+p2.toFixed(1));
+});
+
+test('Xoăn hippy keeps the parting: each side is curled on its own from the parting and its sections never cross it, also where the crown is dark and shows no strands',()=>{
+ const s=scene({part:.7,darkTop:true}),before=s.d.slice(),g=s.faces[0],cx=g.cx*s.W,cy=g.cy*s.H,ax=.5*g.w*s.W,ay=.5*g.h*s.H;
+ assert.equal(Style.apply(s.d,s.W,s.H,s.m,people(s,.8).map(p=>({...p,kind:'hippy'}))),true);
+ const L=(a,j)=>a[j]+a[j+1]+a[j+2],top=cy-1.6*ay,y1=cy-.6*ay,hair=(x,y)=>s.at(x+.5,y+.5).kind==='hair';
+ // mean change over the lower part of the top, in a band of columns: on the parting and a little to each side of it
+ const change=(xc)=>{let t=0,n=0;for(let y=Math.round(top+.4*(y1-top));y<y1;y++)for(let x=Math.round(xc-2);x<xc+2;x++){if(!hair(x,y))continue;const i=(y*s.W+x)*4;t+=Math.abs(L(s.d,i)-L(before,i));n++;}return t/n;};
+ const on=change(cx),beside=(change(cx-.6*ax)+change(cx+.6*ax))/2;
+ assert.ok(beside>10&&on<.25*beside,'parting changed by '+on.toFixed(1)+', beside it '+beside.toFixed(1));
+ // each side still lies combed away from the parting (strands left of it run down to the left, right of it to the right)
+ const lean=(a,x0,x1)=>{let xy=0,n=0;for(let y=Math.round(top);y<y1;y++)for(let x=Math.round(x0);x<x1;x++){if(!hair(x,y))continue;const i=(y*s.W+x)*4,gx=L(a,i+4)-L(a,i-4),gy=L(a,i+s.W*4)-L(a,i-s.W*4);xy+=gx*gy;n++;}return xy/n;};
+ const [l0,r0,l1,r1]=[before,s.d].flatMap(a=>[lean(a,cx-1.4*ax,cx-.15*ax),lean(a,cx+.15*ax,cx+1.4*ax)]);
+ assert.ok(l0>0&&r0<0&&l1>.25*l0&&r1<.25*r0,'lean left '+l0.toFixed(0)+' -> '+l1.toFixed(0)+', right '+r0.toFixed(0)+' -> '+r1.toFixed(0));
 });
 
 // A small DOM for the adapters: enough HTML parsing for their own markup and the selectors they use.
