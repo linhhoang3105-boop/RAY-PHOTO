@@ -10,13 +10,15 @@
      random walk from lock to lock) so locks part and overlap like set curls, with a soft shadow where they part;
      the curls start soft at the roots, grow and tighten towards the ends, and the hair's own waves are drawn
      out with them, so the curls go the way the hair already bends.
-   - Hippy curls (curl > 0, kind 'hippy'): small ringlets from the roots down, drawn as new hair in the hair's own
-     colour: a length from the crown (a geodesic from the top of the head around the parting) and a flow from root
-     to tip, evenly spaced clumps along that flow in two layers (the back one in shade), each clump a bundle of
-     fine strands bending in rounded S-curls of its own phase and size, with a sheen on every bend that turns to
-     the light and a few loose strands; the old hair's thin edge goes back to the background and the rest goes
-     into shade under the new strands, so the curls make the new outline. Each clump takes its numbers from its
-     own seed, so the preview and the saved photo show the same curls.
+   - Hippy curls (curl > 0, kind 'hippy'): ringlets from the roots down, drawn as new hair in the hair's own colour:
+     a length from the crown (a geodesic from the top of the head around the parting) and a flow from root to tip,
+     evenly spaced locks along that flow in three layers (deeper ones in shade), each lock a bundle of fine strands
+     wound round a helix of its own width, pitch and phase. A depth buffer keeps the front of every turn over its
+     back half and over the locks behind, so the turns read as slanted arcs with shade between the ringlets (not
+     zigzags poking out of the outline); a sheen on every turn that faces the light and a few loose strands. The
+     old hair's thin edge goes back to the background and the rest goes into shade under the new strands, so the
+     ringlets make the new outline. Each lock takes its numbers from its own seed, so the preview and the saved
+     photo show the same curls.
    - Waves and lock curls first comb the hair along its own flow where its strands run one way (a soft phone photo:
      light and dark blotches would otherwise swirl into marble-like veins; hair with crimps of its own keeps
      them), draw fine strands in along the locks, then bend it; each bend gets a broad shade where it turns
@@ -250,26 +252,27 @@
   for(const[cu,cv]of cand){if(near(cu,cv,.85*sep,-1))continue;const id=lines.length,up=trace(cu,cv,-1,id).reverse(),dn=trace(cu,cv,1,id),pts=[...up,[cu,cv],...dn];
    if(pts.length*h<.7*sep)continue;lines.push(pts);for(const p of pts){const gi=Math.floor(p[0]/G),gj=Math.floor(p[1]/G);grid[gj*gw+gi].push([p[0],p[1],id]);}}
   an['locks'+slot]={key,lines};return lines;}
- // hippy curls: how much each turn's swing varies, light from clump to clump, share of loose strands, how far a bend
- // rounds over (a curl rather than a zigzag), the back layer's shade, strand density
- const TURN=.32,CLUMP=.2,LOOSE=.1,TILT=.8,LAYB=.72,DENS=.62,SWING=.26,UNDER=.52,GAIN=1.62,SPK=.9,SPP=12;
+ // hippy curls: how much each turn's width varies, light from lock to lock, share of loose strands, strand density,
+ // how much of a ringlet shows through one in front of it
+ const TURN=.32,CLUMP=.2,LOOSE=.1,DENS=1.6,HIDE=.12,UNDER=.52,GAIN=1.62,SPK=.9,SPP=12;
  function hippy(d,W,H,src,x0,y0,BW,BH,an,p,curl,size,from,to){
   const{f,AW,AH,N,fh,mine,rho,carry,mean}=an,keep=an.front,ease=an.ease,px=1/f,face=fh*px,{Dc}=crownOf(an);
   let Dend=1;{const v=[];for(let k=0;k<N;k++)if(mine[k]>.5&&isFinite(Dc[k]))v.push(Dc[k]);v.sort((a,b)=>a-b);if(v.length)Dend=Math.max(1,v[Math.floor(v.length*.97)]);}
   // sizes from the face: clump width, wave length and swing (tighter and wider with more curl), strand width
-  const LW=(.045+.05*size)*face,lam=(.07+.09*size)*face*(1.25-.35*curl),A=lam*(.14+SWING*curl),sw=Math.max(.7,.0016*face),alpha=.5;
+  // sizes from the face: the spacing of the locks, a ringlet's width and its helix radius, a strand's width
+  const LW=(.035+.07*size)*face,DK=1.15*LW,A=DK*(.15+.24*curl),sw=Math.max(.7,.0016*face),alpha=.65;
   const wgt=new Float32Array(N),base=[0,1,2].map(()=>new Float32Array(N));
   for(let k=0;k<N;k++){const t=isFinite(Dc[k])?Dc[k]/Dend:1.2;wgt[k]=smooth(from-.01,from+.05,t)*(1-smooth(to-.08,to+.06,t))*(1-clamp(ease[k]*1.3));}
   {const r=Math.max(1,Math.round(.8*LW*f)),wt=new Float32Array(N);for(let k=0;k<N;k++)wt[k]=mine[k]**4*(1-keep[k])+1e-5;for(let c=0;c<3;c++)base[c].set(nblur(mean[c],wt,AW,AH,r).v);}
-  // two layers of clumps, placed apart: the back one in shade, the front one over it
-  const layers=[locksOf(an,LW*f,(p.owner||0)*7919+13,'b'),locksOf(an,LW*f,(p.owner||0)*7919+977,'f')];
+  // three layers of locks, placed apart: deep in shade, behind, in front
+  const layers=[locksOf(an,LW*f,(p.owner||0)*7919+5003,'d'),locksOf(an,LW*f,(p.owner||0)*7919+13,'b'),locksOf(an,LW*f,(p.owner||0)*7919+977,'f')],LG=[.6,.72,1],ZL=[-1.8,-.9,0],NS=[.8,1,1];
   // the new hair is drawn straight into the photo (src keeps the old one); allow: where it may go (not on the face
   // or a hand in front), 0-255
   const BN=BW*BH,allow=new Uint8Array(BN),amt=smooth(0,.3,curl),at=(bx,by)=>((by+y0)*W+bx+x0)*4;
   // the old hair goes: where it was only a thin edge the background shows again (mirrored in from just outside
   // the old outline, else its local colour), deeper in the hair stays in shade under the new strands, so the new
   // strands make the new outline
-  const inner=blur2(morph(carry,AW,AH,Math.max(1,Math.round((.6*A+.2*LW)*f)),false),AW,AH,Math.max(1,Math.round(.35*A*f))),{mvx,mvy,col}=an;
+  const inner=blur2(morph(carry,AW,AH,Math.max(1,Math.round((.6*A+.5*LW)*f)),false),AW,AH,Math.max(1,Math.round(.35*A*f))),{mvx,mvy,col}=an;
   const sample=(x,y,c)=>{x=x<0?0:x>BW-1?BW-1:x;y=y<0?0:y>BH-1?BH-1:y;const xa=x|0,ya=y|0,xb=xa<BW-1?xa+1:xa,yb=ya<BH-1?ya+1:ya,fx=x-xa,fy=y-ya;
    return(src[(ya*BW+xa)*4+c]*(1-fx)+src[(ya*BW+xb)*4+c]*fx)*(1-fy)+(src[(yb*BW+xa)*4+c]*(1-fx)+src[(yb*BW+xb)*4+c]*fx)*fy;};
   for(let by=0;by<BH;by++){const v=(by+.5)*f-.5;for(let bx=0;bx<BW;bx++){const u=(bx+.5)*f-.5,i=by*BW+bx;const ai=(1-bilinear(keep,AW,AH,u,v))*smooth(1.0,1.06,bilinear(rho,AW,AH,u,v))*amt;allow[i]=Math.round(255*ai);
@@ -278,38 +281,49 @@
    if(gone>.004){const mx=bilinear(mvx,AW,AH,u,v),my=bilinear(mvy,AW,AH,u,v);let ok=0,sx=0,sy=0;for(const k of[1,1.6,2.4]){ok=1-smooth(.15,.4,bilinear(carry,AW,AH,u+mx*k,v+my*k));if(ok>.5||k>2){sx=mx*k*px;sy=my*k*px;break;}}
     const o=at(bx,by);for(let c=0;c<3;c++){const bgc=ok*sample(bx+sx,by+sy,c)+(1-ok)*bilinear(col[c],AW,AH,u,v);d[o+c]+=(bgc-d[o+c])*gone;}}
    const al=inn*w;if(al<.004)continue;const o=at(bx,by);for(let c=0;c<3;c++){const b=bilinear(base[c],AW,AH,u,v)*UNDER;d[o+c]+=(b-d[o+c])*al;}}}
-  // each clump: its strands wave together in S-bends round its line (a flattened coil: the swing across, a little
-  // depth), each clump in its own phase; light on every bend where it turns to the light
+  // each lock is a ringlet: a bundle of fine strands wound round a helix along the lock's line (seen from the side:
+  // the swing across and the depth), each lock with its own pitch and phase. A depth buffer keeps the front of every
+  // turn over its back half (and over the locks behind), so each turn reads as a slanted arc and the locks part
+  // with shade between them; light on every turn where it faces the light
   const Lx=-.38,Ly=-.55,Lz=.74,Hl=Math.hypot(Lx,Ly,Lz+1),Hx=Lx/Hl,Hy=Ly/Hl,Hz=(Lz+1)/Hl,TAU=2*Math.PI;
-  // every clump draws its numbers from its own seed (the preview and the full photo get the same curls)
+  // every lock draws its numbers from its own seed (the preview and the full photo get the same curls)
   let sd=1;const rnd=()=>{sd=Math.imul(sd^sd>>>15,2246822519)+374761393>>>0;sd^=sd<<13;sd>>>=0;return(sd%100000)/100000;};
-  const dq=.5,splat=(x,y,c0,c1,c2,a)=>{const xa=Math.floor(x),ya=Math.floor(y);if(xa<0||ya<0||xa>=BW-1||ya>=BH-1)return;const fx=x-xa,fy=y-ya;
-   for(let j=0;j<4;j++){const xx=xa+(j&1),yy=ya+(j>>1),wk=(j&1?fx:1-fx)*(j>>1?fy:1-fy),aa=a*wk*allow[yy*BW+xx]/255;if(aa<=0)continue;const o=at(xx,yy);d[o]+=(c0-d[o])*aa;d[o+1]+=(c1-d[o+1])*aa;d[o+2]+=(c2-d[o+2])*aa;}};
+  const zb=new Int16Array(BN).fill(-32768),ZQ=4,ztol=.12*DK*ZQ;
+  const dq=.5,splat=(x,y,z,c0,c1,c2,a)=>{const xa=Math.floor(x),ya=Math.floor(y);if(xa<0||ya<0||xa>=BW-1||ya>=BH-1)return;const fx=x-xa,fy=y-ya,zi=Math.round(z*ZQ);
+   for(let j=0;j<4;j++){const xx=xa+(j&1),yy=ya+(j>>1),pi=yy*BW+xx,wk=(j&1?fx:1-fx)*(j>>1?fy:1-fy);let aa=a*wk*allow[pi]/255;if(aa<=0)continue;
+    // behind what is already drawn: only a little shows through
+    const zp=zb[pi];if(zi<zp-ztol)aa*=HIDE;else if(aa>.12&&zi>zp)zb[pi]=zi;
+    const o=at(xx,yy);d[o]+=(c0-d[o])*aa;d[o+1]+=(c1-d[o+1])*aa;d[o+2]+=(c2-d[o+2])*aa;}};
   let drawn=0;
-  for(let layer=0;layer<2;layer++)for(let li=0;li<layers[layer].length;li++){const pts=layers[layer][li],lg=layer?1:LAYB;
-   sd=(Math.imul((p.owner||0)+1,2654435761)^Math.imul(li*2+layer+1,374761393))>>>0||1;
+  for(let layer=0;layer<3;layer++)for(let li=0;li<layers[layer].length;li++){const pts=layers[layer][li],lg=LG[layer],zl=ZL[layer]*DK;
+   sd=(Math.imul((p.owner||0)+1,2654435761)^Math.imul(li*3+layer+1,374761393))>>>0||1;
    const n=pts.length,X=new Float32Array(n),Y=new Float32Array(n),S=new Float32Array(n);
    for(let i=0;i<n;i++){X[i]=(pts[i][0]+.5)*px-.5;Y[i]=(pts[i][1]+.5)*px-.5;S[i]=i?S[i-1]+Math.hypot(X[i]-X[i-1],Y[i]-Y[i-1]):0;}
    const len=S[n-1];if(len<LW*.6)continue;
-   // the clump's line sampled every half pixel: centre, normal, weight, colour, swing
-   const M=Math.floor(len/dq)+1,CX=new Float32Array(M),CY=new Float32Array(M),NX=new Float32Array(M),NY=new Float32Array(M),WG=new Float32Array(M),B0=new Float32Array(M),B1=new Float32Array(M),B2=new Float32Array(M),PH=new Float32Array(M),AM=new Float32Array(M),CL=new Float32Array(M),lseed=Math.floor(rnd()*997)+.5;
-   const am1=1.3+1.5*rnd(),ap=rnd()*TAU,lamL=lam*(.72+.56*rnd()),ph0=rnd()*TAU,aL=(.7+.6*rnd()),drift=(rnd()-.5)*.9,az=.4+.5*rnd(),df=2+2*rnd(),dp=rnd()*TAU,wl=.8+.45*rnd();
+   // this ringlet: its width, the helix radius and the tube of strands round it, its pitch, phase and drift
+   const Dl=DK*(.65+.7*rnd()),Rl=Dl*(.15+.24*curl),tube=Math.max(.06*Dl,.5*Dl-1.1*Rl),P=Dl*(3.1-curl)*(.82+.36*rnd()),ph0=rnd()*TAU,drift=(rnd()-.5)*.7,df=2+2*rnd(),dp=rnd()*TAU,lseed=Math.floor(rnd()*997)+.5,am1=1.3+1.5*rnd(),ap=rnd()*TAU;
+   // the line sampled every half pixel: centre, normal, weight, colour, helix radius and phase
+   const M=Math.floor(len/dq)+1,CX=new Float32Array(M),CY=new Float32Array(M),NX=new Float32Array(M),NY=new Float32Array(M),WG=new Float32Array(M),B0=new Float32Array(M),B1=new Float32Array(M),B2=new Float32Array(M),PH=new Float32Array(M),AM=new Float32Array(M),KK=new Float32Array(M),CL=new Float32Array(M);
    {let seg=0,ph=ph0;for(let m=0;m<M;m++){const q=m*dq;while(seg<n-2&&S[seg+1]<q)seg++;const t=S[seg+1]>S[seg]?(q-S[seg])/(S[seg+1]-S[seg]):0,j0=Math.max(0,seg-3),j1=Math.min(n-1,seg+4);
     let tx=X[j1]-X[j0],ty=Y[j1]-Y[j0];const tl=Math.hypot(tx,ty)||1;tx/=tl;ty/=tl;NX[m]=-ty;NY[m]=tx;CX[m]=X[seg]+(X[seg+1]-X[seg])*t;CY[m]=Y[seg]+(Y[seg+1]-Y[seg])*t;
     const u=(CX[m]+.5)*f-.5,v=(CY[m]+.5)*f-.5;WG[m]=bilinear(wgt,AW,AH,u,v);B0[m]=bilinear(base[0],AW,AH,u,v);B1[m]=bilinear(base[1],AW,AH,u,v);B2[m]=bilinear(base[2],AW,AH,u,v);
-    ph+=TAU*dq/lamL*(1+drift*Math.sin(q/(df*lamL)+dp));PH[m]=ph;AM[m]=A*aL*(.35+.65*smooth(0,1.2*lamL,q))*(1+.3*Math.sin(q/(am1*lamL)+ap))*(1+TURN*vnoise(ph/TAU*1.3+ap*7,lseed));
+    const k=TAU/P*(1+drift*Math.sin(q/(df*P)+dp));ph+=k*dq;PH[m]=ph;KK[m]=k;
+    // small at the roots, full a turn and a half down; each turn a little wider or narrower
+    AM[m]=Rl*(.3+.7*smooth(0,1.5*P,q))*(1+.2*Math.sin(q/(am1*P)+ap))*(1+TURN*vnoise(ph/TAU*1.3+ap*7,lseed));
     CL[m]=1+CLUMP*vnoise(CX[m]/(2.6*LW)+3.7,CY[m]/(2.6*LW)+1.3);}}
-   const cw=1.25*LW*wl,ns=Math.max(4,Math.round(cw/(sw*.55)*DENS));
+   const ns=Math.max(5,Math.round(2*tube/(sw*.55)*DENS*NS[layer]));
    for(let j=0;j<ns;j++){
-    const loose=rnd()<LOOSE,o=(rnd()-.5)*cw*(loose?1.3:1),dph=(rnd()-.5)*(loose?TAU:.8),ra=(.75+.5*rnd())*(loose?1.25+.5*rnd():1),lr=loose?.75+.5*rnd():1,g=(.78+.44*rnd())*lg,aS=loose?.55:1,q0=rnd()*lamL*.5,q1=len-rnd()*lamL*.8,jw=rnd()*TAU,jf=.3+.4*rnd();
+    // a strand's place in the tube (across and in depth); a few loose ones stray wider, out of step
+    const loose=rnd()<LOOSE,rr=tube*Math.sqrt(rnd())*(loose?1.5:1),pf=rnd()*TAU,o=rr*Math.cos(pf),zr=rr*Math.sin(pf),dph=loose?(rnd()-.5)*2.4:(rnd()-.5)*.3,ra=loose?1.15+.5*rnd():.92+.16*rnd(),
+     g=(.8+.4*rnd())*lg,aS=loose?.55:1,q0=rnd()*P*.4,q1=len-rnd()*P*.7,jw=rnd()*TAU,jf=.3+.4*rnd();
     for(let q=q0;q<q1;q+=.7){const m=Math.min(M-1,Math.round(q/dq)),w=WG[m];if(w<.01)continue;
-     const ph=PH[m]*lr+dph,sn=Math.sin(ph),cs=Math.cos(ph),am=AM[m]*ra,k=TAU/lamL,off=o*(1-.25*(1+cs)*.5)+am*sn+.6*sw*Math.sin(q*jf/sw*.1+jw),q2=q-TILT*am*cs;if(q2<0||q2>len)continue;const m2=Math.min(M-1,Math.round(q2/dq));
-     const x=CX[m2]+NX[m2]*off,y=CY[m2]+NY[m2]*off;
-     // 3D direction: along the clump, swinging across, in and out a little
-     const tx=NY[m],ty=-NX[m],ax=am*k*cs,al1=1+TILT*am*k*sn,azz=-az*am*k*sn,t3x=tx*al1+NX[m]*ax,t3y=ty*al1+NY[m]*ax,t3z=azz,l3=Math.hypot(t3x,t3y,t3z);
-     const tH=(t3x*Hx+t3y*Hy+t3z*Hz)/l3,tL=(t3x*Lx+t3y*Ly+t3z*Lz)/l3,dif=Math.sqrt(Math.max(0,1-tL*tL)),spec=Math.pow(Math.max(0,1-tH*tH),SPP);
-     const dep=.62+.38*cs*az,sh=g*dep*(.45+.55*dif)*GAIN*CL[m],b0=B0[m],b1=B1[m],b2=B2[m],Lm=.299*b0+.587*b1+.114*b2,add=spec*dep*SPK*(10+.5*Lm)*(1-clamp(Lm/255)*.6),iL=1/Math.max(Lm,8);
-     splat(x,y,b0*sh+add*(.92*b0*iL+.08),b1*sh+add*(.92*b1*iL+.08),b2*sh+add*(.92*b2*iL+.08),alpha*w*aS);drawn++;}}}
+     const ph=PH[m]+dph,sn=Math.sin(ph),cs=Math.cos(ph),am=AM[m]*ra,k=KK[m],off=o+am*sn+.5*sw*Math.sin(q*jf/sw*.1+jw);
+     const x=CX[m]+NX[m]*off,y=CY[m]+NY[m]*off,zz=am*cs+zr;
+     // 3D direction along the helix: down the lock, swinging across, in and out
+     const tx=NY[m],ty=-NX[m],ax=am*k*cs,azz=-am*k*sn,t3x=tx+NX[m]*ax,t3y=ty+NY[m]*ax,l3=Math.hypot(t3x,t3y,azz);
+     const tH=(t3x*Hx+t3y*Hy+azz*Hz)/l3,tL=(t3x*Lx+t3y*Ly+azz*Lz)/l3,dif=Math.sqrt(Math.max(0,1-tL*tL)),spec=Math.pow(Math.max(0,1-tH*tH),SPP);
+     const dep=clamp(.5+.5*zz/(am+tube+.01)),sh=g*(.2+.8*dep)*(.45+.55*dif)*GAIN*CL[m],b0=B0[m],b1=B1[m],b2=B2[m],Lm=.299*b0+.587*b1+.114*b2,add=spec*dep*SPK*(10+.5*Lm)*(1-clamp(Lm/255)*.6),iL=1/Math.max(Lm,8);
+     splat(x,y,zz+zl,b0*sh+add*(.92*b0*iL+.08),b1*sh+add*(.92*b1*iL+.08),b2*sh+add*(.92*b2*iL+.08),alpha*w*aS);drawn++;}}}
   return drawn>0;}
  function render(d,W,H,src,x0,y0,BW,BH,an,p){
   const{f,AW,AH,N,fh,D,Dend,dx,dy,qx,qy,ox,oy,coh,mine,rho,ease,carry,mvx,mvy,col}=an;

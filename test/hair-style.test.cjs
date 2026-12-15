@@ -113,7 +113,7 @@ test('Lọn to theo nếp tóc: big S-curls along the strands, growing towards t
  const [p1,p2]=[1,2].map(scale=>{const s=scene({scale});Style.apply(s.d,s.W,s.H,s.m,lon(s,.8));return tilt(s,.55,.7);});assert.ok(p1/p2>.8&&p1/p2<1.25,'preview '+p1.toFixed(1)+' vs full '+p2.toFixed(1));
 });
 
-test('Xoăn hippy: small ringlets from the crown down, drawn as new strands; face, hand and background stay',()=>{
+test('Xoăn hippy: ringlets from the crown down, drawn as new strands; face, hand and background stay',()=>{
  const hip=(s,curl,o)=>people(s,curl,o).map(p=>({...p,kind:'hippy'}));
  // mean change over the hair cells in rows [y0,y1)
  const change=(s,before,y0,y1)=>{let t=0,n=0;for(let y=Math.round(y0*s.H);y<y1*s.H;y++)for(let x=0;x<s.W;x++){if(s.at(x+.5,y+.5).kind!=='hair')continue;t+=diff(s.d,before,(y*s.W+x)*4);n++;}return t/n;};
@@ -123,8 +123,8 @@ test('Xoăn hippy: small ringlets from the crown down, drawn as new strands; fac
  // the crown curls as much as the lengths (the other kinds start soft lower down)
  const crown=change(h.s,h.before,0,.1),low=change(h.s,h.before,.4,.7);assert.ok(crown>low*.7&&crown>30,'crown '+crown.toFixed(1)+' vs lengths '+low.toFixed(1));
  assert.ok(crown>2*change(l.s,l.before,0,.1),'more at the crown than Lọn to');
- // tight curls: the strands turn far from the flow, more than in Lọn to
- const t=tilt(h.s,.4,.7);assert.ok(t>40&&t>1.5*tilt(l.s,.4,.7),'curl tilt '+t.toFixed(1));
+ // ringlets: the strands turn well away from the flow, more than in Lọn to
+ const t=tilt(h.s,.4,.7);assert.ok(t>35&&t>1.25*tilt(l.s,.4,.7),'curl tilt '+t.toFixed(1));
  const a=stats(h.s,h.before),b=stats(h.s,h.s.d);assert.ok(Math.abs(b.mean-a.mean)<a.mean*.2,'hair brightness '+a.mean.toFixed(1)+' -> '+b.mean.toFixed(1));
  assert.deepEqual(run('hippy').s.d,h.s.d,'the same again');
  // a hand on the hair stays; the zone holds (only the ends); the other person stays
