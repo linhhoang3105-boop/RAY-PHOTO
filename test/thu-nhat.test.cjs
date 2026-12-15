@@ -45,5 +45,9 @@ test('inline film engine stays byte-for-byte intact outside the reviewed hair ow
  const assignment='if(!beautyRefineHairOwners(m,hairOwners,people))beautyExtendHairOwners(m,hairOwners);';
  assert.equal(inline.split(assignment).length,2,'only the reviewed ownership call changed');
  inline=inline.replace(assignment,'beautyExtendHairOwners(m,hairOwners);');
+ // v190 (đã duyệt): bản Gọn màu tắt Chỉnh dáng bằng một accessor BODY.peek; ngoài khối này lõi giữ nguyên từng byte.
+ const peekBlock=/\/\/ v190 · bản Gọn màu[^\n]*\n\/\/[^\n]*\n\/\/[^\n]*\n\{let peek=false;Object\.defineProperty\(BODY,"peek",\{enumerable:true,get\(\)\{return peek\|\|globalThis\.RAY_FILTER_SET==="curated";\},set\(v\)\{peek=!!v;\}\}\);\}\n/g;
+ assert.equal((inline.match(peekBlock)||[]).length,1,'only the reviewed Gọn màu peek accessor was added');
+ inline=inline.replace(peekBlock,'');
  assert.equal(crypto.createHash('sha256').update(inline).digest('hex'),'9ec934f1561ed7ff6d201ce59d264e1d37f3014c2f510d4d04540dcd8421b12d');
 });
