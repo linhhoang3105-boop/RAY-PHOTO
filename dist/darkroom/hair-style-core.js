@@ -44,12 +44,23 @@
      the photo's own sharpness (a camera draws no one-pixel line; the rest of the photo is not touched). The old hair's
      thin edge goes back to the background and the rest goes into shade under the new strands (its own grain,
      darkened), so the sections make the new outline; at the crown and beside the face the old hair stays in
-     shade (no wall or skin pulled in there). Each section takes its numbers from its own seed, so the preview
-     and the saved photo show the same curls.
+     shade (no wall or skin pulled in there), and only where a section lies over it (old hair no section reaches
+     stays as it was: no dark patch with nothing on it). Hair hanging over the face (over the forehead, down a
+     cheek) is hair as well: its length runs on from the hair it hangs from, it gets its own sections and the new
+     strands lie on it, never on the skin, so the curls do not stop in an arc at the face's outline with the old
+     straight hair showing inside it. Their colour is the hair's own: where a light veils the hair (a window or the
+     sun behind the head lifts even its darkest strands, so brown hair reads grey) the veil is taken off first (by
+     how far the darkest strands, still washed out, stand above those of the clearest hair, towards the light's
+     brightness), the curls are drawn in the colour under it and most of the veil is laid back over them; where a
+     light of another colour falls on the hair (a blue window turns brown hair lilac) they take the colour of the
+     clearest hair at that length (roots, lengths and ends each their own, so an ombre stays) at that spot's own
+     lightness, and so does the old hair in shade under them (no silver or lilac curls on brown hair). Each section
+     takes its numbers from its own seed, so the preview and the saved photo show the same curls.
    - Waves and lock curls first comb the hair along its own flow where its strands run one way (a soft phone photo:
      light and dark blotches would otherwise swirl into marble-like veins; hair with crimps of its own keeps
-     them), draw fine strands in along the locks, then bend it; each bend gets a broad shade where it turns
-     away and a narrow sheen in the hair's own colour where it turns to the light.
+     them), draw fine strands in along the locks, then bend it; the combing only smooths the blotches: the photo's
+     own fine strands are put back after it, so the bent hair is as sharp as the photo (no smear). Each bend gets a
+     broad shade where it turns away and a narrow sheen in the hair's own colour where it turns to the light.
    - Straightening (curl < 0): the drift of each strand away from a smooth flow is measured along the hair and
      taken out, then the hair is smoothed along the straightened flow (two passes, only from hair) and its own
      fine grain is drawn back out along the flow, only as much as the smoothing took away, so it reads as sleek
@@ -189,7 +200,7 @@
   const bgw=new Float32Array(N);for(let k=0;k<N;k++)bgw[k]=(1-carry[k])*(1-fr[k]);const col=mean.map(c=>nblur(c,bgw,AW,AH,6).v);
   if(solid)for(let k=0;k<N;k++)solid[k]=Math.max(solid[k],fr[k]);
   const easeS=solid?blur2(morph(solid,AW,AH,4,true),AW,AH,4):ease;if(solid)for(let k=0;k<N;k++)easeS[k]=Math.max(easeS[k],ease[k]);
-  return{f,AW,AH,N,fh,D:Dl,Dend,dx,dy,qx,qy,ox,oy,coh,mine,rho,ex,ey,front:fr,solid:solid||fr,ease,easeS,carry,mvx,mvy,col,mean,cost};
+  return{f,AW,AH,N,fh,D:Dl,Dend,dx,dy,qx,qy,ox,oy,coh,mine,own,skin,rho,ex,ey,front:fr,solid:solid||fr,ease,easeS,carry,mvx,mvy,col,mean,cost};
  }
  // the hair's own waviness: the slope of the strands across a smooth flow, integrated from the roots down, is each
  // strand's drift; the drift minus its slow trend (es - lo) is how far the strand waves off the smooth flow
@@ -229,6 +240,9 @@
   for(let by=0;by<BH;by++){const v=(by+.5)*f-.5;for(let bx=0;bx<BW;bx++){const bi=by*BW+bx,u=(bx+.5)*f-.5;for(let c=0;c<3;c++)out[bi*3+c]=src[bi*4+c];
    const w=bilinear(wgt,AW,AH,u,v)*bilinear(cw,AW,AH,u,v);if(w<.01)continue;Al[bi]=Math.round(255*bilinear(carry,AW,AH,u,v)*(1-bilinear(keep,AW,AH,u,v)));Wl[bi]=w*amt;any=true;}}
   if(!any)return out;
+  // the photo's own fine strands (what a blur of a pixel or two takes away): put back after the combing, so it only
+  // smooths the blotches and the hair stays as sharp as the photo instead of smeared
+  const L0=new Float32Array(BN);for(let bi=0;bi<BN;bi++)L0[bi]=.299*src[bi*4]+.587*src[bi*4+1]+.114*src[bi*4+2];const lb=boxBlur(L0,BW,BH,Math.max(1,Math.round(.0025*fh/f))),KD=1.2;
   const tmp=new Float32Array(BN*3),step=Math.max(.7,.0042*fh/f);
   const pass=(from,st,taps)=>{for(let by=0;by<BH;by++){const v=(by+.5)*f-.5;for(let bx=0;bx<BW;bx++){const bi=by*BW+bx;tmp[bi*3]=from[bi*3];tmp[bi*3+1]=from[bi*3+1];tmp[bi*3+2]=from[bi*3+2];if(Wl[bi]<.01||Al[bi]<3)continue;
     const u=(bx+.5)*f-.5,Sx=bilinear(qx,AW,AH,u,v),Sy=bilinear(qy,AW,AH,u,v);let sw=0,r=0,g=0,b=0;
@@ -242,7 +256,7 @@
   const sgb=blur2(sg,AW,AH,1);
   for(let by=0;by<BH;by++){const v=(by+.5)*f-.5;for(let bx=0;bx<BW;bx++){const bi=by*BW+bx;if(Wl[bi]<.01||Al[bi]<3)continue;const u=(bx+.5)*f-.5,m=Math.min(1,Wl[bi])*.8*Al[bi]/255;
    const t=1+.32*Math.min(1,Wl[bi])*bilinear(sgb,AW,AH,u,v)*strands(bilinear(across,AW,AH,u,v)/f,bilinear(Dz,AW,AH,u,v)/f,w0);
-   for(let c=0;c<3;c++){const o=out[bi*3+c];out[bi*3+c]=(o+(c2[bi*3+c]-o)*m)*t;}}}
+   const hd=KD*m*(L0[bi]-lb[bi]);for(let c=0;c<3;c++){const o=out[bi*3+c];out[bi*3+c]=(o+(c2[bi*3+c]-o)*m)*t+hd;}}}
   return out;}
  // the length from the crown: a geodesic from the top of the hair around the middle (the parting), so the
  // ringlets start at the roots (the length axis above treats the whole top of the head as roots)
@@ -265,7 +279,7 @@
   const key=sep.toFixed(2)+':'+seed+':'+dmax.toFixed(1),c=an['locks'+slot];if(c&&c.key===key)return c.lines;
   const{AW,AH,N,mine,rho}=an,{Dc,fx,fy}=crownOf(an),G=sep,gw=Math.ceil(AW/G)+1,gh=Math.ceil(AH/G)+1,grid=Array.from({length:gw*gh},()=>[]);
   let s=(seed>>>0)||1;const rnd=()=>{s=Math.imul(s^s>>>15,2246822519)+374761393>>>0;s^=s<<13;s>>>=0;return(s%100000)/100000;};
-  const ok=(u,v)=>u>=0&&v>=0&&u<=AW-1&&v<=AH-1&&bilinear(mine,AW,AH,u,v)>.3&&bilinear(rho,AW,AH,u,v)>1.02;
+  const fc=an.faceHair,ok=(u,v)=>u>=0&&v>=0&&u<=AW-1&&v<=AH-1&&(bilinear(mine,AW,AH,u,v)>.3&&bilinear(rho,AW,AH,u,v)>1.02||fc&&bilinear(fc,AW,AH,u,v)>.5&&bilinear(rho,AW,AH,u,v)<1);
   const near=(u,v,d,id)=>{const gi=Math.floor(u/G),gj=Math.floor(v/G);for(let j=gj-1;j<=gj+1;j++)for(let i=gi-1;i<=gi+1;i++){if(i<0||j<0||i>=gw||j>=gh)continue;for(const q of grid[j*gw+i])if(q[2]!==id&&(q[0]-u)**2+(q[1]-v)**2<d*d)return true;}return false;};
   const dir=(u,v)=>{const a=bilinear(fx,AW,AH,u,v),b=bilinear(fy,AW,AH,u,v),l=Math.hypot(a,b)||1;return[a/l,b/l];};
   const h=.5,lines=[];
@@ -318,7 +332,14 @@
   const{f,AW,AH,N,fh,mine,rho,carry,mean}=an,keep=an.front,ease=an.ease,px=1/f,face=fh*px;
   // each side of the parting on its own: its length runs from the parting, its flow from there, its sections never
   // cross the parting (one pass over the whole head tangles the top). Without a clear parting, the whole head at once
-  const PT=partingOf(an),SD=new Uint8Array(N),sides=[];let Dc=crownOf(an).Dc;
+  // the hair hanging over the face (over the forehead, down a cheek: solid hair inside the face's outline, away from
+  // its middle) is hair as well: its length runs on from the hair it hangs from, it gets its own sections and the new
+  // strands lie on it (never on the skin). Else the curls stop at the face's outline and the old straight hair shows
+  // in an arc inside it
+  const FH=new Float32Array(N);if(1){for(let k=0;k<N;k++)if(an.own[k]>.5&&an.skin[k]<.5&&rho[k]>=.4&&rho[k]<1.05&&keep[k]<.3)FH[k]=1;}
+  const onFace=D=>{let n=0;for(let k=0;k<N;k++)if(FH[k]&&!isFinite(D[k]))n++;if(!n)return D;const cF=new Float32Array(N),DF=Float32Array.from(D);
+   for(let k=0;k<N;k++)cF[k]=FH[k]&&!isFinite(D[k])||isFinite(D[k])?1:Infinity;geodesic(cF,DF,AW,AH);const o=Float32Array.from(D);for(let k=0;k<N;k++)if(FH[k]&&!isFinite(D[k]))o[k]=DF[k];return o;};
+  const PT=partingOf(an),SD=new Uint8Array(N),sides=[];let Dc=onFace(crownOf(an).Dc);
   if(PT){const{pu,v0,ve}=PT,{ex,ey,cost}=an,Ds=[];for(let k=0;k<N;k++){const u=k%AW;SD[k]=u<pu[(k-u)/AW]?0:1;}
    for(let s=0;s<2;s++){const cs=new Float32Array(N),D=new Float32Array(N).fill(Infinity);let n=0;for(let k=0;k<N;k++)cs[k]=SD[k]!==s&&an.ey[k]<1?Infinity:cost[k];
     // roots: the top of this side's hair (each column's first hair cell above the forehead, as for the whole head), so
@@ -326,15 +347,54 @@
     // (a parting far to one side): the whole head at once
     for(let u=0;u<AW;u++){if((u<pu[v0])!==!s)continue;for(let v=0;v<AH;v++){const k=v*AW+u;if(Math.abs(ex[k])>.5||ey[k]>-.7)break;if(cs[k]===1&&mine[k]>.5){D[k]=0;n++;break;}}}
     if(!n)break;geodesic(cs,D,AW,AH);Ds.push(D);}
-   if(Ds.length===2){Dc=new Float32Array(N);for(let k=0;k<N;k++){if(an.ey[k]>=1)SD[k]=Ds[0][k]<=Ds[1][k]?0:1;Dc[k]=Ds[SD[k]][k];}
+   if(Ds.length===2){Dc=new Float32Array(N);for(let k=0;k<N;k++){if(an.ey[k]>=1)SD[k]=Ds[0][k]<=Ds[1][k]?0:1;Dc[k]=Ds[SD[k]][k];}Dc=onFace(Dc);
     for(let s=0;s<2;s++){const ms=new Float32Array(N),D=new Float32Array(N).fill(Infinity);for(let k=0;k<N;k++)if(SD[k]===s){ms[k]=mine[k];D[k]=Dc[k];}
-     sides.push(Object.assign({},an,{mine:ms,crown:flowAlong(Object.assign({},an,{mine:ms}),D),locksd:null,locksb:null,locksf:null,locksr:null}));}}}
+     sides.push(Object.assign({},an,{mine:ms,faceHair:FH,crown:flowAlong(Object.assign({},an,{mine:ms}),D),locksd:null,locksb:null,locksf:null,locksr:null}));}}}
+  for(let k=0;k<N;k++)if(FH[k]&&!isFinite(Dc[k]))FH[k]=0;
   let Dend=1;{const v=[];for(let k=0;k<N;k++)if(mine[k]>.5&&isFinite(Dc[k]))v.push(Dc[k]);v.sort((a,b)=>a-b);if(v.length)Dend=Math.max(1,v[Math.floor(v.length*.97)]);}
   // sizes from the face: the spacing of the sections, a section's width and its helix radius, a strand's width
   const LW=(.1+.12*size)*face,DK=1.2*LW,A=DK*(.15+.24*curl),sw=Math.max(.7,.0016*face),alpha=.65;
   const wgt=new Float32Array(N),crw=new Float32Array(N),tcm=new Float32Array(N),base=[0,1,2].map(()=>new Float32Array(N));
   for(let k=0;k<N;k++){const t=isFinite(Dc[k])?Dc[k]/Dend:1.2;crw[k]=1-smooth(.06,.16,t);tcm[k]=t;wgt[k]=(from<=.001?1:smooth(from-.01,from+.05,t))*(1-smooth(to-.08,to+.06,t))*(1-clamp(ease[k]*1.3));}
   {const r=Math.max(1,Math.round(.8*LW*f)),wt=new Float32Array(N);for(let k=0;k<N;k++)wt[k]=mine[k]**4*(1-keep[k])+1e-5;for(let c=0;c<3;c++)base[c].set(nblur(mean[c],wt,AW,AH,r).v);}
+  // the light veiling the hair (a window or the sun behind the head, a haze over the lens): it lifts even the darkest
+  // strands, so the hair reads grey or lilac through it although it is brown. Per cell: how far its darkest strands
+  // (a tenth of its hair pixels are darker) stand above those of the clearest hair, towards the light's colour (the
+  // brightest of the background). The new strands are drawn in the hair's own colour and the veil laid back over them
+  const VL=new Float32Array(N),LA=[0,0,0];
+  if(1){const HB=32,G=Math.max(2,Math.round(.35*LW*f)),GW=Math.ceil(AW/G),GH=Math.ceil(AH/G),GN=GW*GH,hist=new Uint32Array(GN*HB),hs=new Float32Array(GN*HB*3),hn=new Uint32Array(GN),lh=new Uint32Array(256);
+   for(let by=0;by<BH;by++){const v=Math.min(AH-1,Math.max(0,Math.round((by+.5)*f-.5)));for(let bx=0;bx<BW;bx++){const u=Math.min(AW-1,Math.max(0,Math.round((bx+.5)*f-.5))),k=v*AW+u,o=(by*BW+bx)*4;
+    if(mine[k]>=.5){const kb=((v/G)|0)*GW+((u/G)|0);const hb=kb*HB+(Math.min(src[o],src[o+1],src[o+2])>>3);hist[hb]++;hs[3*hb]+=src[o];hs[3*hb+1]+=src[o+1];hs[3*hb+2]+=src[o+2];hn[kb]++;}else if(carry[k]<.1&&keep[k]<.1)lh[Math.round(.299*src[o]+.587*src[o+1]+.114*src[o+2])]++;}}
+   let nb=0;for(let i=0;i<256;i++)nb+=lh[i];let lt=255;for(let s=0;lt>0;lt--){s+=lh[lt];if(s>=.03*nb)break;}
+   let na=0;for(let by=0;by<BH;by++){const v=Math.min(AH-1,Math.max(0,Math.round((by+.5)*f-.5)));for(let bx=0;bx<BW;bx++){const u=Math.min(AW-1,Math.max(0,Math.round((bx+.5)*f-.5))),k=v*AW+u,o=(by*BW+bx)*4;
+    if(mine[k]<.5&&carry[k]<.1&&keep[k]<.1&&Math.round(.299*src[o]+.587*src[o+1]+.114*src[o+2])>=lt){LA[0]+=src[o];LA[1]+=src[o+1];LA[2]+=src[o+2];na++;}}}
+   // (a veil also washes the colour out: dark strands that are still clearly coloured, as light auburn or dyed hair is,
+   // are the hair's own colour, not a veil)
+   const dk=new Float32Array(GN).fill(-1),ds=new Float32Array(GN),lv=[];
+   for(let kb=0;kb<GN;kb++){if(hn[kb]<12)continue;const t=hn[kb]*.1;let s=0,b=0;const c=[0,0,0];for(;b<HB-1;b++){const hb=kb*HB+b;s+=hist[hb];c[0]+=hs[3*hb];c[1]+=hs[3*hb+1];c[2]+=hs[3*hb+2];if(s>=t)break;}
+    dk[kb]=b*8+4;const mx=Math.max(c[0],c[1],c[2]);ds[kb]=mx>0?1-smooth(.16,.32,(mx-Math.min(c[0],c[1],c[2]))/mx):0;lv.push(dk[kb]);}
+   lv.sort((a,b)=>a-b);const d0=lv.length?lv[Math.floor(lv.length*.1)]:0;
+   if(na){const la=(.299*LA[0]+.587*LA[1]+.114*LA[2])/na;for(let c=0;c<3;c++)LA[c]=la;const am=la;
+    // no veil without a light clearly brighter than the hair
+    if(am>d0+60&&am>150){const raw=new Float32Array(N),dw=new Float32Array(N);for(let k=0;k<N;k++){const kb=(((k/AW)|0)/G|0)*GW+((k%AW)/G|0);if(dk[kb]<0||mine[k]<.3)continue;raw[k]=clamp((dk[kb]-d0)/(am-d0))*ds[kb];dw[k]=mine[k]**2;}
+     const vs=nblur(raw,dw,AW,AH,Math.max(G,Math.round(.5*LW*f))).v;
+     // never more than the hair's colour holds (it stays a colour, not black), at most 0.8
+     for(let k=0;k<N;k++)VL[k]=Math.min(vs[k],.8,.9*Math.min(base[0][k]/LA[0],base[1][k]/LA[1],base[2][k]/LA[2]));}}}
+  // the hair's own colour for the new strands: out from under the veil, and where light of another colour falls on it
+  // (a blue window light turns brown hair lilac on that side) the colour of the clearest hair at that length (roots,
+  // lengths and ends each their own: an ombre stays), at that spot's own lightness. HK: how much of it
+  const HC=[0,1,2].map(()=>new Float32Array(N)),HK=new Float32Array(N);
+  {const TB=8,tw=new Float32Array(TB),tc=[0,1,2].map(()=>new Float32Array(TB)),uw=new Float32Array(TB),uc=[0,1,2].map(()=>new Float32Array(TB)),q=[0,0,0],dv=k=>{const iv=1/(1-VL[k]);for(let c=0;c<3;c++)q[c]=Math.max(0,(base[c][k]-VL[k]*LA[c])*iv);return .299*q[0]+.587*q[1]+.114*q[2];};
+   let wa=0,ww=0;const tH=nblur(tcm.map(t=>Math.min(t,.999)),mine.map(m=>m*m+1e-6),AW,AH,Math.max(1,Math.round(.5*LW*f))).v;
+   for(let k=0;k<N;k++){if(mine[k]<.5)continue;const Y=dv(k);if(Y<10)continue;const mx=Math.max(q[0],q[1],q[2]),sa=mx>0?(mx-Math.min(q[0],q[1],q[2]))/mx:0,t=Math.min(TB-1,Math.floor(tH[k]*TB)),w=mine[k]**2*(1-VL[k])**3*(1-keep[k])*(.03+sa*sa);tw[t]+=w;wa+=w;const wu=w*smooth(0,.12,(q[1]-q[2])/Y);uw[t]+=wu;ww+=wu;for(let c=0;c<3;c++){tc[c][t]+=w*q[c]/Y;uc[c][t]+=wu*q[c]/Y;}}
+   let W=0;const g=[0,0,0];if(ww>.25*wa)for(let t=0;t<TB;t++){tw[t]=uw[t];for(let c=0;c<3;c++)tc[c][t]=uc[c][t];}for(let t=0;t<TB;t++){W+=tw[t];for(let c=0;c<3;c++)g[c]+=tc[c][t];}
+   if(W>0&&1){for(let c=0;c<3;c++)g[c]/=W;const cr=[0,1,2].map(()=>new Float32Array(TB));
+    // a length with little clear hair leans on the whole head
+    for(let t=0;t<TB;t++){const a=tw[t]/(tw[t]+.05*W/TB);for(let c=0;c<3;c++)cr[c][t]=a*(tw[t]?tc[c][t]/tw[t]:g[c])+(1-a)*g[c];}
+    for(let k=0;k<N;k++){const Y=dv(k),x=tH[k]*TB-.5,t0=Math.max(0,Math.min(TB-1,Math.floor(x))),t1=Math.min(TB-1,t0+1),ft=clamp(x-t0);let d2=0;const r=[0,0,0],e3=[0,0,0];
+     for(let c=0;c<3;c++){r[c]=cr[c][t0]*(1-ft)+cr[c][t1]*ft;e3[c]=(Y>1?q[c]/Y:r[c])-r[c];}
+     const h=.85*smooth(.08,.25,Math.max(0,e3[2]-Math.min(e3[0],e3[1]))+.7*Math.max(0,e3[1]-e3[0]));HK[k]=h;for(let c=0;c<3;c++)HC[c][k]=q[c]*(1-h)+Y*r[c]*h;}}
+   else for(let k=0;k<N;k++){dv(k);for(let c=0;c<3;c++)HC[c][k]=q[c];}}
   const{ex,ey}=an,FX=crownOf(an).fx;
   // room for the top: the old outline a little grown. Above the temples the new strands stay inside it, so the top of
   // the head keeps the size of the head under it (a perm sits flat there and only stands out round the face)
@@ -378,20 +438,29 @@
   const eyc=new Float32Array(AH);for(let v=0;v<AH;v++)eyc[v]=ey[v*AW];
   // three layers of sections, placed apart: deep in shade, behind, in front; under them a fourth of narrow, near
   // straight strands combed down from the crown (only near the roots), so the top of the head lies smooth
-  const RS=.35,LO=(sep,sd,slot,dm)=>sides.length?[...locksOf(sides[0],sep,sd,slot,dm),...locksOf(sides[1],sep,sd+104729,slot,dm)]:locksOf(an,sep,sd,slot,dm),
+  const anF=sides.length?an:Object.assign({},an,{faceHair:FH,crown:flowAlong(an,Dc),locksd:null,locksb:null,locksf:null,locksr:null}),
+   RS=.35,LO=(sep,sd,slot,dm)=>sides.length?[...locksOf(sides[0],sep,sd,slot,dm),...locksOf(sides[1],sep,sd+104729,slot,dm)]:locksOf(anF,sep,sd,slot,dm),
    layers=[LO(LW*f,(p.owner||0)*7919+5003,'d'),LO(LW*f,(p.owner||0)*7919+13,'b'),LO(LW*f,(p.owner||0)*7919+977,'f'),LO(RS*LW*f,(p.owner||0)*7919+31,'r',.3*Dend*1.05)],LG=[.6,.72,1,.85],ZL=[-1.8,-.9,0,-2.4],NS=[.8,1,1,1];
   // the new hair is drawn straight into the photo (src keeps the old one); allow: where it may go (not on the face
   // or a hand in front), 0-255
-  const BN=BW*BH,allow=new Uint8Array(BN),amt=smooth(0,.3,curl),at=(bx,by)=>((by+y0)*W+bx+x0)*4;
+  const FHb=blur2(FH,AW,AH,1),BN=BW*BH,allow=new Uint8Array(BN),amt=smooth(0,.3,curl),at=(bx,by)=>((by+y0)*W+bx+x0)*4;
   // the old hair goes: where it was only a thin edge the background shows again (mirrored in from just outside
   // the old outline, else its local colour), deeper in the hair stays in shade under the new strands, so the new
   // strands make the new outline
   const inner=blur2(morph(carry,AW,AH,Math.max(1,Math.round((.6*A+.5*LW)*f)),false),AW,AH,Math.max(1,Math.round(.35*A*f))),{mvx,mvy,col}=an;
   const sample=(x,y,c)=>{x=x<0?0:x>BW-1?BW-1:x;y=y<0?0:y>BH-1?BH-1:y;const xa=x|0,ya=y|0,xb=xa<BW-1?xa+1:xa,yb=ya<BH-1?ya+1:ya,fx=x-xa,fy=y-ya;
    return(src[(ya*BW+xa)*4+c]*(1-fx)+src[(ya*BW+xb)*4+c]*fx)*(1-fy)+(src[(yb*BW+xa)*4+c]*(1-fx)+src[(yb*BW+xb)*4+c]*fx)*fy;};
+  // where the new strands will lie: every section's line with its width (where the sides are stretched, at its new
+  // place), softened. Only there does the old hair go into shade under them; where no section reaches (hair hanging
+  // over the face beside them) the old hair stays as it is, no dark patch with nothing on it
+  let cover=null;if(1){const CV=new Float32Array(N);
+   for(let layer=0;layer<4;layer++){const rc=Math.max(.7,(layer===3?.5*RS:.6)*DK*f),ri=Math.ceil(rc);
+    for(const pts of layers[layer])for(const pt of pts){const pv=pt[1],un=(fwdX((pt[0]+.5)*px-.5,(pv+.5)*px-.5)+.5)*f-.5,uc=Math.round(un),vc=Math.round(pv);
+     for(let dv=-ri;dv<=ri;dv++){const vv=vc+dv;if(vv<0||vv>=AH)continue;for(let du=-ri;du<=ri;du++){const uu=uc+du;if(uu<0||uu>=AW||(uu-un)**2+(vv-pv)**2>rc*rc)continue;CV[vv*AW+uu]=1;}}}}
+   cover=blur2(CV,AW,AH,Math.max(1,Math.round(.25*LW*f)));}
   for(let by=0;by<BH;by++){const v=(by+.5)*f-.5,va0=RA[0][by],vk0=RK[0][by],va1=RA[1][by],vk1=RK[1][by],tp=1-smooth(-.6,-.2,rowAt(eyc,v)),pr=part&&prow[Math.max(0,Math.floor(v))];
    const back=u=>{const es=e0+u*de,sd=es<0?0:1,a=Math.abs(es),ai=sd?va1:va0;if(a<=ai)return u;const k=sd?vk1:vk0;if(k<=1.0001)return u;const a2=ai+(a-ai)/k;return((sd?a2:-a2)-e0)/de;};
-   for(let bx=0;bx<BW;bx++){const u=(bx+.5)*f-.5,i=by*BW+bx;const ai=(1-bilinear(keep,AW,AH,u,v))*smooth(1.0,1.06,bilinear(rho,AW,AH,u,v))*amt*(pr?1-bilinear(part,AW,AH,u,v):1);allow[i]=Math.round(255*ai);
+   for(let bx=0;bx<BW;bx++){const u=(bx+.5)*f-.5,i=by*BW+bx;const ai=(1-bilinear(keep,AW,AH,u,v))*Math.max(smooth(1.0,1.06,bilinear(rho,AW,AH,u,v)),smooth(.3,.7,bilinear(FHb,AW,AH,u,v)))*amt*(pr?1-bilinear(part,AW,AH,u,v):1);allow[i]=Math.round(255*ai);
    // u2: where this pixel was before the sides were stretched (the old hair there decides what lies under the new)
    const u2=back(u),w=bilinear(wgt,AW,AH,u,v)*ai,w2=u2===u?w:bilinear(wgt,AW,AH,u2,v)*ai;if(w<.004&&w2<.004)continue;const h0=bilinear(carry,AW,AH,u,v),h2=u2===u?h0:bilinear(carry,AW,AH,u2,v);if(h0<.004&&h2<.004)continue;
    const mx=bilinear(mvx,AW,AH,u,v),my=bilinear(mvy,AW,AH,u,v),mx2=u2===u?mx:bilinear(mvx,AW,AH,u2,v),my2=u2===u?my:bilinear(mvy,AW,AH,u2,v),inn=Math.max(bilinear(inner,AW,AH,u2,v),h2*(1-smooth(1,1.3,bilinear(rho,AW,AH,u2,v))),
@@ -402,7 +471,11 @@
    if(gone>.004){let ok=0,sx=0,sy=0;for(const k of[1,1.6,2.4]){ok=1-smooth(.15,.4,bilinear(carry,AW,AH,u+mx*k,v+my*k));if(ok>.5||k>2){sx=mx*k*px;sy=my*k*px;break;}}
     const o=at(bx,by);for(let c=0;c<3;c++){const bgc=ok*sample(bx+sx,by+sy,c)+(1-ok)*bilinear(col[c],AW,AH,u,v);d[o+c]+=(bgc-d[o+c])*gone;}}
    // in shade under the new strands: the old hair's own grain, darkened (no flat patch where the locks part)
-   const al=inn*w2;if(al<.004)continue;const o=at(bx,by),bx2=u2===u?bx:(u2+.5)/f-.5;for(let c=0;c<3;c++){const bb=bilinear(base[c],AW,AH,u2,v),b=(bb+(sample(bx2,by,c)-bb))*UNDER;d[o+c]+=(b-d[o+c])*al;}}}
+   const al=inn*w2*(cover?smooth(.05,.45,bilinear(cover,AW,AH,u,v)):1);if(al<.004)continue;const o=at(bx,by),bx2=u2===u?bx:(u2+.5)/f-.5,vl=bilinear(VL,AW,AH,u2,v);
+   const hk=bilinear(HK,AW,AH,u2,v),s0=sample(bx2,by,0)-vl*LA[0],s1=sample(bx2,by,1)-vl*LA[1],s2=sample(bx2,by,2)-vl*LA[2];
+   if(hk>.01){const h0=bilinear(HC[0],AW,AH,u2,v),h1=bilinear(HC[1],AW,AH,u2,v),h2=bilinear(HC[2],AW,AH,u2,v),r=(.299*s0+.587*s1+.114*s2)/Math.max(1,.299*h0+.587*h1+.114*h2)*(1-vl);
+    d[o]+=(vl*LA[0]+(s0+(h0*r-s0)*hk)*UNDER-d[o])*al;d[o+1]+=(vl*LA[1]+(s1+(h1*r-s1)*hk)*UNDER-d[o+1])*al;d[o+2]+=(vl*LA[2]+(s2+(h2*r-s2)*hk)*UNDER-d[o+2])*al;}
+   else{d[o]+=(vl*LA[0]+s0*UNDER-d[o])*al;d[o+1]+=(vl*LA[1]+s1*UNDER-d[o+1])*al;d[o+2]+=(vl*LA[2]+s2*UNDER-d[o+2])*al;}}}
   // each lock is a ringlet: a bundle of fine strands wound round a helix along the lock's line (seen from the side:
   // the swing across and the depth), each lock with its own pitch and phase. A depth buffer keeps the front of every
   // turn over its back half (and over the locks behind), so each turn reads as a slanted arc and the locks part
@@ -440,10 +513,10 @@
    for(let c=0;c<SUB;c++){const r=tube*Math.sqrt(rnd()),a=rnd()*TAU,hc=((Math.imul(c+3,2246822519)^Math.imul(li+11,3266489917)^layer*7177)>>>0)%10007/10007;SC.push([r*Math.cos(a),r*Math.sin(a),(rnd()-.5)*SPH,(hc-.5)*2*SKD]);}
    const ph0=rnd()*TAU,drift=(rnd()-.5)*.7,df=2+2*rnd(),dp=rnd()*TAU,lseed=Math.floor(rnd()*997)+.5,am1=1.3+1.5*rnd(),ap=rnd()*TAU;
    // the line sampled every half pixel: centre, normal, weight, colour, helix radius and phase
-   const M=Math.floor(len/dq)+1,CX=new Float32Array(M),CY=new Float32Array(M),NX=new Float32Array(M),NY=new Float32Array(M),WG=new Float32Array(M),B0=new Float32Array(M),B1=new Float32Array(M),B2=new Float32Array(M),PH=new Float32Array(M),AM=new Float32Array(M),KK=new Float32Array(M),CL=new Float32Array(M),TC=new Float32Array(M),EY=new Float32Array(M),RO=new Float32Array(M),KC=new Float32Array(M);
+   const M=Math.floor(len/dq)+1,CX=new Float32Array(M),CY=new Float32Array(M),NX=new Float32Array(M),NY=new Float32Array(M),WG=new Float32Array(M),B0=new Float32Array(M),B1=new Float32Array(M),B2=new Float32Array(M),PH=new Float32Array(M),AM=new Float32Array(M),KK=new Float32Array(M),CL=new Float32Array(M),TC=new Float32Array(M),EY=new Float32Array(M),RO=new Float32Array(M),KC=new Float32Array(M),VV=new Float32Array(M);
    {let seg=0,ph=ph0;for(let m=0;m<M;m++){const q=m*dq;while(seg<n-2&&S[seg+1]<q)seg++;const t=S[seg+1]>S[seg]?(q-S[seg])/(S[seg+1]-S[seg]):0,j0=Math.max(0,seg-3),j1=Math.min(n-1,seg+4);
     let tx=X[j1]-X[j0],ty=Y[j1]-Y[j0];const tl=Math.hypot(tx,ty)||1;tx/=tl;ty/=tl;NX[m]=-ty;NY[m]=tx;CX[m]=X[seg]+(X[seg+1]-X[seg])*t;CY[m]=Y[seg]+(Y[seg+1]-Y[seg])*t;
-    const u=(CX[m]+.5)*f-.5,v=(CY[m]+.5)*f-.5;WG[m]=bilinear(wgt,AW,AH,u,v);B0[m]=bilinear(base[0],AW,AH,u,v);B1[m]=bilinear(base[1],AW,AH,u,v);B2[m]=bilinear(base[2],AW,AH,u,v);TC[m]=bilinear(tcm,AW,AH,u,v);EY[m]=bilinear(ey,AW,AH,u,v);if(RT)WG[m]*=1-smooth(.16,.3,TC[m]);if(part)WG[m]*=1-.9*bilinear(part,AW,AH,u,v);
+    const u=(CX[m]+.5)*f-.5,v=(CY[m]+.5)*f-.5;WG[m]=bilinear(wgt,AW,AH,u,v);VV[m]=bilinear(VL,AW,AH,u,v);B0[m]=bilinear(HC[0],AW,AH,u,v);B1[m]=bilinear(HC[1],AW,AH,u,v);B2[m]=bilinear(HC[2],AW,AH,u,v);TC[m]=bilinear(tcm,AW,AH,u,v);EY[m]=bilinear(ey,AW,AH,u,v);if(RT)WG[m]*=1-smooth(.16,.3,TC[m]);if(part)WG[m]*=1-.9*bilinear(part,AW,AH,u,v);
     const k=TAU/P*(1+drift*Math.sin(q/(df*P)+dp));ph+=k*dq;PH[m]=ph;KK[m]=k;
     // small at the roots, full a turn down and lying flat on the top of the head; each turn a little wider or narrower
     AM[m]=Rl*(.2+.8*smooth(0,P,q))*Math.min(.3+.7*smooth(.04,.3,TC[m]),.4+(1-.4)*smooth(-1,-.2,EY[m]))*(1+.2*Math.sin(q/(am1*P)+ap))*(1+TURN*vnoise(ph/TAU*1.3+ap*7,lseed));
@@ -480,7 +553,7 @@
      // the lock's own hair: the old hair's strands under the lock's line give each strand its grain
      {const G=grainAt(CX[m]+NX[m]*o,CY[m]+NY[m]*o);c0*=1+G;c1*=1+G;c2*=1+G;ad=add*Math.max(0,1+1.5*G);}
      // the sheen mostly the hair's own colour, a little white
-     const C0=c0+ad*(.6*b0*iL+.4),C1=c1+ad*(.6*b1*iL+.4),C2=c2+ad*(.6*b2*iL+.4),A=alpha*w*rw*(fz?.5:1),Z=zz+zl;
+     const vl=VV[m]*.65,tv=1-vl,C0=(c0+ad*(.6*b0*iL+.4))*tv+vl*LA[0],C1=(c1+ad*(.6*b1*iL+.4))*tv+vl*LA[1],C2=(c2+ad*(.6*b2*iL+.4))*tv+vl*LA[2],A=alpha*w*rw*(fz?.5:1),Z=zz+zl;
      // drawn as one unbroken line, filled in between its points (no dotted strands where the helix swings fast)
      if(q-pq<1.5*qs){const dl=Math.hypot(x-qx,y-qy),nn=Math.max(1,Math.ceil(dl/.75)),as=nn===1?A:1-Math.pow(1-Math.min(A,.999),dl/nn/.7);
       for(let t=1;t<=nn;t++){const r=t/nn,ir=1-r;splat(qx*ir+x*r,qy*ir+y*r,qz*ir+Z*r,q0c*ir+C0*r,q1c*ir+C1*r,q2c*ir+C2*r,as);}}

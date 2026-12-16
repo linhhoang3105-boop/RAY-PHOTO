@@ -1,8 +1,8 @@
 /* Makeup → Nhuộm tóc → "Kiểu tóc": one slider Thẳng ⟷ Xoăn (left straightens wavy hair, right adds waves), the
    kind of curl (Sóng: the hair waves together; Lọn to: locks that follow the hair's own flow curl each in their own
    phase, softly at the roots and more towards the ends, and the hair's own waves are drawn out with them; Xoăn hippy:
-   a loose hippie perm from the crown down in broad sections, drawn as new strands in the hair's own colour and grain,
-   as soft as the photo; the top
+   a loose hippie perm from the crown down in broad sections, drawn as new strands in the hair's own colour and grain
+   (the haze of backlight or coloured light taken off first), as soft as the photo, over the hair hanging on the face too; the top
    lies flat with the parting kept and the volume sits evenly round the face), the wave size (three presets and a
    slider) and where along the hair it applies (from the crown, the lower half, the ends only, or Từ % – Đến %).
    Runs with RayHairStyle after the dye and before Tóc phồng. The values
@@ -41,7 +41,7 @@
   '<p class="lbl">Vùng xoăn / duỗi</p>'+
   chips('ray-hair-zones',ZONES)+
   slider('hairFrom','Từ % chiều dài')+slider('hairTo','Đến % chiều dài')+
-  '<p class="hint">Kéo sang phải để làm xoăn, sang trái để duỗi tóc gợn sóng, bằng chính sợi tóc trong ảnh. Sóng: cả mái tóc gợn cùng nhịp; Lọn to: từng lọn uốn theo đúng chiều rủ của tóc, chân tóc mềm, càng xuống đuôi lọn càng rõ, tóc đã gợn thì lọn theo nếp có sẵn; Xoăn hippy: uốn lơi từ đỉnh đầu xuống, tóc chia thành từng tép rõ ràng rủ tự nhiên, dựng bằng sợi mới theo màu và vân sợi tóc thật của bạn, mềm như ảnh chụp; tự tìm đường ngôi rồi uốn từng bên một từ đỉnh đầu xuống, không lọn nào vắt qua ngôi, đỉnh đầu giữ độ bồng, cuối cùng cân độ bồng hai bên mặt, Cỡ lọn chỉnh tép nhỏ hay to, kéo Xoăn mạnh hơn thì sóng dày hơn. 0% là chân tóc, 100% là đuôi tóc. Mặt, tay đặt trên tóc và nền giữ nguyên; tóc xoăn tít chỉ duỗi mềm bớt. Cần AI nhận diện được khuôn mặt.</p>';
+  '<p class="hint">Kéo sang phải để làm xoăn, sang trái để duỗi tóc gợn sóng, bằng chính sợi tóc trong ảnh. Sóng: cả mái tóc gợn cùng nhịp; Lọn to: từng lọn uốn theo đúng chiều rủ của tóc, chân tóc mềm, càng xuống đuôi lọn càng rõ, tóc đã gợn thì lọn theo nếp có sẵn; Xoăn hippy: uốn lơi từ đỉnh đầu xuống, tóc chia thành từng tép rõ ràng rủ tự nhiên, dựng bằng sợi mới theo màu và vân sợi tóc thật của bạn, mềm như ảnh chụp, uốn cả phần tóc rủ trên trán và má; ảnh ngược sáng hay ánh đèn màu không làm lọn đổi màu; tự tìm đường ngôi rồi uốn từng bên một từ đỉnh đầu xuống, không lọn nào vắt qua ngôi, đỉnh đầu giữ độ bồng, cuối cùng cân độ bồng hai bên mặt, Cỡ lọn chỉnh tép nhỏ hay to, kéo Xoăn mạnh hơn thì sóng dày hơn. 0% là chân tóc, 100% là đuôi tóc. Mặt, tay đặt trên tóc và nền giữ nguyên; tóc xoăn tít chỉ duỗi mềm bớt. Cần AI nhận diện được khuôn mặt.</p>';
  host.insertBefore(box,host.querySelector(':scope > .hint'));
  for(const input of box.querySelectorAll('input[data-beauty]')){
   const key=input.dataset.beauty,value=input.closest('.row').querySelector('em');
