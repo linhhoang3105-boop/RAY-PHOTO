@@ -128,8 +128,9 @@ test('Xoăn hippy: a loose perm from the crown down in sections, drawn as new st
  // the crown curls as much as the lengths (the other kinds start soft lower down)
  const crown=change(h.s,h.before,0,.1),low=change(h.s,h.before,.4,.7);assert.ok(crown>low*.7&&crown>30,'crown '+crown.toFixed(1)+' vs lengths '+low.toFixed(1));
  assert.ok(crown>2*change(l.s,l.before,0,.1),'more at the crown than Lọn to');
- // waves: the strands turn well away from the flow (a loose perm, about as far as Lọn to)
- const t=tilt(h.s,.4,.7),tl=tilt(l.s,.4,.7);assert.ok(t>28&&t>.95*tl,'curl tilt '+t.toFixed(1)+' vs Lọn to '+tl.toFixed(1));
+ // waves: the strands turn well away from the flow (a loose perm, about as far as Lọn to; the hippy strands are
+ // softened to the photo's sharpness, which this strand-by-strand measure reads a little lower)
+ const t=tilt(h.s,.4,.7),tl=tilt(l.s,.4,.7);assert.ok(t>27&&t>.88*tl,'curl tilt '+t.toFixed(1)+' vs Lọn to '+tl.toFixed(1));
  const a=stats(h.s,h.before),b=stats(h.s,h.s.d);assert.ok(Math.abs(b.mean-a.mean)<a.mean*.2,'hair brightness '+a.mean.toFixed(1)+' -> '+b.mean.toFixed(1));
  assert.deepEqual(run('hippy').s.d,h.s.d,'the same again');
  // a thin right side is let out to match the full left one beside the face, while the left keeps its edge and the
@@ -161,6 +162,20 @@ test('Xoăn hippy keeps the parting: each side is curled on its own from the par
  const lean=(a,x0,x1)=>{let xy=0,n=0;for(let y=Math.round(top);y<y1;y++)for(let x=Math.round(x0);x<x1;x++){if(!hair(x,y))continue;const i=(y*s.W+x)*4,gx=L(a,i+4)-L(a,i-4),gy=L(a,i+s.W*4)-L(a,i-s.W*4);xy+=gx*gy;n++;}return xy/n;};
  const [l0,r0,l1,r1]=[before,s.d].flatMap(a=>[lean(a,cx-1.4*ax,cx-.15*ax),lean(a,cx+.15*ax,cx+1.4*ax)]);
  assert.ok(l0>0&&r0<0&&l1>.25*l0&&r1<.25*r0,'lean left '+l0.toFixed(0)+' -> '+l1.toFixed(0)+', right '+r0.toFixed(0)+' -> '+r1.toFixed(0));
+});
+
+test('Xoăn hippy looks like hair in a photo, not drawn: the strands are as sharp as the photo (no one-pixel lines) and unbroken (no dotted strands)',()=>{
+ const L=(a,i)=>a[i]*.299+a[i+1]*.587+a[i+2]*.114;
+ for(const scale of[1,2]){const s=scene({scale}),before=s.d.slice();Style.apply(s.d,s.W,s.H,s.m,people(s,.8).map(p=>({...p,kind:'hippy'})));
+  // over the curled lengths: how rough the pixels are (second differences across and down), before and after, and
+  // the pixels much darker than all eight round them (the dots of a dotted strand)
+  let r0=0,r1=0,n=0,dots=0;const W4=s.W*4;
+  for(let y=Math.round(.4*s.H);y<.7*s.H;y++)for(let x=2;x<s.W-2;x++){if(s.at(x+.5,y+.5).kind!=='hair')continue;const i=(y*s.W+x)*4;
+   const sec=a=>Math.abs(L(a,i-4)-2*L(a,i)+L(a,i+4))+Math.abs(L(a,i-W4)-2*L(a,i)+L(a,i+W4));r0+=sec(before);r1+=sec(s.d);n++;
+   let mn=Infinity;for(const o of[-4,4,-W4,W4,-W4-4,-W4+4,W4-4,W4+4])mn=Math.min(mn,L(s.d,i+o));if(L(s.d,i)<mn-12)dots++;}
+  assert.ok(dots/n<1e-4,'dotted pixels '+dots+' of '+n+' at scale '+scale);
+  // on the larger photo the strands are about as sharp as the photo's own hair: not crisper (drawn), not blurred
+  if(scale===2)assert.ok(r1/r0>.7&&r1/r0<1.2,'roughness '+(r1/n).toFixed(1)+' vs the photo '+(r0/n).toFixed(1));}
 });
 
 // A small DOM for the adapters: enough HTML parsing for their own markup and the selectors they use.
