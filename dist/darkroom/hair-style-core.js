@@ -14,24 +14,24 @@
      own colour. First the parting is found: the straight line down the top of the head that best parts the strands
      running down to the left from those running down to the right (by the clear strands only: dark hair at the
      crown often shows none, and a flow made from it there sends sections across the parting). Each side is then
-     done on its own, as a stylist does: a length from the parting down that side (a geodesic that may not cross
-     to the other side above the chin), a flow from root to tip from there, and its own sections, which never cross
-     the parting; at the end the two sides are evened out (below). Without a clear parting (hair combed to one side,
-     a fringe, a hand on the head) the whole head is done at once from the crown. Then broad sections of hair evenly
+     done on its own, as a stylist does: a length from the top of that side down (a geodesic from the side's own
+     top that may not cross to the other side above the chin, so its sections fall from the crown beside the
+     parting and the top keeps its volume), a flow from root to tip from there, and its own sections, which never
+     cross the parting; at the end the two sides are evened out (below). Without a clear parting (hair combed to
+     one side, a fringe, a hand on the head) or with one so far to the side that a side has no top, the whole head
+     is done at once from the crown. Then broad sections of hair evenly
      spaced along that flow in three layers (deeper ones in shade), each
      a bundle of fine strands wound round a long, shallow helix of its own width, pitch and phase and split into a
      few smaller strands (sub-locks) a little out of step, so the waves hang down and the sections read apart.
      Like a real perm the top lies flat and the volume sits round the face: down to the temples the waves stay low
      and a layer of narrow, near straight strands lies under them, combed down from the parting, so the top of the
      head lies smooth (no dark lump where the sections have not yet begun); there the new strands stay inside the
-     head's own outline and the old hair stays under them (no gap where a section leaves the outline). Where the
-     waves are still low the new strands are thin and the old hair shows through them unshaded (its own sheen and
-     grain: straight new strands alone read as painted stripes), so the curls grow out of the person's own top.
-     The parting is kept, the strands thin out over it (from a little below the top of the head, where the hair
-     closes over it). From the eyes down each side is stretched out from the face to a width set by the curl and
-     by the other side, so the hair stands out in balance with the face (the thin side the most); a section's
-     place is stretched, its turns only by the root of it (they stay round, no flat loops flung sideways), and
-     above the eyes nothing is stretched (no straight panel sticking out by the temple). A depth buffer keeps the
+     head's own outline and the old hair stays under them (no gap where a section leaves the outline). The
+     parting is kept, the strands thin out over it nearly up to the top of the head. From the brows down each
+     side is stretched out from the face to a width set by the curl and by the other side, so the hair stands out
+     in balance with the face (the thin side the most); a section's place is stretched, its turns only by the
+     root of it (they stay round, no flat loops flung sideways), and above the brows nothing is stretched (no
+     straight panel sticking out by the temple). A depth buffer keeps the
      front of every turn over its back half and over the sections behind, so the turns read as slanted arcs with
      shade between them (not zigzags poking out of the outline); a sheen on every turn that faces the light and a
      few loose strands; on a tight bend the strands far out on it are left out (no fan of dashes). The old hair's
@@ -312,7 +312,10 @@
   const PT=partingOf(an),SD=new Uint8Array(N),sides=[];let Dc=crownOf(an).Dc;
   if(PT){const{pu,v0,ve}=PT,{ex,ey,cost}=an,Ds=[];for(let k=0;k<N;k++){const u=k%AW;SD[k]=u<pu[(k-u)/AW]?0:1;}
    for(let s=0;s<2;s++){const cs=new Float32Array(N),D=new Float32Array(N).fill(Infinity);let n=0;for(let k=0;k<N;k++)cs[k]=SD[k]!==s&&an.ey[k]<1?Infinity:cost[k];
-    for(let v=v0;v<=ve;v++)for(const u of s?[pu[v],pu[v]+1]:[pu[v]-1,pu[v]-2]){const k=v*AW+u;if(u>=0&&u<AW&&cs[k]===1&&mine[k]>.5){D[k]=0;n++;}}
+    // roots: the top of this side's hair (each column's first hair cell above the forehead, as for the whole head), so
+    // its sections fall from the crown down beside the parting and keep the top's volume. A side with no top there
+    // (a parting far to one side): the whole head at once
+    for(let u=0;u<AW;u++){if((u<pu[v0])!==!s)continue;for(let v=0;v<AH;v++){const k=v*AW+u;if(Math.abs(ex[k])>.5||ey[k]>-.7)break;if(cs[k]===1&&mine[k]>.5){D[k]=0;n++;break;}}}
     if(!n)break;geodesic(cs,D,AW,AH);Ds.push(D);}
    if(Ds.length===2){Dc=new Float32Array(N);for(let k=0;k<N;k++){if(an.ey[k]>=1)SD[k]=Ds[0][k]<=Ds[1][k]?0:1;Dc[k]=Ds[SD[k]][k];}
     for(let s=0;s<2;s++){const ms=new Float32Array(N),D=new Float32Array(N).fill(Infinity);for(let k=0;k<N;k++)if(SD[k]===s){ms[k]=mine[k];D[k]=Dc[k];}
@@ -320,20 +323,18 @@
   let Dend=1;{const v=[];for(let k=0;k<N;k++)if(mine[k]>.5&&isFinite(Dc[k]))v.push(Dc[k]);v.sort((a,b)=>a-b);if(v.length)Dend=Math.max(1,v[Math.floor(v.length*.97)]);}
   // sizes from the face: the spacing of the sections, a section's width and its helix radius, a strand's width
   const LW=(.1+.12*size)*face,DK=1.2*LW,A=DK*(.15+.24*curl),sw=Math.max(.7,.0016*face),alpha=.65;
-  // fl: how flat the top lies here (1 at the parting and down to the temples, 0 where the waves are full); there the
-  // new strands thin out and the old hair under them keeps its own light
-  const fl=new Float32Array(N),wgt=new Float32Array(N),crw=new Float32Array(N),tcm=new Float32Array(N),base=[0,1,2].map(()=>new Float32Array(N));
-  for(let k=0;k<N;k++){const t=isFinite(Dc[k])?Dc[k]/Dend:1.2;crw[k]=1-smooth(.06,.16,t);tcm[k]=t;fl[k]=1-Math.min(smooth(.04,.35,t),smooth(-1.4,-.6,an.ey[k]));wgt[k]=(from<=.001?1:smooth(from-.01,from+.05,t))*(1-smooth(to-.08,to+.06,t))*(1-clamp(ease[k]*1.3));}
+  const wgt=new Float32Array(N),crw=new Float32Array(N),tcm=new Float32Array(N),base=[0,1,2].map(()=>new Float32Array(N));
+  for(let k=0;k<N;k++){const t=isFinite(Dc[k])?Dc[k]/Dend:1.2;crw[k]=1-smooth(.06,.16,t);tcm[k]=t;wgt[k]=(from<=.001?1:smooth(from-.01,from+.05,t))*(1-smooth(to-.08,to+.06,t))*(1-clamp(ease[k]*1.3));}
   {const r=Math.max(1,Math.round(.8*LW*f)),wt=new Float32Array(N);for(let k=0;k<N;k++)wt[k]=mine[k]**4*(1-keep[k])+1e-5;for(let c=0;c<3;c++)base[c].set(nblur(mean[c],wt,AW,AH,r).v);}
   const{ex,ey}=an,FX=crownOf(an).fx;
   // room for the top: the old outline a little grown. Above the temples the new strands stay inside it, so the top of
   // the head keeps the size of the head under it (a perm sits flat there and only stands out round the face)
   const room=blur2(morph(carry,AW,AH,Math.max(1,Math.round(.15*LW*f)),true),AW,AH,Math.max(1,Math.round(.15*LW*f)));
-  // the parting: the line found above (fading in from the top of the head, where the hair closes over it); without
+  // the parting: the line found above (fading in just below the top of the head, where the hair closes over it); without
   // one, the cells above the forehead where the hair on the left runs left and the hair on the right runs right (the
   // longest such run of cells, so a stray whorl does not count). There the old hair and its parting show through and
   // the new strands thin out
-  let part=null;if(sides.length){const{pu,v0,ve}=PT,pm=new Float32Array(N);for(let v=v0;v<ve;v++){const k=v*AW+pu[v];if(mine[k]>.5&&rho[k]>1.02)pm[k]=smooth(v0,v0+.4*(ve-v0),v);}
+  let part=null;if(sides.length){const{pu,v0,ve}=PT,pm=new Float32Array(N);for(let v=v0;v<ve;v++){const k=v*AW+pu[v];if(mine[k]>.5&&rho[k]>1.02)pm[k]=smooth(v0,v0+.12*(ve-v0),v);}
    part=blur2(pm,AW,AH,1);for(let k=0;k<N;k++)part[k]=clamp(part[k]*3);}else{const pm=new Float32Array(N);for(let v=0;v<AH;v++)for(let u=2;u<AW-2;u++){const k=v*AW+u;
     if(ey[k]<-.55&&rho[k]>1.02&&mine[k]>.5&&tcm[k]<.5&&tcm[k]>0&&FX[k-1]<0&&FX[k+1]>0&&FX[k-2]<-.25&&FX[k+2]>.25)pm[k]=1;}
    const lab=new Int32Array(N),st=[];let best=0,bl=0,nl=0;
@@ -343,8 +344,8 @@
    if(best>=4){for(let k=0;k<N;k++)pm[k]=lab[k]===bl?1:0;part=blur2(pm,AW,AH,1);for(let k=0;k<N;k++)part[k]=clamp(part[k]*3);}}
   // the rows the parting crosses (most rows need no look at it)
   const prow=new Uint8Array(AH+1);if(part)for(let v=0;v<AH;v++)for(let u=0;u<AW;u++)if(part[v*AW+u]>0){prow[v]=1;if(v>0)prow[v-1]=1;prow[v+1]=1;break;}
-  // volume: per row and side, the hair's inner edge and how far out it reaches (in half face widths). From the eyes
-  // down (above them the top lies flat: a straight panel stretched out there sticks out by the temple) each side is stretched out from its inner edge towards a width set by the curl and by the other side, so
+  // volume: per row and side, the hair's inner edge and how far out it reaches (in half face widths). From the brows
+  // down (above them the top keeps its own width: a panel stretched out there sticks out by the temple) each side is stretched out from its inner edge towards a width set by the curl and by the other side, so
   // the hair stands out round the face in balance as a perm does: the thin side the most, the full side hardly at all
   const e0=ex[0],de=ex[1]-ex[0],VA=[new Float32Array(AH),new Float32Array(AH)],VK=[new Float32Array(AH).fill(1),new Float32Array(AH).fill(1)];
   {const EI=[new Float32Array(AH).fill(-1),new Float32Array(AH).fill(-1)],EO=[new Float32Array(AH).fill(-1),new Float32Array(AH).fill(-1)],WR=[new Float32Array(AH),new Float32Array(AH)];
@@ -356,7 +357,7 @@
    for(let sd=0;sd<2;sd++){const has=j=>EO[sd][j]>=0;let vL=0;for(let j=0;j<AH;j++)if(has(j))vL=j;const eyL=ey[vL*AW],EOs=sm(EO[sd],has,rr),EIs=sm(EI[sd],has,rr),EOo=sm(EO[1-sd],j=>EO[1-sd][j]>=0,rr);
     for(let v=0;v<AH;v++){if(!has(v))continue;const eyr=ey[v*AW],E=EOs[v],ai=EIs[v],other=EO[1-sd][v]>=0?EOo[v]:0;
      const T=Math.min(Math.max(E,Math.min(2.3,Math.max(1.1+.8*curl,.85*other))),Math.max(E,LIM[sd]));
-     const kr=clamp((T-ai)/Math.max(.08,E-ai),1,2.5);VK[sd][v]=1+(kr-1)*smooth(-.6,.1,eyr)*smooth(0,1,eyL-eyr)*WR[sd][v]*smooth(0,.3,curl);VA[sd][v]=ai;}
+     const kr=clamp((T-ai)/Math.max(.08,E-ai),1,2.5);VK[sd][v]=1+(kr-1)*smooth(-1,-.3,eyr)*smooth(0,1,eyL-eyr)*WR[sd][v]*smooth(0,.3,curl);VA[sd][v]=ai;}
     {let last=-1;for(let v=0;v<AH;v++)if(has(v))last=VA[sd][v];else if(last>=0)VA[sd][v]=last;last=-1;for(let v=AH-1;v>=0;v--)if(has(v))last=VA[sd][v];else if(last>=0&&!(VA[sd][v]>0))VA[sd][v]=last;}
     const K1=new Float32Array(AH);for(let v=0;v<AH;v++)K1[v]=VK[sd][v]-1;const Ks=sm(K1,()=>true,rr);for(let v=0;v<AH;v++)VK[sd][v]=1+Ks[v];}}
   const rowAt=(arr,v)=>{v=v<0?0:v>AH-1?AH-1:v;const a=v|0,b=a<AH-1?a+1:a,t=v-a;return arr[a]*(1-t)+arr[b]*t;};
@@ -392,7 +393,7 @@
    if(gone>.004){let ok=0,sx=0,sy=0;for(const k of[1,1.6,2.4]){ok=1-smooth(.15,.4,bilinear(carry,AW,AH,u+mx*k,v+my*k));if(ok>.5||k>2){sx=mx*k*px;sy=my*k*px;break;}}
     const o=at(bx,by);for(let c=0;c<3;c++){const bgc=ok*sample(bx+sx,by+sy,c)+(1-ok)*bilinear(col[c],AW,AH,u,v);d[o+c]+=(bgc-d[o+c])*gone;}}
    // in shade under the new strands: the old hair's own grain, darkened (no flat patch where the locks part)
-   const al=inn*w2*(1-.9*bilinear(fl,AW,AH,u2,v));if(al<.004)continue;const o=at(bx,by),bx2=u2===u?bx:(u2+.5)/f-.5;for(let c=0;c<3;c++){const bb=bilinear(base[c],AW,AH,u2,v),b=(bb+(sample(bx2,by,c)-bb))*UNDER;d[o+c]+=(b-d[o+c])*al;}}}
+   const al=inn*w2;if(al<.004)continue;const o=at(bx,by),bx2=u2===u?bx:(u2+.5)/f-.5;for(let c=0;c<3;c++){const bb=bilinear(base[c],AW,AH,u2,v),b=(bb+(sample(bx2,by,c)-bb))*UNDER;d[o+c]+=(b-d[o+c])*al;}}}
   // each lock is a ringlet: a bundle of fine strands wound round a helix along the lock's line (seen from the side:
   // the swing across and the depth), each lock with its own pitch and phase. A depth buffer keeps the front of every
   // turn over its back half (and over the locks behind), so each turn reads as a slanted arc and the locks part
@@ -421,11 +422,10 @@
    const M=Math.floor(len/dq)+1,CX=new Float32Array(M),CY=new Float32Array(M),NX=new Float32Array(M),NY=new Float32Array(M),WG=new Float32Array(M),B0=new Float32Array(M),B1=new Float32Array(M),B2=new Float32Array(M),PH=new Float32Array(M),AM=new Float32Array(M),KK=new Float32Array(M),CL=new Float32Array(M),TC=new Float32Array(M),EY=new Float32Array(M),RO=new Float32Array(M),KC=new Float32Array(M);
    {let seg=0,ph=ph0;for(let m=0;m<M;m++){const q=m*dq;while(seg<n-2&&S[seg+1]<q)seg++;const t=S[seg+1]>S[seg]?(q-S[seg])/(S[seg+1]-S[seg]):0,j0=Math.max(0,seg-3),j1=Math.min(n-1,seg+4);
     let tx=X[j1]-X[j0],ty=Y[j1]-Y[j0];const tl=Math.hypot(tx,ty)||1;tx/=tl;ty/=tl;NX[m]=-ty;NY[m]=tx;CX[m]=X[seg]+(X[seg+1]-X[seg])*t;CY[m]=Y[seg]+(Y[seg+1]-Y[seg])*t;
-    const u=(CX[m]+.5)*f-.5,v=(CY[m]+.5)*f-.5;WG[m]=bilinear(wgt,AW,AH,u,v);B0[m]=bilinear(base[0],AW,AH,u,v);B1[m]=bilinear(base[1],AW,AH,u,v);B2[m]=bilinear(base[2],AW,AH,u,v);TC[m]=bilinear(tcm,AW,AH,u,v);EY[m]=bilinear(ey,AW,AH,u,v);if(RT)WG[m]*=1-smooth(.16,.3,TC[m]);if(part)WG[m]*=1-.9*bilinear(part,AW,AH,u,v);WG[m]*=1-.7*bilinear(fl,AW,AH,u,v);
+    const u=(CX[m]+.5)*f-.5,v=(CY[m]+.5)*f-.5;WG[m]=bilinear(wgt,AW,AH,u,v);B0[m]=bilinear(base[0],AW,AH,u,v);B1[m]=bilinear(base[1],AW,AH,u,v);B2[m]=bilinear(base[2],AW,AH,u,v);TC[m]=bilinear(tcm,AW,AH,u,v);EY[m]=bilinear(ey,AW,AH,u,v);if(RT)WG[m]*=1-smooth(.16,.3,TC[m]);if(part)WG[m]*=1-.9*bilinear(part,AW,AH,u,v);
     const k=TAU/P*(1+drift*Math.sin(q/(df*P)+dp));ph+=k*dq;PH[m]=ph;KK[m]=k;
-    // small at the roots, full a turn down and lying flat on the top of the head (low down to the temples, from a
-    // third of the way along); each turn a little wider or narrower
-    AM[m]=Rl*(.2+.8*smooth(0,P,q))*Math.min(.1+(1-.1)*smooth(.04,.35,TC[m]),.15+(1-.15)*smooth(-1.4,-.6,EY[m]))*(1+.2*Math.sin(q/(am1*P)+ap))*(1+TURN*vnoise(ph/TAU*1.3+ap*7,lseed));
+    // small at the roots, full a turn down and lying flat on the top of the head; each turn a little wider or narrower
+    AM[m]=Rl*(.2+.8*smooth(0,P,q))*Math.min(.3+.7*smooth(.04,.3,TC[m]),.4+(1-.4)*smooth(-1,-.2,EY[m]))*(1+.2*Math.sin(q/(am1*P)+ap))*(1+TURN*vnoise(ph/TAU*1.3+ap*7,lseed));
     CL[m]=1+CLUMP*vnoise(CX[m]/(2.6*LW)+3.7,CY[m]/(2.6*LW)+1.3);RO[m]=smooth(-.9,-.35,EY[m]);}}
    // how fast the lock bends (over half a tube): on a tight bend the strands far out on it would scatter into dashes
    // where the side is stretched out: the lock's line moves out with it, its turns widen only by the root of the

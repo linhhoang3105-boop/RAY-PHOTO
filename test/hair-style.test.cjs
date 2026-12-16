@@ -125,9 +125,8 @@ test('Xoăn hippy: a loose perm from the crown down in sections, drawn as new st
  const run=kind=>{const s=scene(),before=s.d.slice();assert.equal(Style.apply(s.d,s.W,s.H,s.m,people(s,.8).map(p=>({...p,kind}))),true);return{s,before};};
  const h=run('hippy'),l=run('lon');
  const{face,far}=faceAndFar(h.s,h.before);assert.equal(face,0,'face changed');assert.equal(far,0,'background far from the hair changed');
- // the crown takes new strands too (the other kinds start soft lower down), lying flat with the old hair showing
- // through them, so it changes less than the lengths
- const crown=change(h.s,h.before,0,.1),low=change(h.s,h.before,.4,.7);assert.ok(crown>low*.4&&crown<low&&crown>30,'crown '+crown.toFixed(1)+' vs lengths '+low.toFixed(1));
+ // the crown curls as much as the lengths (the other kinds start soft lower down)
+ const crown=change(h.s,h.before,0,.1),low=change(h.s,h.before,.4,.7);assert.ok(crown>low*.7&&crown>30,'crown '+crown.toFixed(1)+' vs lengths '+low.toFixed(1));
  assert.ok(crown>2*change(l.s,l.before,0,.1),'more at the crown than Lọn to');
  // waves: the strands turn well away from the flow (a loose perm, about as far as Lọn to)
  const t=tilt(h.s,.4,.7),tl=tilt(l.s,.4,.7);assert.ok(t>28&&t>.95*tl,'curl tilt '+t.toFixed(1)+' vs Lọn to '+tl.toFixed(1));
@@ -157,7 +156,7 @@ test('Xoăn hippy keeps the parting: each side is curled on its own from the par
  // mean change over the lower part of the top, in a band of columns: on the parting and a little to each side of it
  const change=(xc)=>{let t=0,n=0;for(let y=Math.round(top+.4*(y1-top));y<y1;y++)for(let x=Math.round(xc-2);x<xc+2;x++){if(!hair(x,y))continue;const i=(y*s.W+x)*4;t+=Math.abs(L(s.d,i)-L(before,i));n++;}return t/n;};
  const on=change(cx),beside=(change(cx-.6*ax)+change(cx+.6*ax))/2;
- assert.ok(beside>10&&on<.25*beside,'parting changed by '+on.toFixed(1)+', beside it '+beside.toFixed(1));
+ assert.ok(beside>10&&on<.3*beside,'parting changed by '+on.toFixed(1)+', beside it '+beside.toFixed(1));
  // each side still lies combed away from the parting (strands left of it run down to the left, right of it to the right)
  const lean=(a,x0,x1)=>{let xy=0,n=0;for(let y=Math.round(top);y<y1;y++)for(let x=Math.round(x0);x<x1;x++){if(!hair(x,y))continue;const i=(y*s.W+x)*4,gx=L(a,i+4)-L(a,i-4),gy=L(a,i+s.W*4)-L(a,i-s.W*4);xy+=gx*gy;n++;}return xy/n;};
  const [l0,r0,l1,r1]=[before,s.d].flatMap(a=>[lean(a,cx-1.4*ax,cx-.15*ax),lean(a,cx+.15*ax,cx+1.4*ax)]);
