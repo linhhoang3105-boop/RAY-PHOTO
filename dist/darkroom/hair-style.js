@@ -2,7 +2,8 @@
    kind of curl (Sóng: the hair waves together; Lọn to: locks that follow the hair's own flow curl each in their own
    phase, softly at the roots and more towards the ends, and the hair's own waves are drawn out with them; Xoăn hippy:
    a loose hippie perm made like Sóng from the photo's own hair, but waving right from the top of the head down, each
-   side from the parting, the parting and the face kept clear), the wave size (three presets and a slider) and where
+   side from the parting, the parting and the face kept clear, and the locks not in step: one swings out where the
+   next swings in), the wave size (three presets and a slider) and where
    along the hair it applies (from the crown, the lower half, the ends only, or Từ % – Đến %).
    Runs with RayHairStyle after the dye and before Tóc phồng. The values
    live in each person's beauty values, so sessions, undo and the Makeup Lab carry them like the others. */
@@ -40,7 +41,7 @@
   '<p class="lbl">Vùng xoăn / duỗi</p>'+
   chips('ray-hair-zones',ZONES)+
   slider('hairFrom','Từ % chiều dài')+slider('hairTo','Đến % chiều dài')+
-  '<p class="hint">Kéo sang phải để làm xoăn, sang trái để duỗi tóc gợn sóng, bằng chính sợi tóc trong ảnh. Sóng: cả mái tóc gợn cùng nhịp; Lọn to: từng lọn uốn theo đúng chiều rủ của tóc, chân tóc mềm, càng xuống đuôi lọn càng rõ, tóc đã gợn thì lọn theo nếp có sẵn; Xoăn hippy: uốn sóng lơi như Sóng, bằng chính sợi tóc trong ảnh, nhưng sóng chạy ngay từ đỉnh đầu xuống, mỗi bên từ đường ngôi xuống, ngôi giữ gọn, không có tóc trôi lên mặt; Cỡ lọn chỉnh sóng nhỏ hay to, kéo Xoăn mạnh hơn thì sóng sâu hơn. 0% là chân tóc, 100% là đuôi tóc. Mặt, tay đặt trên tóc và nền giữ nguyên; tóc xoăn tít chỉ duỗi mềm bớt. Cần AI nhận diện được khuôn mặt.</p>';
+  '<p class="hint">Kéo sang phải để làm xoăn, sang trái để duỗi tóc gợn sóng, bằng chính sợi tóc trong ảnh. Sóng: cả mái tóc gợn cùng nhịp; Lọn to: từng lọn uốn theo đúng chiều rủ của tóc, chân tóc mềm, càng xuống đuôi lọn càng rõ, tóc đã gợn thì lọn theo nếp có sẵn; Xoăn hippy: uốn sóng lơi như Sóng, bằng chính sợi tóc trong ảnh, nhưng sóng chạy ngay từ đỉnh đầu xuống, mỗi bên từ đường ngôi xuống, các lọn so le không đều nhau (lọn ra lọn vào), ngôi giữ gọn, không có tóc trôi lên mặt; Cỡ lọn chỉnh sóng nhỏ hay to, kéo Xoăn mạnh hơn thì sóng sâu hơn. 0% là chân tóc, 100% là đuôi tóc. Mặt, tay đặt trên tóc và nền giữ nguyên; tóc xoăn tít chỉ duỗi mềm bớt. Cần AI nhận diện được khuôn mặt.</p>';
  host.insertBefore(box,host.querySelector(':scope > .hint'));
  for(const input of box.querySelectorAll('input[data-beauty]')){
   const key=input.dataset.beauty,value=input.closest('.row').querySelector('em');

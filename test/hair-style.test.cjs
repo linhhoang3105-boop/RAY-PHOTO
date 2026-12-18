@@ -143,6 +143,20 @@ test('Xoăn hippy: the photo’s own hair waves from the top of the head down (l
  const [p1,p2]=[1,2].map(scale=>{const s=scene({scale});Style.apply(s.d,s.W,s.H,s.m,hip(s,.8));return tilt(s,.4,.7);});assert.ok(p1/p2>.8&&p1/p2<1.25,'preview '+p1.toFixed(1)+' vs full '+p2.toFixed(1));
 });
 
+test('Xoăn hippy waves are not all in step: the hair parts into locks down its flow, each with its own phase (one swings out where the next swings in)',()=>{
+ for(const scale of [1,2])for(const size of [.15,.5,.85]){
+  const s=scene({scale}),g=people(s,.8)[0].g,box=Style._hairBox(s.W,s.H,s.m,g,0),BW=box.x1-box.x0+1,BH=box.y1-box.y0+1,src=new Uint8ClampedArray(BW*BH*4);
+  for(let y=0;y<BH;y++)src.set(s.d.subarray(((y+box.y0)*s.W+box.x0)*4,((y+box.y0)*s.W+box.x1+1)*4),y*BW*4);
+  const an=Style._analyse(src,BW,BH,box.x0,box.y0,s.W,s.H,s.m,g,0),b=Style._hippyLocks(an,size,0),{AW,AH,mine,ey,fh}=an,dl=Math.max(1,Math.round(.1*fh));
+  // the lock coordinate (a lock per whole number) holds down the lengths and changes across them
+  let along=0,across=0,n=0;const locks=new Set();
+  for(let v=0;v+dl<AH;v++)for(let u=0;u+dl<AW;u++){const k=v*AW+u;if(ey[k]<1.3||mine[k]<.5||mine[k+dl]<.5||mine[k+dl*AW]<.5)continue;
+   along+=Math.abs(b[k+dl*AW]-b[k]);across+=Math.abs(b[k+dl]-b[k]);n++;locks.add(Math.floor(b[k]));}
+  assert.ok(n>100&&across>1.8*along,'locks run down the hair: across '+(across/n).toFixed(3)+' vs along '+(along/n).toFixed(3)+' at '+scale+'/'+size);
+  assert.ok(locks.size>=3,'locks side by side '+locks.size+' at '+scale+'/'+size);
+  assert.deepEqual(Style._hippyLocks(an,size,0),b,'the same again');assert.notDeepEqual(Style._hippyLocks(an,size,1),b,'another person has other locks');}
+});
+
 test('Xoăn hippy keeps the parting: each side waves on its own from the parting and the waves never cross it, also where the crown is dark and shows no strands',()=>{
  const s=scene({part:.7,darkTop:true}),before=s.d.slice(),g=s.faces[0],cx=g.cx*s.W,cy=g.cy*s.H,ax=.5*g.w*s.W,ay=.5*g.h*s.H;
  assert.equal(Style.apply(s.d,s.W,s.H,s.m,people(s,.8).map(p=>({...p,kind:'hippy'}))),true);
