@@ -118,29 +118,21 @@ test('Lọn to theo nếp tóc: big S-curls along the strands, growing towards t
  const [p1,p2]=[1,2].map(scale=>{const s=scene({scale});Style.apply(s.d,s.W,s.H,s.m,lon(s,.8));return tilt(s,.55,.7);});assert.ok(p1/p2>.8&&p1/p2<1.25,'preview '+p1.toFixed(1)+' vs full '+p2.toFixed(1));
 });
 
-test('Xoăn hippy: a loose perm from the crown down in sections, drawn as new strands; the top lies flat and the volume evens out round the face; face, hand and background stay',()=>{
+test('Xoăn hippy: the photo’s own hair waves from the top of the head down (like Sóng, but starting at the crown); face, hand and background stay',()=>{
  const hip=(s,curl,o)=>people(s,curl,o).map(p=>({...p,kind:'hippy'}));
  // mean change over the hair cells in rows [y0,y1)
  const change=(s,before,y0,y1)=>{let t=0,n=0;for(let y=Math.round(y0*s.H);y<y1*s.H;y++)for(let x=0;x<s.W;x++){if(s.at(x+.5,y+.5).kind!=='hair')continue;t+=diff(s.d,before,(y*s.W+x)*4);n++;}return t/n;};
  const run=kind=>{const s=scene(),before=s.d.slice();assert.equal(Style.apply(s.d,s.W,s.H,s.m,people(s,.8).map(p=>({...p,kind}))),true);return{s,before};};
- const h=run('hippy'),l=run('lon');
+ const h=run('hippy'),w=run('');
  const{face,far}=faceAndFar(h.s,h.before);assert.equal(face,0,'face changed');assert.equal(far,0,'background far from the hair changed');
- // the crown curls as much as the lengths (the other kinds start soft lower down)
- const crown=change(h.s,h.before,0,.1),low=change(h.s,h.before,.4,.7);assert.ok(crown>low*.7&&crown>30,'crown '+crown.toFixed(1)+' vs lengths '+low.toFixed(1));
- assert.ok(crown>2*change(l.s,l.before,0,.1),'more at the crown than Lọn to');
- // waves: the strands turn well away from the flow (a loose perm, about as far as Lọn to; the hippy strands are
- // softened to the photo's sharpness, which this strand-by-strand measure reads a little lower; where the sections
- // fall shifts it by a degree or two either way)
- const t=tilt(h.s,.4,.7),tl=tilt(l.s,.4,.7);assert.ok(t>26&&t>.85*tl,'curl tilt '+t.toFixed(1)+' vs Lọn to '+tl.toFixed(1));
- const a=stats(h.s,h.before),b=stats(h.s,h.s.d);assert.ok(Math.abs(b.mean-a.mean)<a.mean*.2,'hair brightness '+a.mean.toFixed(1)+' -> '+b.mean.toFixed(1));
- assert.deepEqual(run('hippy').s.d,h.s.d,'the same again');
- // a thin right side is let out to match the full left one beside the face, while the left keeps its edge and the
- // crown stays at the old outline (no puffed-up top)
- const th=scene({right:1.15});Style.apply(th.d,th.W,th.H,th.m,hip(th,.8));const g=th.faces[0],cx=g.cx*th.W,ax=.5*g.w*th.W,dark=i=>th.d[i]+th.d[i+1]+th.d[i+2]<300;
- let gr=0,gl=0,rows=0;for(let y=Math.round(.3*th.H);y<.6*th.H;y++){rows++;for(let x=0;x<th.W;x++){if(!dark((y*th.W+x)*4))continue;if(x>cx+1.15*ax)gr++;if(x<cx-1.6*ax)gl++;}}
- gr/=rows;gl/=rows;assert.ok(gr>.3*ax&&gr>3*gl&&gl<.15*ax,'thin side gains '+gr.toFixed(1)+' px a row, full side '+gl.toFixed(1));
- let topRow=th.H;for(let y=0;y<th.H&&topRow===th.H;y++)for(let x=Math.round(cx-ax/2);x<cx+ax/2;x++)if(dark((y*th.W+x)*4)){topRow=y;break;}
- assert.ok(topRow>=(g.cy-1.6*.5*g.h)*th.H-.02*th.H,'crown rises to row '+topRow);
+ // the waves start at the top of the head: the hair there moves far more than with Sóng (which takes the whole top
+ // as roots and starts lower down) and its strands already turn
+ const crown=change(h.s,h.before,0,.1),cw=change(w.s,w.before,0,.1);assert.ok(crown>2*cw&&crown>30,'crown '+crown.toFixed(1)+' vs Sóng '+cw.toFixed(1));
+ const top=tilt(h.s,.12,.25),tw=tilt(w.s,.12,.25);assert.ok(top>1.5*tw&&top>18,'tilt at the top '+top.toFixed(1)+' vs Sóng '+tw.toFixed(1));
+ // and the lengths wave about as much as with Sóng
+ const t=tilt(h.s,.4,.7),tl=tilt(w.s,.4,.7);assert.ok(t>22&&t>.9*tl,'tilt of the lengths '+t.toFixed(1)+' vs Sóng '+tl.toFixed(1));
+ const a=stats(h.s,h.before),b=stats(h.s,h.s.d);assert.ok(Math.abs(b.mean-a.mean)<a.mean*.09,'hair brightness (the photo’s own hair, bent) '+a.mean.toFixed(1)+' -> '+b.mean.toFixed(1));
+ assert.deepEqual(run('hippy').s.d,h.s.d,'the same again');assert.notDeepEqual(h.s.d,w.s.d,'not the same as Sóng');
  // a hand on the hair stays; the zone holds (only the ends); the other person stays
  const hd=scene({hand:true}),hb=hd.handBox,hand0=hd.d.slice();Style.apply(hd.d,hd.W,hd.H,hd.m,hip(hd,1));let worst=0;
  for(let y=Math.ceil(hb.y0)+2;y<hb.y1-2;y++)for(let x=Math.ceil(hb.x0)+2;x<hb.x1-2;x++)worst=Math.max(worst,diff(hd.d,hand0,(y*hd.W+x)*4));assert.ok(worst<=6,'hand changed by '+worst);
@@ -151,7 +143,7 @@ test('Xoăn hippy: a loose perm from the crown down in sections, drawn as new st
  const [p1,p2]=[1,2].map(scale=>{const s=scene({scale});Style.apply(s.d,s.W,s.H,s.m,hip(s,.8));return tilt(s,.4,.7);});assert.ok(p1/p2>.8&&p1/p2<1.25,'preview '+p1.toFixed(1)+' vs full '+p2.toFixed(1));
 });
 
-test('Xoăn hippy keeps the parting: each side is curled on its own from the parting and its sections never cross it, also where the crown is dark and shows no strands',()=>{
+test('Xoăn hippy keeps the parting: each side waves on its own from the parting and the waves never cross it, also where the crown is dark and shows no strands',()=>{
  const s=scene({part:.7,darkTop:true}),before=s.d.slice(),g=s.faces[0],cx=g.cx*s.W,cy=g.cy*s.H,ax=.5*g.w*s.W,ay=.5*g.h*s.H;
  assert.equal(Style.apply(s.d,s.W,s.H,s.m,people(s,.8).map(p=>({...p,kind:'hippy'}))),true);
  const L=(a,j)=>a[j]+a[j+1]+a[j+2],top=cy-1.6*ay,y1=cy-.6*ay,hair=(x,y)=>s.at(x+.5,y+.5).kind==='hair';
@@ -163,20 +155,6 @@ test('Xoăn hippy keeps the parting: each side is curled on its own from the par
  const lean=(a,x0,x1)=>{let xy=0,n=0;for(let y=Math.round(top);y<y1;y++)for(let x=Math.round(x0);x<x1;x++){if(!hair(x,y))continue;const i=(y*s.W+x)*4,gx=L(a,i+4)-L(a,i-4),gy=L(a,i+s.W*4)-L(a,i-s.W*4);xy+=gx*gy;n++;}return xy/n;};
  const [l0,r0,l1,r1]=[before,s.d].flatMap(a=>[lean(a,cx-1.4*ax,cx-.15*ax),lean(a,cx+.15*ax,cx+1.4*ax)]);
  assert.ok(l0>0&&r0<0&&l1>.25*l0&&r1<.25*r0,'lean left '+l0.toFixed(0)+' -> '+l1.toFixed(0)+', right '+r0.toFixed(0)+' -> '+r1.toFixed(0));
-});
-
-test('Xoăn hippy looks like hair in a photo, not drawn: the strands are as sharp as the photo (no one-pixel lines) and unbroken (no dotted strands)',()=>{
- const L=(a,i)=>a[i]*.299+a[i+1]*.587+a[i+2]*.114;
- for(const scale of[1,2]){const s=scene({scale}),before=s.d.slice();Style.apply(s.d,s.W,s.H,s.m,people(s,.8).map(p=>({...p,kind:'hippy'})));
-  // over the curled lengths: how rough the pixels are (second differences across and down), before and after, and
-  // the pixels much darker than all eight round them (the dots of a dotted strand)
-  let r0=0,r1=0,n=0,dots=0;const W4=s.W*4;
-  for(let y=Math.round(.4*s.H);y<.7*s.H;y++)for(let x=2;x<s.W-2;x++){if(s.at(x+.5,y+.5).kind!=='hair')continue;const i=(y*s.W+x)*4;
-   const sec=a=>Math.abs(L(a,i-4)-2*L(a,i)+L(a,i+4))+Math.abs(L(a,i-W4)-2*L(a,i)+L(a,i+W4));r0+=sec(before);r1+=sec(s.d);n++;
-   let mn=Infinity;for(const o of[-4,4,-W4,W4,-W4-4,-W4+4,W4-4,W4+4])mn=Math.min(mn,L(s.d,i+o));if(L(s.d,i)<mn-12)dots++;}
-  assert.ok(dots/n<1e-4,'dotted pixels '+dots+' of '+n+' at scale '+scale);
-  // on the larger photo the strands are about as sharp as the photo's own hair: not crisper (drawn), not blurred
-  if(scale===2)assert.ok(r1/r0>.7&&r1/r0<1.2,'roughness '+(r1/n).toFixed(1)+' vs the photo '+(r0/n).toFixed(1));}
 });
 
 // A small DOM for the adapters: enough HTML parsing for their own markup and the selectors they use.
@@ -231,15 +209,13 @@ function side(s,a,left){const g=s.faces[0],cx=g.cx*s.W,ax=.5*g.w*s.W;let r=0,b=0
   if(s.at(x+.5,y+.5).kind!=='hair'||(left?x>cx-1.15*ax:x<cx+1.15*ax))continue;const i=(y*s.W+x)*4;r+=a[i];b+=a[i+2];L+=lum(a,i);n++;}return{br:b/r,L:L/n};}
 const hippy=(s,curl)=>people(s,curl).map(p=>({...p,kind:'hippy'}));
 
-test('Xoăn hippy keeps the hair’s own colour under a light: a white veil stays over the curls but they are not grey, a lilac cast is taken off',()=>{
- {const s=lit('veil'),before=s.d.slice();Style.apply(s.d,s.W,s.H,s.m,hippy(s,.8));const i=side(s,before,true),o=side(s,s.d,true),r=side(s,s.d,false);
-  assert.ok(o.br<i.br-.08,'curls under the veil bluer than the hair: '+i.br.toFixed(2)+' -> '+o.br.toFixed(2));
-  assert.ok(o.L>2*r.L,'the veil is laid back over them (the window still lights that side): '+o.L.toFixed(0)+' vs '+r.L.toFixed(0));}
- {const s=lit('cool'),before=s.d.slice();Style.apply(s.d,s.W,s.H,s.m,hippy(s,.8));const i=side(s,before,true),o=side(s,s.d,true),r=side(s,s.d,false);
-  assert.ok(o.br<.65&&Math.abs(o.br-r.br)<.15,'lilac side '+i.br.toFixed(2)+' -> '+o.br.toFixed(2)+', clear side '+r.br.toFixed(2));}
+test('Xoăn hippy keeps the hair’s own colour under a light: the photo’s own hair is bent, nothing is drawn in another colour (no grey or lilac curls)',()=>{
+ for(const kind of ['veil','cool']){const s=lit(kind),before=s.d.slice();Style.apply(s.d,s.W,s.H,s.m,hippy(s,.8));const i=side(s,before,true),o=side(s,s.d,true);
+  assert.ok(Math.abs(o.br-i.br)<.07,kind+': colour (blue over red) '+i.br.toFixed(2)+' -> '+o.br.toFixed(2));
+  if(kind==='veil')assert.ok(Math.abs(o.L-i.L)<.1*i.L,'the veil stays as in the photo: '+i.L.toFixed(0)+' -> '+o.L.toFixed(0));}
 });
 
-test('Xoăn hippy curls the hair hanging over the face too (no arc where the curls stop at the face’s outline), never the skin',()=>{
+test('Xoăn hippy keeps the face clear: hair hanging over the face stays as in the photo (no pale smear over the skin), the skin never changes',()=>{
  for(const e0 of [.45,.62]){const s=scene(),g=s.faces[0],cx=g.cx*s.W,cy=g.cy*s.H,ax=.5*g.w*s.W,ay=.5*g.h*s.H,MW=s.m.width,MH=s.m.height,
    e=(x,y)=>Math.hypot((x-cx)/ax,(y-cy)/ay),inF=(x,y)=>e(x,y)>=e0&&e(x,y)<1&&x<cx-.25*ax&&y>cy-.6*ay;
   // strands over the left of the face, down from the hair beside it, hair in the map there
@@ -249,13 +225,13 @@ test('Xoăn hippy curls the hair hanging over the face too (no arc where the cur
   for(let y=0;y<s.H;y++)for(let x=0;x<s.W;x++){const i=(y*s.W+x)*4,q=e(x+.5,y+.5),dd=diff(s.d,before,i);
    if(inF(x+.5,y+.5)&&q<.95){a+=dd;na++;}else if(q>1.05&&q<1.3&&x<cx-.25*ax&&y>cy-.6*ay){b+=dd;nb++;}
    else if(q<.9){let near=false;for(let j=-3;j<=3&&!near;j++)for(let k=-3;k<=3;k++)if(inF(x+.5+k,y+.5+j)){near=true;break;}if(!near)skin+=dd;}}
-  a/=na;b/=nb;assert.ok(a>.6*b,'hair over the face '+a.toFixed(1)+' vs beside it '+b.toFixed(1)+' (from '+e0+')');assert.equal(skin,0,'skin changed (from '+e0+')');}
+  a/=na;b/=nb;assert.ok(b>20&&a<.1*b,'hair over the face changed by '+a.toFixed(1)+', beside it '+b.toFixed(1)+' (from '+e0+')');assert.equal(skin,0,'skin changed (from '+e0+')');}
 });
 
-test('Sóng and Lọn to keep the photo’s own fine strands: the combing smooths blotches, it does not smear the hair',()=>{
+test('Sóng, Lọn to and Xoăn hippy keep the photo’s own fine strands: the combing smooths blotches, it does not smear the hair',()=>{
  // energy of the fine detail (second differences across the strands) in the hair, after over before
  const rough=(d,s)=>{let e=0;for(let y=Math.round(.4*s.H);y<.7*s.H;y++)for(let x=1;x<s.W-1;x++){if(s.at(x+.5,y+.5).kind!=='hair')continue;const i=(y*s.W+x)*4,q=2*lum(d,i)-lum(d,i-4)-lum(d,i+4);e+=q*q;}return e;};
- for(const kind of ['','lon'])for(const amp of [0,.5])for(const scale of [1,2]){const s=scene({amp,scale}),before=s.d.slice();Style.apply(s.d,s.W,s.H,s.m,people(s,.8).map(p=>({...p,kind})));
+ for(const kind of ['','lon','hippy'])for(const amp of [0,.5])for(const scale of [1,2]){const s=scene({amp,scale}),before=s.d.slice();Style.apply(s.d,s.W,s.H,s.m,people(s,.8).map(p=>({...p,kind})));
   const r=rough(s.d,s)/rough(before,s);assert.ok(r>.7&&r<1.6,(kind||'Sóng')+' fine detail '+r.toFixed(2)+' of the photo’s (amp '+amp+', scale '+scale+')');}
 });
 
