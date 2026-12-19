@@ -82,6 +82,23 @@ test('Cỡ lọn changes the waves and every setting renders the same again (cac
  assert.deepEqual(run(1,.15),small);
 });
 
+// how often the strands turn from leaning one way to the other down the hair, in a band of columns: signed tilt of
+// the strands in thin row bands (local structure tensors), turns counted where it is clear (over 3°)
+function turns(s,x0,x1,y0,y1){const B=3,L=j=>s.d[j]+s.d[j+1]+s.d[j+2];let n=0,sg=0;
+ for(let by=Math.round(y0*s.H);by+B<=Math.round(y1*s.H);by+=B){let xx=0,yy=0,xy=0;
+  for(let y=by;y<by+B;y++)for(let x=Math.round(x0*s.W);x<x1*s.W;x++){const i=(y*s.W+x)*4,gx=L(i+4)-L(i-4),gy=L(i+s.W*4)-L(i-s.W*4);xx+=gx*gx;yy+=gy*gy;xy+=gx*gy;}
+  const v=.5*Math.atan2(2*xy,xx-yy)*180/Math.PI;if(Math.abs(v)<3)continue;if(sg&&Math.sign(v)!==sg)n++;sg=Math.sign(v);}
+ return n;}
+
+test('Cỡ lọn below 0 (down to -50, Siêu nhỏ) makes ever smaller waves for Sóng, Lọn to and Xoăn hippy; face and far background stay',()=>{
+ const run=(kind,size)=>{const s=scene({scale:2}),before=s.d.slice();Style.apply(s.d,s.W,s.H,s.m,people(s,1,{size}).map(p=>({...p,kind})));return{s,before};};
+ for(const kind of['','lon','hippy']){
+  const n=size=>{const{s}=run(kind,size);return turns(s,.3,.42,.35,.78)+turns(s,.58,.7,.35,.78);},n0=n(0),n5=n(-.5);
+  assert.ok(n5>1.8*n0,(kind||'Sóng')+': at -50 the strands turn '+n5+' times, at 0 '+n0);
+  const{s,before}=run(kind,-.5),{face,far}=faceAndFar(s,before);assert.equal(face,0,(kind||'Sóng')+' face');assert.equal(far,0,(kind||'Sóng')+' far background');
+  assert.deepEqual(run(kind,-.9).s.d,s.d,'below -50 it stays at -50');}
+});
+
 test('a hand resting on the hair keeps its place for waves and for straightening',()=>{
  for(const [amp,curl] of [[0,1],[1,-1]]){const s=scene({hand:true,amp}),before=s.d.slice(),b=s.handBox;Style.apply(s.d,s.W,s.H,s.m,people(s,curl));
   let worst=0;for(let y=Math.ceil(b.y0)+2;y<b.y1-2;y++)for(let x=Math.ceil(b.x0)+2;x<b.x1-2;x++)worst=Math.max(worst,diff(s.d,before,(y*s.W+x)*4));
@@ -289,7 +306,7 @@ test('the Kiểu tóc controls sit in the hair section, after the colour and bef
  assert.ok(h.BEAUTY_SLIDERS.some(([k,n])=>k==='hairCurl'&&n==='Xoăn sóng')&&h.BEAUTY_SLIDERS.some(([k,n])=>k==='hairStraight'&&n==='Duỗi tóc'));
  assert.deepEqual(h.beautyControls.map(c=>c.key+':'+c.ready),['hairWave:hair','hairLockStep:hair','hairFrom:hair','hairTo:hair','hairVolume:hair']);
  const box=host.children[1];assert.match(box.textContent,/Kiểu tóc/);assert.match(box.textContent,/Vùng xoăn/);
- assert.deepEqual(box.querySelectorAll('.ray-hair-waves button').map(b=>b.textContent),['Sóng nhỏ','Sóng lơi','Sóng to']);
+ assert.deepEqual(box.querySelectorAll('.ray-hair-waves button').map(b=>b.textContent),['Siêu nhỏ','Sóng nhỏ','Sóng lơi','Sóng to']);
  assert.deepEqual(box.querySelectorAll('.ray-hair-zones button').map(b=>b.textContent),['Từ đỉnh','Nửa dưới','Chỉ đuôi']);
  assert.equal(box.querySelector('.ray-hair-curl input').disabled,false,'enabled once the hair is ready');
 });
@@ -307,9 +324,17 @@ test('one Thẳng ⟷ Xoăn slider: right curls, left straightens, and it runs a
 
 test('wave and zone chips set the size and the stretch of hair, and light up',()=>{
  const{h,host,values,calls,c}=editor(),box=host.children[1],waves=box.querySelectorAll('.ray-hair-waves button'),zones=box.querySelectorAll('.ray-hair-zones button');
- waves[0].fire('click');assert.equal(values.hairWave,.15);assert.equal(values.hairCurl,.6,'a wave chip starts the curl when it is off');
- assert.deepEqual(waves.map(b=>b.classList.contains('on')),[true,false,false]);
- values.hairCurl=0;values.hairStraight=.8;waves[2].fire('click');assert.equal(values.hairWave,.85);assert.equal(values.hairCurl,.6);assert.equal(values.hairStraight,0);
+ assert.deepEqual(waves.map(b=>b.textContent),['Siêu nhỏ','Sóng nhỏ','Sóng lơi','Sóng to']);
+ waves[1].fire('click');assert.equal(values.hairWave,.15);assert.equal(values.hairCurl,.6,'a wave chip starts the curl when it is off');
+ assert.deepEqual(waves.map(b=>b.classList.contains('on')),[false,true,false,false]);
+ // Siêu nhỏ: Cỡ lọn below 0, tiny waves (a hippie perm), down to -50 on the slider; the other sliders stay 0-100
+ waves[0].fire('click');assert.equal(values.hairWave,-.4);assert.deepEqual(waves.map(b=>b.classList.contains('on')),[true,false,false,false]);
+ calls.length=0;h.beautyApply(c,2,2);assert.deepEqual(calls,['style:0.6/0/-0.4/0/1']);
+ const size=h.beautyControls.find(x=>x.key==='hairWave').input;assert.equal(size.attrs.min,'-0.5');
+ size.value='-0.5';size.fire('input');assert.equal(values.hairWave,-.5);size.value='-0.9';size.fire('input');assert.equal(values.hairWave,-.5);
+ values.hairWave=-.3;h.beautyUI();assert.equal(values.hairWave,-.3,'a size below 0 is kept');values.hairWave=-2;h.beautyUI();assert.equal(values.hairWave,.5,'out of range: back to Sóng lơi');
+ const to=h.beautyControls.find(x=>x.key==='hairTo').input;assert.equal(to.attrs.min,'0');to.value='-0.3';to.fire('input');assert.equal(values.hairTo,0);values.hairTo=1;
+ values.hairCurl=0;values.hairStraight=.8;waves[3].fire('click');assert.equal(values.hairWave,.85);assert.equal(values.hairCurl,.6);assert.equal(values.hairStraight,0);
  zones[2].fire('click');assert.equal(values.hairFrom,.7);assert.equal(values.hairTo,1);assert.deepEqual(zones.map(b=>b.classList.contains('on')),[false,false,true]);
  calls.length=0;h.beautyApply(c,2,2);assert.deepEqual(calls,['style:0.6/0/0.85/0.7/1']);
  const from=h.beautyControls.find(x=>x.key==='hairFrom').input;from.value='0.3';from.fire('input');assert.equal(values.hairFrom,.3);assert.ok(zones.every(b=>!b.classList.contains('on')),'custom stretch: no chip lit');
