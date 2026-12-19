@@ -786,6 +786,14 @@ function focusIfSmall(){/* V4.12 Focus: không tự phóng to khi chọn ngườ
 
 function getImageCoords(evt){const r=guide.getBoundingClientRect();return{x:(evt.clientX-r.left)*guide.width/r.width,y:(evt.clientY-r.top)*guide.height/r.height,scale:guide.width/r.width};}
 function pathPoly(ctx,pts){if(!pts?.length)return;ctx.moveTo(pts[0].x,pts[0].y);for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i].x,pts[i].y);ctx.closePath();}
+// RAY v203 the lip line as a smooth curve through its 20 face points (it was drawn as straight segments, a faceted
+// cut-out edge on a big face): the lower and the upper half are each a Catmull-Rom curve, the two mouth corners
+// (points 0 and 10 of LIP_OUT / LIP_IN) stay sharp, so the colour never rounds out past a corner into the cheek
+function pathLip(ctx,pts){const n=pts?.length||0;if(n!==20||!pts.every(hasNum)){pathPoly(ctx,pts);return;}
+ const corner=k=>k===0||k===10;ctx.moveTo(pts[0].x,pts[0].y);
+ for(let i=0;i<n;i++){const j=(i+1)%n,a=corner(i)?pts[i]:pts[(i+n-1)%n],b=pts[i],c=pts[j],d=corner(j)?pts[j]:pts[(j+1)%n];
+  ctx.bezierCurveTo(b.x+(c.x-a.x)/6,b.y+(c.y-a.y)/6,c.x-(d.x-b.x)/6,c.y-(d.y-b.y)/6,c.x,c.y);}
+ ctx.closePath();}
 function boundsPx(ps,W,H,pad=0){const p=ps.filter(hasNum);if(!p.length)return null;return{x0:clamp(Math.floor(Math.min(...p.map(q=>q.x))-pad),0,W),y0:clamp(Math.floor(Math.min(...p.map(q=>q.y))-pad),0,H),x1:clamp(Math.ceil(Math.max(...p.map(q=>q.x))+pad),0,W),y1:clamp(Math.ceil(Math.max(...p.map(q=>q.y))+pad),0,H)};}
 function colorRGB(hex){const str=String(hex||'').replace('#','');if(!/^[a-f\d]{6}$/i.test(str))return [128,80,80];return [0,2,4].map(i=>parseInt(str.slice(i,i+2),16));}
 function activeSides(){return state.side==='both'?['left','right']:[state.side];}
@@ -859,6 +867,26 @@ async function refineFaceLandmarks(lm,source,generation=imageLoadGeneration,scan
   }return best;
  }catch(e){console.warn('Face crop refinement unavailable',e);return lm;}
 }
+// RAY v203 a "face" the landmarker sometimes finds on a hand, a fist or a patterned sleeve beside a real one: its
+// "eyes" are as light as its "cheeks" (a real eye – lashes, iris, the lid's shadow – always has dark pixels, even closed
+// or in a dark photo) and its "mouth" sits much further below the "eyes" than the eyes are apart (real faces 0.6–0.9,
+// a side face up to ~0.9). Read from the photo at up to 256 px over the face's box.
+function falseFaceSigns(lm,source,W,H){
+ const b=faceBounds(lm),x0=Math.max(0,Math.floor(b.l*W)),y0=Math.max(0,Math.floor(b.t*H)),x1=Math.min(W,Math.ceil(b.r*W)),y1=Math.min(H,Math.ceil(b.b*H)),bw=x1-x0,bh=y1-y0;if(bw<8||bh<8)return null;
+ const sc=Math.min(1,256/Math.max(bw,bh)),cw=Math.max(1,Math.round(bw*sc)),ch=Math.max(1,Math.round(bh*sc)),cv=newCanvas(cw,ch),cx=cv.getContext('2d',{willReadFrequently:true});
+ cx.drawImage(source,x0,y0,bw,bh,0,0,cw,ch);const D=cx.getImageData(0,0,cw,ch).data,P=k=>({x:(lm[k].x*W-x0)*sc,y:(lm[k].y*H-y0)*sc});
+ const lum=o=>D[o]*.2126+D[o+1]*.7152+D[o+2]*.0722,at=p=>lum((clamp(Math.round(p.y),0,ch-1)*cw+clamp(Math.round(p.x),0,cw-1))*4);
+ const eyeP20=ids=>{const m=newCanvas(cw,ch),mx=m.getContext('2d',{willReadFrequently:true});mx.fillStyle='#fff';mx.beginPath();pathPoly(mx,ids.map(P));mx.fill();const a=mx.getImageData(0,0,cw,ch).data,v=[];for(let o=0;o<a.length;o+=4)if(a[o+3]>127)v.push(lum(o));if(v.length<3)return null;v.sort((p,q)=>p-q);return v[Math.floor(v.length*.2)];};
+ const EL=[33,7,163,144,145,153,154,155,133,173,157,158,159,160,161,246],ER=[263,249,390,373,374,380,381,382,362,398,384,385,386,387,388,466];
+ const cheeks=[50,280,101,330,205,425].map(k=>at(P(k))).sort((p,q)=>p-q),ck=cheeks[3],el=eyeP20(EL),er=eyeP20(ER);if(el==null||er==null)return null;
+ const px=k=>({x:lm[k].x*W,y:lm[k].y*H}),eye=pair(px(33),px(263)),mouth=pair(px(61),px(291)),eyeD=length(px(33),px(263));
+ return {eyeDark:(ck-Math.min(el,er))/Math.max(1,ck),mouthDrop:length(eye,mouth)/Math.max(1,eyeD)};
+}
+// drops such faces – only when a face that looks real stays, so a lone closed-eyed side face is never lost
+function dropFalseFaces(valid,source,W,H){
+ if(valid.length<2)return valid;const fake=valid.map(v=>{try{const q=falseFaceSigns(v.lm,source,W,H);return !!q&&q.eyeDark<.15&&q.mouthDrop>.92;}catch(e){return false;}});
+ if(!fake.some(Boolean)||fake.every(Boolean))return valid;return valid.filter((v,i)=>!fake[i]);
+}
 async function collectFaceLandmarks(source,analysis,mock,generation=imageLoadGeneration,scan=detectScanToken){
  const W=source.naturalWidth||source.width,H=source.naturalHeight||source.height,valid=[];
  const add=(lm,detail=0)=>{
@@ -869,7 +897,7 @@ async function collectFaceLandmarks(source,analysis,mock,generation=imageLoadGen
  };
  if(mock){const result=await mock.detect(analysis);if(!recognitionCurrent(source,generation,scan))return [];for(const lm of result.faceLandmarks||[])add(lm);return valid;}
  // Mốc mặt RAY đã dò cho đúng ảnh này (cùng mô hình): dùng lại khi mọi mặt đủ lớn; mặt nhỏ thì vẫn quét kỹ như cũ.
- try{const prior=rayParentVision()?.peek?.(source);if(prior?.faces?.length){for(const lm of prior.faces)add(lm,1);const small=valid.some(v=>{const b=faceBounds(v.lm);return Math.min((b.r-b.l)*W,(b.b-b.t)*H)<48;});if(valid.length&&!small)return valid;valid.length=0;}}catch(e){valid.length=0;}
+ try{const prior=rayParentVision()?.peek?.(source);if(prior?.faces?.length){for(const lm of prior.faces)add(lm,1);const small=valid.some(v=>{const b=faceBounds(v.lm);return Math.min((b.r-b.l)*W,(b.b-b.t)*H)<48;});if(valid.length&&!small)return dropFalseFaces(valid,source,W,H);valid.length=0;}}catch(e){valid.length=0;}
  const landmarker=await ensureDetector();if(!recognitionCurrent(source,generation,scan))return [];
  const initial=landmarker.detect(analysis);for(const lm of initial.faceLandmarks||[])add(lm,Math.max(analysis.width,analysis.height)/Math.max(W,H));
  let proposals=[],locator=null;
@@ -908,7 +936,7 @@ async function collectFaceLandmarks(source,analysis,mock,generation=imageLoadGen
   setStatus(`Đang căn mắt/môi cho Người ${i+1}/${valid.length}…`);
   valid[i].lm=await refineFaceLandmarks(valid[i].lm,source,generation,scan);valid[i].quality=faceQuality(valid[i].lm,W,H);
  }
- return valid;
+ return dropFalseFaces(valid,source,W,H);
 }
 async function detectFaces(){
  if(!state.aiEnabled){setStatus('Bật AI nhận diện trong bước 01 để quét ảnh.');return;}
@@ -2237,7 +2265,8 @@ function maskPatch(c,W,H,box,painter,opts={}){
  }else if((opts.mode==='blush'||opts.softFibers)&&feather>.05){featherData=cosmeticBlurTile(mask,0,0,w,h,feather,true);}
  else if(feather>.35){featherData=cosmeticBlurTile(mask,0,0,w,h,feather,true);}
  const original=c.getImageData(x,y,w,h),arr=original.data,strength=opts.strength??1,mode=opts.mode||'tint',adaptiveLight=cosmetic?cosmeticSourceLight(W,H,x,y,w,h,mdata,mode):{gain:1,bright:0},rgb=colorRGB(opts.color||'#a04040'),tintGains=lightColorGains(opts.color,opts.colorAmount);
- if(opts.softEdge&&photoBlur>0){
+ const LG=opts.lipGate&&opts.lipGate.k>0?opts.lipGate:null;
+ if(opts.softEdge&&photoBlur>0&&!LG){
   // V4.23: landmarks can overshoot the real vermilion border. Near the edge, pigment follows the
   // photographed lip redness, so lipstick does not sit on plain skin beside the mouth.
   const lipRG=[],skinRG=[];
@@ -2246,6 +2275,21 @@ function maskPatch(c,W,H,box,painter,opts={}){
    lipRG.sort((a,b)=>a-b);skinRG.sort((a,b)=>a-b);const lip=lipRG[lipRG.length>>1],skin=skinRG[skinRG.length>>1],span=lip-skin;
    if(span>9)for(let k=0;k<arr.length;k+=4){const al=mdata[k+3];if(al<2||al>235)continue;const like=clamp((arr[k]-arr[k+1]-skin)/span*1.7,0,1),edge=1-al/235;mdata[k+3]=Math.round(al*(1-edge*(1-like)*.75));}
   }
+ }
+ // RAY v203 GIỮ SON TRONG MÔI: the face points can sit past the real lip line (a smiling mouth corner reaches into the
+ // cheek crease, a turned face's upper lip into the skin under the nose) and a buffed edge (Tán viền, Ẩn viền) spread
+ // the colour a long way onto the skin and the teeth. Along the lip line – inside it, a band of about half the lip's
+ // thickness, and everywhere outside it – the colour now stays only on pixels that read as lip (redder than the skin
+ // around the mouth, as photographed before the lipstick); skin, teeth and the dark mouth keep their own colour. A lip
+ // as pale as the skin (no contrast to read) is left as before.
+ if(LG){
+  const gc=newCanvas(w,h),gx=gc.getContext('2d',{willReadFrequently:true});gx.translate(-x,-y);gx.fillStyle='#fff';gx.beginPath();pathLip(gx,LG.outer);pathLip(gx,LG.inner);gx.fill('evenodd');
+  const hard=gx.getImageData(0,0,w,h).data,near=cosmeticBlurTile(gc,0,0,w,h,LG.band,true),N=w*h,F=new Float32Array(N).fill(1);
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){const q=j*w+i,k=q*4;if(mdata[k+3]<2)continue;
+   const wgt=hard[k+3]>127?clamp((1-near[k+3]/255)*2,0,1):1;if(wgt<=0)continue;
+   const u=x+i-LG.x,v=y+j-LG.y,rg=u>=0&&v>=0&&u<LG.w&&v<LG.h?LG.rg[v*LG.w+u]:-999,like=clamp((rg-LG.skin)/LG.span*1.6,0,1);F[q]=1-wgt*(1-like)*LG.k;}
+  const Fs=v41AgeBoxBlur(F,w,h,Math.max(1,LG.band*.3));
+  for(let q=0;q<N;q++){const k=q*4+3;if(mdata[k]<2)continue;mdata[k]=Math.round(mdata[k]*clamp(Fs[q],0,1));}
  }
  // V4.24: reference brightness of the photographed lip, for the opaque lipstick model below.
  // V4.31: eyeshadow is pigment too – same opaque-film model as lipstick, using the lid's own brightness.
@@ -2275,7 +2319,7 @@ function maskPatch(c,W,H,box,painter,opts={}){
    // lines and shine (no painted film, no hard rim), and the colour never turns harsher than the chosen shade
    const Y=lum*255,Yt=rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722,ref=Math.max(8,lipRefY||Y),ct=[rgb[0]-Yt,rgb[1]-Yt,rgb[2]-Yt],mT=Math.hypot(...ct)||1,c0=[r-Y,g-Y,b-Y],m0=Math.hypot(...c0);
    const Yn=Y*clamp(1+.62*(Yt/ref-1),.66,1.22)/* V5.65 a deeper shade darkens the lip a little, as a stain does */,shineK=clamp((Y-ref*1.22)/(ref*.45+8),0,1);
-   const dir=ct.map((v,i)=>v/mT*.86+(m0>1?c0[i]/m0*.14:0)),dm=Math.hypot(...dir)||1,want=mT*clamp(Yn/Math.max(20,Yt),.55,1.15),mag=Math.min((m0+(want-m0)*.88)*(1-.55*shineK)+m0*.55*shineK,mT*1.02,Yn*.92,Math.max(m0*1.20+6,mT*.88))/* V5.65 a pale lip can take the colour (a red lip still not harsher) */;
+   const dir=ct.map((v,i)=>v/mT*.86+(m0>1?c0[i]/m0*.14:0)),dm=Math.hypot(...dir)||1,want=mT*clamp(Yn/Math.max(20,Yt),.55,1.15),mag=Math.min((m0+(want-m0)*.88)*(1-.55*shineK)+m0*.55*shineK,mT*1.02,Yn*.92*Math.max(1,mT/Math.max(20,Yt)),Math.max(m0*1.20+6,mT*.88))/* V5.65 a pale lip can take the colour (a red lip still not harsher) *//* RAY v203 a deep, vivid shade (a true red, a berry) keeps its own colourfulness for its depth: capped at the lip's light alone, a red tint came out a dull dark rose-brown */;
    tr=Yn+dir[0]/dm*mag;tg=Yn+dir[1]/dm*mag;tb=Yn+dir[2]/dm*mag;
    if(opts.lipLight){const kk=1+opts.lipLight;tr=clamp(tr*kk,0,255);tg=clamp(tg*kk,0,255);tb=clamp(tb*kk,0,255);}/* V5.77 "Đậm ◂ ▸ Nhạt" also lightens / deepens a tint (it only reached a painted lipstick) */
    {/* V5.65 the tint reaches its colour (the film opacity of a painted lipstick does not apply to a stain) */const bo=Math.min(1.75,1/Math.max(.05,a));tr=r+(tr-r)*bo;tg=g+(tg-g)*bo;tb=b+(tb-b)*bo;}
@@ -2875,7 +2919,7 @@ function v4LipGeometry(face,W,H){
  return {outer,inner,left,right,width,tx,ty,nx,ny,o,at,project,top,upper,lower,bottom,topThickness,bottomThickness,bb};
 }
 function v4ClipLip(m,G,paint){
- m.save();m.beginPath();pathPoly(m,G.outer);pathPoly(m,G.inner);m.clip('evenodd');paint(m);m.restore();
+ m.save();m.beginPath();pathLip(m,G.outer);pathLip(m,G.inner);m.clip('evenodd');paint(m);m.restore();
 }
 function v4LipGlow(m,G,center,rx,ry,alpha){
  if(!(rx>0&&ry>0&&alpha>0))return;
@@ -3031,7 +3075,7 @@ function lipCast(face,color){
 // grit (the lip shape, its colour edge and its light stay)
 function cleanLipBorder(c,W,H,face,k){
  const G=v4LipGeometry(face,W,H);if(!G||!(k>0))return;const lw=G.width,bb=boundsPx(G.outer,W,H,lw*.08);if(!bb)return;const x=bb.x0,y=bb.y0,w=bb.x1-x,h=bb.y1-y;if(w<6||h<6)return;
- const mk=newCanvas(w,h),m=mk.getContext('2d',{willReadFrequently:true});m.translate(-x,-y);m.lineJoin='round';m.strokeStyle='#fff';m.lineWidth=Math.max(2,lw*.055);m.beginPath();pathPoly(m,G.outer);m.closePath();m.stroke();
+ const mk=newCanvas(w,h),m=mk.getContext('2d',{willReadFrequently:true});m.translate(-x,-y);m.lineJoin='round';m.strokeStyle='#fff';m.lineWidth=Math.max(2,lw*.055);m.beginPath();pathLip(m,G.outer);m.closePath();m.stroke();
  if(state.skinSeg?.protection){m.setTransform(1,0,0,1,0,0);m.globalCompositeOperation='destination-out';m.drawImage(state.skinSeg.protection,-x,-y,W,H);}
  const M=cosmeticBlurTile(mk,0,0,w,h,Math.max(.8,lw*.012),true),B=cosmeticBlurTile(c.canvas,x,y,w,h,Math.max(.9,lw*.010)),raw=c.getImageData(x,y,w,h),d=raw.data;
  for(let i=0;i<d.length;i+=4){const a=M[i+3]/255*k;if(a<.01)continue;for(let o=0;o<3;o++)d[i+o]+=(B[i+o]-d[i+o])*a;}
@@ -3044,8 +3088,8 @@ function cleanLipBorder(c,W,H,face,k){
 function fillLipLines(c,W,H,face,s){
  const tex=clamp(Number(s.texture??85)/100,0,1),k=(tex>=1?0:clamp(.30+Math.pow(1-tex,.55)*1.1,0,.9))*(s.finish==='clear'?.6:1)*clamp(Number(s.intensity)/40,.3,1);if(!(k>0))return;
  const G=v4LipGeometry(face,W,H);if(!G)return;const bb=boundsPx(G.outer,W,H,2);if(!bb)return;const x=bb.x0,y=bb.y0,w=bb.x1-x,h=bb.y1-y;if(w<6||h<4||w*h>4e6)return;
- const mc=newCanvas(w,h),mx=mc.getContext('2d',{willReadFrequently:true});mx.translate(-x,-y);mx.fillStyle='#fff';mx.beginPath();pathPoly(mx,G.outer);pathPoly(mx,G.inner);mx.fill('evenodd');
- {/* the parting line between the lips (and the mouth corners) keeps its shade */const th0=(G.topThickness+G.bottomThickness)/2;mx.globalCompositeOperation='destination-out';mx.lineJoin='round';mx.lineCap='round';mx.strokeStyle='#fff';mx.lineWidth=Math.max(2,th0*.28);mx.beginPath();pathPoly(mx,G.inner);mx.closePath();mx.stroke();mx.globalCompositeOperation='source-over';}
+ const mc=newCanvas(w,h),mx=mc.getContext('2d',{willReadFrequently:true});mx.translate(-x,-y);mx.fillStyle='#fff';mx.beginPath();pathLip(mx,G.outer);pathLip(mx,G.inner);mx.fill('evenodd');
+ {/* the parting line between the lips (and the mouth corners) keeps its shade */const th0=(G.topThickness+G.bottomThickness)/2;mx.globalCompositeOperation='destination-out';mx.lineJoin='round';mx.lineCap='round';mx.strokeStyle='#fff';mx.lineWidth=Math.max(2,th0*.28);mx.beginPath();pathLip(mx,G.inner);mx.closePath();mx.stroke();mx.globalCompositeOperation='source-over';}
  const md=mx.getImageData(0,0,w,h).data,raw=c.getImageData(x,y,w,h),d=raw.data,N=w*h,M=new Float32Array(N),R=new Float32Array(N),Gc=new Float32Array(N),B=new Float32Array(N);
  for(let i=0;i<N;i++){const m=md[i*4+3]/255;M[i]=m;R[i]=d[i*4]*m;Gc[i]=d[i*4+1]*m;B[i]=d[i*4+2]*m;}
  const th=(G.topThickness+G.bottomThickness)/2,rad=Math.max(1,th*.16),bm=v41AgeBoxBlur(M,w,h,rad),br=v41AgeBoxBlur(R,w,h,rad),bg=v41AgeBoxBlur(Gc,w,h,rad),bb2=v41AgeBoxBlur(B,w,h,rad),me=v41AgeBoxBlur(M,w,h,Math.max(1,rad*.6));
@@ -3053,21 +3097,65 @@ function fillLipLines(c,W,H,face,s){
   for(const [o,bv] of [[0,br[i]],[1,bg[i]],[2,bb2[i]]]){const v=bv/bm[i];d[q+o]=clamp(d[q+o]+(v-d[q+o])*t,0,255);}}
  c.putImageData(raw,x,y);
 }
+// RAY v203 what lip and skin look like around this mouth, read once per lipstick from the photo as it is before the
+// lipstick (after the face's earlier layers and Cân môi). Redness here is (R − .85G − .15B) over the pixel's brightness
+// (never below a floor, so a dark gap between the lips or a shadow is not taken for lip), ×100: a lip in shade reads as
+// red as a lit one, skin reads low, teeth lower. From it: the medians of the lip's own core and of a ring of skin just
+// outside the lip line, the redness map the lip guard in maskPatch reads, and – when the lip points are the AI's own
+// (not dragged by hand, not reshaped by Cân môi / Kéo viền) – the outer lip line moved onto the lip as photographed
+function lipRedness(r,g,b){return (r-g*.85-b*.15)*100/Math.max(70,(r+g+b)/3);}
+function lipGateRef(c,W,H,G,snap=true){
+ const pad=G.width*.16,bb=boundsPx(G.outer,W,H,pad);if(!bb)return null;const x=bb.x0,y=bb.y0,w=bb.x1-x,h=bb.y1-y;if(w<8||h<6||w*h>6e6)return null;
+ const d=c.getImageData(x,y,w,h).data,N=w*h,rg=new Float32Array(N);for(let i=0;i<N;i++)rg[i]=lipRedness(d[i*4],d[i*4+1],d[i*4+2]);
+ const mk=paint=>{const cv=newCanvas(w,h),m=cv.getContext('2d',{willReadFrequently:true});m.translate(-x,-y);m.fillStyle='#fff';m.strokeStyle='#fff';m.lineJoin='round';paint(m);return m.getImageData(0,0,w,h).data;};
+ const th=Math.max(1,Math.min(G.topThickness,G.bottomThickness));
+ const core=mk(m=>{m.beginPath();pathLip(m,G.outer);pathLip(m,G.inner);m.fill('evenodd');m.globalCompositeOperation='destination-out';m.lineWidth=th*.5;m.beginPath();pathLip(m,G.outer);m.stroke();m.beginPath();pathLip(m,G.inner);m.stroke();});
+ const ring=mk(m=>{m.lineWidth=G.width*.20;m.beginPath();pathLip(m,G.outer);m.stroke();m.globalCompositeOperation='destination-out';m.lineWidth=G.width*.07;m.beginPath();pathLip(m,G.outer);m.fill();m.stroke();});
+ const med=mask=>{const v=[];for(let i=0;i<N;i++)if(mask[i*4+3]>200)v.push(rg[i]);if(v.length<20)return null;v.sort((a,b)=>a-b);return v[v.length>>1];};
+ const lip=med(core),skin=med(ring);if(lip==null||skin==null)return null;const span=lip-skin;
+ // the lip line as photographed: each of the 20 points of the outer lip line moves along its own normal (the two mouth
+ // corners along the mouth) to where skin turns into lip – walked from the skin side in, so a light gloss highlight or a
+ // shadow inside the lip is never taken for its edge, and the lip has to stay lip for a few steps further in. A point the
+ // AI put on skin (under the nose, in the cheek crease, a side face's far cheek) comes in up to ¾ of the lip's thickness
+ // there; one inside the lip goes out at most a fifth of it. Only where lip and skin differ clearly; the shifts are
+ // smoothed along the line so it stays a clean curve
+ const red=(px,py)=>{px=clamp(px-x,0,w-1.001);py=clamp(py-y,0,h-1.001);const ix=Math.floor(px),iy=Math.floor(py),fx=px-ix,fy=py-iy,a=iy*w+ix;return (rg[a]*(1-fx)+rg[a+1]*fx)*(1-fy)+(rg[a+w]*(1-fx)+rg[a+w+1]*fx)*fy;};
+ const P=G.outer,Q=G.inner,n=P.length;let outer=P;
+ if(snap&&span>=14&&n===20&&Q?.length===20&&P.every(hasNum)&&Q.every(hasNum)){
+  const c0=pair(G.upper,G.lower,.5),half=G.width/2,sh=new Float32Array(n),nrm=[],thr=skin+span*.5,keep=skin+span*.35;
+  for(let k=0;k<n;k++){const p=P[k],corner=k===0||k===10;let nx,ny,lo,hi,minS,maxS,wx=0,wy=0;
+   if(corner){const dx=p.x-c0.x,dy=p.y-c0.y,L=Math.hypot(dx,dy)||1;nx=dx/L;ny=dy/L;wx=-ny*th*.22;wy=nx*th*.22;lo=-.22*half;hi=.10*half;minS=-.12*half;maxS=.03*half;}
+   else{const a=P[k-1],b=P[(k+1)%n],tx=b.x-a.x,ty=b.y-a.y,L=Math.hypot(tx,ty)||1;nx=-ty/L;ny=tx/L;if(nx*(p.x-c0.x)+ny*(p.y-c0.y)<0){nx=-nx;ny=-ny;}
+    const u=(p.x-G.o.x)*G.tx+(p.y-G.o.y)*G.ty,rel=clamp(u/half,-1,1),tf=(k<10?G.bottomThickness:G.topThickness)*Math.sqrt(clamp(1-rel*rel*.85,.12,1)),t0=clamp(length(p,Q[k]),tf*.5,tf*1.5);
+    lo=-.95*t0;hi=.45*t0;minS=-.75*t0;maxS=.20*t0;}
+   nrm.push([nx,ny]);const NS=32,vals=[];
+   for(let j=0;j<=NS;j++){const sv=lo+(hi-lo)*j/NS,qx=p.x+nx*sv,qy=p.y+ny*sv;vals.push(corner?Math.max(red(qx,qy),red(qx+wx,qy+wy),red(qx-wx,qy-wy)):red(qx,qy));}
+   if(vals[NS]>=thr){sh[k]=maxS;continue;}
+   let e=null;for(let j=NS-1;j>=2;j--)if(vals[j]>=thr&&vals[j-1]>=keep&&vals[j-2]>=keep){e=j+(vals[j]-thr)/Math.max(1e-6,vals[j]-vals[j+1]);break;}
+   if(e===null)continue;sh[k]=clamp(lo+(hi-lo)*e/NS,minS,maxS);}
+  const sm=new Float32Array(n);for(let k=0;k<n;k++){if(k===0||k===10){sm[k]=sh[k];continue;}const a=(k+n-1)%n,b=(k+1)%n;sm[k]=sh[k]*.5+(a===0||a===10?sh[k]:sh[a])*.25+(b===0||b===10?sh[k]:sh[b])*.25;}
+  outer=P.map((p,k)=>({x:p.x+nrm[k][0]*sm[k],y:p.y+nrm[k][1]*sm[k]}));}
+ return {x,y,w,h,rg,skin,span:Math.max(1,span),k:.88*clamp((span-8)/14,0,1),outer,refined:outer!==P,inner:G.inner,band:Math.max(1.5,th*.30)};
+}
 function renderLips(c,W,H,face){
  let s=face.settings.lip;if(!s||s.enabled===false)return;
+ let gateRef=null;try{const G0=v4LipGeometry(face,W,H),lm=face.landmarks,raw=face.raw,own=!!raw&&raw!==lm&&LIP_OUT.every(i=>lm[i]&&raw[i]&&lm[i].x===raw[i].x&&lm[i].y===raw[i].y)||raw===lm;
+  if(G0)gateRef=lipGateRef(c,W,H,G0,own);}catch(e){gateRef=null;}
+ const lipGate=Gx=>gateRef&&Gx?{...gateRef,outer:Gx.outer,inner:Gx.inner}:null;
  try{cleanLipBorder(c,W,H,face,.85);}catch(e){console.warn('lip border',e);}
  if(s.shapeOnly!==true&&Number(s.intensity)>0)try{fillLipLines(c,W,H,face,s);}catch(e){console.warn('lip lines',e);}
  // V5.49 CHỈ SỬA DÁNG MÔI: the lips keep their own colour – only the shape (Cân môi / Kéo viền, done before this layer)
  // and, if asked, a fine lip line in a deeper shade of the photographed lip
  if(s.shapeOnly===true){if(s.linerOn!==true)return;const G=v4LipGeometry(face,W,H);if(!G)return;let base=[170,90,90];try{const L0=sampleLipColor(face);if(L0)base=L0.rgb;}catch(e){}
   const col='#'+base.map(v=>Math.round(clamp(v*.80,0,255)).toString(16).padStart(2,'0')).join(''),lw=clamp(Number(s.linerWidth??100)/100,.3,2),ebb=boundsPx(G.outer,W,H,G.width*.05);
-  if(ebb)maskPatch(c,W,H,ebb,m=>{m.save();m.beginPath();pathPoly(m,G.outer);pathPoly(m,G.inner);m.clip('evenodd');m.beginPath();pathPoly(m,G.outer);m.closePath();m.strokeStyle='rgba(255,255,255,.75)';m.lineWidth=G.width*.022*lw;m.lineJoin='round';m.stroke();m.restore();},
-   {face,protectOcclusion:true,cosmetic:{...s,sheer:20,coverage:70,texture:90,softness:30},color:col,mode:'lip',strength:.8,feather:Math.max(.2,G.width*.004),photoBlur:Math.max(photoMatchBlur(face,W,.7),G.width*.007),softEdge:false});
+  if(ebb)maskPatch(c,W,H,ebb,m=>{m.save();m.beginPath();pathLip(m,G.outer);pathLip(m,G.inner);m.clip('evenodd');m.beginPath();pathLip(m,G.outer);m.closePath();m.strokeStyle='rgba(255,255,255,.75)';m.lineWidth=G.width*.022*lw;m.lineJoin='round';m.stroke();m.restore();},
+   {face,protectOcclusion:true,lipGate:lipGate(G),cosmetic:{...s,sheer:20,coverage:70,texture:90,softness:30},color:col,mode:'lip',strength:.8,feather:Math.max(.2,G.width*.004),photoBlur:Math.max(photoMatchBlur(face,W,.7),G.width*.007),softEdge:false});
   return;}
  if(s.intensity<=0)return;
  // V4.88 Bóng loáng → Môi lì: the lipstick is drawn matte (the look's own lip settings are left untouched)
  {const g=face.settings.gloss;if(g&&g.enabled!==false&&g.glossyLips==='matte')s={...s,finish:'matte',gloss:0,layout:s.layout==='glass'?'full':s.layout==='tint'?'soft':s.layout};}
  let G=v4LipGeometry(face,W,H);if(!G)return;
+ if(gateRef?.refined){const bb=boundsPx(gateRef.outer,W,H,G.width*.02);if(bb&&bb.x1>bb.x0&&bb.y1>bb.y0)G={...G,outer:gateRef.outer,bb};}/* RAY v203 the lipstick follows the photographed lip line */
  if(s.finish==='clear'){renderLipClearcoat(c,W,H,face,s,G,'gloss','full');return;}
  const layout=s.layout||'full',finish=layout==='velvet'?'matte':layout==='glass'?'gloss':layout==='tint'?'tint':s.finish||'satin';
  const intensity=clamp(s.intensity/100,0,1),soft=clamp((Number(s.softness??65))/100,0,1),velvet=clamp((Number(s.velvet??60))/100,0,1),innerSize=clamp((Number(s.inner??55))/100,.20,.90);
@@ -3090,7 +3178,7 @@ function renderLips(c,W,H,face){
  const edgeMode=s.edge||(layout==='ximuoi'&&!xmLine?'hide':'auto'),blurLayout=layout==='blur'||edgeMode==='hide'||(layout==='ximuoi'&&edgeMode!=='show'&&!xmLine);
  let lipLight=clamp(Number(s.lipLight)||0,-50,50)/100*.8;
  try{const L0=sampleLipColor(face),sk=proFaceAnalysis(face)?.A?.skin;if(L0&&sk?.length===3){const sY=lumRGB(sk),auto=clamp((sY*.62-L0.Y)/(sY*.62)*.9,0,.22);if(lipLight>=0&&!(s.lipBase&&s.lipBase!=='off'&&s.lipBase!=='auto'))lipLight=Math.max(lipLight,auto)+(lipLight>0?auto*.5:0);}}catch(e){}
- const options=(color,strength=1,mode='lip',edge=feather)=>({face,protectOcclusion:true,cosmetic,color,mode,strength:intensity*strength,feather:edge,photoBlur:blurLayout?Math.max(lipBlur*(layout==='ximuoi'?1.1:1.6),G.width*(layout==='ximuoi'?.014:.030)):lipBlur,softEdge:!blurLayout,edgeFade,lipLight,onBase:!!lipBase});
+ const options=(color,strength=1,mode='lip',edge=feather)=>({face,protectOcclusion:true,lipGate:lipGate(G),cosmetic,color,mode,strength:intensity*strength,feather:edge,photoBlur:blurLayout?Math.max(lipBlur*(layout==='ximuoi'?1.1:1.6),G.width*(layout==='ximuoi'?.014:.030)):lipBlur,softEdge:!blurLayout,edgeFade,lipLight,onBase:!!lipBase});
  // V5.13 LIPS THAT ALREADY WEAR LIPSTICK: a look's lipstick is a film of ~50-80%, so half of a red lipstick on the
  // photo showed through any nude / pink / berry look. When the photographed lip is clearly made up AND the chosen
  // colour is clearly different, the old colour is first taken back toward a bare lip of this skin (inside the lips,
@@ -3130,7 +3218,7 @@ function renderLips(c,W,H,face){
  // V5.51 a colour close to the lip's own (no base needed) is laid as a TINT on the real lip: hue and colourfulness only
  const tintMode=!lipBase&&['full','soft','gradient','tint','glass'].includes(layout);
  if(lipBase)maskPatch(c,W,H,G.bb,m=>v4ClipLip(m,G,()=>{m.fillStyle='#fff';m.fillRect(G.bb.x0,G.bb.y0,G.bb.x1-G.bb.x0,G.bb.y1-G.bb.y0);
-  if(layout==='ximuoi'){m.globalCompositeOperation='destination-out';v4LipGlow(m,G,pair(G.upper,G.lower,.5),G.width*(.20+innerSize*.10),Math.max(G.topThickness,G.bottomThickness)*.80,.72);m.globalCompositeOperation='source-over';}}),{face,protectOcclusion:true,color:lipBase.color,mode:'lipbase',strength:lipBase.k,feather:Math.max(.25,feather*.8),photoBlur:blurLayout?Math.max(lipBlur*1.6,G.width*.030):baseBlur,softEdge:blurLayout||layout==='soft',edgeFade});
+  if(layout==='ximuoi'){m.globalCompositeOperation='destination-out';v4LipGlow(m,G,pair(G.upper,G.lower,.5),G.width*(.20+innerSize*.10),Math.max(G.topThickness,G.bottomThickness)*.80,.72);m.globalCompositeOperation='source-over';}}),{face,protectOcclusion:true,lipGate:lipGate(G),color:lipBase.color,mode:'lipbase',strength:lipBase.k,feather:Math.max(.25,feather*.8),photoBlur:blurLayout?Math.max(lipBlur*1.6,G.width*.030):baseBlur,softEdge:blurLayout||layout==='soft',edgeFade});
  // V5.40 the base flattens the lip (an old lipstick's dark upper lip must not stay), which left a new colour flat as a
  // sticker – a real lip is a little deeper on the upper lip (it faces down) and at the lower lip's rim: that form is
  // laid back, softly, before the colour
@@ -3190,11 +3278,11 @@ function renderLips(c,W,H,face){
   if(over>0){const cx=(G.left.x+G.right.x)/2,cy=(G.top.y+G.bottom.y)/2,c0={x:cx,y:cy},grow=G.width*.045*over;
    edgePoly=G.outer.map(p=>{const q=G.project(p),dv=q.v-G.project(c0).v,du=q.u-G.project(c0).u,len=Math.hypot(du*.35,dv)||1;return G.at(q.u+du*.35/len*grow*.35,q.v+dv/len*grow);});
    const bb2=boundsPx(edgePoly,W,H,G.width*.03);
-   if(bb2)maskPatch(c,W,H,bb2,m=>{m.save();m.beginPath();pathPoly(m,edgePoly);pathPoly(m,G.outer);m.clip('evenodd');m.fillStyle='#fff';m.fillRect(bb2.x0,bb2.y0,bb2.x1-bb2.x0,bb2.y1-bb2.y0);m.restore();},{...options(s.color,opacity*.92),softEdge:false,photoBlur:Math.max(lipBlur,G.width*.006)});}
+   if(bb2)maskPatch(c,W,H,bb2,m=>{m.save();m.beginPath();pathLip(m,edgePoly);pathLip(m,G.outer);m.clip('evenodd');m.fillStyle='#fff';m.fillRect(bb2.x0,bb2.y0,bb2.x1-bb2.x0,bb2.y1-bb2.y0);m.restore();},{...options(s.color,opacity*.92),lipGate:null/* an overline is drawn past the lip line on purpose */,softEdge:false,photoBlur:Math.max(lipBlur,G.width*.006)});}
   const ebb=boundsPx(edgePoly,W,H,G.width*.05);
-  if(ebb)maskPatch(c,W,H,ebb,m=>{m.save();m.beginPath();pathPoly(m,edgePoly);pathPoly(m,G.inner);m.clip('evenodd');
-   m.beginPath();pathPoly(m,edgePoly);m.closePath();m.strokeStyle=`rgba(255,255,255,${xmLine&&soft?.42:soft?.82:show?.95:.88})`;m.lineWidth=G.width*(xmLine&&soft?.020:soft?.026:show?.034:.032)*linerW;m.lineJoin='round';m.stroke();m.restore();
-  },{...options(liner,show?.95:.80,'lip',Math.max(.2,feather*.40)),softEdge:false,photoBlur:Math.max(photoMatchBlur(face,W,.7),G.width*.007)});
+  if(ebb)maskPatch(c,W,H,ebb,m=>{m.save();m.beginPath();pathLip(m,edgePoly);pathLip(m,G.inner);m.clip('evenodd');
+   m.beginPath();pathLip(m,edgePoly);m.closePath();m.strokeStyle=`rgba(255,255,255,${xmLine&&soft?.42:soft?.82:show?.95:.88})`;m.lineWidth=G.width*(xmLine&&soft?.020:soft?.026:show?.034:.032)*linerW;m.lineJoin='round';m.stroke();m.restore();
+  },{...options(liner,show?.95:.80,'lip',Math.max(.2,feather*.40)),...(over>0?{lipGate:null}:{}),softEdge:false,photoBlur:Math.max(photoMatchBlur(face,W,.7),G.width*.007)});
  }
  // V4.21: finishes are physically different, not only different opacity.
  if(finish==='matte'&&!tintMode)v421LipMatte(c,G,intensity*(layout==='velvet'?1:.85),velvet);
@@ -3208,7 +3296,7 @@ function renderLips(c,W,H,face){
 function lipFormShade(c,W,H,G,k){
  if(!(k>0))return;const bb=G.bb,x=Math.max(0,Math.floor(bb.x0)),y=Math.max(0,Math.floor(bb.y0)),w=Math.min(W,Math.ceil(bb.x1))-x,h=Math.min(H,Math.ceil(bb.y1))-y;if(w<3||h<3)return;
  const up=[...G.outer.slice(10),G.outer[0]],upIn=[...G.inner.slice(10),G.inner[0]].reverse(),mk=newCanvas(w,h),m=mk.getContext('2d',{willReadFrequently:true});m.translate(-x,-y);
- m.save();m.beginPath();pathPoly(m,G.outer);pathPoly(m,G.inner);m.clip('evenodd');
+ m.save();m.beginPath();pathLip(m,G.outer);pathLip(m,G.inner);m.clip('evenodd');
  m.fillStyle='rgba(255,255,255,1)';m.beginPath();pathPoly(m,[...up,...upIn]);m.fill();
  // the lower lip's rim (not its centre, where the light sits)
  m.globalAlpha=.45;m.lineWidth=G.bottomThickness*.42;m.strokeStyle='#fff';m.beginPath();G.outer.slice(0,11).forEach((p,i)=>i?m.lineTo(p.x,p.y):m.moveTo(p.x,p.y));m.stroke();m.restore();
