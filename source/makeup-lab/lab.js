@@ -2278,16 +2278,16 @@ function maskPatch(c,W,H,box,painter,opts={}){
  }
  // RAY v203 GIỮ SON TRONG MÔI: the face points can sit past the real lip line (a smiling mouth corner reaches into the
  // cheek crease, a turned face's upper lip into the skin under the nose) and a buffed edge (Tán viền, Ẩn viền) spread
- // the colour a long way onto the skin and the teeth. Along the lip line – inside it, a band of about half the lip's
- // thickness, and everywhere outside it – the colour now stays only on pixels that read as lip (redder than the skin
- // around the mouth, as photographed before the lipstick); skin, teeth and the dark mouth keep their own colour. A lip
- // as pale as the skin (no contrast to read) is left as before.
+ // the colour a long way onto the skin and the teeth. Outside the (photographed) lip line the colour now stays only on
+ // pixels that read as lip (redder than the skin around the mouth, as photographed before the lipstick); skin, teeth and
+ // the dark mouth keep their own colour. Inside the line nothing is cut (v203b): a gloss highlight or a pale lip by the
+ // edge is still lip. A lip as pale as the skin (no contrast to read) is left as before.
  if(LG){
   const gc=newCanvas(w,h),gx=gc.getContext('2d',{willReadFrequently:true});gx.translate(-x,-y);gx.fillStyle='#fff';gx.beginPath();pathLip(gx,LG.outer);pathLip(gx,LG.inner);gx.fill('evenodd');
-  const hard=gx.getImageData(0,0,w,h).data,near=cosmeticBlurTile(gc,0,0,w,h,LG.band,true),N=w*h,F=new Float32Array(N).fill(1);
+  const hard=gx.getImageData(0,0,w,h).data,N=w*h,F=new Float32Array(N).fill(1);
   for(let j=0;j<h;j++)for(let i=0;i<w;i++){const q=j*w+i,k=q*4;if(mdata[k+3]<2)continue;
-   const wgt=hard[k+3]>127?clamp((1-near[k+3]/255)*2,0,1):1;if(wgt<=0)continue;
-   const u=x+i-LG.x,v=y+j-LG.y,rg=u>=0&&v>=0&&u<LG.w&&v<LG.h?LG.rg[v*LG.w+u]:-999,like=clamp((rg-LG.skin)/LG.span*1.6,0,1);F[q]=1-wgt*(1-like)*LG.k;}
+   if(hard[k+3]>127)continue;
+   const u=x+i-LG.x,v=y+j-LG.y,rg=u>=0&&v>=0&&u<LG.w&&v<LG.h?LG.rg[v*LG.w+u]:-999,like=clamp((rg-LG.skin)/LG.span*2.5,0,1);F[q]=1-(1-like)*LG.k;}
   const Fs=v41AgeBoxBlur(F,w,h,Math.max(1,LG.band*.3));
   for(let q=0;q<N;q++){const k=q*4+3;if(mdata[k]<2)continue;mdata[k]=Math.round(mdata[k]*clamp(Fs[q],0,1));}
  }
@@ -3107,6 +3107,11 @@ function lipRedness(r,g,b){return (r-g*.85-b*.15)*100/Math.max(70,(r+g+b)/3);}
 function lipGateRef(c,W,H,G,snap=true){
  const pad=G.width*.16,bb=boundsPx(G.outer,W,H,pad);if(!bb)return null;const x=bb.x0,y=bb.y0,w=bb.x1-x,h=bb.y1-y;if(w<8||h<6||w*h>6e6)return null;
  const d=c.getImageData(x,y,w,h).data,N=w*h,rg=new Float32Array(N);for(let i=0;i<N;i++)rg[i]=lipRedness(d[i*4],d[i*4+1],d[i*4+2]);
+ // hair, a hand or a glass over the mouth (the face's protection mask): a lip point there is never moved – hair across
+ // the lip reads as neither lip nor skin
+ let pr=null;try{const sg=state.skinSeg?.protection;if(sg){const pc=newCanvas(w,h),pcx=pc.getContext('2d',{willReadFrequently:true});pcx.drawImage(sg,-x,-y,W,H);pr=pcx.getImageData(0,0,w,h).data;}}catch(e){pr=null;}
+ const lumAt=(px,py)=>{const o=(clamp(Math.round(py-y),0,h-1)*w+clamp(Math.round(px-x),0,w-1))*4;return d[o]*.2126+d[o+1]*.7152+d[o+2]*.0722;};
+ const covered=(px,py)=>pr?pr[(clamp(Math.round(py-y),0,h-1)*w+clamp(Math.round(px-x),0,w-1))*4+3]/255:0;
  const mk=paint=>{const cv=newCanvas(w,h),m=cv.getContext('2d',{willReadFrequently:true});m.translate(-x,-y);m.fillStyle='#fff';m.strokeStyle='#fff';m.lineJoin='round';paint(m);return m.getImageData(0,0,w,h).data;};
  const th=Math.max(1,Math.min(G.topThickness,G.bottomThickness));
  const core=mk(m=>{m.beginPath();pathLip(m,G.outer);pathLip(m,G.inner);m.fill('evenodd');m.globalCompositeOperation='destination-out';m.lineWidth=th*.5;m.beginPath();pathLip(m,G.outer);m.stroke();m.beginPath();pathLip(m,G.inner);m.stroke();});
@@ -3122,16 +3127,26 @@ function lipGateRef(c,W,H,G,snap=true){
  const red=(px,py)=>{px=clamp(px-x,0,w-1.001);py=clamp(py-y,0,h-1.001);const ix=Math.floor(px),iy=Math.floor(py),fx=px-ix,fy=py-iy,a=iy*w+ix;return (rg[a]*(1-fx)+rg[a+1]*fx)*(1-fy)+(rg[a+w]*(1-fx)+rg[a+w+1]*fx)*fy;};
  const P=G.outer,Q=G.inner,n=P.length;let outer=P;
  if(snap&&span>=14&&n===20&&Q?.length===20&&P.every(hasNum)&&Q.every(hasNum)){
-  const c0=pair(G.upper,G.lower,.5),half=G.width/2,sh=new Float32Array(n),nrm=[],thr=skin+span*.5,keep=skin+span*.35;
+  const c0=pair(G.upper,G.lower,.5),half=G.width/2,sh=new Float32Array(n),nrm=[];
   for(let k=0;k<n;k++){const p=P[k],corner=k===0||k===10;let nx,ny,lo,hi,minS,maxS,wx=0,wy=0;
    if(corner){const dx=p.x-c0.x,dy=p.y-c0.y,L=Math.hypot(dx,dy)||1;nx=dx/L;ny=dy/L;wx=-ny*th*.22;wy=nx*th*.22;lo=-.22*half;hi=.10*half;minS=-.12*half;maxS=.03*half;}
    else{const a=P[k-1],b=P[(k+1)%n],tx=b.x-a.x,ty=b.y-a.y,L=Math.hypot(tx,ty)||1;nx=-ty/L;ny=tx/L;if(nx*(p.x-c0.x)+ny*(p.y-c0.y)<0){nx=-nx;ny=-ny;}
     const u=(p.x-G.o.x)*G.tx+(p.y-G.o.y)*G.ty,rel=clamp(u/half,-1,1),tf=(k<10?G.bottomThickness:G.topThickness)*Math.sqrt(clamp(1-rel*rel*.85,.12,1)),t0=clamp(length(p,Q[k]),tf*.5,tf*1.5);
     lo=-.95*t0;hi=.45*t0;minS=-.75*t0;maxS=.20*t0;}
-   nrm.push([nx,ny]);const NS=32,vals=[];
-   for(let j=0;j<=NS;j++){const sv=lo+(hi-lo)*j/NS,qx=p.x+nx*sv,qy=p.y+ny*sv;vals.push(corner?Math.max(red(qx,qy),red(qx+wx,qy+wy),red(qx-wx,qy-wy)):red(qx,qy));}
+   nrm.push([nx,ny]);const NS=32,vals=[],lums=[],at=(qx,qy)=>corner?Math.max(red(qx,qy),red(qx+wx,qy+wy),red(qx-wx,qy-wy)):red(qx,qy);
+   for(let j=0;j<=NS;j++){const sv=lo+(hi-lo)*j/NS;vals.push(at(p.x+nx*sv,p.y+ny*sv));lums.push(lumAt(p.x+nx*sv,p.y+ny*sv));}
+   // RAY v203b lip and skin are read right here, not for the whole mouth: a pale upper lip over a deep lower lip (a side
+   // face, a lit lower lip) is still lip – the lip from well inside towards the inner lip line (the mouth's middle for a
+   // corner), the skin just outside – and the edge is where this point's own lip turns into this point's own skin
+   const lipAt=corner?[.14,.18,.22,.26].map(f=>at(p.x-nx*f*half,p.y-ny*f*half)):[.55,.65,.75,.85].map(f=>red(p.x+(Q[k].x-p.x)*f,p.y+(Q[k].y-p.y)*f));
+   const skinAt=(corner?[.05,.07,.09,.11].map(f=>f*half):[.30,.40,.50,.60].map(f=>f*hi/.45)).map(sv=>at(p.x+nx*sv,p.y+ny*sv));
+   lipAt.sort((a,b)=>a-b);skinAt.sort((a,b)=>a-b);const lipL=lipAt[2],skinL=(skinAt[1]+skinAt[2])/2,gap=lipL-skinL;
+   // a gloss highlight right on the lip line is lighter than the skin beside it: lip, not skin – the line never steps over it
+   const skinY=(corner?[.05,.07,.09,.11].map(f=>f*half):[.30,.40,.50,.60].map(f=>f*hi/.45)).map(sv=>lumAt(p.x+nx*sv,p.y+ny*sv)).sort((a,b)=>a-b),shine=(skinY[1]+skinY[2])/2+14;
+   if(!(gap>=8))continue;if([0,.3,.6].some(f=>{const sv=f*hi/.45*(corner?.22:1);return covered(p.x+nx*sv,p.y+ny*sv)>.25;}))continue;const thr=skinL+gap*.5,keep=skinL+gap*.35;
    if(vals[NS]>=thr){sh[k]=maxS;continue;}
-   let e=null;for(let j=NS-1;j>=2;j--)if(vals[j]>=thr&&vals[j-1]>=keep&&vals[j-2]>=keep){e=j+(vals[j]-thr)/Math.max(1e-6,vals[j]-vals[j+1]);break;}
+   const lipish=(j,t)=>vals[j]>=t||lums[j]>=shine;
+   let e=null;for(let j=NS-1;j>=2;j--)if(lipish(j,thr)&&lipish(j-1,keep)&&lipish(j-2,keep)){e=vals[j]>=thr?j+(vals[j]-thr)/Math.max(1e-6,vals[j]-vals[j+1]):j+.5;break;}
    if(e===null)continue;sh[k]=clamp(lo+(hi-lo)*e/NS,minS,maxS);}
   const sm=new Float32Array(n);for(let k=0;k<n;k++){if(k===0||k===10){sm[k]=sh[k];continue;}const a=(k+n-1)%n,b=(k+1)%n;sm[k]=sh[k]*.5+(a===0||a===10?sh[k]:sh[a])*.25+(b===0||b===10?sh[k]:sh[b])*.25;}
   outer=P.map((p,k)=>({x:p.x+nrm[k][0]*sm[k],y:p.y+nrm[k][1]*sm[k]}));}

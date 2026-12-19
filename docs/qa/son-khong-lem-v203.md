@@ -43,12 +43,33 @@
 - **Kiểm tra lỗi:** 21 kiểu son × 3 ảnh khó không có lỗi trang.
 
 ## Kiểm thử tự động
-`test/makeup-lab-lips.test.cjs` có 6 test, chạy trên harness của Lab. Cả 6 test đều trượt khi chạy với code cũ.
+`test/makeup-lab-lips.test.cjs` có 7 test, chạy trên harness của Lab. Test 1–2 và 4–7 trượt với code v202; test 3 trượt với code v203.
 1. Viền là đường cong qua đủ 20 điểm, hai khóe nhọn.
 2. Điểm viền AI nằm trên da được kéo về mép môi thật (sai số dưới 2,5 px). Viền đã đúng mép thì giữ nguyên.
-3. Dải da giữa viền AI và mép môi thật giữ nguyên màu da với 7 kiểu son.
+3. (v203b) Môi trên nhạt trên môi dưới đậm: viền AI đúng mép thì không bị kéo vào (bản v203 kéo vào 4,3 px), vệt bóng son sát mép môi dưới không làm viền nhảy vào, môi trên được tô đủ.
+4. Dải da giữa viền AI và mép môi thật giữ nguyên màu da với 7 kiểu son.
    - Bản cũ: dải da này thành 220,124,123.
-4. Son đỏ đậm trên môi đỏ vẫn đỏ tươi.
+5. Son đỏ đậm trên môi đỏ vẫn đỏ tươi.
    - Bản cũ: 165,70,77.
-5. "Mặt" giả không có mắt tối và có miệng xa bị bỏ khi còn mặt thật, nhưng được giữ khi chỉ có một mặt.
-6. Chặn mép đi qua mọi lớp son, trừ phần vẽ tràn viền.
+6. "Mặt" giả không có mắt tối và có miệng xa bị bỏ khi còn mặt thật, nhưng được giữ khi chỉ có một mặt.
+7. Chặn mép đi qua mọi lớp son, trừ phần vẽ tràn viền.
+
+## v203b — mặt nghiêng tóc cam bị méo môi
+Người dùng báo ảnh mặt nghiêng tóc cam (dòng 2, cột 3 của bảng v203) bị méo. Có hai lỗi:
+- Môi trên thành một dải mỏng, có cục son ở đầu phải.
+- Môi dưới còn một mảng nhạt chưa tô.
+
+Nguyên nhân:
+1. **Môi trên nhạt bị coi là da.** v203 tìm mép môi bằng một ngưỡng đỏ chung cho cả miệng. Môi dưới đỏ đậm kéo ngưỡng lên cao, nên môi trên nhạt (gần màu da) bị tính là da. Viền môi trên vì thế bị kéo vào tới chỗ môi đậm dần gần khe miệng.
+   - Sửa: mỗi điểm viền so màu môi và màu da ngay tại chỗ nó (môi lấy ở khoảng giữa viền ngoài và viền trong, da lấy ngay ngoài viền). Ngưỡng là nửa đường giữa hai màu đó.
+2. **Vệt bóng son sát mép môi bị coi là da.** Vệt bóng sáng hơn da và ít đỏ.
+   - Viền không còn bị kéo qua vệt bóng: chỗ nào sáng hơn da bên cạnh thì tính là môi.
+   - Bên trong viền môi không còn bị chặn màu nữa. Chặn mép chỉ còn tác dụng ở ngoài viền (da, răng).
+3. **Tóc phủ khóe miệng.** Ở khóe miệng có tóc phủ (lớp che tóc / tay / kính), điểm viền giữ nguyên chỗ AI đặt, không kéo.
+
+Kết quả trên 9 ảnh × 21 kiểu son:
+- Mặt nghiêng tóc cam: môi trên đầy lại, hết dải mỏng và cục son; vệt bóng ở môi dưới được tô.
+- Các ảnh khác không đổi.
+
+Còn lại: ở khóe môi dưới bên trái sát tóc, môi thật nhạt màu nằm ngoài viền AI một chút nên chưa được tô. Bản v202 cũng y như vậy. Có thể kéo điểm môi bằng tay để phủ.
+

@@ -56,6 +56,24 @@ test('a lip point the AI put on skin is pulled onto the photographed lip edge; h
  assert.match(src,/lipGateRef\(c,W,H,G0,own\)/);
 });
 
+// Mặt nghiêng: môi dưới dày và đậm, môi trên mỏng và nhạt (gần màu da ở mép, đậm dần về khe miệng) — viền AI nằm đúng mép môi thật cả trên lẫn dưới;
+// thêm vệt bóng son sát mép môi dưới. Viền không được kéo vào trong (v203 cũ coi môi trên nhạt là da → môi trên thành dải mỏng).
+test('a pale upper lip over a deep lower lip stays lip: its line is not pulled in, and a gloss highlight at the edge is not skin',()=>{
+ const{h,run}=setup(),m=h.context.__m,UP=.025,LO=.045;
+ LIP_OUT.forEach((id,i)=>{const a=Math.PI-2*Math.PI*i/20;m[id]={x:.5+.10*Math.cos(a),y:.65+(i<=10?LO:UP)*Math.sin(a),z:0};});
+ const c=h.canvas(W,H),x=c.getContext('2d');x.fillStyle=`rgb(${SKIN})`;x.fillRect(0,0,W,H);
+ x.fillStyle='rgb(170,55,70)';x.beginPath();x.ellipse(.5*W,.65*H,.10*W,LO*H,0,0,Math.PI);x.fill();
+ {const g=x.createLinearGradient(0,(.65-UP)*H,0,.65*H);g.addColorStop(0,'rgb(208,132,124)');g.addColorStop(1,'rgb(192,92,98)');x.fillStyle=g;}x.beginPath();x.ellipse(.5*W,.65*H,.10*W,UP*H,0,Math.PI,2*Math.PI);x.fill();
+ x.fillStyle='rgb(250,236,230)';x.beginPath();x.ellipse(.455*W,.686*H,.018*W,.0035*H,.25,0,2*Math.PI);x.fill();
+ h.context.__c=x;
+ const r=JSON.parse(run(`(()=>{const face={landmarks:__m,raw:__m},G=v4LipGeometry(face,${W},${H}),R=lipGateRef(__c,${W},${H},G,true);
+  return JSON.stringify({moved:[13,14,15,16,17,3,4,5].map(k=>Math.hypot(R.outer[k].x-G.outer[k].x,R.outer[k].y-G.outer[k].y))});})()`));
+ r.moved.slice(0,5).forEach((d,i)=>assert.ok(d<2.5,`upper lip point ${13+i} moved ${d.toFixed(1)} px on a pale upper lip`));
+ r.moved.slice(5).forEach((d,i)=>assert.ok(d<2.5,`lower lip point ${3+i} moved ${d.toFixed(1)} px by a gloss highlight`));
+ paint(h,run,x);const d=x.getImageData(0,0,W,H).data;assert.deepEqual(h.errors,[]);
+ for(const xx of [.46,.5,.54]){const p=px(d,xx,.633);assert.ok(p[0]-(p[1]+p[2])/2>70,`upper lip painted at x=${xx}: ${p}`);}
+});
+
 test('lipstick stops at the photographed lip edge instead of painting the skin under the AI line',()=>{
  const{h,run}=setup(),c=photo(h,'186,72,82',.020),ctx=c.getContext('2d');paint(h,run,ctx);
  const d=ctx.getImageData(0,0,W,H).data;assert.deepEqual(h.errors,[]);
