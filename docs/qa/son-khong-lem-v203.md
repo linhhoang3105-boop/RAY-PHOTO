@@ -28,7 +28,7 @@
 4. **Son đỏ đậm tô kiểu thấm màu (mặc định khi đổi màu) bị xỉn thành nâu hồng.** Ví dụ IMG_6933: môi 193,83,86 thành 152,66,72.
    - Nguyên nhân: độ tươi bị giới hạn theo độ sáng của môi.
    - Sửa: màu sâu và tươi (đỏ, mận) giữ độ tươi của chính màu đó. Kết quả mới: 194,56,66.
-5. **Nhận nhầm mặt trên bàn tay** cầm son trong ảnh ghép 4 khung: 5 "người", trong đó 1 là bàn tay.
+5. **Nhận nhầm mặt trên bàn tay** đặt trên bàn trong ảnh ghép 4 khung (quán cà phê): 5 "người", trong đó 1 là bàn tay.
    - Sửa: bỏ những "mặt" có cả hai dấu hiệu sau (`dropFalseFaces`):
      - "Mắt" sáng như "má": độ tối của mắt nhỏ hơn 0,15, trong khi mặt thật từ 0,28 trở lên.
      - "Miệng" nằm xa mắt bất thường: lớn hơn 0,92 lần khoảng cách hai mắt, trong khi mặt thật 0,6–0,88.
