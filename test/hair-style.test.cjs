@@ -157,6 +157,22 @@ test('Xoăn hippy waves are not all in step: the hair parts into locks down its 
   assert.deepEqual(Style._hippyLocks(an,size,0),b,'the same again');assert.notDeepEqual(Style._hippyLocks(an,size,1),b,'another person has other locks');}
 });
 
+test('Xoăn hippy Kiểu chia lọn and Ra vào: the default is the look as before, each way of parting gives other locks, Đều puts them all in step',()=>{
+ const run=o=>{const s=scene();Style.apply(s.d,s.W,s.H,s.m,people(s,.8).map(p=>({...p,kind:'hippy',...o})));return s.d;};
+ const base=run({});
+ assert.deepEqual(run({lockSeed:0,lockStep:.5}),base,'Kiểu 1, Vừa is the default');assert.deepEqual(run({lockStep:NaN,lockSeed:'x'}),base,'odd values fall back to the default');
+ const seeds=[1,2,3].map(lockSeed=>run({lockSeed}));for(const d of seeds)assert.notDeepEqual(d,base,'another way of parting');
+ assert.notDeepEqual(seeds[0],seeds[1]);assert.deepEqual(run({lockSeed:2}),seeds[1],'the same again');
+ // Đều: every lock in the same step, so the way of parting makes no difference; Nhẹ and Mạnh differ from the default
+ const even=run({lockStep:0});assert.deepEqual(run({lockStep:0,lockSeed:3}),even,'Đều ignores the parting');assert.notDeepEqual(even,base);
+ assert.notDeepEqual(run({lockStep:.25}),base);assert.notDeepEqual(run({lockStep:1}),base);
+ // every setting keeps the face and the far background
+ for(const o of [{lockStep:0},{lockStep:1},{lockSeed:3,lockStep:1}]){const s=scene(),before=s.d.slice();Style.apply(s.d,s.W,s.H,s.m,people(s,.8).map(p=>({...p,kind:'hippy',...o})));
+  const{face,far}=faceAndFar(s,before);assert.equal(face,0,'face '+JSON.stringify(o));assert.equal(far,0,'background '+JSON.stringify(o));}
+ // Sóng and Lọn to do not use them
+ for(const kind of ['','lon']){const r=o=>{const s=scene();Style.apply(s.d,s.W,s.H,s.m,people(s,.8).map(p=>({...p,kind,...o})));return s.d;};assert.deepEqual(r({lockSeed:2,lockStep:1}),r({}),kind||'Sóng');}
+});
+
 test('Xoăn hippy keeps the parting: each side waves on its own from the parting and the waves never cross it, also where the crown is dark and shows no strands',()=>{
  const s=scene({part:.7,darkTop:true}),before=s.d.slice(),g=s.faces[0],cx=g.cx*s.W,cy=g.cy*s.H,ax=.5*g.w*s.W,ay=.5*g.h*s.H;
  assert.equal(Style.apply(s.d,s.W,s.H,s.m,people(s,.8).map(p=>({...p,kind:'hippy'}))),true);
@@ -252,9 +268,9 @@ test('Sóng, Lọn to and Xoăn hippy keep the photo’s own fine strands: the c
 test('the Kiểu tóc controls sit in the hair section, after the colour and before Tóc phồng',()=>{
  const{h,host,values}=editor();
  assert.deepEqual(host.children.map(n=>n.className),['row','ray-hair-style','row ray-hair-volume','hint','hint']);
- for(const [k,v] of Object.entries({hairCurl:0,hairStraight:0,hairWave:.5,hairFrom:0,hairTo:1})){assert.equal(h.BEAUTY_DEFAULT[k],v,k);assert.equal(values[k],v,k);}
+ for(const [k,v] of Object.entries({hairCurl:0,hairStraight:0,hairWave:.5,hairFrom:0,hairTo:1,hairLockSeed:0,hairLockStep:.5})){assert.equal(h.BEAUTY_DEFAULT[k],v,k);assert.equal(values[k],v,k);}
  assert.ok(h.BEAUTY_SLIDERS.some(([k,n])=>k==='hairCurl'&&n==='Xoăn sóng')&&h.BEAUTY_SLIDERS.some(([k,n])=>k==='hairStraight'&&n==='Duỗi tóc'));
- assert.deepEqual(h.beautyControls.map(c=>c.key+':'+c.ready),['hairWave:hair','hairFrom:hair','hairTo:hair','hairVolume:hair']);
+ assert.deepEqual(h.beautyControls.map(c=>c.key+':'+c.ready),['hairWave:hair','hairLockStep:hair','hairFrom:hair','hairTo:hair','hairVolume:hair']);
  const box=host.children[1];assert.match(box.textContent,/Kiểu tóc/);assert.match(box.textContent,/Vùng xoăn/);
  assert.deepEqual(box.querySelectorAll('.ray-hair-waves button').map(b=>b.textContent),['Sóng nhỏ','Sóng lơi','Sóng to']);
  assert.deepEqual(box.querySelectorAll('.ray-hair-zones button').map(b=>b.textContent),['Từ đỉnh','Nửa dưới','Chỉ đuôi']);
@@ -294,6 +310,26 @@ test('Kiểu xoăn chips choose Sóng, Lọn to or Xoăn hippy and pass it to th
  values.hairCurl=0;kinds[2].fire('click');assert.equal(values.hairCurl,.6,'hippy starts as a loose perm');values.hairCurl=.6;
  values.hairCurl=0;values.hairStraight=.5;kinds[1].fire('click');assert.equal(values.hairCurl,.6);assert.equal(values.hairStraight,0,'from straightening to curls');
  h.BEAUTY.people=[];h.beautyUI();assert.ok(kinds.every(b=>b.disabled),'needs a recognised face');
+});
+
+test('Kiểu chia lọn and Ra vào show for Xoăn hippy only, set the values, light up and reach the core',()=>{
+ const{h,host,values,c}=editor(),box=host.children[1],kinds=box.querySelectorAll('.ray-hair-kinds button'),hip=box.querySelector('.ray-hair-hippy'),
+  locks=box.querySelectorAll('.ray-hair-locks button'),steps=box.querySelectorAll('.ray-hair-steps button'),lit=list=>list.map(b=>b.classList.contains('on'));
+ assert.deepEqual(locks.map(b=>b.textContent),['Kiểu 1','Kiểu 2','Kiểu 3','Kiểu 4']);assert.deepEqual(steps.map(b=>b.textContent),['Đều','Nhẹ','Vừa','Mạnh']);
+ assert.match(hip.textContent,/Kiểu chia lọn/);assert.match(hip.textContent,/Ra vào/);
+ h.beautyUI();assert.equal(hip.hidden,true,'hidden while the curl is off');
+ kinds[1].fire('click');assert.equal(hip.hidden,true,'hidden for Lọn to');kinds[0].fire('click');assert.equal(hip.hidden,true,'hidden for Sóng');
+ kinds[2].fire('click');assert.equal(hip.hidden,false,'shown for Xoăn hippy');
+ assert.deepEqual(lit(locks),[true,false,false,false],'Kiểu 1 by default');assert.deepEqual(lit(steps),[false,false,true,false],'Vừa by default');
+ const seen=[];h.RayHairStyle.apply=(_d,W,H,m,p)=>{seen.push(p.map(q=>q.kind+':'+q.lockSeed+'/'+q.lockStep).join());return false;};
+ h.beautyApply(c,2,2);locks[2].fire('click');assert.equal(values.hairLockSeed,2);assert.deepEqual(lit(locks),[false,false,true,false]);
+ steps[3].fire('click');assert.equal(values.hairLockStep,1);assert.deepEqual(lit(steps),[false,false,false,true]);h.beautyApply(c,2,2);
+ steps[0].fire('click');assert.equal(values.hairLockStep,0);h.beautyApply(c,2,2);
+ assert.deepEqual(seen,['hippy:0/0.5','hippy:2/1','hippy:2/0']);
+ const ra=h.beautyControls.find(x=>x.key==='hairLockStep').input;ra.value='0.4';ra.fire('input');assert.equal(values.hairLockStep,.4);assert.ok(lit(steps).every(x=>!x),'custom Ra vào: no chip lit');
+ ra.fire('dblclick');assert.equal(values.hairLockStep,.5,'double tap back to Vừa');
+ values.hairCurl=0;h.beautyUI();assert.equal(hip.hidden,true,'hidden again with the curl off');
+ h.BEAUTY.people=[];h.beautyUI();assert.ok(locks.every(b=>b.disabled)&&steps.every(b=>b.disabled),'needs a recognised face');
 });
 
 test('the editor loads the hair style between the dye and Tóc phồng, caches it offline and the Makeup Lab redraws for it',()=>{
