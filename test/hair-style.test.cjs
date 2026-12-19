@@ -173,6 +173,23 @@ test('Xoăn hippy Kiểu chia lọn and Ra vào: the default is the look as befo
  for(const kind of ['','lon']){const r=o=>{const s=scene();Style.apply(s.d,s.W,s.H,s.m,people(s,.8).map(p=>({...p,kind,...o})));return s.d;};assert.deepEqual(r({lockSeed:2,lockStep:1}),r({}),kind||'Sóng');}
 });
 
+test('Xoăn hippy never folds the hair over itself: where two locks swing opposite ways across a narrow parting the shift eases out there (no swirl like an eye), elsewhere and on the face it stays as it was',()=>{
+ // two locks of vertical strands, the shift across them a wave half a turn apart, parted over 3 cells at x=60
+ const AW=120,AH=140,fh=100,N=AW*AH,mk=()=>{const dx=new Float32Array(N),dy=new Float32Array(N);for(let y=0;y<AH;y++)for(let x=0;x<AW;x++){const s=Math.max(-1,Math.min(1,(60-x)/1.5));dx[y*AW+x]=7*s*Math.sin(2*Math.PI*y/40);}return{dx,dy};};
+ const folds=(dx,dy)=>{let n=0,lo=Infinity;for(let y=1;y<AH-1;y++)for(let x=1;x<AW-1;x++){const k=y*AW+x,a=(dx[k+1]-dx[k-1])/2,b=(dx[k+AW]-dx[k-AW])/2,c=(dy[k+1]-dy[k-1])/2,e=(dy[k+AW]-dy[k-AW])/2,d=(1-a)*(1-e)-b*c;if(d<0)n++;lo=Math.min(lo,d);}return{n,lo};};
+ const f0=mk();assert.ok(folds(f0.dx,f0.dy).n>100,'the test field folds to begin with');
+ const f=mk(),left=Style._unfold(f.dx,f.dy,AW,AH,fh);const after=folds(f.dx,f.dy);
+ assert.equal(left,0);assert.equal(after.n,0);assert.ok(after.lo>=.19,'nowhere squeezed below a fifth: '+after.lo);
+ // away from the parting the waves are as they were (full depth, untouched)
+ for(let y=0;y<AH;y++)for(const x of[5,25,95,115])assert.equal(f.dx[y*AW+x],f0.dx[y*AW+x]);
+ let peak=0;for(let y=0;y<AH;y++)peak=Math.max(peak,Math.abs(f.dx[y*AW+30]));assert.ok(peak>6.9,'the waves keep their depth: '+peak);
+ // the face's skin keeps its shift exactly
+ const keep=new Float32Array(N);for(let y=50;y<90;y++)for(let x=50;x<70;x++)keep[y*AW+x]=1;
+ const g=mk();Style._unfold(g.dx,g.dy,AW,AH,fh,keep);for(let k=0;k<N;k++)if(keep[k]===1)assert.equal(g.dx[k],f0.dx[k]);
+ // a shift that folds nowhere is left as it is
+ const h=new Float32Array(N),v=new Float32Array(N);for(let y=0;y<AH;y++)for(let x=0;x<AW;x++)h[y*AW+x]=3*Math.sin(2*Math.PI*y/40);const h0=h.slice();
+ assert.equal(Style._unfold(h,v,AW,AH,fh),0);assert.deepEqual(h,h0);
+});
 test('Xoăn hippy keeps the parting: each side waves on its own from the parting and the waves never cross it, also where the crown is dark and shows no strands',()=>{
  const s=scene({part:.7,darkTop:true}),before=s.d.slice(),g=s.faces[0],cx=g.cx*s.W,cy=g.cy*s.H,ax=.5*g.w*s.W,ay=.5*g.h*s.H;
  assert.equal(Style.apply(s.d,s.W,s.H,s.m,people(s,.8).map(p=>({...p,kind:'hippy'}))),true);

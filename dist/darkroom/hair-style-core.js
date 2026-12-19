@@ -24,7 +24,8 @@
      out where its neighbour swings in), with a soft shade where two locks part and the waves smoothed where they
      meet so nothing tears. Kiểu chia lọn (lockSeed) picks another way of parting the hair into locks; Ra vào
      (lockStep, .5 by default) goes from all locks in step (0) to the default turn, and up to 1 also deeper and
-     shallower locks with a darker parting between them. The face's skin is kept clear: no wave reaches it and no hair is pulled over it (thin hair at the hairline would lie
+     shallower locks with a darker parting between them. Where two locks swinging opposite ways would fold the hair
+     back over itself (a swirl like an eye on the photo), the shift is eased out over that spot. The face's skin is kept clear: no wave reaches it and no hair is pulled over it (thin hair at the hairline would lie
      over the forehead as a pale smear), and the combing starts only below the top of the head (the thin hair there,
      over a bright background, would be smeared pale). The sheen on the bends is lighter than for Sóng.
    - Waves, lock curls and hippy waves first comb the hair along its own flow where its strands run one way (a soft
@@ -279,7 +280,8 @@
  // at the top of the head, where the combing starts and is full (down the length), how near the face they reach (over
  // the face's size), the sheen on their bends, how much of the photo's fine strands the combing puts back
  const HL0=.3,HL1=.7,HA=.18,HR=.06,HN=1,HTOP=.6,HC0=.15,HC1=.35,HG0=1.02,HG1=1.15,HSH=.4,HKD=1.5,
-  HLW0=.3,HLW1=.2,HLL=3,HQ=1,HBW=.18,HPJ=.3,HAV=.35,HKV=.1,HED=.15,HSM=.03,HAV2=.25,HED2=.1;
+  HLW0=.3,HLW1=.2,HLL=3,HQ=1,HBW=.18,HPJ=.3,HAV=.35,HKV=.1,HED=.15,HSM=.03,HAV2=.25,HED2=.1,
+  HFT=.2,HFG=.022,HFS=.03,HFI=8;
  // the hippy locks: smooth noise about one lock wide, smeared far along the hair's flow (a line integral on a coarse
  // grid), so it keeps its value down a lock and the next lock has another; scaled to mean 0 and spread 1 over the hair
  function lockField(an,CL,cell,len,seed){
@@ -301,6 +303,19 @@
  // the hippy lock field for a person and a way of parting the hair into locks (Kiểu chia lọn: 0 is the first)
  const lockSeedOf=v=>Math.max(0,Math.min(99,Math.round(Number(v)||0))),
   hippyLocks=(an,size,owner,seed=0)=>lockField(an,crownLen(an),(HLW0+HLW1*size)*an.fh,HLL*(HL0+HL1*size)*an.fh,1235+(owner||0)*77+lockSeedOf(seed)*1013);
+ // hippy: where two locks swing opposite ways across a narrow parting, the shift folds the hair back over itself (on
+ // the photo a swirl like an eye, mostly where the hair meets the clothes); there the shift is eased out (blurred over
+ // the spot and a little around it) a few rounds, until the hair nowhere folds or squeezes below a fifth; the face's
+ // skin (keep) gets none of it. Changes ddx and ddy in place and returns the spots still folded or squeezed.
+ function unfold(ddx,ddy,AW,AH,fh,keep){
+  const N=AW*AH,r1=Math.max(1,Math.round(HFG*fh)),r2=Math.max(1,Math.round(HFS*fh)),m=new Float32Array(N);let bad=0;
+  for(let it=0;it<=HFI;it++){bad=0;m.fill(0);
+   for(let y=1;y<AH-1;y++)for(let x=1,k=y*AW+1;x<AW-1;x++,k++){const a=(ddx[k+1]-ddx[k-1])/2,b=(ddx[k+AW]-ddx[k-AW])/2,c=(ddy[k+1]-ddy[k-1])/2,e=(ddy[k+AW]-ddy[k-AW])/2;
+    if((1-a)*(1-e)-b*c<HFT){m[k]=1;bad++;}}
+   if(!bad||it===HFI)break;
+   const mm=blur2(morph(m,AW,AH,r1,true),AW,AH,r1),bx=blur2(ddx,AW,AH,r2),by=blur2(ddy,AW,AH,r2);
+   for(let k=0;k<N;k++){const t=Math.min(1,2*mm[k])*(keep?1-keep[k]:1);if(t>0){ddx[k]+=(bx[k]-ddx[k])*t;ddy[k]+=(by[k]-ddy[k])*t;}}}
+  return bad;}
  function render(d,W,H,src,x0,y0,BW,BH,an,p){
   const{f,AW,AH,N,fh,D,Dend,dx,dy,qx,qy,ox,oy,coh,mine,rho,ease,carry,mvx,mvy,col}=an;
   const curl=clamp(Number(p.curl)||0,-1,1),size=clamp(Number(p.size??.5)||0),from=clamp(Number(p.from)||0,0,.95),to=Math.max(from+.05,clamp(Number(p.to??1)));
@@ -372,6 +387,7 @@
   // carry the shift just outside the hair so the outline follows it
   {const r=Math.max(1,Math.round(.16*lam*Math.abs(curl)+1)),wt=new Float32Array(N);for(let k=0;k<N;k++)wt[k]=Math.max(carry[k],1e-3);
    const a=nblur(ddx,wt,AW,AH,r),b=nblur(ddy,wt,AW,AH,r);for(let k=0;k<N;k++){const c=carry[k],o=(1-c)*clamp(a.w[k]*3)*(1-fsk[k]);ddx[k]=ddx[k]*c+a.v[k]*o;ddy[k]=ddy[k]*c+b.v[k]*o;}}
+  if(hip)unfold(ddx,ddy,AW,AH,fh,fsk);
   const sample=(x,y,c)=>{x=x<0?0:x>BW-1?BW-1:x;y=y<0?0:y>BH-1?BH-1:y;const xa=x|0,ya=y|0,xb=xa<BW-1?xa+1:xa,yb=ya<BH-1?ya+1:ya,fx=x-xa,fy=y-ya;
    return(src[(ya*BW+xa)*4+c]*(1-fx)+src[(ya*BW+xb)*4+c]*fx)*(1-fy)+(src[(yb*BW+xa)*4+c]*(1-fx)+src[(yb*BW+xb)*4+c]*fx)*fy;};
   const keep=sleek>0?an.solid:an.front;
@@ -450,5 +466,5 @@
   for(const person of people)if(style(data,W,H,maps,person))changed=true;
   return changed;
  }
- return{apply,_analyse:analyse,_hairBox:hairBox,_hippyLocks:(an,size,owner,seed)=>hippyLocks(an,size,owner,seed).map(v=>v*HQ)};
+ return{apply,_analyse:analyse,_hairBox:hairBox,_hippyLocks:(an,size,owner,seed)=>hippyLocks(an,size,owner,seed).map(v=>v*HQ),_unfold:unfold};
 });
