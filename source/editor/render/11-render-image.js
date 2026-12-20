@@ -328,6 +328,9 @@ function render(target, src){
   // 4'. phim tráng in — hạt mịn tương quan nhẹ, rõ ở tông trung, mờ ở vùng sáng và đen sâu (không dùng chung nhiễu với "Hạt phim")
   if(P.film > 0.001) filmGrain(c, W, H, P, unit);
 
+  // 4''. v204 chất phim (bản Gọn màu, film-texture.js): quầng đỏ sát mép vùng sáng + hạt phim hai cỡ theo tông trung
+  if(P.filmTex > 0.001 && typeof RayFilmTexture !== "undefined") RayFilmTexture.applyToContext(c, W, H, P, unit);
+
   // 5. tối góc
   if(P.vignette > 0.001){
     const g = c.createRadialGradient(W/2,H/2, Math.min(W,H)*0.28, W/2,H/2, Math.max(W,H)*0.76);

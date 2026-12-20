@@ -49,5 +49,9 @@ test('inline film engine stays byte-for-byte intact outside the reviewed hair ow
  const peekBlock=/\/\/ v190 · bản Gọn màu[^\n]*\n\/\/[^\n]*\n\/\/[^\n]*\n\{let peek=false;Object\.defineProperty\(BODY,"peek",\{enumerable:true,get\(\)\{return peek\|\|globalThis\.RAY_FILTER_SET==="curated";\},set\(v\)\{peek=!!v;\}\}\);\}\n/g;
  assert.equal((inline.match(peekBlock)||[]).length,1,'only the reviewed Gọn màu peek accessor was added');
  inline=inline.replace(peekBlock,'');
+ // v204 (đã duyệt): bản Gọn màu thêm một bước Chất phim (film-texture.js) ngay sau hạt phim in; chỉ chạy khi P.filmTex > 0.
+ const texBlock='\n\n  // 4\'\'. v204 chất phim (bản Gọn màu, film-texture.js): quầng đỏ sát mép vùng sáng + hạt phim hai cỡ theo tông trung\n  if(P.filmTex > 0.001 && typeof RayFilmTexture !== "undefined") RayFilmTexture.applyToContext(c, W, H, P, unit);';
+ assert.equal(inline.split(texBlock).length,2,'only the reviewed Chất phim step was added');
+ inline=inline.replace(texBlock,'');
  assert.equal(crypto.createHash('sha256').update(inline).digest('hex'),'9ec934f1561ed7ff6d201ce59d264e1d37f3014c2f510d4d04540dcd8421b12d');
 });

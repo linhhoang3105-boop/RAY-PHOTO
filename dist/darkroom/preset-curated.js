@@ -7,7 +7,8 @@
    bằng bộ máy bảng tra 3D của RayFilmLooks (lưu ở P.rayMatch/P.rayMatchLook như công thức màu ảnh mẫu, nên lưu phiên,
    công thức, lớp và thanh độ đậm dùng được ngay): đường tông có vùng sáng cuộn mềm (không cháy bệt) và vùng tối mở
    chi tiết như độ dung sai của phim, độ rực giảm ở đen sâu/trắng sáng, sắc riêng theo dải màu (lá ngả olive hoặc
-   lục lam, trời lục lam, hồng sen bớt chói), ám màu vùng tối/vùng sáng (crossover) và giữ da. Bản 90 màu không đổi. */
+   lục lam, trời lục lam, hồng sen bớt chói), ám màu vùng tối/vùng sáng (crossover) và giữ da. Bản 90 màu không đổi.
+   v204 — rõ nét phim: tự cứu sáng, tự cứu nét, chất phim mới (xem cuối tệp). */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.RayPresetCurated=api;})(typeof globalThis!=='undefined'?globalThis:this,()=>{
  'use strict';
  const items=[
@@ -57,7 +58,7 @@
   'gon-anhrua':{tone:{contrast:.06,shoulder:.3,toe:-.04},chromaL:[[0,.9],[.5,1.04],[.9,.92],[1,.84]],hues:[[142,35,10,.04],[220,30,-12,.08],[340,25,-4,-.12],[60,22,0,.02,.006]],shadow:[-.008,-.006],high:[.004,.008],skin:.7},
   'gon-polaroid':{tone:{contrast:-.08,shoulder:.44,black:.035,gamma:.96,toe:-.06},chromaL:[[0,.8],[.5,.94],[.9,.86],[1,.76]],hues:[[142,40,16,-.18],[230,40,-14,-.14],[340,30,6,-.16]],shadow:[-.008,-.004],high:[.006,.014],skin:.6},
   'gon-gr':{tone:{contrast:.12,shoulder:.26,toe:.04},chromaL:[[0,.8],[.5,.95],[.9,.85],[1,.75]],hues:[[29,25,1,.14],[142,40,10,-.22],[230,40,-6,-.18],[340,25,0,-.14]],shadow:[-.006,-.004],high:[0,.004],skin:.6},
-  'gon-hk':{tone:{contrast:.06,shoulder:.32,toe:-.02},chromaL:[[0,.95],[.5,1.04],[.9,.9],[1,.82]],hues:[[142,40,22,-.06],[110,25,-6,.06],[29,25,2,.1],[230,35,-18,-.08],[330,30,-10,-.16]],shadow:[-.016,-.004],high:[.004,.016],skin:.7},
+  'gon-hk':{tone:{contrast:.06,shoulder:.32,toe:-.02},chromaL:[[0,.95],[.5,1.04],[.9,.9],[1,.82]],hues:[[142,40,22,-.06],[110,25,-6,.06],[29,25,2,.1],[230,35,-18,-.08],[330,30,-10,-.16]],shadow:[-.016,-.004],high:[.004,.012],skin:.7},
   'gon-e100':{tone:{contrast:.1,shoulder:.24,toe:.05},chromaL:[[0,.95],[.5,1.08],[.9,.95],[1,.86]],hues:[[264,35,-6,.12,-.02],[230,30,-4,.08,-.01],[142,35,-4,.06],[340,25,-4,-.12]],shadow:[0,-.008],high:[0,0],skin:.7},
   'gon-ccd':{tone:{contrast:.08,shoulder:.22,toe:-.02},chromaL:[[0,.92],[.5,1.04],[.9,.95],[1,.88]],hues:[[230,40,6,.1],[29,25,-1.5,.08],[142,35,10,-.06],[340,25,0,-.1]],shadow:[.002,-.012],high:[.002,-.006],skin:.65},
   'gon-nguocnang':{tone:{contrast:-.04,shoulder:.42,black:.015,gamma:.97,toe:-.1},chromaL:[[0,.82],[.5,.98],[.9,.86],[1,.76]],hues:[[142,40,-12,-.12],[220,35,-10,-.1],[340,25,6,-.16],[70,25,0,.06,.008]],shadow:[-.002,-.006],high:[.004,.02],skin:.75},
@@ -95,7 +96,7 @@
  };
  // Dựng mảng số v2 của RayColorMatchCore (105 số): đường tông 11 mốc, độ rực theo độ sáng 11, 12 dải hue × (quay, độ rực,
  // độ sáng), ám màu a/b 11 mốc, giữ da, cổng dải màu (da nhận một phần) và cổng độ sáng (0: chỉ theo dải màu).
- const X=Array.from({length:11},(_,i)=>i/10),K=Array.from({length:12},(_,i)=>i*30),CROSS=2,HUE=1.4;
+ const X=Array.from({length:11},(_,i)=>i/10),K=Array.from({length:12},(_,i)=>i*30),CROSS=2.5,HUE=1.7;
  const sm=t=>t*t*(3-2*t),clamp=(x,a,b)=>x<a?a:x>b?b:x,round=(v,d)=>Math.round(v*d)/d;
  const bump=(h,c,w)=>{const d=((h-c+540)%360)-180;return Math.exp(-.5*(d/w)*(d/w));};
  function tone({black=0,contrast=0,shoulder=0,gamma=1,toe=-.06}){
@@ -115,5 +116,19 @@
   return[2,...toneY,...byL(s.chromaL||[[0,1],[1,1]]).map(v=>round(clamp(v,0,2),1000)),...rot.map(v=>round(clamp(v,-30,30),10)),...chromaH.map(v=>round(clamp(v,0,2),1000)),...lightH.map(v=>round(clamp(v,-.1,.1),1000)),...cross(0).map(v=>round(clamp(v,-.1,.1),10000)),...cross(1).map(v=>round(clamp(v,-.1,.1),10000)),round(clamp(s.skin??.6,0,1),100),...K.map(h=>round(1-skinGate*bump(h,50,22),100)),...X.map(()=>0)];
  }
  for(const r of items){const s=FILM[r.id];if(!s)continue;Object.assign(r.p,{rayMatch:1,rayMatchLook:Object.freeze(film(s))});r.description+=' Màu phim: '+FILM_NOTES[r.id]+'.';}
+ /* ---------- v204: rõ nét phim, tự cứu sáng và cứu nét ----------
+    Mỗi màu tự đo ảnh: nâng sáng ảnh tối/ngược sáng và giải chập ảnh mờ trước khi lên màu (film-rescue.js). Chất phim mới
+    (film-texture.js) thay hạt nhiễu và quầng nhòe: hạt mịn hai cỡ theo tông trung, quầng đỏ chỉ sát mép vùng rất sáng;
+    độ đậm theo hạt cũ của từng màu (màu nhiều hạt như Đen trắng, HK điện ảnh giữ chất hạt rõ hơn). Những thứ làm ảnh mềm
+    hoặc đục được bớt: quầng sáng nhòe ×0,35, lệch màu viền ×0,3, đen bạc ×0,65, tối góc tối đa 0,45. Chữ ký màu từng
+    cuộn phim (sắc theo dải màu, ám màu vùng tối/sáng) đậm hơn v190 (HUE 1,4 → 1,7; CROSS 2 → 2,5); HK điện ảnh bớt vàng
+    vùng sáng (0,016 → 0,012) để da giữ sắc. */
+ const r3=v=>round(v,1000);
+ for(const r of items){
+  const p=r.p,grain=p.grain||0;
+  Object.assign(p,{rescueLight:1,rescueSharp:1,filmTex:r3(clamp(.35+grain*2.2,.35,.85))});
+  if(p.halation)p.halation=r3(p.halation*.35);if(p.grain)p.grain=0;if(p.ca)p.ca=r3(p.ca*.3);if(p.lift)p.lift=r3(p.lift*.65);if(p.vignette>.45)p.vignette=.45;
+  r.description+=' Tự cứu sáng và cứu nét theo từng ảnh; hạt phim mịn, quầng đỏ sát mép sáng.';
+ }
  return{VERSION:2,items,FILM,film};
 });

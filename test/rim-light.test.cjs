@@ -123,7 +123,7 @@ test('wiring: keys, ranges, labels, defaults on restore, scripts, cache and the 
  const Layers=require('../dist/darkroom/effect-layers.js'),Strength=require('../dist/darkroom/filter-strength-core.js');
  assert.ok(Layers.keys.includes('rayRim')&&Strength.keys.includes('rayRim'));
  for(const key of ['rayRimAngle','rayRimWidth','rayRimWarm','rayRimGlow','rayRimFill','rayRimHaze'])assert.deepEqual(Layers.valueLimits[key],Core.limits[key]);
- assert.match(read('dist/darkroom/adjust-scope-core.js'),/'fill','rayRim',\.\.\.Tone\.keys/);
+ assert.match(read('dist/darkroom/adjust-scope-core.js'),/'fill','rayRim',(?:'[a-zA-Z]+',)*\.\.\.Tone\.keys/);
  assert.match(read('dist/darkroom/ai-composer-core.js'),/rayRim:\[0,1\]/);assert.match(read('dist/darkroom/ai-composer-core.js'),/OPTIONAL=\{[^}]*rayRimAngle:\[-180,180\]/);
  for(const file of ['dist/darkroom/ai-composer-recipes.js','dist/darkroom/preset-rules.mjs'])assert.match(read(file),/rayRim:\[0,1\],rayRimAngle:\[-180,180\],rayRimWidth:\[0,1\],rayRimWarm:\[0,1\],rayRimGlow:\[0,1\],rayRimFill:\[0,1\],rayRimHaze:\[0,1\]/);
  for(const file of ['dist/darkroom/recipe-description.mjs','dist/darkroom/layer-parameters.mjs','dist/darkroom/ai-composer-ui.js'])assert.match(read(file),/rayRim/);

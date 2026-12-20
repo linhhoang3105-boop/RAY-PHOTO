@@ -1,0 +1,107 @@
+/* v204: bản Gọn màu — màu phim rõ nét: tự cứu sáng, tự cứu nét (chỉ ảnh mờ thật), chất phim mới (hạt mịn hai cỡ,
+   quầng đỏ sát mép vùng sáng). Bản 90 màu không đổi. */
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const root=path.join(__dirname,'..'),read=n=>fs.readFileSync(path.join(root,n),'utf8');
+const Rescue=require('../dist/darkroom/film-rescue.js'),Texture=require('../dist/darkroom/film-texture.js');
+const Catalog=require('../dist/darkroom/preset-catalog.js'),Curated=require('../dist/darkroom/preset-curated.js');
+
+// Ảnh thử: các khối màu có cạnh sắc (như vật thể thật), độ sáng tùy chỉnh.
+function scene(W,H,{gain=1,seed=7}={}){
+ let s=seed>>>0;const rnd=()=>{s^=s<<13;s>>>=0;s^=s>>>17;s^=s<<5;s>>>=0;return s/4294967296;};
+ const d=new Uint8ClampedArray(W*H*4);for(let i=0;i<d.length;i+=4){d[i]=d[i+1]=d[i+2]=110;d[i+3]=255;}
+ for(let k=0;k<220;k++){const w=8+rnd()*W*.12,h=8+rnd()*H*.12,x0=rnd()*(W-w),y0=rnd()*(H-h),c=[30+rnd()*200,30+rnd()*200,30+rnd()*200];
+  for(let y=y0|0;y<(y0+h|0);y++)for(let x=x0|0;x<(x0+w|0);x++){const i=(y*W+x)*4;d[i]=c[0];d[i+1]=c[1];d[i+2]=c[2];}}
+ if(gain!==1)for(let i=0;i<d.length;i+=4){d[i]*=gain;d[i+1]*=gain;d[i+2]*=gain;}
+ return{data:d,width:W,height:H};
+}
+function gaussian(img,sigma){
+ const {data:d,width:W,height:H}=img,r=Math.ceil(sigma*3),k=[];let sum=0;for(let i=-r;i<=r;i++){const v=Math.exp(-i*i/(2*sigma*sigma));k.push(v);sum+=v;}
+ const K=k.map(v=>v/sum),tmp=new Float32Array(W*H*3),out=new Uint8ClampedArray(d.length);
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++)for(let c=0;c<3;c++){let a=0;for(let i=-r;i<=r;i++){const xx=Math.min(W-1,Math.max(0,x+i));a+=d[(y*W+xx)*4+c]*K[i+r];}tmp[(y*W+x)*3+c]=a;}
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){for(let c=0;c<3;c++){let a=0;for(let i=-r;i<=r;i++){const yy=Math.min(H-1,Math.max(0,y+i));a+=tmp[(yy*W+x)*3+c]*K[i+r];}out[(y*W+x)*4+c]=a+.5;}out[(y*W+x)*4+3]=255;}
+ return{data:out,width:W,height:H};
+}
+const copy=img=>({data:new Uint8ClampedArray(img.data),width:img.width,height:img.height});
+const luma=(d,i)=>(d[i]*.2126+d[i+1]*.7152+d[i+2]*.0722)/255;
+function median(img){const v=[];for(let i=0;i<img.data.length;i+=4)v.push(luma(img.data,i));v.sort((a,b)=>a-b);return v[v.length>>1];}
+function edgeEnergy(img){const {data:d,width:W,height:H}=img;let e=0;for(let y=1;y<H-1;y+=2)for(let x=1;x<W-1;x+=2){const i=(y*W+x)*4,gx=luma(d,i+4)-luma(d,i-4),gy=luma(d,i+W*4)-luma(d,i-W*4);e+=gx*gx+gy*gy;}return e;}
+
+test('the light curve keeps black and white, and lifts mid-tones when g is below 1',()=>{
+ for(const g of [.4,.6,.85]){assert.ok(Math.abs(Rescue.curve(0,g))<1e-9);assert.ok(Math.abs(Rescue.curve(1,g)-1)<1e-9);
+  let prev=-1;for(let x=0;x<=1.0001;x+=.05){const y=Rescue.curve(x,g);assert.ok(y>prev,'monotonic');prev=y;}
+  assert.ok(Rescue.curve(.2,g)>.2,'mid-tones lifted');assert.ok(Rescue.curve(.01,g)<.12,'blacks stay dark (toe), g='+g);}
+});
+
+test('Cứu sáng lifts a dark photo toward a normal exposure and keeps blacks deep',()=>{
+ const dark=scene(640,480,{gain:.32}),before=median(dark),img=copy(dark);
+ const out=Rescue.apply(img,{light:1});assert.ok(out.changed);
+ const after=median(img);assert.ok(before<.2,'test photo is dark ('+before.toFixed(3)+')');
+ assert.ok(after>before+.12&&after<.55,'median '+before.toFixed(3)+' → '+after.toFixed(3));
+ // mảng đen thật (áo, tóc đen) vẫn đen, không bạc như gamma thuần
+ const blackPatch=()=>{const b=copy(dark);for(let y=200;y<260;y++)for(let x=280;x<360;x++){const i=(y*640+x)*4;b.data[i]=b.data[i+1]=b.data[i+2]=2;}return b;};
+ const withBlack=blackPatch();Rescue.apply(withBlack,{light:1});const i0=(230*640+320)*4;
+ assert.ok(luma(withBlack.data,i0)<.04,'black stays black ('+luma(withBlack.data,i0).toFixed(3)+')');
+ // nửa cường độ nâng ít hơn
+ const half=copy(dark);Rescue.apply(half,{light:.5});const m=median(half);assert.ok(m>before&&m<after,'amount scales the lift');
+});
+
+test('Cứu sáng leaves a well-exposed photo and a bright night-flash portrait untouched',()=>{
+ const ok=scene(640,480,{gain:1.05}),img=copy(ok);assert.ok(median(ok)>.4);
+ const out=Rescue.apply(img,{light:1});assert.equal(out.changed,false);assert.deepEqual(img.data,ok.data);
+ // chân dung flash đêm: nền đen, mặt sáng giữa khung ≥ 0,93 → giữ không khí đêm (không nâng đường cong)
+ const W=600,H=800,d=new Uint8ClampedArray(W*H*4);for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*4,u=x/W-.5,v=y/H-.5,face=u*u/.03+v*v/.06<1;d[i]=d[i+1]=d[i+2]=face?246:8;d[i+3]=255;}
+ const plan=Rescue.lightPlan(Rescue.meter({data:d,width:W,height:H}));assert.equal(plan.g,1,'night flash keeps its mood');
+});
+
+test('Cứu nét only deconvolves photos that are really blurred, measured at full size',()=>{
+ const sharp=scene(1280,960),blurred=gaussian(sharp,2.4);
+ assert.equal(Rescue.focusPlan(sharp),null,'a sharp photo is not touched');
+ const p=Rescue.focusPlan(blurred);assert.ok(p&&p.radius>0&&p.radius<=.03,'a blurred photo gets a focus plan '+JSON.stringify(p));
+ // ảnh nhỏ (ảnh preset, bản nháp): không đo, không giải chập
+ assert.equal(Rescue.focusPlan(gaussian(scene(900,675),2.4)),null,'no measuring below 1100 px');
+ const img=copy(blurred),before=edgeEnergy(blurred),out=Rescue.apply(img,{sharp:1},{meter:Rescue.meter(img),light:null,focus:p});
+ assert.ok(out.changed);const after=edgeEnergy(img),target=edgeEnergy(sharp);
+ assert.ok(after>before*1.15,'edges crisper: '+before.toFixed(1)+' → '+after.toFixed(1)+' (sharp '+target.toFixed(1)+')');
+ // bản nháp (skipSharp) không giải chập
+ const draft=copy(blurred);Rescue.apply(draft,{sharp:1,skipSharp:true},{meter:Rescue.meter(draft),light:null,focus:p});assert.deepEqual(draft.data,blurred.data);
+});
+
+test('applyToContext reads P.rescueLight/rescueSharp, is a no-op at 0 and repeats the same pixels from its cache',()=>{
+ Rescue.clearCache();const dark=scene(400,300,{gain:.3});let image=copy(dark),puts=0;
+ const ctx={getImageData:()=>({data:new Uint8ClampedArray(image.data),width:image.width,height:image.height}),putImageData(im){image={data:new Uint8ClampedArray(im.data),width:im.width,height:im.height};puts++;}};
+ Rescue.applyToContext(ctx,400,300,{rescueLight:0,rescueSharp:0});assert.equal(puts,0);
+ Rescue.applyToContext(ctx,400,300,{rescueLight:1,rescueSharp:1});assert.equal(puts,1);const first=image.data;assert.ok(median(image)>median(dark)+.1);
+ image=copy(dark);Rescue.applyToContext(ctx,400,300,{rescueLight:1,rescueSharp:1});assert.deepEqual(image.data,first,'cached result is identical');
+ Rescue.clearCache();
+});
+
+test('Chất phim: 0 is a no-op; grain is fine, even and repeatable; halation is red and hugs bright edges',()=>{
+ const W=600,H=400,base=()=>{const d=new Uint8ClampedArray(W*H*4);for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*4,lamp=(x-150)**2+(y-200)**2<40*40;d[i]=d[i+1]=d[i+2]=lamp?252:70;d[i+3]=255;}return{data:d,width:W,height:H};};
+ const orig=base(),zero=base();Texture.apply(zero,{amount:0});assert.deepEqual(zero.data,orig.data);
+ const a=base(),b=base();Texture.apply(a,{amount:.6,seed:3});Texture.apply(b,{amount:.6,seed:3});assert.deepEqual(a.data,b.data,'same seed, same grain');
+ // hạt: trung bình gần như không đổi ở vùng xa đèn, nhưng có độ lệch nhìn thấy
+ let sum=0,sq=0,n=0;for(let y=40;y<H-40;y++)for(let x=400;x<560;x++){const i=(y*W+x)*4,dv=a.data[i+1]-orig.data[i+1];sum+=dv;sq+=dv*dv;n++;}
+ const mean=sum/n,sd=Math.sqrt(sq/n-mean*mean);assert.ok(Math.abs(mean)<1,'grain keeps brightness (mean '+mean.toFixed(2)+')');assert.ok(sd>1.2&&sd<9,'grain visible but fine (sd '+sd.toFixed(2)+')');
+ // quầng: ngay ngoài mép đèn đỏ lên nhiều hơn xanh; xa đèn không có quầng
+ const ring=(x0,x1)=>{let dr=0,dg=0,k=0;for(let y=190;y<210;y++)for(let x=x0;x<x1;x++){const i=(y*W+x)*4;dr+=a.data[i]-orig.data[i];dg+=a.data[i+1]-orig.data[i+1];k++;}return{dr:dr/k,dg:dg/k};};
+ const near=ring(189,194),far=ring(420,440);assert.ok(near.dr>4&&near.dr>near.dg+3,'red halo at the edge '+JSON.stringify(near));
+ assert.ok(Math.abs(far.dr-far.dg)<1.5,'no halo far away '+JSON.stringify(far));
+});
+
+test('the 25 curated film colours carry the rescue and texture keys; the 90-colour catalog does not',()=>{
+ for(const r of Curated.items){const p=r.p;assert.equal(p.rescueLight,1,r.id);assert.equal(p.rescueSharp,1,r.id);assert.ok(p.filmTex>=.35&&p.filmTex<=.85,r.id+' filmTex '+p.filmTex);
+  assert.ok(!p.grain,r.id+' old white-noise grain replaced');assert.ok(!(p.vignette>.45),r.id+' vignette');}
+ const rolls=vm.runInNewContext('('+read('dist/darkroom/index.html').match(/const ROLLS = (\[[\s\S]*?\n\]);/)[1]+')');
+ for(const r of Catalog.extend(rolls))for(const k of ['rescueLight','rescueSharp','filmTex'])assert.ok(!(k in r.p),r.id+' '+k);
+});
+
+test('wiring: script order, render step, cache list, curated-only sliders and saved sessions',()=>{
+ const html=read('dist/darkroom/index.html'),at=n=>html.indexOf('<script src="'+n+'"></script>');
+ assert.ok(at('clarity-core.js')>=0&&at('clarity-core.js')<at('film-rescue.js')&&at('film-rescue.js')<at('clarity-adapter.js')&&at('clarity-adapter.js')<at('film-texture.js'));
+ assert.match(html,/if\(P\.filmTex > 0\.001 && typeof RayFilmTexture !== "undefined"\) RayFilmTexture\.applyToContext\(c, W, H, P, unit\);/);
+ const sw=read('dist/sw.js');assert.match(sw,/FILES\.push\('darkroom\/film-rescue\.js','darkroom\/film-texture\.js'\)/);
+ for(const f of ['film-rescue.js','film-texture.js'])assert.match(read('dist/darkroom/'+f),/RAY_FILTER_SET!=='curated'/,f+' sliders only in the curated edition');
+ for(const f of ['session.js','effect-layers.js'])assert.match(read('dist/darkroom/'+f),/rescueLight:0,rescueSharp:0,filmTex:0/,f);
+ assert.match(read('dist/darkroom/app-bridge.js'),/P\.rescueLight=0;P\.rescueSharp=0;P\.filmTex=0;/);
+ const map=JSON.parse(read('source/module-map.json'));for(const f of ['dist/darkroom/film-rescue.js','dist/darkroom/film-texture.js'])assert.ok(map.browserDeclarationOrder.some(m=>m.path===f),f);
+});

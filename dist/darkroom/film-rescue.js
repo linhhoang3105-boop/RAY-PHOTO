@@ -1,0 +1,147 @@
+/* v204 — Cứu sáng và Cứu nét tự động cho bộ màu phim (bản Gọn màu 25 màu). Chạy trên ảnh chụp, trước bảng màu,
+   Chi tiết/Khử mờ/Đèn bù sáng, ánh sáng, hạt và khung, nên mỗi màu phim nhận một ảnh đủ sáng và rõ nét:
+   - Cứu sáng: đo ảnh (trung vị có trọng số giữa khung, phần trăm vùng tối, vùng sáng giữa ảnh, điểm sáng nhất) rồi
+     nâng tông bằng một đường cong giữ đen (không bạc đen như gamma thuần) để trung vị về ≈ 0,40, không đẩy vùng sáng
+     giữa ảnh quá 0,93 (chân dung flash đêm giữ không khí đêm), rồi Đèn bù sáng cục bộ (RayClarity fill) cho mảng
+     tối còn lại; ảnh ngược sáng nhận đèn bù mạnh hơn. Ảnh đủ sáng: không đổi điểm ảnh nào.
+   - Cứu nét: đo độ mờ của cạnh trên ảnh thử cỡ cố định 1280 px (RayAILightRecovery.focusMeasure/focusPlan, như AI
+     Composer v179) nên ảnh xem trước và ảnh lưu cỡ đầy đủ cùng một kế hoạch; chỉ khi ảnh mờ thật (σ ≥ 0,95 px, đủ
+     cạnh tin cậy) mới giải chập (RayLightRecoveryRestoration, tầng focus: Wiener + TV chống gợn). Ảnh nét: bỏ qua.
+   Kết quả được nhớ theo dấu vân điểm ảnh đầu vào + thông số (đổi màu, đổi thanh trượt sau bước này không tính lại);
+   ảnh nhỏ preset và khung nháp lúc kéo thanh chưa có sẵn kết quả thì chỉ cứu sáng (giải chập để lần dựng đầy đủ). */
+(function(root,factory){
+ const node=typeof module==='object'&&module.exports;
+ const api=factory(root,node?{clarity:()=>require('./clarity-core.js'),focus:()=>require('./ai-light-recovery.js'),restore:()=>require('./light-recovery-restoration.js')}:{clarity:()=>root.RayClarity,focus:()=>root.RayAILightRecovery,restore:()=>root.RayLightRecoveryRestoration});
+ if(node)module.exports=api;
+ else{
+  root.RayFilmRescue=api;P.rescueLight=0;P.rescueSharp=0;
+  const previous=bodyWarp;bodyWarp=function(c,W,H){const result=previous(c,W,H);api.applyToContext(c,W,H,P);return result;};
+  // Thanh trượt chỉ trong bản Gọn màu (bản 90 màu giữ nguyên giao diện); đặt ngay trên "Độ nét".
+  const mount=()=>{
+   if(root.RAY_FILTER_SET!=='curated'||typeof addSliders!=='function'||typeof document==='undefined')return;
+   const host=document.getElementById?.('grpFilm');if(!host||host.querySelector('input[data-k="rescueLight"]'))return;
+   addSliders(host,api.SLIDERS);const sharp=host.querySelector('input[data-k="sharp"]')?.closest('.row');
+   if(sharp)for(const [key]of api.SLIDERS){const row=host.querySelector('input[data-k="'+key+'"]')?.closest('.row');if(row)sharp.before(row);}
+   if(typeof syncControls==='function')try{syncControls();}catch{}
+  };
+  if(typeof document!=='undefined'&&document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount);else mount();
+ }
+})(typeof globalThis!=='undefined'?globalThis:this,(root,engines)=>{
+ 'use strict';
+ const SLIDERS=[['rescueLight','Cứu sáng tự động',0,1],['rescueSharp','Cứu nét tự động',0,1]];
+ const clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v,smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
+ const PROBE=1280,MEASURE=1100,MIN_SHARP=600,TARGET=.40,HIGH=.93,TOE=.04;
+ // Đường cong nâng tông giữ đen: f(0)=0, f(1)=1, dốc hữu hạn ở đen (toe), g < 1 nâng vùng tối/trung nhiều hơn vùng sáng.
+ const curve=(x,g)=>(Math.pow(x+TOE,g)-Math.pow(TOE,g))/(Math.pow(1+TOE,g)-Math.pow(TOE,g));
+ function solve(x,target,lo=.2){if(x>=target)return 1;let a=lo,b=1;for(let k=0;k<28;k++){const m=(a+b)/2;if(curve(x,m)>target)a=m;else b=m;}return(a+b)/2;}
+ // Thu nhỏ theo trung bình vùng (giữ đúng độ mờ của cạnh ở cỡ thử), không cần canvas.
+ function shrink(img,max){
+  const {data:d,width:W,height:H}=img,s=Math.min(1,max/Math.max(W,H));if(s>=1)return img;
+  const w=Math.max(1,Math.round(W*s)),h=Math.max(1,Math.round(H*s)),acc=new Float32Array(w*h*3),n=new Float32Array(w*h),cx=new Int32Array(W);
+  for(let x=0;x<W;x++)cx[x]=Math.min(w-1,(x*w/W)|0);
+  for(let y=0;y<H;y++){const row=Math.min(h-1,(y*h/H)|0)*w;for(let x=0,i=y*W*4;x<W;x++,i+=4){const k=row+cx[x];acc[k*3]+=d[i];acc[k*3+1]+=d[i+1];acc[k*3+2]+=d[i+2];n[k]++;}}
+  const out=new Uint8ClampedArray(w*h*4);for(let k=0;k<w*h;k++){const m=n[k]||1;out[k*4]=acc[k*3]/m+.5;out[k*4+1]=acc[k*3+1]/m+.5;out[k*4+2]=acc[k*3+2]/m+.5;out[k*4+3]=255;}
+  return{data:out,width:w,height:h};
+ }
+ // Đo sáng trên lưới ≤ 256 px: trung vị có trọng số giữa khung (người thường đứng giữa), phần vùng tối, vùng sáng
+ // giữa ảnh (phân vị 90 trong khung giữa) và điểm sáng nhất (phân vị 99) để nhận ra ảnh ngược sáng.
+ function meter(img){
+  const g=shrink(img,256),{data:d,width:w,height:h}=g,N=w*h,Y=new Float32Array(N),Wt=new Float32Array(N),C=[];let tot=0,dark=0,clip=0;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const k=y*w+x,i=k*4,l=(d[i]*.2126+d[i+1]*.7152+d[i+2]*.0722)/255,u=(x+.5)/w-.5,v=(y+.5)/h-.52,wt=.25+Math.exp(-(u*u/.1568+v*v/.18));
+   Y[k]=l;Wt[k]=wt;tot+=wt;if(l<.16)dark+=wt;if(l>.97)clip++;if(Math.abs(u)<.22&&Math.abs(v)<.3)C.push(l);}
+  const order=Array.from({length:N},(_,k)=>k).sort((a,b)=>Y[a]-Y[b]);
+  let acc=0,key=1;for(const k of order){acc+=Wt[k];if(acc>=tot/2){key=Y[k];break;}}
+  C.sort((a,b)=>a-b);const q=(list,p)=>list.length?list[Math.min(list.length-1,Math.floor(p*(list.length-1)))]:0;
+  return{key,dark:dark/tot,clip:clip/N,p99:Y[order[Math.min(N-1,Math.floor(.99*(N-1)))]],center90:q(C,.9)};
+ }
+ // Kế hoạch cứu sáng (g của đường cong, mức đèn bù) — không phụ thuộc cỡ ảnh.
+ function lightPlan(m){
+  let g=solve(Math.max(.02,m.key),TARGET);
+  if(m.center90>=HIGH)g=1;else if(m.center90>.5){let a=g,b=1;for(let k=0;k<24;k++){const mid=(a+b)/2;if(curve(m.center90,mid)>HIGH)a=mid;else b=mid;}g=Math.max(g,(a+b)/2);}
+  g=Math.max(.3,g);
+  const back=smooth(.82,.97,m.p99)*smooth(.12,.35,m.dark);// trời/nền rất sáng + mảng tối lớn: ngược sáng
+  const fill=clamp(.55*smooth(.08,.4,m.dark)*Math.max(smooth(.98,.6,g),back)+.15*back,0,.6);
+  return{g:+g.toFixed(4),fill:+fill.toFixed(4)};
+ }
+ // Kế hoạch cứu nét: đo trên ảnh thử cỡ cố định 1280 px (như AI Composer v179). Ảnh nhỏ hơn ~1100 px không đủ chi tiết
+ // để phân biệt ảnh mờ với ảnh thu nhỏ (đo ở 800 px nhận nhầm ảnh nét là mờ), nên không đo và không giải chập.
+ function focusPlan(img){
+  const A=engines.focus();if(!A?.focusMeasure||!A?.focusPlan)return null;
+  if(Math.max(img.width,img.height)<MEASURE)return null;
+  const m=A.focusMeasure(shrink(img,PROBE),null),p=m&&A.focusPlan(m,false);if(!p||!(p.need>.08)||!(p.confidence>=.35))return null;
+  // Rung máy chỉ tin khi đủ cạnh; nếu không, chỉ giải chập vùng tròn (an toàn hơn, không vệt sóng theo hướng).
+  if(p.motion>0&&p.confidence<.5){delete p.motion;delete p.angle;}
+  if(!(p.radius>0||p.motion>0))return null;
+  return p;
+ }
+ // Trong app: đo trên ảnh gốc giữ lại (biến `source` của trình chỉnh ảnh), vẽ xuống 1280 px với nội suy chất lượng cao,
+ // nên ảnh xem trước (≈ 1170 px trên iPhone), bản tinh (≈ 1460 px) và ảnh lưu cỡ đầy đủ dùng đúng một kế hoạch.
+ const sourcePlans=typeof WeakMap==='function'?new WeakMap():null;
+ function sourceFocus(image){
+  let src=null;try{src=typeof source!=='undefined'?source:null;}catch{src=null;}
+  const L=src&&Number(src.width)>0&&Number(src.height)>0?Math.max(src.width,src.height):0,doc=root?.document;
+  if(L>=MEASURE&&sourcePlans&&typeof doc?.createElement==='function'){
+   if(sourcePlans.has(src))return sourcePlans.get(src);
+   let p=null;const c=doc.createElement('canvas'),k=Math.min(1,PROBE/L);
+   try{c.width=Math.max(1,Math.round(src.width*k));c.height=Math.max(1,Math.round(src.height*k));const x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.drawImage(src,0,0,c.width,c.height);const im=x.getImageData(0,0,c.width,c.height);p=focusPlan({data:im.data,width:c.width,height:c.height});}
+   catch{p=null;}finally{c.width=c.height=0;}
+   sourcePlans.set(src,p);return p;
+  }
+  return focusPlan(image);
+ }
+ function plan(img,{light=true,sharp=true}={}){
+  const m=meter(img);return{meter:m,light:light?lightPlan(m):null,focus:sharp?focusPlan(img):null};
+ }
+ const LIN=new Float32Array(256);for(let i=0;i<256;i++){const v=i/255;LIN[i]=v<=.04045?v/12.92:((v+.055)/1.055)**2.4;}
+ // Nâng tông theo độ sáng (giữ sắc màu): mọi kênh nhân cùng tỉ lệ f(Y)/Y; kênh vượt trắng thì kéo về xám cùng độ sáng;
+ // vùng tối được nâng nhiều thì bớt bão hòa một chút (đỡ rực như ảnh tăng ISO).
+ function lift(image,g,amount){
+  const gg=1-(1-g)*amount;if(gg>.995)return;const d=image.data,T=new Float32Array(256);for(let k=0;k<256;k++)T[k]=curve(k/255,gg)*255;
+  for(let i=0;i<d.length;i+=4){if(!d[i+3])continue;const r=d[i],gr=d[i+1],b=d[i+2],y=.2126*r+.7152*gr+.0722*b,yi=y|0,f=y-yi,out=yi>=255?T[255]:T[yi]+(T[yi+1]-T[yi])*f;
+   if(y<.5){d[i]=d[i+1]=d[i+2]=out;continue;}
+   const k=out/y;let R=r*k,G=gr*k,B=b*k;const mx=R>G?(R>B?R:B):(G>B?G:B);
+   if(mx>255){const t=(mx-255)/(mx-out+1e-6);R+=(out-R)*t;G+=(out-G)*t;B+=(out-B)*t;}
+   const ds=clamp((k-1.3)/2)*.5;if(ds>0){R+=(out-R)*ds;G+=(out-G)*ds;B+=(out-B)*ds;}
+   d[i]=R;d[i+1]=G;d[i+2]=B;}
+ }
+ function sharpen(image,p,amount,clip){
+  const R=engines.restore();if(!R?.apply)return false;
+  const o={version:2,stage:'focus',strength:+clamp((p.motion>0?.62:.8)*p.need).toFixed(4),confidence:+clamp(p.confidence).toFixed(4),preserveGrain:false,blur:0,clippingRisk:+clamp(clip*4).toFixed(4),lumaNoise:0,chromaNoise:0,scope:'scene',radius:p.radius};
+  if(p.motion>0){o.motion=p.motion;o.angle=p.angle>=180?0:p.angle;}
+  R.apply(image,o,{amount});return true;
+ }
+ // Áp lên ImageData {data,width,height}. amounts: {light,sharp} 0…1. skipSharp: bỏ giải chập (bản nháp).
+ function apply(image,{light=0,sharp=0,skipSharp=false,unit}={},known=null){
+  light=clamp(Number(light)||0);sharp=clamp(Number(sharp)||0);if(!(light>.001||sharp>.001))return{changed:false};
+  const p=known||plan(image,{light:light>.001,sharp:sharp>.001&&!skipSharp});let changed=false;
+  if(sharp>.001&&!skipSharp&&p.focus)changed=sharpen(image,p.focus,sharp,p.meter.clip)||changed;
+  if(light>.001&&p.light){
+   if(p.light.g<.995){lift(image,p.light.g,light);changed=true;}
+   const fill=p.light.fill*light,C=engines.clarity();if(fill>.01&&C?.apply){C.apply(image,{fill,unit:unit??image.width/1200});changed=true;}
+  }
+  return{changed,plan:p};
+ }
+ // ---- bộ nhớ: kế hoạch theo ảnh (nhỏ) và kết quả điểm ảnh (≤ 2 ảnh, ≤ 2,6 MP mỗi ảnh) ----
+ const plans=[],results=[],ENTRY_PIXELS=2.6e6;
+ function fingerprint(data,n){
+  const words=new Uint32Array(data.buffer,data.byteOffset,n);let a=0x811c9dc5|0,b=0x9e3779b9|0;
+  for(let i=0;i<n;i++){const v=words[i];a=Math.imul(a^v,16777619);b=Math.imul(((b<<5)|(b>>>27))^v,0x85ebca6b);}
+  return(a>>>0).toString(36)+'.'+(b>>>0).toString(36);
+ }
+ function applyToContext(ctx,W,H,p){
+  const light=clamp(Number(p?.rescueLight)||0),sharp=clamp(Number(p?.rescueSharp)||0);if(!(light>.001||sharp>.001))return;
+  const image=ctx.getImageData(0,0,W,H),n=W*H,draft=root?.RayPreview?.isDraft?.()===true||Math.max(W,H)<MIN_SHARP;
+  const print=n<=ENTRY_PIXELS&&image.data.byteOffset%4===0?W+'x'+H+':'+fingerprint(image.data,n):'';
+  const key=print?print+'|'+light.toFixed(3)+'|'+sharp.toFixed(3):'';
+  if(key){const hit=results.findIndex(e=>e.key===key);if(hit>=0){const [e]=results.splice(hit,1);results.unshift(e);image.data.set(e.data);ctx.putImageData(image,0,0);return;}}
+  let known=print?plans.find(e=>e.key===print)?.plan:null;
+  const wantSharp=sharp>.001&&!draft;
+  if(!known){known=plan(image,{light:true,sharp:false});known.focus=undefined;if(print){plans.unshift({key:print,plan:known});plans.length=Math.min(plans.length,6);}}
+  if(wantSharp&&known.focus===undefined)known.focus=sourceFocus(image);
+  const out=apply(image,{light,sharp,skipSharp:!wantSharp,unit:W/1200},known);
+  if(!out.changed)return;ctx.putImageData(image,0,0);
+  // Bản nháp chưa giải chập thì không lưu (lần dựng đầy đủ sẽ tính bản có nét).
+  if(key&&(wantSharp||!(sharp>.001)||known.focus===null)){results.unshift({key,data:new Uint8ClampedArray(image.data)});results.length=Math.min(results.length,2);}
+ }
+ return{VERSION:1,SLIDERS,curve,meter,lightPlan,focusPlan,sourceFocus,plan,apply,applyToContext,clearCache(){plans.length=0;results.length=0;}};
+});
