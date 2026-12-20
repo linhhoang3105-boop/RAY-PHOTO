@@ -58,3 +58,16 @@
 - **Sửa:** sau khi gỡ rung, làm mượt phần làm nét dọc hướng rung trên đoạn bằng nửa vệt (`calmAlong`). Sọc mảnh (bước nhỏ hơn nửa vệt) mất đi; mép thật vẫn thu từ rộng một vệt còn khoảng nửa vệt, nên mắt, tóc, cầu thang vẫn nét hơn gốc rõ. Chỉ chạy khi có rung máy; thêm ≈ 0,25 s một lần cho mỗi ảnh mờ.
 - **Kiểm thử:** thêm mục "camera shake" trong `test/film-rescue.test.cjs`: ảnh rung 12 px có chèn vật sọc mảnh chu kỳ 9 px. Bản v204 đẩy sọc từ 4,42 lên 5,68 (trượt); bản mới còn 3,21, mép thật vẫn nét hơn.
 - Phiên bản: `ray-photo-20261220-v205-cuu-net-khong-soc`.
+
+## v206 — Ngược sáng mở bóng người, tay vẫy hết vệt mờ, HK điện ảnh giữ áo trắng
+- **Biển ngược sáng chỉ nâng nhẹ.** Nguyên nhân: Đèn bù sáng (RayClarity fill) cố ý chừa mảng tối ít màu (áo khoác, tóc đen), nên mặt người đứng ngược trời — tối và ít màu — cũng bị chừa.
+  - **Sửa:** `lightPlan` có thêm `sil` = ngược sáng thật: nền/trời rất sáng (p99), mảng tối lớn, mà giữa khung không sáng (chân dung flash đêm thì giữa khung sáng nên `sil` = 0).
+  - Khi `sil` đủ lớn, `openSilhouette` mở các vùng tối bằng bộ lọc dẫn hướng trên lưới ≤ 160 ô (không quầng quanh người), nhắm sáng tuyến tính ≈ sRGB 0,30, ấm nhẹ, bớt bão hòa chút ít, giữ trời (gối vùng sáng từ 0,55).
+  - Trên ảnh người dùng chỉ ảnh biển có `sil` 0,81; rừng 0,21 và 0,18 (gần như không chạy); hoa đêm, quán cà phê, cỏ = 0. Thêm ≈ 0,15–0,25 s.
+- **Mép ngón tay còn vài đường mờ (v205).** Hộp làm mượt có thùy phụ nên vẫn khuếch đại một vài tần số (hộp 0,8 vệt làm vân vật ×1,24 trong mô hình).
+  - **Sửa:** `calmAlong` dùng chuông Gauss rộng 0,25 vệt. Trong mô hình vân ngẫu nhiên: vân vật ≈ ×1,00–1,02 (v205 ×1,10, v204 ×1,66), mép thật vẫn nét ×1,19.
+  - Trên ảnh cô gái vẫy tay: ngón tay sạch, mắt/tóc/cầu thang vẫn nét như v205. Thêm ≈ 0,6 s một lần cho mỗi ảnh rung máy (có nhớ).
+- **HK điện ảnh làm áo trắng trong bóng ngả lục lam.** Nguyên nhân là xoay dải lam (230°) −18 (ánh trời trên áo trắng bị xoay thành lục lam), không phải tông bóng xanh két.
+  - **Sửa:** xoay −18 → −6. Áo trắng lại trắng; vùng tối vẫn xanh két, lá vẫn ngả lục lam. Chỉ `gon-hk` đổi trong `preset-bases.mjs`.
+- **Kiểm thử:** `test/film-rescue.test.cjs` (10 mục). Thêm mục ngược sáng (mặt sáng lên, trời giữ, flash đêm và ảnh tối thường không bị coi là ngược sáng). Mục "camera shake" đổi sang vân ngẫu nhiên giống tay thật (sọc sin chu kỳ 9 px không phân biệt đúng): bản v205 trượt (×1,08), v206 qua.
+- Phiên bản: `ray-photo-20261220-v206-nguoc-sang-tay-vay`.

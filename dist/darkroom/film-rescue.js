@@ -3,7 +3,8 @@
    - Cứu sáng: đo ảnh (trung vị có trọng số giữa khung, phần trăm vùng tối, vùng sáng giữa ảnh, điểm sáng nhất) rồi
      nâng tông bằng một đường cong giữ đen (không bạc đen như gamma thuần) để trung vị về ≈ 0,40, không đẩy vùng sáng
      giữa ảnh quá 0,93 (chân dung flash đêm giữ không khí đêm), rồi Đèn bù sáng cục bộ (RayClarity fill) cho mảng
-     tối còn lại; ảnh ngược sáng nhận đèn bù mạnh hơn. Ảnh đủ sáng: không đổi điểm ảnh nào.
+     tối còn lại; ảnh ngược sáng nhận đèn bù mạnh hơn. Ảnh ngược sáng thật (trời/nền rất sáng, giữa khung tối) còn được mở
+     bóng người (v206, openSilhouette): mặt đứng ngược trời thấy rõ, trời giữ nguyên. Ảnh đủ sáng: không đổi điểm ảnh nào.
    - Cứu nét: đo độ mờ của cạnh trên ảnh thử cỡ cố định 1280 px (RayAILightRecovery.focusMeasure/focusPlan, như AI
      Composer v179) nên ảnh xem trước và ảnh lưu cỡ đầy đủ cùng một kế hoạch; chỉ khi ảnh mờ thật (σ ≥ 0,95 px, đủ
      cạnh tin cậy) mới giải chập (RayLightRecoveryRestoration, tầng focus: Wiener + TV chống gợn). Ảnh nét: bỏ qua.
@@ -61,7 +62,9 @@
   g=Math.max(.3,g);
   const back=smooth(.82,.97,m.p99)*smooth(.12,.35,m.dark);// trời/nền rất sáng + mảng tối lớn: ngược sáng
   const fill=clamp(.55*smooth(.08,.4,m.dark)*Math.max(smooth(.98,.6,g),back)+.15*back,0,.6);
-  return{g:+g.toFixed(4),fill:+fill.toFixed(4)};
+  // Ngược sáng thật: nền/trời rất sáng, mảng tối lớn, mà giữa khung không sáng (chân dung flash đêm thì giữa khung sáng).
+  const sil=back*(1-smooth(.72,.9,m.center90));
+  return{g:+g.toFixed(4),fill:+fill.toFixed(4),sil:+sil.toFixed(4)};
  }
  // Kế hoạch cứu nét: đo trên ảnh thử cỡ cố định 1280 px (như AI Composer v179). Ảnh nhỏ hơn ~1100 px không đủ chi tiết
  // để phân biệt ảnh mờ với ảnh thu nhỏ (đo ở 800 px nhận nhầm ảnh nét là mờ), nên không đo và không giải chập.
@@ -110,22 +113,59 @@
   if(p.motion>0){o.motion=p.motion;o.angle=p.angle>=180?0:p.angle;}
   const before=p.motion>0?new Uint8ClampedArray(image.data):null;
   R.apply(image,o,{amount});
-  if(before)calmAlong(image,before,p.motion*Math.max(image.width,image.height)/2,o.angle);
+  if(before)calmAlong(image,before,p.motion*Math.max(image.width,image.height)*.25,o.angle);
   return true;
  }
  // Gỡ rung dùng một vệt rung cho cả ảnh. Vật chuyển động riêng (bàn tay đang vẫy) có vệt nhòe theo hướng khác; gỡ rung
- // làm các vệt ấy sắc lại thành sọc mảnh, sát nhau. Làm mượt phần làm nét dọc hướng rung trên đoạn bằng nửa vệt: sọc
- // mảnh (bước nhỏ hơn nửa vệt) mất đi, còn mép thật vẫn từ rộng một vệt thu lại còn khoảng nửa vệt (vẫn nét hơn gốc rõ).
+ // làm các vệt ấy sắc lại thành sọc mảnh, sát nhau. Làm mượt phần làm nét dọc hướng rung bằng chuông Gauss, độ rộng 0,25
+ // vệt (v206; v205 dùng hộp nửa vệt còn vài đường mờ ở mép ngón tay — hộp có thùy phụ nên vẫn khuếch đại một vài tần số):
+ // sọc mảnh mất đi, vân vật không bị đẩy lên; mép thật vẫn nét hơn gốc rõ (mắt, sợi tóc, bậc thang).
  function calmAlong(image,before,w,angle){
-  const {data:d,width:W,height:H}=image,N=W*H,r=Math.max(1,Math.round(w/2)),ca=Math.cos(angle*Math.PI/180),sa=Math.sin(angle*Math.PI/180);
+  const {data:d,width:W,height:H}=image,N=W*H,r=Math.max(1,Math.ceil(2.5*w)),ca=Math.cos(angle*Math.PI/180),sa=Math.sin(angle*Math.PI/180);
   const D=new Float32Array(N*3);for(let n=0,i=0;n<N;n++,i+=4){D[n*3]=d[i]-before[i];D[n*3+1]=d[i+1]-before[i+1];D[n*3+2]=d[i+2]-before[i+2];}
-  const K=2*r+1,tu=new Float32Array(K),tv=new Float32Array(K);for(let k=0;k<K;k++){tu[k]=(k-r)*ca;tv[k]=(k-r)*sa;}
+  const K=2*r+1,tu=new Float32Array(K),tv=new Float32Array(K),tw=new Float32Array(K);let ts=0;for(let k=0;k<K;k++){tu[k]=(k-r)*ca;tv[k]=(k-r)*sa;tw[k]=Math.exp(-.5*((k-r)/w)**2);ts+=tw[k];}for(let k=0;k<K;k++)tw[k]/=ts;
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){
    let a=0,b=0,c=0;
    for(let k=0;k<K;k++){let xx=x+tu[k],yy=y+tv[k];xx=xx<0?0:xx>W-1.001?W-1.001:xx;yy=yy<0?0:yy>H-1.001?H-1.001:yy;
     const x0=xx|0,y0=yy|0,fx=xx-x0,fy=yy-y0,i=(y0*W+x0)*3,j=i+3,m=i+W*3,l=m+3,w00=(1-fx)*(1-fy),w10=fx*(1-fy),w01=(1-fx)*fy,w11=fx*fy;
-    a+=D[i]*w00+D[j]*w10+D[m]*w01+D[l]*w11;b+=D[i+1]*w00+D[j+1]*w10+D[m+1]*w01+D[l+1]*w11;c+=D[i+2]*w00+D[j+2]*w10+D[m+2]*w01+D[l+2]*w11;}
-   const q=(y*W+x)*4;if(!d[q+3])continue;d[q]=before[q]+a/K;d[q+1]=before[q+1]+b/K;d[q+2]=before[q+2]+c/K;
+    const t=tw[k];a+=(D[i]*w00+D[j]*w10+D[m]*w01+D[l]*w11)*t;b+=(D[i+1]*w00+D[j+1]*w10+D[m+1]*w01+D[l+1]*w11)*t;c+=(D[i+2]*w00+D[j+2]*w10+D[m+2]*w01+D[l+2]*w11)*t;}
+   const q=(y*W+x)*4;if(!d[q+3])continue;d[q]=before[q]+a;d[q+1]=before[q+1]+b;d[q+2]=before[q+2]+c;
+  }
+ }
+ // Mở bóng người ngược sáng. Đèn bù sáng (RayClarity fill) cố ý chừa mảng tối ít màu (áo khoác, tóc đen) nên mặt người
+ // đứng ngược trời — tối và ít màu — cũng bị chừa. Ở ảnh ngược sáng thật (xem lightPlan.sil) mở các vùng có nền tối
+ // về khoảng 0,30: nền sáng mượt theo cạnh (guided filter trên lưới ≤ 160 ô, nội suy theo độ sáng từng điểm) nên trời
+ // sát mép người không bị kéo theo, không quầng; nhân trong không gian tuyến tính, hơi ấm (bóng nhận ánh trời lạnh),
+ // vùng sáng trong bóng (viền tóc nắng) cuộn mềm, không cháy thêm.
+ const LINR=new Float32Array(256);for(let i=0;i<256;i++){const v=i/255;LINR[i]=v<=.04045?v/12.92:((v+.055)/1.055)**2.4;}
+ const SRGB=new Uint8ClampedArray(4096);for(let i=0;i<4096;i++){const v=i/4095;SRGB[i]=Math.round((v<=.0031308?v*12.92:1.055*v**(1/2.4)-.055)*255);}
+ function box(src,dst,tmp,W,H,r){
+  for(let pass=0;pass<2;pass++){const a=pass?tmp:src,b=pass?dst:tmp;
+   if(!pass)for(let y=0;y<H;y++){let s=0;const o=y*W;for(let x=-r;x<=r;x++)s+=a[o+Math.min(W-1,Math.max(0,x))];for(let x=0;x<W;x++){b[o+x]=s/(2*r+1);s+=a[o+Math.min(W-1,x+r+1)]-a[o+Math.max(0,x-r)];}}
+   else for(let x=0;x<W;x++){let s=0;for(let y=-r;y<=r;y++)s+=a[Math.min(H-1,Math.max(0,y))*W+x];for(let y=0;y<H;y++){b[y*W+x]=s/(2*r+1);s+=a[Math.min(H-1,y+r+1)*W+x]-a[Math.max(0,y-r)*W+x];}}}
+ }
+ function openSilhouette(image,amount){
+  const {data:d,width:W,height:H}=image,long=Math.min(160,Math.max(W,H)),GW=Math.max(2,Math.min(W,Math.round(long*W/Math.max(W,H)))),GH=Math.max(2,Math.min(H,Math.round(long*H/Math.max(W,H)))),N=GW*GH;
+  const I=new Float32Array(N),n=new Float32Array(N),cx=new Int32Array(W);for(let x=0;x<W;x++)cx[x]=Math.min(GW-1,Math.floor(x*GW/W));
+  for(let y=0;y<H;y++){const row=Math.min(GH-1,Math.floor(y*GH/H))*GW;for(let x=0,i=y*W*4;x<W;x++,i+=4){if(!d[i+3])continue;const k=row+cx[x];I[k]+=(d[i]*.2126+d[i+1]*.7152+d[i+2]*.0722)/255;n[k]++;}}
+  for(let k=0;k<N;k++)I[k]=n[k]?I[k]/n[k]:0;
+  const r=Math.max(1,Math.round(Math.max(GW,GH)*.03)),eps=.02,mI=new Float32Array(N),mII=new Float32Array(N),sq=new Float32Array(N),tmp=new Float32Array(N),A=new Float32Array(N),B=new Float32Array(N),fa=new Float32Array(N),fb=new Float32Array(N);
+  for(let k=0;k<N;k++)sq[k]=I[k]*I[k];box(I,mI,tmp,GW,GH,r);box(sq,mII,tmp,GW,GH,r);
+  for(let k=0;k<N;k++){const v=Math.max(0,mII[k]-mI[k]*mI[k]),a=v/(v+eps);A[k]=a;B[k]=mI[k]*(1-a);}box(A,fa,tmp,GW,GH,r);box(B,fb,tmp,GW,GH,r);
+  const target=LINR[Math.round(.30*255)],power=.8*amount,maxGain=1+4*amount,GN=2048,GAIN=new Float32Array(GN+1);
+  for(let k=0;k<=GN;k++){const base=Math.max(.004,k/GN),bl=base<=.04045?base/12.92:((base+.055)/1.055)**2.4;GAIN[k]=bl>=target?1:1+(Math.min(maxGain,(target/bl)**power)-1)*smooth(.008,.05,base);}
+  const X=new Int32Array(W),FX=new Float32Array(W);for(let x=0;x<W;x++){const u=clamp((x+.5)*GW/W-.5,0,GW-1),x0=Math.min(GW-2,Math.floor(u));X[x]=x0;FX[x]=u-x0;}
+  const ra=new Float32Array(GW),rb=new Float32Array(GW);
+  for(let y=0;y<H;y++){
+   const v=clamp((y+.5)*GH/H-.5,0,GH-1),y0=Math.min(GH-2,Math.floor(v)),fy=v-y0;for(let x=0;x<GW;x++){const k=y0*GW+x;ra[x]=fa[k]+(fa[k+GW]-fa[k])*fy;rb[x]=fb[k]+(fb[k+GW]-fb[k])*fy;}
+   for(let x=0,i=y*W*4;x<W;x++,i+=4){
+    if(!d[i+3])continue;const r0=d[i],g0=d[i+1],b0=d[i+2],l=(r0*.2126+g0*.7152+b0*.0722)/255,x0=X[x],fx=FX[x];
+    const base=clamp((ra[x0]+(ra[x0+1]-ra[x0])*fx)*l+rb[x0]+(rb[x0+1]-rb[x0])*fx,0,1),g=GAIN[(base*GN+.5)|0];if(g<1.004)continue;
+    const w=Math.min(1,(g-1)/3)*amount;let R=LINR[r0]*g*(1+.05*w),G=LINR[g0]*g*(1+.01*w),Bb=LINR[b0]*g*(1-.08*w);
+    {const Y=R*.2126+G*.7152+Bb*.0722,k=1-.25*w;R=Y+(R-Y)*k;G=Y+(G-Y)*k;Bb=Y+(Bb-Y)*k;}
+    const peak=Math.max(R,G,Bb),knee=.55,cap=Math.max(r0,g0,b0)>=254?1:.97;if(peak>knee){const room=cap-knee,ex=peak-knee,sc=(knee+room*ex/(room+ex))/peak;R*=sc;G*=sc;Bb*=sc;}
+    d[i]=SRGB[Math.min(4095,Math.round(R*4095))];d[i+1]=SRGB[Math.min(4095,Math.round(G*4095))];d[i+2]=SRGB[Math.min(4095,Math.round(Bb*4095))];
+   }
   }
  }
  // Áp lên ImageData {data,width,height}. amounts: {light,sharp} 0…1. skipSharp: bỏ giải chập (bản nháp).
@@ -136,6 +176,7 @@
   if(light>.001&&p.light){
    if(p.light.g<.995){lift(image,p.light.g,light);changed=true;}
    const fill=p.light.fill*light,C=engines.clarity();if(fill>.01&&C?.apply){C.apply(image,{fill,unit:unit??image.width/1200});changed=true;}
+   const back=smooth(.2,.6,p.light.sil||0)*light;if(back>.01){openSilhouette(image,back);changed=true;}
   }
   return{changed,plan:p};
  }

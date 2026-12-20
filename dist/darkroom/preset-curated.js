@@ -58,7 +58,7 @@
   'gon-anhrua':{tone:{contrast:.06,shoulder:.3,toe:-.04},chromaL:[[0,.9],[.5,1.04],[.9,.92],[1,.84]],hues:[[142,35,10,.04],[220,30,-12,.08],[340,25,-4,-.12],[60,22,0,.02,.006]],shadow:[-.008,-.006],high:[.004,.008],skin:.7},
   'gon-polaroid':{tone:{contrast:-.08,shoulder:.44,black:.035,gamma:.96,toe:-.06},chromaL:[[0,.8],[.5,.94],[.9,.86],[1,.76]],hues:[[142,40,16,-.18],[230,40,-14,-.14],[340,30,6,-.16]],shadow:[-.008,-.004],high:[.006,.014],skin:.6},
   'gon-gr':{tone:{contrast:.12,shoulder:.26,toe:.04},chromaL:[[0,.8],[.5,.95],[.9,.85],[1,.75]],hues:[[29,25,1,.14],[142,40,10,-.22],[230,40,-6,-.18],[340,25,0,-.14]],shadow:[-.006,-.004],high:[0,.004],skin:.6},
-  'gon-hk':{tone:{contrast:.06,shoulder:.32,toe:-.02},chromaL:[[0,.95],[.5,1.04],[.9,.9],[1,.82]],hues:[[142,40,22,-.06],[110,25,-6,.06],[29,25,2,.1],[230,35,-18,-.08],[330,30,-10,-.16]],shadow:[-.016,-.004],high:[.004,.012],skin:.7},
+  'gon-hk':{tone:{contrast:.06,shoulder:.32,toe:-.02},chromaL:[[0,.95],[.5,1.04],[.9,.9],[1,.82]],hues:[[142,40,22,-.06],[110,25,-6,.06],[29,25,2,.1],[230,35,-6,-.08],[330,30,-10,-.16]],shadow:[-.016,-.004],high:[.004,.012],skin:.7},
   'gon-e100':{tone:{contrast:.1,shoulder:.24,toe:.05},chromaL:[[0,.95],[.5,1.08],[.9,.95],[1,.86]],hues:[[264,35,-6,.12,-.02],[230,30,-4,.08,-.01],[142,35,-4,.06],[340,25,-4,-.12]],shadow:[0,-.008],high:[0,0],skin:.7},
   'gon-ccd':{tone:{contrast:.08,shoulder:.22,toe:-.02},chromaL:[[0,.92],[.5,1.04],[.9,.95],[1,.88]],hues:[[230,40,6,.1],[29,25,-1.5,.08],[142,35,10,-.06],[340,25,0,-.1]],shadow:[.002,-.012],high:[.002,-.006],skin:.65},
   'gon-nguocnang':{tone:{contrast:-.04,shoulder:.42,black:.015,gamma:.97,toe:-.1},chromaL:[[0,.82],[.5,.98],[.9,.86],[1,.76]],hues:[[142,40,-12,-.12],[220,35,-10,-.1],[340,25,6,-.16],[70,25,0,.06,.008]],shadow:[-.002,-.006],high:[.004,.02],skin:.75},
@@ -122,7 +122,8 @@
     độ đậm theo hạt cũ của từng màu (màu nhiều hạt như Đen trắng, HK điện ảnh giữ chất hạt rõ hơn). Những thứ làm ảnh mềm
     hoặc đục được bớt: quầng sáng nhòe ×0,35, lệch màu viền ×0,3, đen bạc ×0,65, tối góc tối đa 0,45. Chữ ký màu từng
     cuộn phim (sắc theo dải màu, ám màu vùng tối/sáng) đậm hơn v190 (HUE 1,4 → 1,7; CROSS 2 → 2,5); HK điện ảnh bớt vàng
-    vùng sáng (0,016 → 0,012) để da giữ sắc. */
+    vùng sáng (0,016 → 0,012) để da giữ sắc. v206: HK điện ảnh xoay dải lam −18 → −6 (áo trắng trong bóng hơi lam vì
+    ánh trời bị xoay thành lục lam); vùng tối vẫn xanh két, lá vẫn ngả lục lam. */
  const r3=v=>round(v,1000);
  for(const r of items){
   const p=r.p,grain=p.grain||0;

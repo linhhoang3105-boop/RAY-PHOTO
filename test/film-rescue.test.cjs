@@ -53,6 +53,22 @@ test('Cứu sáng leaves a well-exposed photo and a bright night-flash portrait 
  const plan=Rescue.lightPlan(Rescue.meter({data:d,width:W,height:H}));assert.equal(plan.g,1,'night flash keeps its mood');
 });
 
+test('Cứu sáng opens a backlit silhouette (face against a bright sky) without touching the sky',()=>{
+ // kiểu ảnh ngược sáng trên biển: trời rất sáng phía trên, biển, mặt người tối ít màu giữa khung, áo tối, đá tối dưới cùng
+ const W=800,H=1000,d=new Uint8ClampedArray(W*H*4);
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*4,u=x/W-.5,t=y/H,face=u*u/.012+((t-.45)**2)/.01<1,body=t>.52&&Math.abs(u)<.36,rock=t>.86,sky=t<.25,sea=t<.42;
+  const v=face?[30,24,22]:body?[14,14,16]:rock?[22,20,20]:sky?[252,240,220]:sea?[112,122,130]:[150,140,124];d[i]=v[0];d[i+1]=v[1];d[i+2]=v[2];d[i+3]=255;}
+ const img={data:d,width:W,height:H},src=copy(img),plan=Rescue.lightPlan(Rescue.meter(img));
+ assert.ok(plan.sil>.6,'recognised as backlit '+JSON.stringify(plan));
+ Rescue.apply(img,{light:1});const at=(im,x,y)=>luma(im.data,(y*W+x)*4);
+ assert.ok(at(img,400,450)>at(src,400,450)+.08,'face opened: '+at(src,400,450).toFixed(3)+' → '+at(img,400,450).toFixed(3));
+ assert.ok(Math.abs(at(img,100,100)-at(src,100,100))<.02,'sky kept');
+ // chân dung flash đêm (giữa khung sáng) và ảnh quán tối (không có nền rất sáng) không bị coi là ngược sáng
+ const night={data:new Uint8ClampedArray(W*H*4),width:W,height:H};for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*4,u=x/W-.5,v=y/H-.5,f=u*u/.03+v*v/.06<1;night.data[i]=night.data[i+1]=night.data[i+2]=f?246:8;night.data[i+3]=255;}
+ assert.equal(Rescue.lightPlan(Rescue.meter(night)).sil,0);
+ assert.equal(Rescue.lightPlan(Rescue.meter(scene(640,480,{gain:.32}))).sil,0);
+});
+
 test('Cứu nét only deconvolves photos that are really blurred, measured at full size',()=>{
  const sharp=scene(1280,960),blurred=gaussian(sharp,2.4);
  assert.equal(Rescue.focusPlan(sharp),null,'a sharp photo is not touched');
@@ -67,16 +83,23 @@ test('Cứu nét only deconvolves photos that are really blurred, measured at fu
 });
 
 test('Cứu nét after a camera shake sharpens edges but does not turn a moving object\'s streaks into stripes',()=>{
- // Cả ảnh rung ngang 12 px; một vật chuyển động riêng (mảng sọc mảnh, chu kỳ 9 px, ít nhòe theo hướng rung) được chèn
- // sau. Gỡ rung đúng vệt cho cả ảnh thì mép thật nét lại, còn sọc mảnh của vật ấy không bị đẩy thành sọc gợn đậm.
- const W=1280,H=960,len=12,base=scene(W,H,{seed:11});
- const shake=img=>{const {data:d}=img,out=new Uint8ClampedArray(d.length);for(let y=0;y<H;y++)for(let x=0;x<W;x++){let a=0,b=0,c=0;for(let t=-len/2;t<len/2;t++){const j=(y*W+Math.min(W-1,Math.max(0,x+t)))*4;a+=d[j];b+=d[j+1];c+=d[j+2];}const i=(y*W+x)*4;out[i]=a/len;out[i+1]=b/len;out[i+2]=c/len;out[i+3]=255;}return{data:out,width:W,height:H};};
- const blurred=shake(base);for(let y=300;y<420;y++)for(let x=700;x<900;x++){const i=(y*W+x)*4,v=130+10*Math.sin(2*Math.PI*x/9);blurred.data[i]=blurred.data[i+1]=blurred.data[i+2]=v;}
+ // Cả ảnh rung ngang 12 px; một vật chuyển động riêng (bàn tay vẫy: vân mịn ngẫu nhiên, chỉ nhòe 4 px theo hướng rung)
+ // được chèn sau. Gỡ rung đúng vệt cho cả ảnh thì mép thật nét lại, còn vân của vật ấy không bị đẩy thành sọc mảnh.
+ // (v205 làm mượt bằng hộp nửa vệt: vân ×1,10; v204: ×1,66; v206 chuông Gauss 0,25 vệt: ≈ ×1,02.)
+ const W=1280,H=960,len=12;let s=5;const rnd=()=>{s^=s<<13;s>>>=0;s^=s>>>17;s^=s<<5;s>>>=0;return s/4294967296;};
+ const shake=(img,L)=>{const {data:d}=img,out=new Uint8ClampedArray(d.length);for(let y=0;y<H;y++)for(let x=0;x<W;x++){let a=0,b=0,c=0;for(let t=-L/2;t<L/2;t++){const j=(y*W+Math.min(W-1,Math.max(0,x+t)))*4;a+=d[j];b+=d[j+1];c+=d[j+2];}const i=(y*W+x)*4;out[i]=a/L;out[i+1]=b/L;out[i+2]=c/L;out[i+3]=255;}return{data:out,width:W,height:H};};
+ const X0=640,X1=940,Y0=300,Y1=480,N=new Float32Array(W*H);for(let k=0;k<N.length;k++)N[k]=rnd()-.5;
+ const obj={data:new Uint8ClampedArray(W*H*4),width:W,height:H};
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){let a=0;if(y>=Y0-6&&y<Y1+6&&x>=X0-6&&x<X1+6)for(let v=-2;v<=2;v++)for(let u=-2;u<=2;u++)a+=N[(y+v)*W+x+u]*Math.exp(-(u*u+v*v)/4.5);
+  const i=(y*W+x)*4;obj.data[i]=obj.data[i+1]=obj.data[i+2]=140+a*28;obj.data[i+3]=255;}
+ const moving=shake(obj,4),blurred=shake(scene(W,H,{seed:25}),len);
+ for(let y=Y0;y<Y1;y++)for(let x=X0;x<X1;x++){const i=(y*W+x)*4;for(let c=0;c<3;c++)blurred.data[i+c]=moving.data[i+c];}
  const p={radius:.0005,need:1,confidence:.9,motion:len/W,angle:0},img=copy(blurred);
  Rescue.apply(img,{sharp:1},{meter:Rescue.meter(img),light:null,focus:p});
- assert.ok(edgeEnergy(img)>edgeEnergy(blurred)*1.1,'edges crisper after the shake is removed');
- const ripple=im=>{let s=0,n=0;for(let y=320;y<400;y++)for(let x=740;x<860;x++){const i=(y*W+x)*4;s+=Math.abs(im.data[i+1]-im.data[i-3]);n++;}return s/n;};
- assert.ok(ripple(img)<ripple(blurred)*1.15,'streaks stay calm: '+ripple(blurred).toFixed(2)+' → '+ripple(img).toFixed(2));
+ const edges=im=>{let e=0;for(let y=1;y<H-1;y+=2)for(let x=1;x<W-1;x+=2){if(y>=Y0-10&&y<Y1+10&&x>=X0-10&&x<X1+10)continue;const i=(y*W+x)*4,g=im.data[i+5]-im.data[i-3];e+=g*g;}return e;};
+ assert.ok(edges(img)>edges(blurred)*1.12,'edges crisper after the shake is removed: ×'+(edges(img)/edges(blurred)).toFixed(2));
+ const ripple=im=>{let t=0,n=0;for(let y=Y0+30;y<Y1-30;y++)for(let x=X0+40;x<X1-40;x++){const i=(y*W+x)*4;t+=Math.abs(im.data[i+1]-im.data[i-3]);n++;}return t/n;};
+ assert.ok(ripple(img)<ripple(blurred)*1.07,'moving object stays calm: '+ripple(blurred).toFixed(2)+' → '+ripple(img).toFixed(2));
 });
 
 test('applyToContext reads P.rescueLight/rescueSharp, is a no-op at 0 and repeats the same pixels from its cache',()=>{
