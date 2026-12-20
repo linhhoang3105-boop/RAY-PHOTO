@@ -473,6 +473,14 @@
       "type": "classic"
     },
     {
+      "path": "dist/darkroom/sun-shaft-core.js",
+      "type": "classic"
+    },
+    {
+      "path": "dist/darkroom/sun-shaft.js",
+      "type": "classic"
+    },
+    {
       "path": "dist/darkroom/workspace-dock.js",
       "type": "classic"
     }
@@ -1211,6 +1219,22 @@
         "makeup",
         "lighting",
         "layers"
+      ]
+    },
+    {
+      "id": "sun-shaft",
+      "name": "Nắng chiếu người",
+      "description": "Vệt nắng chủ động chiếu thẳng vào người: RayVision tìm người, da và dáng; vệt nắng ấm ôm người, cảnh ngoài vệt chìm vào bóng râm lạnh, nắng rọi đất quanh chân và bóng đổ theo hướng nắng; thanh ở Chất phim và nhóm trong công cụ Nắng.",
+      "sourceFiles": [
+        "dist/darkroom/sun-shaft-core.js",
+        "dist/darkroom/sun-shaft.js"
+      ],
+      "generatedOutputs": [],
+      "dependencies": [
+        "makeup",
+        "lighting",
+        "layers",
+        "rim-light"
       ]
     },
     {
