@@ -108,7 +108,25 @@
   const R=engines.restore();if(!R?.apply)return false;
   const o={version:2,stage:'focus',strength:+clamp((p.motion>0?.62:.8)*p.need).toFixed(4),confidence:+clamp(p.confidence).toFixed(4),preserveGrain:false,blur:0,clippingRisk:+clamp(clip*4).toFixed(4),lumaNoise:0,chromaNoise:0,scope:'scene',radius:p.radius};
   if(p.motion>0){o.motion=p.motion;o.angle=p.angle>=180?0:p.angle;}
-  R.apply(image,o,{amount});return true;
+  const before=p.motion>0?new Uint8ClampedArray(image.data):null;
+  R.apply(image,o,{amount});
+  if(before)calmAlong(image,before,p.motion*Math.max(image.width,image.height)/2,o.angle);
+  return true;
+ }
+ // Gỡ rung dùng một vệt rung cho cả ảnh. Vật chuyển động riêng (bàn tay đang vẫy) có vệt nhòe theo hướng khác; gỡ rung
+ // làm các vệt ấy sắc lại thành sọc mảnh, sát nhau. Làm mượt phần làm nét dọc hướng rung trên đoạn bằng nửa vệt: sọc
+ // mảnh (bước nhỏ hơn nửa vệt) mất đi, còn mép thật vẫn từ rộng một vệt thu lại còn khoảng nửa vệt (vẫn nét hơn gốc rõ).
+ function calmAlong(image,before,w,angle){
+  const {data:d,width:W,height:H}=image,N=W*H,r=Math.max(1,Math.round(w/2)),ca=Math.cos(angle*Math.PI/180),sa=Math.sin(angle*Math.PI/180);
+  const D=new Float32Array(N*3);for(let n=0,i=0;n<N;n++,i+=4){D[n*3]=d[i]-before[i];D[n*3+1]=d[i+1]-before[i+1];D[n*3+2]=d[i+2]-before[i+2];}
+  const K=2*r+1,tu=new Float32Array(K),tv=new Float32Array(K);for(let k=0;k<K;k++){tu[k]=(k-r)*ca;tv[k]=(k-r)*sa;}
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+   let a=0,b=0,c=0;
+   for(let k=0;k<K;k++){let xx=x+tu[k],yy=y+tv[k];xx=xx<0?0:xx>W-1.001?W-1.001:xx;yy=yy<0?0:yy>H-1.001?H-1.001:yy;
+    const x0=xx|0,y0=yy|0,fx=xx-x0,fy=yy-y0,i=(y0*W+x0)*3,j=i+3,m=i+W*3,l=m+3,w00=(1-fx)*(1-fy),w10=fx*(1-fy),w01=(1-fx)*fy,w11=fx*fy;
+    a+=D[i]*w00+D[j]*w10+D[m]*w01+D[l]*w11;b+=D[i+1]*w00+D[j+1]*w10+D[m+1]*w01+D[l+1]*w11;c+=D[i+2]*w00+D[j+2]*w10+D[m+2]*w01+D[l+2]*w11;}
+   const q=(y*W+x)*4;if(!d[q+3])continue;d[q]=before[q]+a/K;d[q+1]=before[q+1]+b/K;d[q+2]=before[q+2]+c/K;
+  }
  }
  // Áp lên ImageData {data,width,height}. amounts: {light,sharp} 0…1. skipSharp: bỏ giải chập (bản nháp).
  function apply(image,{light=0,sharp=0,skipSharp=false,unit}={},known=null){

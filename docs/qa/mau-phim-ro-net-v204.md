@@ -50,3 +50,11 @@
 - Cập nhật kiểm thử cũ cho 3 khóa mới: `makeup-lab-session`, `session-transient`, `rim-light`, `thu-nhat` (bước Chất phim đã duyệt).
 - `npm test`: 1371 mục, 1368 qua, 0 lỗi, 3 bỏ qua. `npm run source:check` khớp.
 - Phiên bản: `ray-photo-20261220-v204-mau-phim-ro-net`.
+
+## v205 — Cứu nét không còn sọc gợn ở vật chuyển động riêng
+- **Lỗi:** ảnh cô gái vẫy tay (rung máy gần dọc, vệt ≈ 13 px): sau khi tự cứu nét, bàn tay và mép tóc cạnh tay có sọc ngang mảnh, màu phim (Chi tiết/Độ nét) làm sọc rõ hơn.
+- **Nguyên nhân:** gỡ rung dùng một vệt rung cho cả ảnh. Bàn tay chuyển động riêng nên có vệt nhòe ngang của chính nó; gỡ rung theo chiều dọc làm các vệt ấy sắc lại thành sọc mảnh, sát nhau.
+- **Đã thử và bỏ:** giảm độ mạnh (còn sọc, mất nét mặt); gỡ kiểu tròn (gợn khắp ảnh); chặn theo khoảng sáng/tối dọc hướng rung; đo mép sắc hơn vệt rung; đo lệch sau khi làm nhòe lại; nén biên độ. Các cách đo không tách được tay khỏi mặt và cầu thang.
+- **Sửa:** sau khi gỡ rung, làm mượt phần làm nét dọc hướng rung trên đoạn bằng nửa vệt (`calmAlong`). Sọc mảnh (bước nhỏ hơn nửa vệt) mất đi; mép thật vẫn thu từ rộng một vệt còn khoảng nửa vệt, nên mắt, tóc, cầu thang vẫn nét hơn gốc rõ. Chỉ chạy khi có rung máy; thêm ≈ 0,25 s một lần cho mỗi ảnh mờ.
+- **Kiểm thử:** thêm mục "camera shake" trong `test/film-rescue.test.cjs`: ảnh rung 12 px có chèn vật sọc mảnh chu kỳ 9 px. Bản v204 đẩy sọc từ 4,42 lên 5,68 (trượt); bản mới còn 3,21, mép thật vẫn nét hơn.
+- Phiên bản: `ray-photo-20261220-v205-cuu-net-khong-soc`.

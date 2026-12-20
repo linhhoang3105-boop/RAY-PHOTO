@@ -66,6 +66,19 @@ test('Cứu nét only deconvolves photos that are really blurred, measured at fu
  const draft=copy(blurred);Rescue.apply(draft,{sharp:1,skipSharp:true},{meter:Rescue.meter(draft),light:null,focus:p});assert.deepEqual(draft.data,blurred.data);
 });
 
+test('Cứu nét after a camera shake sharpens edges but does not turn a moving object\'s streaks into stripes',()=>{
+ // Cả ảnh rung ngang 12 px; một vật chuyển động riêng (mảng sọc mảnh, chu kỳ 9 px, ít nhòe theo hướng rung) được chèn
+ // sau. Gỡ rung đúng vệt cho cả ảnh thì mép thật nét lại, còn sọc mảnh của vật ấy không bị đẩy thành sọc gợn đậm.
+ const W=1280,H=960,len=12,base=scene(W,H,{seed:11});
+ const shake=img=>{const {data:d}=img,out=new Uint8ClampedArray(d.length);for(let y=0;y<H;y++)for(let x=0;x<W;x++){let a=0,b=0,c=0;for(let t=-len/2;t<len/2;t++){const j=(y*W+Math.min(W-1,Math.max(0,x+t)))*4;a+=d[j];b+=d[j+1];c+=d[j+2];}const i=(y*W+x)*4;out[i]=a/len;out[i+1]=b/len;out[i+2]=c/len;out[i+3]=255;}return{data:out,width:W,height:H};};
+ const blurred=shake(base);for(let y=300;y<420;y++)for(let x=700;x<900;x++){const i=(y*W+x)*4,v=130+10*Math.sin(2*Math.PI*x/9);blurred.data[i]=blurred.data[i+1]=blurred.data[i+2]=v;}
+ const p={radius:.0005,need:1,confidence:.9,motion:len/W,angle:0},img=copy(blurred);
+ Rescue.apply(img,{sharp:1},{meter:Rescue.meter(img),light:null,focus:p});
+ assert.ok(edgeEnergy(img)>edgeEnergy(blurred)*1.1,'edges crisper after the shake is removed');
+ const ripple=im=>{let s=0,n=0;for(let y=320;y<400;y++)for(let x=740;x<860;x++){const i=(y*W+x)*4;s+=Math.abs(im.data[i+1]-im.data[i-3]);n++;}return s/n;};
+ assert.ok(ripple(img)<ripple(blurred)*1.15,'streaks stay calm: '+ripple(blurred).toFixed(2)+' → '+ripple(img).toFixed(2));
+});
+
 test('applyToContext reads P.rescueLight/rescueSharp, is a no-op at 0 and repeats the same pixels from its cache',()=>{
  Rescue.clearCache();const dark=scene(400,300,{gain:.3});let image=copy(dark),puts=0;
  const ctx={getImageData:()=>({data:new Uint8ClampedArray(image.data),width:image.width,height:image.height}),putImageData(im){image={data:new Uint8ClampedArray(im.data),width:im.width,height:im.height};puts++;}};
