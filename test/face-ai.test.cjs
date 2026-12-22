@@ -171,7 +171,10 @@ test('v164: before the ~550 MB model the page frees shared recognition and cache
  assert.match(js,/runWithRetry\(image,chosen\)/);assert.match(js,/if\(!lowMemory\(error\)\|\|source!==image\)throw error;/);
  assert.match(js,/tải lại trang RAY \(ảnh và lớp tự mở lại\)/);
  // Each attempt crops fresh pixels: the previous attempt's buffers were transferred to its worker.
- assert.match(js,/const prepare=\(\)=>\{for\(const face of chosen\)\{face\.rgba=crop\(image,face\)/);
+ assert.match(js,/const prepare=async\(\)=>\{const lit=await litCopy\(image\);try\{for\(const face of chosen\)\{face\.rgba=crop\(image,face,lit\)/);
+ assert.match(js,/const faces=await prepare\(\);await freeMemory\(250\);/);assert.match(js,/return await runWorker\(await prepare\(\)\);/);
+ // v208: the brightened copy (at most 2.6 MP) is released before the model starts.
+ assert.match(js,/finally\{if\(lit\)lit\.canvas\.width=lit\.canvas\.height=0;\}/);
 });
 test('v176 one tap: a rescue style on a measured soft face runs face AI once per photo, still behind the download consent, and can be switched off',()=>{
  const js=read('dist/darkroom/face-ai.js');

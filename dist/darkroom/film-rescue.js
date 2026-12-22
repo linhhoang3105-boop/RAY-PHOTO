@@ -12,7 +12,7 @@
    ảnh nhỏ preset và khung nháp lúc kéo thanh chưa có sẵn kết quả thì chỉ cứu sáng (giải chập để lần dựng đầy đủ). */
 (function(root,factory){
  const node=typeof module==='object'&&module.exports;
- const api=factory(root,node?{clarity:()=>require('./clarity-core.js'),focus:()=>require('./ai-light-recovery.js'),restore:()=>require('./light-recovery-restoration.js')}:{clarity:()=>root.RayClarity,focus:()=>root.RayAILightRecovery,restore:()=>root.RayLightRecoveryRestoration});
+ const api=factory(root,node?{clarity:()=>require('./clarity-core.js'),focus:()=>require('./ai-light-recovery.js'),restore:()=>require('./light-recovery-restoration.js'),person:()=>require('./person-rescue-core.js')}:{clarity:()=>root.RayClarity,focus:()=>root.RayAILightRecovery,restore:()=>root.RayLightRecoveryRestoration,person:()=>root.RayPersonRescueCore});
  if(node)module.exports=api;
  else{
   root.RayFilmRescue=api;P.rescueLight=0;P.rescueSharp=0;
@@ -169,9 +169,13 @@
   }
  }
  // Áp lên ImageData {data,width,height}. amounts: {light,sharp} 0…1. skipSharp: bỏ giải chập (bản nháp).
- function apply(image,{light=0,sharp=0,skipSharp=false,unit}={},known=null){
+ // person (v208): kế hoạch đèn bù cho người đứng trong bóng (RayPersonRescueCore). Đèn người và đường cong cả khung chia
+ // nhau việc: người chỉ được mở tới mức mà sau đường cong da mặt vừa đủ sáng (không cộng dồn thành sương xám); nền trời
+ // sáng thì đường cong nhẹ đi (người đã có đèn riêng, hoàng hôn vẫn là hoàng hôn), đèn bù mảng tối chỉ còn một phần.
+ function apply(image,{light=0,sharp=0,skipSharp=false,unit,person=null}={},known=null){
   light=clamp(Number(light)||0);sharp=clamp(Number(sharp)||0);if(!(light>.001||sharp>.001))return{changed:false};
-  const p=known||plan(image,{light:light>.001,sharp:sharp>.001&&!skipSharp});let changed=false;
+  let p=known||plan(image,{light:light>.001,sharp:sharp>.001&&!skipSharp}),lit=false;
+  if(person&&light>.001&&p.light){const shared=share(p,person,image);lit=openPerson(image,person,light,shared.part);if(lit)p={...p,light:shared.light};}let changed=lit;
   if(sharp>.001&&!skipSharp&&p.focus)changed=sharpen(image,p.focus,sharp,p.meter.clip)||changed;
   if(light>.001&&p.light){
    if(p.light.g<.995){lift(image,p.light.g,light);changed=true;}
@@ -180,8 +184,26 @@
   }
   return{changed,plan:p};
  }
- // ---- bộ nhớ: kế hoạch theo ảnh (nhỏ) và kết quả điểm ảnh (≤ 2 ảnh, ≤ 2,6 MP mỗi ảnh) ----
- const plans=[],results=[],ENTRY_PIXELS=2.6e6;
+ const linear=v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4,display=v=>v<=.0031308?v*12.92:1.055*v**(1/2.4)-.055;
+ // Phần của đèn người (part 0…1) và đường cong còn lại cho cả khung, theo mặt cần sáng nhất.
+ // Lớp màu thứ hai chồng lên cũng có Cứu sáng: người đã được mở ở lớp dưới thì chỉ bù phần còn thiếu (đo lại mặt trên ảnh đang vẽ).
+ function share(p,field,image){
+  const m=p.meter,sky=smooth(.82,.95,m.p99),g=1-(1-p.light.g)*(1-.55*sky),want=clamp(display(field.goal),.05,.9);
+  let a=0,b=want;for(let k=0;k<24;k++){const mid=(a+b)/2;if(curve(mid,g)<want)a=mid;else b=mid;}const goal=linear((a+b)/2);
+  let part=0;for(const q of field.people)if(q.ev>.05){const all=Math.log2(field.goal/Math.max(4e-4,q.level)),now=image?levelAt(image,q):0,from=now>q.level*1.6?now:q.level;part=Math.max(part,all>.05?Math.log2(goal/Math.max(4e-4,from))/all:0);}
+  return{part:clamp(part),light:{g,fill:p.light.fill*.25,sil:0}};
+ }
+ // Độ sáng tuyến tính (trung vị) quanh tâm mặt trên ảnh đang vẽ.
+ function levelAt(image,q){
+  if(!(q.r>0))return 0;const W=image.width,H=image.height,d=image.data,R=q.r*Math.max(W,H)*.6,v=[];
+  for(let j=-6;j<7;j++)for(let i=-6;i<7;i++){if(i*i+j*j>40)continue;const x=Math.round(q.cx*W+i*R/6.5),y=Math.round(q.cy*H+j*R/6.5);if(x<0||y<0||x>=W||y>=H)continue;const k=(y*W+x)*4;v.push(.2126*LIN[d[k]]+.7152*LIN[d[k+1]]+.0722*LIN[d[k+2]]);}
+  if(v.length<20)return 0;v.sort((a,b)=>a-b);return v[v.length>>1];
+ }
+ function openPerson(image,field,light,part=1){const R=root?.RayPersonRescue?.render||engines.person?.()?.render;return typeof R==='function'&&part>.02&&R(image,field,{amount:light*part})>0;}
+ // ---- bộ nhớ: kế hoạch theo ảnh (nhỏ) và kết quả điểm ảnh (≤ 2,6 MP mỗi ảnh; ảnh nhỏ preset, bản nháp, bản xem trước
+ // cùng được giữ, tổng ≤ 5,4 MP) ----
+ const plans=[],results=[],ENTRY_PIXELS=2.6e6,TOTAL_PIXELS=5.4e6;
+ function keepResult(entry){results.unshift(entry);let sum=0,n=0;while(n<results.length&&n<6&&(sum+=results[n].data.length/4)<=TOTAL_PIXELS)n++;results.length=Math.max(1,n);}
  function fingerprint(data,n){
   const words=new Uint32Array(data.buffer,data.byteOffset,n);let a=0x811c9dc5|0,b=0x9e3779b9|0;
   for(let i=0;i<n;i++){const v=words[i];a=Math.imul(a^v,16777619);b=Math.imul(((b<<5)|(b>>>27))^v,0x85ebca6b);}
@@ -191,16 +213,18 @@
   const light=clamp(Number(p?.rescueLight)||0),sharp=clamp(Number(p?.rescueSharp)||0);if(!(light>.001||sharp>.001))return;
   const image=ctx.getImageData(0,0,W,H),n=W*H,draft=root?.RayPreview?.isDraft?.()===true||Math.max(W,H)<MIN_SHARP;
   const print=n<=ENTRY_PIXELS&&image.data.byteOffset%4===0?W+'x'+H+':'+fingerprint(image.data,n):'';
-  const key=print?print+'|'+light.toFixed(3)+'|'+sharp.toFixed(3):'';
-  if(key){const hit=results.findIndex(e=>e.key===key);if(hit>=0){const [e]=results.splice(hit,1);results.unshift(e);image.data.set(e.data);ctx.putImageData(image,0,0);return;}}
   let known=print?plans.find(e=>e.key===print)?.plan:null;
-  const wantSharp=sharp>.001&&!draft;
   if(!known){known=plan(image,{light:true,sharp:false});known.focus=undefined;if(print){plans.unshift({key:print,plan:known});plans.length=Math.min(plans.length,6);}}
+  // Người trong bóng: kế hoạch có sẵn thì dùng ngay; đang tìm thì vẽ như trước, tìm xong ảnh tự vẽ lại.
+  const person=light>.001&&root?.RayPersonRescue?.planFor?.(W,H,known.meter)||null;
+  const key=print?print+(person?'|'+person.id:'')+'|'+light.toFixed(3)+'|'+sharp.toFixed(3):'';
+  if(key){const hit=results.findIndex(e=>e.key===key);if(hit>=0){const [e]=results.splice(hit,1);results.unshift(e);image.data.set(e.data);ctx.putImageData(image,0,0);return;}}
+  const wantSharp=sharp>.001&&!draft;
   if(wantSharp&&known.focus===undefined)known.focus=sourceFocus(image);
-  const out=apply(image,{light,sharp,skipSharp:!wantSharp,unit:W/1200},known);
+  const out=apply(image,{light,sharp,skipSharp:!wantSharp,unit:W/1200,person:person?.field||null},known);
   if(!out.changed)return;ctx.putImageData(image,0,0);
   // Bản nháp chưa giải chập thì không lưu (lần dựng đầy đủ sẽ tính bản có nét).
-  if(key&&(wantSharp||!(sharp>.001)||known.focus===null)){results.unshift({key,data:new Uint8ClampedArray(image.data)});results.length=Math.min(results.length,2);}
+  if(key&&(wantSharp||!(sharp>.001)||known.focus===null))keepResult({key,data:new Uint8ClampedArray(image.data)});
  }
- return{VERSION:1,SLIDERS,curve,meter,lightPlan,focusPlan,sourceFocus,plan,apply,applyToContext,clearCache(){plans.length=0;results.length=0;}};
+ return{VERSION:1,SLIDERS,curve,meter,lightPlan,share,focusPlan,sourceFocus,focusOf:photo=>sourcePlans?.get(photo),plan,apply,applyToContext,clearCache(){plans.length=0;results.length=0;}};
 });

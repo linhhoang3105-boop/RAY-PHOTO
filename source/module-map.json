@@ -93,6 +93,14 @@
       "type": "classic"
     },
     {
+      "path": "dist/darkroom/person-rescue-core.js",
+      "type": "classic"
+    },
+    {
+      "path": "dist/darkroom/person-rescue.js",
+      "type": "classic"
+    },
+    {
       "path": "dist/darkroom/film-rescue.js",
       "type": "classic"
     },
@@ -551,6 +559,8 @@
         "dist/darkroom/film-looks-adapter.js",
         "dist/darkroom/clarity-core.js",
         "dist/darkroom/clarity-adapter.js",
+        "dist/darkroom/person-rescue-core.js",
+        "dist/darkroom/person-rescue.js",
         "dist/darkroom/film-rescue.js",
         "dist/darkroom/film-texture.js",
         "dist/darkroom/filter-strength-core.js",

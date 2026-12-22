@@ -175,5 +175,14 @@
   }
   return changed;
  }
- return{VERSION,SIZE,SIGMA,SIGMAS,MAX_FACES,MODEL,TEMPLATE,OVAL,defaults,fivePoints,similarity,forward,inverse,plan,gain,tensor,logLuma,blur,mask,detail,toBase64,fromBase64,validate,active,regions,render};
+ // v208: is this face (square crop, any size ≥ 64, normally 256) out of focus or shaken? 0 = sharp enough … 1 = clearly blurred.
+ // Ratio of fine to middle and middle to coarse luminance detail inside the oval; exposure and contrast cancel out.
+ function softness(image){
+  const w=image.width,h=image.height,n=w*h,d=image.data,Y=new Float32Array(n),u=w/256;for(let i=0;i<n;i++)Y[i]=.2126*d[i*4]+.7152*d[i*4+1]+.0722*d[i*4+2];
+  const a=blur(Y,w,h,1.2*u),b=blur(Y,w,h,4*u),c=blur(Y,w,h,12*u);let e1=0,e2=0,e3=0;
+  for(let y=Math.round(20*u);y<h-20*u;y++)for(let x=Math.round(40*u);x<w-40*u;x++){const i=y*w+x;e1+=(Y[i]-a[i])**2;e2+=(a[i]-b[i])**2;e3+=(b[i]-c[i])**2;}
+  if(!(e3/n>.05))return 0;const fine=Math.sqrt(e1/Math.max(1e-6,e2)),mid=Math.sqrt(e2/e3),t=v=>Math.max(0,Math.min(1,v));
+  return Math.min(t((.36-fine)/.06),t((.47-mid)/.05));
+ }
+ return{VERSION,SIZE,softness,SIGMA,SIGMAS,MAX_FACES,MODEL,TEMPLATE,OVAL,defaults,fivePoints,similarity,forward,inverse,plan,gain,tensor,logLuma,blur,mask,detail,toBase64,fromBase64,validate,active,regions,render};
 });

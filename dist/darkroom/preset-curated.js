@@ -124,8 +124,12 @@
     cuộn phim (sắc theo dải màu, ám màu vùng tối/sáng) đậm hơn v190 (HUE 1,4 → 1,7; CROSS 2 → 2,5); HK điện ảnh bớt vàng
     vùng sáng (0,016 → 0,012) để da giữ sắc. v206: HK điện ảnh xoay dải lam −18 → −6 (áo trắng trong bóng hơi lam vì
     ánh trời bị xoay thành lục lam); vùng tối vẫn xanh két, lá vẫn ngả lục lam. */
+ // v208: đo dải chi tiết 1–3 px của từng màu so với ảnh gốc trên bốn ảnh nét: bảy màu dịu làm chi tiết yếu đi 6–20% (tông phẳng
+ // kéo theo vân da, sợi tóc). Tăng "Chi tiết" riêng cho chúng để chi tiết ngang ảnh gốc; đường tông và màu giữ nguyên.
+ const CRISP={'gon-flash':.7,'gon-polaroid':.68,'gon-pastel':.54,'gon-demflash':.5,'gon-nguocnang':.42,'gon-suonglanh':.4,'gon-sepia':.36,'gon-portra':.32,'gon-vang':.28};
  const r3=v=>round(v,1000);
  for(const r of items){
+  if(CRISP[r.id])r.p.detail=Math.max(r.p.detail||0,CRISP[r.id]);
   const p=r.p,grain=p.grain||0;
   Object.assign(p,{rescueLight:1,rescueSharp:1,filmTex:r3(clamp(.35+grain*2.2,.35,.85))});
   if(p.halation)p.halation=r3(p.halation*.35);if(p.grain)p.grain=0;if(p.ca)p.ca=r3(p.ca*.3);if(p.lift)p.lift=r3(p.lift*.65);if(p.vignette>.45)p.vignette=.45;
