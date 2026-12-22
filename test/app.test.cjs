@@ -256,3 +256,20 @@ test('dropping a video onto a chosen print slot leaves all other media intact',a
  const first=h.$('photoTray').children[0].children[0].src;await h.$('slotOverlay').children[1].emit('drop',{dataTransfer:{files:[{name:'one.mov',type:'video/quicktime',size:4000}]}});await h.flush();
  assert.equal(h.$('photoCount').textContent,'2 / 4 ảnh');assert.equal(h.$('photoTray').children[0].children[0].src,first);assert.equal(h.$('photoTray').children[1].children[0].tagName,'CANVAS');assert.equal(h.$('exportKind').value,'both');
 });
+
+test('a still from a Live Photo explains itself, and the saved video goes into exactly that slot',async()=>{
+ const h=harness({recorder:true});await h.flush();const tag=Buffer.alloc(60);tag.write('Apple iOS\0','latin1');tag.write('MM',12);tag.writeUInt16BE(1,14);tag.writeUInt16BE(0x11,16);
+ const live={...h.file(),type:'image/jpeg',slice:()=>({arrayBuffer:async()=>tag.buffer.slice(tag.byteOffset,tag.byteOffset+60)})};
+ h.$('photoInput').files=[h.file(),live,h.file(),h.file()];await h.$('photoInput').emit('change');await h.flush();
+ assert.equal(h.$('liveNotice').hidden,false);assert.match(h.$('liveNoticeText').textContent,/^Ô 2 là Live Photo/);await h.$('liveNoticeHow').click();assert.equal(h.$('liveDialog').open,true);
+ h.$('liveInput').files=[{type:'video/quicktime',name:'saved.mov',size:1000}];await h.$('liveInput').emit('change');await h.flush();
+ assert.equal(h.$('liveNotice').hidden,true);assert.match(h.$('photoTray').children[1].children[1].textContent,/02 · LIVE/);assert.equal(h.$('photoCount').textContent,'4 / 4 ảnh');assert.equal(h.motionSources.length,1);
+ h.$('photoInput').files=[live];h.context.PhoCangBridge.importFiles([live]);await h.flush();await h.$('liveNoticeClose').click();assert.equal(h.$('liveNotice').hidden,true);
+});
+test('playing the frame moves every clip on without waiting, then stops on the exact moment',async()=>{
+ const h=harness({recorder:true});await h.flush();h.$('photoInput').files=[{type:'video/mp4',name:'a.mp4',size:3000},h.gif(),h.file(),h.file()];await h.$('photoInput').emit('change');await h.flush();h.$('outputDuration').value='3';
+ const calls=[];h.motionSources[0].follow=function(t,cap,c){calls.push([t,cap,c.playing]);this.version++;return true;};
+ const done=h.$('playTimeline').click();for(let i=0;i<40&&calls.length<8;i++){await h.context.setTimeout(()=>{},100);await h.flush();}
+ assert.ok(calls.length>=8);assert.ok(calls.every((c,i)=>!i||c[0]>=calls[i-1][0]));assert.equal(calls[0][1],480);assert.equal(h.$('playTimeline').textContent,'Ⅱ Tạm dừng');
+ const caps=h.motionSources[0].caps.length;await h.$('playTimeline').click();await h.flush();await done;await h.flush();assert.equal(h.$('playTimeline').textContent,'▶ Xem chuyển động');assert.ok(h.motionSources[0].caps.length>caps,'dừng lại thì lấy đúng hình ở thời điểm đó');
+});

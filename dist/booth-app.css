@@ -205,3 +205,14 @@ html:has(body.booth-workspace),body.booth-workspace{height:100%;overflow:hidden}
  .booth-workspace .booth-export .export-hint.ready{display:none}
  .booth-workspace .booth-upload-title{font-size:20px}
 }
+.live-notice{display:flex;align-items:center;gap:4px 10px;flex:none;width:100%;box-sizing:border-box;padding:7px 6px 7px 12px;border-radius:8px;background:#e7c778;color:#191713}
+.live-notice[hidden]{display:none}
+.live-notice p{flex:1;margin:0;font:12px/1.4 var(--sans)}
+.live-notice .text-button{flex:none;min-height:36px;padding:6px 4px;color:#191713;font:600 12px var(--sans);text-decoration:underline;text-underline-offset:3px}
+.live-notice-close{flex:none;width:36px;height:36px;border:0;background:none;color:inherit;font-size:20px;line-height:1;cursor:pointer}
+.live-dialog{max-width:min(420px,calc(100vw - 32px))}
+.live-dialog li p{margin:4px 0 0}
+.live-dialog .button{width:100%;margin-top:16px}
+.embedded-booth .live-dialog{background:#1b1c20;color:#faf5e9;border-color:#66583f}
+.embedded-booth .live-dialog::backdrop{background:#08090ce6}
+@media(max-width:760px){.live-notice{flex-wrap:wrap;padding:5px 4px 5px 10px}.live-notice p{flex:1 0 calc(100% - 50px);order:0}.live-notice-close{order:1;width:32px;height:32px}.live-notice .text-button{order:2;min-height:30px;padding:0 0 4px}}

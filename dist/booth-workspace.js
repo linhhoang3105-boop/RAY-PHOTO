@@ -45,7 +45,8 @@
  const quickAdd=make('button','booth-quick-add','＋ Thêm ảnh / video');quickAdd.type='button';quickAdd.id='quickBoothImport';quickAdd.setAttribute('aria-label','Thêm ảnh hoặc video');quickAdd.onclick=()=>$('importPhotos').click();
  const play=$('playTimeline');toolbar.append(focus,play,quickAdd);
  desk.querySelector('.desk-caption').firstElementChild.textContent='KHUNG CỦA BẠN';desk.querySelector('.desk-footnote').remove();
- stage.append(paper,viewfinder);desk.append(toolbar,stage,hint);timing.before(motion);
+ const liveNotice=$('liveNotice');
+ stage.append(paper,viewfinder);desk.append(...[toolbar,liveNotice,stage,hint].filter(Boolean));timing.before(motion);
  $('motionTitle').textContent='CHUYỂN ĐỘNG';
  function sync(){
   const state=window.PhoCangBridge?.getWorkspaceState();if(!state)return;
