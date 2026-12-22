@@ -977,6 +977,7 @@
         "dist/booth-core.js",
         "dist/booth-designs.js",
         "dist/booth-gestures.js",
+        "dist/mp4-writer.js",
         "dist/booth-workspace.js",
         "dist/buongtoi-lab.js",
         "dist/photo-beauty.js",
