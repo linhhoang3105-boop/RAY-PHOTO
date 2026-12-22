@@ -12,6 +12,8 @@ Chỉnh dáng sẽ được làm tiếp ở thư mục này như một module ri
 - cách bản Gọn màu tắt nó;
 - việc cần làm để tách hẳn.
 
+Đánh giá bản hiện có trên ảnh thật và hướng làm lại: `docs/qa/danh-gia-chinh-dang.md`.
+
 ## Chỉnh dáng hiện gồm
 Danh sách đầy đủ và thứ tự nạp nằm ở `source/module-map.json`, mô-đun `body`.
 
