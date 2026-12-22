@@ -53,6 +53,10 @@
       "type": "classic"
     },
     {
+      "path": "dist/darkroom/remove-synth.js",
+      "type": "classic"
+    },
+    {
       "path": "dist/darkroom/background-core.js",
       "type": "classic"
     },
@@ -846,7 +850,8 @@
         "dist/darkroom/remove-ai.js",
         "dist/darkroom/remove-core.js",
         "dist/darkroom/remove-editor.js",
-        "dist/darkroom/remove-selection-core.js"
+        "dist/darkroom/remove-selection-core.js",
+        "dist/darkroom/remove-synth.js"
       ],
       "generatedOutputs": [],
       "dependencies": [

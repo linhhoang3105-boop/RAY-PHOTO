@@ -27,19 +27,93 @@
  async function infer(image,kind,point,assets,report=()=>{},loadModule=url=>import(url),read=url=>fetch(url)){
   const vision=await loadModule(assets.root+'/vision_bundle.mjs'),files=await vision.FilesetResolver.forVisionTasks(assets.root+'/wasm');
   report('Đang chuẩn bị nhận diện '+(kind==='object'?'vật được chạm':'người cần giữ')+'…');
-  const response=await read(kind==='object'?assets.object:assets.pose);if(!response.ok)throw Error('Chưa tải được mô hình nhận diện.');const bytes=new Uint8Array(await response.arrayBuffer());let task;
+  const open=async()=>{const response=await read(kind==='object'?assets.object:assets.pose);if(!response.ok)throw Error('Chưa tải được mô hình nhận diện.');return new Uint8Array(await response.arrayBuffer());};let task;
   try{
    if(kind==='object'){
-    task=await vision.InteractiveSegmenter.createFromOptions(files,{baseOptions:{modelAssetBuffer:bytes,delegate:'CPU'},outputConfidenceMasks:true,outputCategoryMask:false});
+    task=await vision.InteractiveSegmenter.createFromOptions(files,{baseOptions:{modelAssetBuffer:await open(),delegate:'CPU'},outputConfidenceMasks:true,outputCategoryMask:false});
     const detect=(input,at)=>{let output;task.segment(input,{keypoint:at},result=>{const masks=result.confidenceMasks,mask=masks?.length===1?masks[0]:masks?.[1];if(!mask)throw Error('AI chưa trả được vùng vật.');output={width:mask.width,height:mask.height,data:new Float32Array(mask.getAsFloat32Array())};});if(!output)throw Error('AI chưa nhận diện được vật.');return output;},base=detect(image,point),makeCrop=typeof OffscreenCanvas!=='undefined'?(W,H)=>new OffscreenCanvas(W,H):typeof document!=='undefined'?(W,H)=>{const c=document.createElement('canvas');c.width=W;c.height=H;return c;}:null;
     if(assets.refine===false||!makeCrop||!image.width||!image.height)return base;
     for(let attempt=0;attempt<2;attempt++){const plan=detectionPlan(base,point,image.width,image.height,attempt);if(!plan)break;const crop=makeCrop(plan.width,plan.height);try{const c=crop.getContext('2d');if(!c)break;c.drawImage(image,plan.x,plan.y,plan.width,plan.height,0,0,plan.width,plan.height);report('Đang xem kỹ đường viền vật được chạm…');const close=detect(crop,plan.point),result=refinedDetection(base,close,plan);if(result)return result;}finally{crop.width=crop.height=0;}}
     return base;
    }
+   // v210: bộ dò người (EfficientDet-Lite2) khoanh từng người trước: thấy cả khách quay lưng, người bị cắt đầu, người đứng sát nhau.
+   // Mỗi khung được tách viền riêng; điểm nằm trong hai khung thuộc về người mà mô hình chạm vật nhận ra rõ hơn.
+   const canvasOf=typeof OffscreenCanvas!=='undefined'?(w,h)=>new OffscreenCanvas(w,h):typeof document!=='undefined'?(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;}:null;
+   async function detectPeople(){
+    const W=image.width,H=image.height,part=(x,y,w,h)=>{const c=canvasOf(Math.max(1,Math.round(w)),Math.max(1,Math.round(h)));c.getContext('2d').drawImage(image,x,y,w,h,0,0,c.width,c.height);return c;},load=async url=>{const r=await read(url);if(!r.ok)throw Error('Chưa tải được mô hình nhận diện.');return new Uint8Array(await r.arrayBuffer());};
+    // v210: đồ đi kèm người (xe đang chạy, túi, ô…) được nhớ riêng ở `gear` để xóa cùng người, không đứng lại một mình.
+    const ride=['bicycle','motorcycle','skateboard','surfboard','snowboard','skis','horse'],carry=['umbrella','handbag','backpack','suitcase','tie','cell phone','book','cup','bottle','sports ball','teddy bear','tennis racket','baseball bat'],things=[];
+    report('Đang tìm mọi người trong ảnh…');task=await vision.ObjectDetector.createFromOptions(files,{baseOptions:{modelAssetBuffer:await load(assets.detector),delegate:'CPU'},runningMode:'IMAGE',scoreThreshold:.35,maxResults:40,categoryAllowlist:['person',...ride,...carry]});
+    const boxes=[],over=(a,b)=>{const w=Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x),h=Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y);return w>0&&h>0?w*h:0;};
+    try{
+     for(const [u,v,s]of [[0,0,1],[0,0,.6],[.4,0,.6],[0,.4,.6],[.4,.4,.6]]){
+      const x=u*W,y=v*H,w=s*W,h=s*H,c=s===1?null:part(x,y,w,h);let got;try{got=task.detect(c||image).detections||[];}finally{if(c)c.width=c.height=0;}
+      for(const d of got){const q=d.boundingBox,score=d.categories?.[0]?.score||0;if(!q||s<1&&score<.42)continue;const b={x:Math.max(0,x+q.originX),y:Math.max(0,y+q.originY),w:q.width,h:q.height,score};b.w=Math.min(W-b.x,b.w);b.h=Math.min(H-b.y,b.h);if(b.w<6||b.h<6)continue;const name=d.categories?.[0]?.categoryName||'person';
+       // a close-up look adds what the whole photo did not show and may correct a box, but never one cut by its own edge
+       if(s<1&&(u>0&&q.originX<3||v>0&&q.originY<3||u===0&&q.originX+q.width>w-3||v===0&&q.originY+q.height>h-3))continue;
+       const list=name==='person'?boxes:things,same=list.find(k=>{const o=over(k,b);return o>.5*(k.w*k.h+b.w*b.h-o);});if(same){if(name==='person'){const l=Math.min(same.x,b.x),t=Math.min(same.y,b.y);Object.assign(same,{x:l,y:t,w:Math.max(same.x+same.w,b.x+b.w)-l,h:Math.max(same.y+same.h,b.y+b.h)-t,score:Math.max(same.score,b.score)});}else if(b.score>same.score+.03)Object.assign(same,b,{name});continue;}
+       if(name!=='person'){if(!things.some(k=>over(k,b)>.6*Math.min(k.w*k.h,b.w*b.h))&&(s===1||score>=.5))things.push({...b,name});continue;}if(b.h<10)continue;
+       if(s<1&&boxes.some(k=>{const o=over(k,b);return o>.35*(k.w*k.h+b.w*b.h-o)||o>.6*Math.min(k.w*k.h,b.w*b.h);}))continue;
+       boxes.push(b);}
+     }
+    }finally{task.close();task=null;}
+    if(!boxes.length)return[];boxes.sort((a,b)=>b.score*Math.sqrt(b.w*b.h)-a.score*Math.sqrt(a.w*a.h));boxes.length=Math.min(boxes.length,14);
+    const grow=(b,k)=>{const x=Math.max(0,Math.floor(b.x-b.w*k-4)),y=Math.max(0,Math.floor(b.y-b.h*k-4));return{x,y,w:Math.min(W,Math.ceil(b.x+b.w*(1+k)+4))-x,h:Math.min(H,Math.ceil(b.y+b.h*(1+k)+4))-y};},sample=(m,b,x,y)=>m.data[Math.min(m.height-1,Math.floor((y-b.y+.5)/b.h*m.height))*m.width+Math.min(m.width-1,Math.floor((x-b.x+.5)/b.w*m.width))];
+    report('Đang tách viền từng người…');task=await vision.ImageSegmenter.createFromOptions(files,{baseOptions:{modelAssetBuffer:await load(assets.segment||assets.root+'/selfie_multiclass_256x256.tflite'),delegate:'CPU'},runningMode:'IMAGE',outputCategoryMask:true,outputConfidenceMasks:false});
+    const out=[];
+    try{for(const b of boxes){const g=grow(b,.1),c=part(g.x,g.y,g.w,g.h),data=new Uint8Array(W*H);let n=0,inside=0;try{const seg=task.segment(c);try{const m=seg.categoryMask,cls={width:m.width,height:m.height,data:m.getAsUint8Array()};for(let y=g.y;y<g.y+g.h;y++)for(let x=g.x;x<g.x+g.w;x++)if(sample(cls,g,x,y)>0){data[y*W+x]=255;n++;if(x>=b.x&&y>=b.y&&x<b.x+b.w&&y<b.y+b.h)inside++;}}finally{seg.close?.();}}finally{c.width=c.height=0;}out.push({box:b,data,n,share:inside/(b.w*b.h)});}}finally{task.close();task=null;}
+    const pairs=[];for(let i=0;i<out.length;i++)for(let j=i+1;j<out.length;j++)if(over(out[i].box,out[j].box)>4)pairs.push([i,j]);
+    {
+     task=await vision.InteractiveSegmenter.createFromOptions(files,{baseOptions:{modelAssetBuffer:await load(assets.object),delegate:'CPU'},outputConfidenceMasks:true,outputCategoryMask:false});
+     const touch=(g,X,Y)=>{const c=part(g.x,g.y,g.w,g.h);let r=null;try{task.segment(c,{keypoint:{x:(X-g.x)/g.w,y:(Y-g.y)/g.h}},v=>{const ms=v.confidenceMasks,m=ms?.length===1?ms[0]:ms?.[1];if(m)r={width:m.width,height:m.height,data:new Float32Array(m.getAsFloat32Array())};});}finally{c.width=c.height=0;}return r;};
+     try{
+      // Two models check each other. Touching the person confirms what the portrait model saw: a wall or a bag it took for
+      // clothes goes, hair and hems it missed come in. People it hardly knows (from behind, legs only, in the dark) rest on the touch.
+      for(const p of out){
+       const b=p.box,g=grow(b,.15),weak=p.share<.42;let X=b.x+b.w/2,Y=b.y+b.h*.45;
+       if(p.n){let best=Infinity;const step=Math.max(1,Math.round(Math.min(b.w,b.h)/30));for(let y=Math.ceil(b.y);y<b.y+b.h;y+=step)for(let x=Math.ceil(b.x);x<b.x+b.w;x+=step)if(p.data[y*W+x]&&p.data[Math.min(H-1,y+step)*W+x]&&p.data[y*W+Math.min(W-1,x+step)]&&p.data[Math.max(0,y-step)*W+x]&&p.data[y*W+Math.max(0,x-step)]){const d=((x-b.x)/b.w-.5)**2+((y-b.y)/b.h-.42)**2;if(d<best){best=d;X=x;Y=y;}}}
+       const m=touch(g,X,Y);if(!m)continue;const x0=Math.max(g.x,Math.floor(b.x-3)),x1=Math.min(g.x+g.w,b.x+b.w+3),y0=Math.max(g.y,Math.floor(b.y-3)),y1=Math.min(g.y+g.h,b.y+b.h+3);let seen=0,both=0,t=0;
+       for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const v=sample(m,g,x,y)>.5,k=p.data[y*W+x]>0;if(v)t++;if(k)seen++;if(v&&k)both++;}
+       const wide=t/((x1-x0)*(y1-y0));if(t<24||wide>.93||!(weak?both>=.3*seen:both>=.55*seen))continue;
+       let n=0,inside=0;for(let y=g.y;y<g.y+g.h;y++)for(let x=g.x;x<g.x+g.w;x++){const k=y*W+x,v=sample(m,g,x,y),within=x>=x0&&x<x1&&y>=y0&&y<y1;if(p.data[k]&&v<.08&&!weak)p.data[k]=0;else if(!p.data[k]&&within&&v>.6)p.data[k]=255;if(p.data[k]){n++;if(within)inside++;}}
+       p.n=n;p.share=inside/(b.w*b.h);
+      }
+      // Still mostly unknown: touch the upper and the lower part of the box as well (shirt, trousers); each fills only rows where nothing of the person is known yet.
+      for(const p of out)if(p.share<.42){const b=p.box,g=grow(b,.35);for(const at of [.2,.75]){const m=touch(g,b.x+b.w/2,b.y+b.h*at);if(!m)continue;let t=0,all=0;for(let y=g.y;y<g.y+g.h;y++)for(let x=g.x;x<g.x+g.w;x++)if(sample(m,g,x,y)>.5){all++;if(x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h)t++;}if(t<.72*all||t>.9*b.w*b.h||t<.04*b.w*b.h)continue;let beside=0,rows=0;for(let y=Math.ceil(b.y);y<Math.min(H,b.y+b.h);y++){let known=0,hit=0;for(let x=Math.ceil(b.x);x<b.x+b.w;x++){if(p.data[y*W+x]===255)known++;if(sample(m,g,x,y)>.5)hit++;}if(!hit)continue;rows++;if(known>b.w*.14)beside++;}if(beside>rows*.4)continue;for(let y=Math.ceil(b.y);y<Math.min(H,b.y+b.h);y++){let known=0;for(let x=Math.ceil(b.x);x<b.x+b.w;x++)if(p.data[y*W+x]===255)known++;if(known>b.w*.14)continue;for(let x=Math.ceil(b.x);x<b.x+b.w;x++){const k=y*W+x;if(k<W*H&&!p.data[k]&&sample(m,g,x,y)>.5){p.data[k]=255;p.n++;p.share+=1/(b.w*b.h);}}}}}
+      // Legs of a standing person behind flowers or a fence: the box reaches lower than the mask. Touch there, and keep only what stays under this person.
+      for(const p of out){
+       const b=p.box;if(p.share<.2||b.h<b.w*1.6)continue;let low=-1,l=W,r=-1;for(let y=Math.min(H-1,Math.ceil(b.y+b.h)-1);y>=b.y&&low<0;y--){let c=0;for(let x=Math.ceil(b.x);x<b.x+b.w;x++)if(p.data[y*W+x])c++;if(c>b.w*.18)low=y;}
+       if(low<0||b.y+b.h-low<b.h*.07)continue;for(let y=Math.max(0,Math.floor(low-b.h*.06));y<=low;y++)for(let x=Math.ceil(b.x);x<b.x+b.w;x++)if(p.data[y*W+x]){if(x<l)l=x;if(x>r)r=x;}
+       const g=grow(b,.35),wide=(r-l)*.12;for(const [u,v]of [[.5,.35],[.3,.4],[.7,.4]]){const X=l+(r-l)*u,Y=low+(b.y+b.h-low)*v,m=touch(g,X,Y);if(!m||sample(m,g,X,Y)<.5)continue;let all=0,t=0;for(let y=g.y;y<g.y+g.h;y++)for(let x=g.x;x<g.x+g.w;x++)if(sample(m,g,x,y)>.5){all++;if(x>=l-wide&&x<=r+wide&&y<b.y+b.h*1.06)t++;}if(all<24||t<.8*all)continue;
+        for(let y=Math.max(g.y,Math.floor(low-b.h*.06));y<Math.min(g.y+g.h,b.y+b.h*1.06);y++)for(let x=Math.max(g.x,Math.floor(l-wide));x<=Math.min(g.x+g.w-1,r+wide);x++){const k=y*W+x;if(!p.data[k]&&sample(m,g,x,y)>.5){p.data[k]=255;p.n++;p.share+=1/(b.w*b.h);}}}
+      }
+      for(const [i,j]of pairs){const a=out[i],b=out[j],x0=Math.min(a.box.x,b.box.x),y0=Math.min(a.box.y,b.box.y),g=grow({x:x0,y:y0,w:Math.max(a.box.x+a.box.w,b.box.x+b.box.w)-x0,h:Math.max(a.box.y+a.box.h,b.box.y+b.box.h)-y0},.12);
+       const own=(p,q)=>{let best=-1,score=-1;const bx=p.box,step=Math.max(1,Math.round(Math.min(bx.w,bx.h)/40));for(let y=Math.ceil(bx.y);y<bx.y+bx.h;y+=step)for(let x=Math.ceil(bx.x);x<bx.x+bx.w;x+=step){const k=y*W+x;if(!p.data[k])continue;const dx=Math.max(q.box.x-x,0,x-q.box.x-q.box.w),dy=Math.max(q.box.y-y,0,y-q.box.y-q.box.h),out=Math.min(1,Math.hypot(dx,dy)/(.2*bx.w+1)),mid=1-Math.abs((x-bx.x)/bx.w-.5)-.6*Math.abs((y-bx.y)/bx.h-.4);const s=out*1.5+mid;if(s>score){score=s;best=k;}}return best;};
+       const ka=own(a,b),kb=own(b,a);if(ka<0||kb<0||ka===kb)continue;const ma=touch(g,ka%W,Math.floor(ka/W)),mb=touch(g,kb%W,Math.floor(kb/W));if(!ma||!mb)continue;
+       for(let y=g.y;y<g.y+g.h;y++)for(let x=g.x;x<g.x+g.w;x++){const k=y*W+x;if(!a.data[k]||!b.data[k])continue;const ca=sample(ma,g,x,y),cb=sample(mb,g,x,y),ina=x>=a.box.x&&x<a.box.x+a.box.w&&y>=a.box.y&&y<a.box.y+a.box.h,inb=x>=b.box.x&&x<b.box.x+b.box.w&&y>=b.box.y&&y<b.box.y+b.box.h,da=Math.hypot(x-(ka%W),y-Math.floor(ka/W)),db=Math.hypot(x-(kb%W),y-Math.floor(kb/W)),va=ca+(ina?.35:0)+.25*db/(da+db+1),vb=cb+(inb?.35:0)+.25*da/(da+db+1);if(va>=vb)b.data[k]=0;else a.data[k]=0;}
+      }
+      for(const o of things){
+       const riding=ride.includes(o.name);let owner=null,best=0;for(const p of out){const b=p.box,a=over(o,b);if(riding?a<.15*Math.min(o.w*o.h,b.w*b.h)||b.x+b.w/2<o.x||b.x+b.w/2>o.x+o.w||b.y>o.y+o.h*.25:a<.45*o.w*o.h||o.name!=='umbrella'&&o.w*o.h>.6*b.w*b.h)continue;if(a>best){best=a;owner=p;}}
+       if(!owner)continue;const g=grow(o,.25),x0=Math.max(0,Math.floor(o.x-o.w*.05)),x1=Math.min(W,Math.ceil(o.x+o.w*1.05)),y0=Math.max(0,Math.floor(o.y-o.h*.05)),y1=Math.min(H,Math.ceil(o.y+o.h*1.05)),gear=owner.gear||(owner.gear=new Uint8Array(W*H));let found=0;
+       for(const [u,v]of riding?[[.5,.6],[.2,.65],[.8,.65],[.5,.8],[.2,.3],[.8,.3],[.15,.1],[.85,.1]]:[[.5,.5],[.5,.7],[.3,.5],[.7,.5]]){
+        const X=o.x+o.w*u,Y=o.y+o.h*v,k=Math.min(H-1,Math.floor(Y))*W+Math.min(W-1,Math.floor(X));if(gear[k]||owner.data[k])continue;const m=touch(g,X,Y);if(!m||sample(m,g,X,Y)<.5)continue;
+        let all=0,t=0;for(let y=g.y;y<g.y+g.h;y++)for(let x=g.x;x<g.x+g.w;x++)if(sample(m,g,x,y)>.5&&!owner.data[y*W+x]){all++;if(x>=x0&&x<x1&&y>=y0&&y<y1)t++;}if(all<12||t<.75*all||t>.92*(x1-x0)*(y1-y0))continue;
+        for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const q=y*W+x;if(!gear[q]&&sample(m,g,x,y)>.4&&!out.some(p=>p!==owner&&p.data[q])){gear[q]=255;found++;}}
+       }
+       if(!found&&!gear.some(Boolean))delete owner.gear;
+      }
+     }finally{task.close();task=null;}
+    }
+    const kept=out.filter(p=>p.share>.08);
+    return kept.map((p,i)=>({id:'person-'+i,width:W,height:H,data:p.data,detected:p.box.score,...(p.gear?{gear:p.gear}:{})}));
+   }
+   let boxed=[];if(assets.detector&&vision.ObjectDetector&&canvasOf&&image.width>63&&image.height>63){try{boxed=await detectPeople();}catch(error){boxed=[];try{task?.close?.();}catch{}task=null;}}
    // Mặt nạ tư thế trên CPU làm sập WASM ở một số máy: tư thế chỉ cho mốc cơ thể, vùng người lấy từ mô hình
    // tách người nhiều lớp và chia mỗi điểm ảnh cho người có mốc gần nhất.
-   task=await vision.PoseLandmarker.createFromOptions(files,{baseOptions:{modelAssetBuffer:bytes,delegate:'CPU'},runningMode:'IMAGE',numPoses:6,outputSegmentationMasks:false,minPoseDetectionConfidence:.4,minPosePresenceConfidence:.4});
-   const result=task.detect(image);let poses,people=[];try{poses=(result.landmarks||[]).map(points=>points.map(q=>({x:q.x,y:q.y})));}finally{result.close?.();task.close();task=null;}
+   let people=boxed;
+   if(!boxed.length){
+   task=await vision.PoseLandmarker.createFromOptions(files,{baseOptions:{modelAssetBuffer:await open(),delegate:'CPU'},runningMode:'IMAGE',numPoses:6,outputSegmentationMasks:false,minPoseDetectionConfidence:.4,minPosePresenceConfidence:.4});
+   const result=task.detect(image);let poses;try{poses=(result.landmarks||[]).map(points=>points.map(q=>({x:q.x,y:q.y})));}finally{result.close?.();task.close();task=null;}
    if(poses.length){
     report('Đang tách viền từng người…');const segResponse=await read(assets.segment||assets.root+'/selfie_multiclass_256x256.tflite');if(!segResponse.ok)throw Error('Chưa tải được mô hình tách người.');
     task=await vision.ImageSegmenter.createFromOptions(files,{baseOptions:{modelAssetBuffer:new Uint8Array(await segResponse.arrayBuffer()),delegate:'CPU'},runningMode:'IMAGE',outputCategoryMask:true,outputConfidenceMasks:false});let all,W,H,cropped=[];
@@ -60,6 +134,7 @@
      cropped.forEach((c,k)=>{if(!c||!people[k])return;const data=people[k].data,x0=Math.floor(c.x0*W/IW),x1=Math.ceil((c.x0+c.cw)*W/IW),y0=Math.floor(c.y0*H/IH),y1=Math.ceil((c.y0+c.ch)*H/IH);
       for(let y=Math.max(0,y0);y<Math.min(H,y1);y++)for(let x=Math.max(0,x0);x<Math.min(W,x1);x++){const cx=((x+.5)*IW/W-c.x0)/c.cw,cy=((y+.5)*IH/H-c.y0)/c.ch;if(cx<0||cy<0||cx>=1||cy>=1)continue;if(!c.cls[Math.min(c.mh-1,Math.floor(cy*c.mh))*c.mw+Math.min(c.mw-1,Math.floor(cx*c.mw))])continue;if(poses.length>1&&ownerOf((x+.5)/W,(y+.5)/H)!==k)continue;data[y*W+x]=255;}});}
    }
+   }
    // Low-angle selfies can have clear faces but no detectable full-body pose.
    // Use each uncovered face as an independent interactive foreground seed.
    report('Đang kiểm tra khuôn mặt để giữ đúng từng người…');const faceResponse=await read(assets.face||assets.root+'/face_landmarker.task');if(!faceResponse.ok)throw Error('Chưa tải được nhận diện khuôn mặt.');
@@ -77,7 +152,7 @@
  function friendly(error){const text=String(error?.message||error);return /WebGL|kGpuService|emscripten|GPU/i.test(text)?'Trình duyệt chưa chạy được đồ họa cho AI. Dùng bút giữ lại hoặc thử Chrome/Safari trên thiết bị.':/quá lâu|Đã dừng/.test(text)?text:/fetch|network|tải được/i.test(text)?'Chưa tải được mô hình AI. Kiểm tra kết nối rồi thử lại.':'AI chưa thấy rõ vùng này. Chạm vào giữa vật hoặc dùng bút tô.';}
  function cancel(){sequence++;if(active){active.worker?.terminate();active.reject?.(Error('Đã dừng nhận diện.'));active=null;}}
  async function run(image,kind,point,report=()=>{}){
-  cancel();const token=sequence,root=typeof BODY_AI_ASSETS!=='undefined'?BODY_AI_ASSETS.roots[0]:new URL('../vendor/mediapipe/',location.href).href.replace(/\/$/,''),assets={root,object:typeof BODY_AI_ASSETS!=='undefined'&&BODY_AI_ASSETS.object||(/cdn.jsdelivr.net|unpkg.com/.test(root)?'https://storage.googleapis.com/mediapipe-models/interactive_segmenter/magic_touch/float32/1/magic_touch.tflite':root+'/magic_touch.tflite'),pose:typeof BODY_AI_ASSETS!=='undefined'?BODY_AI_ASSETS.pose:root+'/pose_landmarker_lite.task',face:typeof BODY_AI_ASSETS!=='undefined'?BODY_AI_ASSETS.face:root+'/face_landmarker.task'};
+  cancel();const token=sequence,root=typeof BODY_AI_ASSETS!=='undefined'?BODY_AI_ASSETS.roots[0]:new URL('../vendor/mediapipe/',location.href).href.replace(/\/$/,''),assets={root,object:typeof BODY_AI_ASSETS!=='undefined'&&BODY_AI_ASSETS.object||(/cdn.jsdelivr.net|unpkg.com/.test(root)?'https://storage.googleapis.com/mediapipe-models/interactive_segmenter/magic_touch/float32/1/magic_touch.tflite':root+'/magic_touch.tflite'),pose:typeof BODY_AI_ASSETS!=='undefined'?BODY_AI_ASSETS.pose:root+'/pose_landmarker_lite.task',face:typeof BODY_AI_ASSETS!=='undefined'?BODY_AI_ASSETS.face:root+'/face_landmarker.task',detector:/cdn.jsdelivr.net|unpkg.com/.test(root)?'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite2/int8/1/efficientdet_lite2.tflite':root+'/efficientdet_lite2_int8.tflite'};
   let timer,worker,url,bitmap;
   try{
    if(typeof Worker==='undefined'||typeof OffscreenCanvas==='undefined')return await infer(image,kind,point,assets,report);

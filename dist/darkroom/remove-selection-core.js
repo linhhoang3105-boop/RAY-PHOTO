@@ -15,12 +15,15 @@
  }
  function anchors(mask){return(mask?.points?.length?mask.points:mask?.point?[mask.point]:[]).filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1);}
  function owners(people,points){const found=new Set();for(const p of points||[]){let best=null,score=.2;for(const m of people.filter(valid)){let value=at(m,p.x,p.y);if(value<.35)for(const [dx,dy]of [[-.008,0],[.008,0],[0,-.008],[0,.008]])value=Math.max(value,at(m,p.x+dx,p.y+dy)*.8);if(value>score){score=value;best=m;}}if(best)found.add(best);}return found;}
- function merge(a,b,id){if(!valid(a))return b;const width=b.width,height=b.height,data=new Uint8Array(b.data.length),candidate=new Uint8Array(data.length),exclusions=new Uint8Array(data.length),am={...a,data:a.candidate||a.data},bm={...b,data:b.candidate||b.data},ae=a.exclusions?{...a,data:a.exclusions}:null,be=b.exclusions?{...b,data:b.exclusions}:null;for(let y=0;y<height;y++)for(let x=0;x<width;x++){const i=y*width+x,u=(x+.5)/width,v=(y+.5)/height;exclusions[i]=at(ae,u,v)>.4||at(be,u,v)>.4?255:0;if(!exclusions[i]){data[i]=Math.max(b.data[i],Math.round(at(a,u,v)*255));candidate[i]=Math.max(bm.data[i],Math.round(at(am,u,v)*255));}}const points=[...anchors(a),...anchors(b)].filter((p,i,all)=>at({width,height,data},p.x,p.y)>.4&&all.findIndex(q=>Math.abs(q.x-p.x)+Math.abs(q.y-p.y)<1e-6)===i);return{...b,id,data,candidate,exclusions,points,point:points.at(-1)||null};}
+ function merge(a,b,id){if(!valid(a))return b;const width=b.width,height=b.height,data=new Uint8Array(b.data.length),candidate=new Uint8Array(data.length),exclusions=new Uint8Array(data.length),am={...a,data:a.candidate||a.data},bm={...b,data:b.candidate||b.data},ae=a.exclusions?{...a,data:a.exclusions}:null,be=b.exclusions?{...b,data:b.exclusions}:null;for(let y=0;y<height;y++)for(let x=0;x<width;x++){const i=y*width+x,u=(x+.5)/width,v=(y+.5)/height;exclusions[i]=at(ae,u,v)>.4||at(be,u,v)>.4?255:0;if(!exclusions[i]){data[i]=Math.max(b.data[i],Math.round(at(a,u,v)*255));candidate[i]=Math.max(bm.data[i],Math.round(at(am,u,v)*255));}}const points=[...anchors(a),...anchors(b)].filter((p,i,all)=>at({width,height,data},p.x,p.y)>.4&&all.findIndex(q=>Math.abs(q.x-p.x)+Math.abs(q.y-p.y)<1e-6)===i);return{...b,id,data,candidate,exclusions,points,point:points.at(-1)||null,...(a.people?{people:a.people}:{})};}
  function subtract(a,b,id){if(!valid(a)||!valid(b))return a;const data=a.data.slice(),candidate=(a.candidate||a.data).slice(),exclusions=a.exclusions?.slice()||new Uint8Array(data.length);let count=0;for(let y=0;y<a.height;y++)for(let x=0;x<a.width;x++){const i=y*a.width+x;if(at(b,(x+.5)/a.width,(y+.5)/a.height)>=.4){data[i]=candidate[i]=0;exclusions[i]=255;}if(data[i]>=102)count++;}if(count<8)return null;const points=anchors(a).filter(p=>at({...a,data},p.x,p.y)>=.4);return{...a,id,data,candidate,exclusions,points,point:points.at(-1)||null};}
  function completePerson(mask,people,id){
   if(!valid(mask)||mask.candidate?.length!==mask.data.length)return mask;const target=owners((people||[]).filter(valid),anchors(mask));if(!target.size)return mask;
   const targets=[...target],others=(people||[]).filter(m=>valid(m)&&!target.has(m)),data=mask.data.slice();let changed=false;
   for(let y=0;y<mask.height;y++)for(let x=0;x<mask.width;x++){const i=y*mask.width+x,u=(x+.5)/mask.width,v=(y+.5)/mask.height;if(mask.exclusions?.[i]>=128||mask.candidate[i]<64||!targets.some(m=>at(m,u,v)>=.15)||others.some(m=>at(m,u,v)>=.2))continue;const value=Math.max(128,mask.candidate[i]);if(value>data[i]){data[i]=value;changed=true;}}
+  // v210: chạm vào người mà AI đã phủ được phần lớn thì lấy trọn người (chân sau bụi hoa, tà áo); chạm vào mũ hay túi thì chỉ lấy món đó.
+  for(const m of targets){const gear=m.gear?.length===m.data.length?{...m,data:m.gear}:null;let whole=0,got=0;for(let y=0;y<mask.height;y+=2)for(let x=0;x<mask.width;x+=2)if(at(m,(x+.5)/mask.width,(y+.5)/mask.height)>=.5){whole++;if(data[y*mask.width+x]>=102)got++;}if(!whole||got<whole*.35)continue;
+   for(let y=0;y<mask.height;y++)for(let x=0;x<mask.width;x++){const i=y*mask.width+x,u=(x+.5)/mask.width,v=(y+.5)/mask.height;if(data[i]>=128||mask.exclusions?.[i]>=128||(gear&&at(gear,u,v)>=.5?false:mask.candidate[i]<13&&!m.detected||at(m,u,v)<.5)||others.some(o=>at(o,u,v)>=.2))continue;data[i]=255;changed=true;}}
   return changed?{...mask,id,data}:mask;
  }
  // The interactive mask is tight: a small visible rim removes hair/cloth
@@ -29,10 +32,17 @@
  function fringe(mask,id){
   if(!valid(mask))return mask;const W=mask.width,H=mask.height,N=W*H,base=Uint8Array.from(mask.data,v=>v>=102?1:0);let l=W,r=0,t=H,b=0;
   for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(base[y*W+x]){l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);}if(l>r)return mask;
-  const radius=Math.max(2,Math.min(24,Math.round(Math.max(r-l+1,b-t+1)*.06))),horizontal=new Uint8Array(N),data=new Uint8Array(N);let count=0;
+  const radius=Math.max(2,Math.min(16,Math.round(Math.max(r-l+1,b-t+1)*.036))),horizontal=new Uint8Array(N),data=new Uint8Array(N);let count=0;
   for(let y=0;y<H;y++){let sum=0;for(let x=0;x<=radius&&x<W;x++)sum+=base[y*W+x];for(let x=0;x<W;x++){horizontal[y*W+x]=sum?1:0;if(x-radius>=0)sum-=base[y*W+x-radius];if(x+radius+1<W)sum+=base[y*W+x+radius+1];}}
   for(let x=0;x<W;x++){let sum=0;for(let y=0;y<=radius&&y<H;y++)sum+=horizontal[y*W+x];for(let y=0;y<H;y++){const i=y*W+x;if(sum){data[i]=255;count++;}if(y-radius>=0)sum-=horizontal[(y-radius)*W+x];if(y+radius+1<H)sum+=horizontal[(y+radius+1)*W+x];}}
-  return count>N*.7?mask:{...mask,id,data,cleanupRim:radius};
+  if(count>N*.7)return mask;
+  // v210: a small gap fully inside the person (dark scarf, fold, shadow under a hand) is the person too: left in, it would be
+  // taken for background and copied around. A gap the user erased on purpose stays.
+  const seen=new Uint8Array(N),stack=new Int32Array(N),largest=Math.max(12,count*.05);
+  for(let y=t;y<=b;y++)for(let x=l;x<=r;x++){const first=y*W+x;if(data[first]||seen[first])continue;let n=1,read=0,open=false;stack[0]=first;seen[first]=1;
+   while(read<n){const i=stack[read++],X=i%W,Y=(i-X)/W;if(!X||!Y||X===W-1||Y===H-1||mask.exclusions?.[i]>=128)open=true;for(const j of [X?i-1:-1,X<W-1?i+1:-1,Y?i-W:-1,Y<H-1?i+W:-1])if(j>=0&&!seen[j]&&!data[j]){seen[j]=1;stack[n++]=j;}}
+   if(!open&&n<=largest)for(let k=0;k<n;k++)data[stack[k]]=255;}
+  return{...mask,id,data,cleanupRim:radius};
  }
  function hasSelection(state,paint){return valid(state.aiSelection)||paint.hasPaint(state.strokes);}
  const cache=[];
@@ -90,12 +100,15 @@
   let best=null,score=0;for(const p of list||[])for(const [dx,dy]of [[-1,0],[1,0],[0,-1],[0,1],[-.7,-.7],[.7,-.7],[-.7,.7],[.7,.7]]){const v=at(p.mask,x+dx*radius,y+dy*radius);if(v>score&&v>=.5){score=v;best=p;}}return best;
  }
  // Các người đang được chọn: điểm neo của họ nằm trong vùng xóa hiện tại.
- function chosenPeople(list,selection){return valid(selection)?(list||[]).filter(p=>at(selection,p.anchor.x,p.anchor.y)>=.4).map(p=>p.id):[];}
+ // v210: vùng chọn nhớ đúng người đã bấm; hai người đứng sát nhau không còn bị tính lẫn.
+ function chosenPeople(list,selection){if(!valid(selection))return[];if(selection.people)return(list||[]).filter(p=>selection.people.includes(p.id)).map(p=>p.id);return(list||[]).filter(p=>at(selection,p.anchor.x,p.anchor.y)>=.4).map(p=>p.id);}
  // Gộp những người được chọn thành một vùng xóa AI (cùng dạng với vùng chạm AI), điểm neo là từng người.
  function choosePeople(list,ids,id){
   const chosen=(list||[]).filter(p=>(ids||[]).includes(p.id)&&valid(p.mask));if(!chosen.length)return null;
   const base=chosen[0].mask,W=base.width,H=base.height,data=new Uint8Array(W*H);
-  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x,u=(x+.5)/W,v=(y+.5)/H;let value=0;for(const p of chosen){const a=p.mask.width===W&&p.mask.height===H?p.mask.data[i]:Math.round(at(p.mask,u,v)*255);if(a>value)value=a;}data[i]=value;}
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x,u=(x+.5)/W,v=(y+.5)/H;let value=0;for(const p of chosen){const a=p.mask.width===W&&p.mask.height===H?p.mask.data[i]:Math.round(at(p.mask,u,v)*255);if(a>value)value=a;if(value<255&&p.mask.gear?.length===p.mask.data.length&&at({...p.mask,data:p.mask.gear},u,v)>=.5)value=255;}data[i]=value;}
+  // v210: khe hẹp giữa hai người cùng bị xóa (bó hoa, tay nắm tay) cũng được xóa, không để đồ lơ lửng.
+  if(chosen.length>1){const tall=Math.max(...chosen.map(p=>p.box.height*H)),gap=Math.max(3,Math.round(tall*.16));for(let y=0;y<H;y++){let last=-1,who=-1;for(let x=0;x<W;x++){const i=y*W+x;if(data[i]<128)continue;const u=(x+.5)/W,v=(y+.5)/H,k=chosen.findIndex(p=>at(p.mask,u,v)>=.5);if(k<0)continue;if(last>=0&&who!==k&&x-last>1&&x-last<=gap)for(let q=last+1;q<x;q++)if(!(list||[]).some(p=>!chosen.includes(p)&&at(p.mask,(q+.5)/W,v)>=.35))data[y*W+q]=255;last=x;who=k;}}}
   const points=chosen.map(p=>({...p.anchor}));
   return{id,width:W,height:H,data,candidate:data.slice(),points,point:points.at(-1),people:chosen.map(p=>p.id)};
  }
