@@ -2838,13 +2838,13 @@ function renderBrows(c,W,H,face){for(const side of ['left','right']){
  // turn into a grey hatch. Small brows carry their shape with powder; hairs take over as the brow gets larger.
  // V4.65 "rõ sợi": powder only helps very small on-screen brows; hairs carry the brow from ~90 px up.
  // V4.66: the powder keeps its full V4.64 depth; definition comes from crisp hairs + brow clarity, not thinner powder.
- const tailK=clamp(Number(s.tail??0)/100,0,1),small=clamp((150-w)/110,0,1),texK=clamp(Number(s.texture??85)/100,0,1),powderK=(1+.75*small)*(1.30-.6*texK)/.79,hairK=(1-.12*small)*(1.18-.2*texK)/1.01;
+ const tailK=clamp(Number(s.tail??0)/100,0,1),small=clamp((150-w)/110,0,1),texK=clamp(Number(s.texture??85)/100,0,1),powderK=(1+.75*small)*(1.30-.6*texK)/.79,hairK=(1-(.12+.34*replaceK)*small)*(1.18-.2*texK)/1.01;/* RAY v209 a hair is never thinner than a pixel, so on a small replaced brow it is drawn fainter instead */
  browPigmentPatch(c,W,H,face,bb,m=>{
   m.save();m.beginPath();pathSmoothClosed(m,ps);m.clip();const g=m.createLinearGradient(tail.x,tail.y,head.x,head.y);
   // V4.80 "Đuôi mày rõ": the tail keeps its colour to the tip instead of fading out
   g.addColorStop(0,`rgba(255,255,255,${(.05+.55*tailK).toFixed(3)})`);g.addColorStop(.14,`rgba(255,255,255,${(.62+.30*tailK).toFixed(3)})`);g.addColorStop(.38,'rgba(255,255,255,.92)');g.addColorStop(.62,'rgba(255,255,255,.62)');g.addColorStop(.82,'rgba(255,255,255,.20)');g.addColorStop(1,'rgba(255,255,255,0)');
   m.fillStyle=g;m.fillRect(bb.x0,bb.y0,bb.x1-bb.x0,bb.y1-bb.y0);m.restore();
- },s,profile,Math.min(.80,s.intensity/100*fitK*powderK*(preset==='defined'?.34:preset==='feather'?.17:.22)*(1+(.5+.9*small)*replaceK)*(1-.45*clamp(Number(s.realHair??80)/100,0,1)*(replaceK>0?(nativeBrowHairMap(face,side,W,H)?.quality||0):0))*(.55+.70*softness)),w*(.014+.044*Math.pow(softness,1.4))*(.35+softness),true);/* V5.77 "Độ tán": a softer brow is a wider, more visible powder haze, a crisp one a thin, faint one (65 = as before) */// V4.95 sheer powder: the hairs carry the brow
+ },s,profile,Math.min(.80,s.intensity/100*fitK*powderK*(preset==='defined'?.34:preset==='feather'?.17:.22)*(1+(1.15+.6*small)*replaceK)*(1-.45*clamp(Number(s.realHair??80)/100,0,1)*(replaceK>0?(nativeBrowHairMap(face,side,W,H)?.quality||0):0))*(.55+.70*softness)),w*(.014+.044*Math.pow(softness,1.4))*(.35+softness),true);/* V5.77 "Độ tán": a softer brow is a wider, more visible powder haze, a crisp one a thin, faint one (65 = as before) */// V4.95 sheer powder: the hairs carry the brow
  // V4.80 "Đuôi mày rõ": a tapered pencil stroke along the outer third, the way an artist defines the tail –
  // crisp to the tip, fading into the body of the brow (0 = no stroke, the brow as before)
  if(tailK>0){const top=[],bot=[];for(let i=0;i<=12;i++){const u=.01+i/12*.40,r=browRimSample(ps,u),cxy=pair(r.hi,r.lo),k=.80-.25*(1-u/.41);top.push({x:cxy.x+(r.hi.x-cxy.x)*k,y:cxy.y+(r.hi.y-cxy.y)*k});bot.push({x:cxy.x+(r.lo.x-cxy.x)*k,y:cxy.y+(r.lo.y-cxy.y)*k});}
@@ -2861,10 +2861,11 @@ function renderBrows(c,W,H,face){for(const side of ['left','right']){
  // screen pixels wide so it reads as a hair instead of a smudge, and hair darkness varies hair to hair.
  const count=Math.round(clamp(density*Math.max(w*1.9,300)*(1+.55*replaceK)*1.18,60,1000)),/* V4.96 hairs per brow length, the same on small and large brows */seed=side==='left'?3:7,minHair=lashHairFloor(W,.85);
  // hairs are a shade deeper than the powder (as brow pencil strokes / real hairs are) so each one reads
- const hairColor='#'+colorRGB(s.color||'#694b3d').map(v=>Math.round(clamp(v*.64,0,255)).toString(16).padStart(2,'0')).join('');
+ // RAY v209 on a replaced brow the powder is fuller and the hairs a shade nearer to it: dark strokes on bare skin read as pencil
+ const hairDeep=.64+.12*replaceK,hairColor='#'+colorRGB(s.color||'#694b3d').map(v=>Math.round(clamp(v*hairDeep,0,255)).toString(16).padStart(2,'0')).join('');
  const loose=ps.map((p,i)=>{const q=ps[9-i],m2=pair(p,q);return {x:m2.x+(p.x-m2.x)*1.32,y:m2.y+(p.y-m2.y)*1.32};});
  // V4.97 the client's own hairs, lifted off the photo and laid into this shape, take the chosen colour
- let realK=clamp(Number(s.realHair??80)/100,0,1);const hairProfile=profile.eyeDark>22?{...profile,eyeDark:profile.eyeDark*.58}:profile;let realCover=0;
+ let realK=clamp(Number(s.realHair??80)/100,0,1);const hairProfile=profile.eyeDark>22?{...profile,eyeDark:profile.eyeDark*(.58+.30*replaceK)}:profile;let realCover=0;
  if(realK>0){const map=nativeBrowHairMap(face,side,W,H);if(map&&map.quality>.05){const realK0=realK;realK*=map.quality;const wp=realHairLayer(map,ps,W,H,w),wp2=null;
   if(wp){realCover=realK*(1-.15*map.sparse);browPigmentPatch(c,W,H,face,wp.box,m=>{m.save();m.drawImage(wp.canvas,wp.box.x0,wp.box.y0);if(wp2){m.globalAlpha=.6*map.sparse;m.drawImage(wp2.canvas,wp2.box.x0,wp2.box.y0);}m.globalAlpha=1;
    // soft edges: faded outside the (widened) shape, and the head lighter than the body, as a real brow is
@@ -2891,7 +2892,7 @@ function renderBrows(c,W,H,face){for(const side of ['left','right']){
   }m.restore();
  },{...s,color:hairColor,sheer:Math.min(Number(s.sheer??40),30)},hairProfile,Math.min(1,s.intensity/100*clamp(fitK*1.2,.95,1.3)*(.95+.55*sharpness)*hairK*1.1),0,false,
   // V4.65: hairs are never blurred more than ~half a screen pixel – on soft photos they used to melt into a smudge
-  Math.min(photoMatchBlur(face,W,.15+.55*(1-sharpness)),lashMinWidth(W,.12+.40*(1-sharpness)))*(.25+1.6*softness)/1.29+Math.max(0,softness-.65)/.35*w*.006);/* V5.77 above its default "Độ tán" visibly softens the hairs */
+  Math.min(photoMatchBlur(face,W,.15+.20*replaceK+.55*(1-sharpness)),lashMinWidth(W,.12+.14*replaceK+.40*(1-sharpness)))*(.25+1.6*softness)/1.29+Math.max(0,softness-.65)/.35*w*.006);/* V5.77 above its default "Độ tán" visibly softens the hairs */
  // V4.66 brow clarity: like a lash line, the brow reads by its edges – the hairs (drawn and photographed) are
  // sharpened inside the brow only; the "Độ sắc nét" slider drives it.
  browClarity(c,W,H,face,loose,w,s.intensity/100*(.25+1.15*sharpness)*(1-.6*replaceK)*clamp(profile.nativeContrast/.32,.35,1)*(profile.eyeDark>40?.6:1));
@@ -3152,7 +3153,34 @@ function lipGateRef(c,W,H,G,snap=true){
   outer=P.map((p,k)=>({x:p.x+nrm[k][0]*sm[k],y:p.y+nrm[k][1]*sm[k]}));}
  return {x,y,w,h,rg,skin,span:Math.max(1,span),k:.88*clamp((span-8)/14,0,1),outer,refined:outer!==P,inner:G.inner,band:Math.max(1.5,th*.30)};
 }
+// RAY v209 "Giữ chi tiết thật" for lips: whatever the base, the pigment, the matte film and the gloss flattened, the lip's own
+// fine relief (creases, the small light between them) comes back at the end, up to the share the slider asks for
+// (100 = all, 85 ≈ ⅘, 65 ≈ ⅖, 40 or less ≈ the filled lipstick of V5.79). The border and the parting line are left alone:
+// there the relief is the old lip line, not texture.
+function lipTextureRef(c,W,H,face){
+ const G=v4LipGeometry(face,W,H);if(!G)return null;const bb=boundsPx(G.outer,W,H,G.width*.04);if(!bb)return null;const x=bb.x0,y=bb.y0,w=bb.x1-x,h=bb.y1-y;if(w<12||h<8||w*h>4e6)return null;
+ const sigma=clamp(G.width*.013,.8,14);return {G,x,y,w,h,sigma,...lipRelief(c,x,y,w,h,sigma)};
+}
+function lipRelief(c,x,y,w,h,sigma){
+ const d=c.getImageData(x,y,w,h).data,n=w*h,L=new Float32Array(n);for(let i=0,k=0;i<n;i++,k+=4)L[i]=Math.log(18+.2126*d[k]+.7152*d[k+1]+.0722*d[k+2]);
+ const b=v41AgeBoxBlur(v41AgeBoxBlur(L,w,h,sigma),w,h,sigma*.7),f=sigma>3?v41AgeBoxBlur(L,w,h,sigma*.22):L;/* single-pixel noise is not a lip line */for(let i=0;i<n;i++)L[i]=f[i]-b[i];return {relief:L};
+}
+function restoreLipTexture(c,W,H,face,ref,s,finish){
+ const tex=clamp(Number(s.texture??85)/100,0,1),want=tex>=.85?.8+(tex-.85)/.15*.2:tex>=.65?.4+(tex-.65)/.2*.4:Math.max(0,(tex-.4)/.25*.4);if(!ref||!(want>.01))return;
+ const {G,x,y,w,h,sigma}=ref,n=w*h,now=lipRelief(c,x,y,w,h,sigma).relief,mk=newCanvas(w,h),m=mk.getContext('2d',{willReadFrequently:true}),th=Math.max(2,(G.topThickness+G.bottomThickness)/2);
+ m.translate(-x,-y);m.fillStyle=m.strokeStyle='#fff';m.lineJoin='round';m.beginPath();pathLip(m,G.outer);pathLip(m,G.inner);m.fill('evenodd');m.globalCompositeOperation='destination-out';m.lineWidth=th*.24;m.beginPath();pathLip(m,G.outer);m.closePath();m.stroke();m.lineWidth=th*.20;m.beginPath();pathLip(m,G.inner);m.closePath();m.stroke();
+ if(state.skinSeg?.protection){m.setTransform(1,0,0,1,0,0);m.drawImage(state.skinSeg.protection,-x,-y,W,H);}
+ const M=cosmeticBlurTile(mk,0,0,w,h,Math.max(.7,th*.07),true);let a=0,b=0;for(let i=0;i<n;i++){const q=M[i*4+3];if(q<128)continue;const o=clamp(ref.relief[i],-.2,.14);a+=now[i]*o;b+=o*o;}if(!(b>1e-6))return;
+ const add=want*(finish==='matte'?.92:1)-clamp(a/b,-.2,1.2);if(!(add>.02))return;const raw=c.getImageData(x,y,w,h),d=raw.data;
+ for(let i=0,k=0;i<n;i++,k+=4){const q=M[k+3]/255;if(q<.02)continue;const f=Math.exp(clamp(ref.relief[i],-.2,.14)*add*q);d[k]=clamp(d[k]*f,0,255);d[k+1]=clamp(d[k+1]*f,0,255);d[k+2]=clamp(d[k+2]*f,0,255);}
+ c.putImageData(raw,x,y);
+}
 function renderLips(c,W,H,face){
+ const s=face.settings.lip,on=!!s&&s.enabled!==false&&s.shapeOnly!==true&&Number(s.intensity)>0;let ref=null;if(on)try{ref=lipTextureRef(c,W,H,face);}catch(e){ref=null;}
+ paintLips(c,W,H,face);
+ if(ref)try{restoreLipTexture(c,W,H,face,ref,s,face.settings.gloss?.enabled!==false&&face.settings.gloss?.glossyLips==='matte'?'matte':s.finish);}catch(e){console.warn('lip texture',e);}
+}
+function paintLips(c,W,H,face){
  let s=face.settings.lip;if(!s||s.enabled===false)return;
  let gateRef=null;try{const G0=v4LipGeometry(face,W,H),lm=face.landmarks,raw=face.raw,own=!!raw&&raw!==lm&&LIP_OUT.every(i=>lm[i]&&raw[i]&&lm[i].x===raw[i].x&&lm[i].y===raw[i].y)||raw===lm;
   if(G0)gateRef=lipGateRef(c,W,H,G0,own);}catch(e){gateRef=null;}
@@ -3223,11 +3251,11 @@ function renderLips(c,W,H,face){
  // V5.31 a new colour over a made-up lip also covers the old lipstick's own border (its liner / dark rim sits on the lip
  // line and showed as a ragged edge above the new colour): the lip area is widened a little and, as always near the
  // edge, follows only the pixels that read as lip, never the skin around it
- if(lipBase&&lipWear>.35&&(layout!=='ximuoi'||xmLine)){const c=G.outer.reduce((a,p)=>({x:a.x+p.x/G.outer.length,y:a.y+p.y/G.outer.length}),{x:0,y:0}),m=G.width*.014*lipWear,outer=G.outer.map(p=>{const dx=p.x-c.x,dy=p.y-c.y,L=Math.hypot(dx,dy)||1;return {x:p.x+dx/L*m,y:p.y+dy/L*m*1.15};});const bb=boundsPx(outer,W,H,G.width*.03);if(bb)G={...G,outer,bb};}
+ if(lipBase&&lipWear>.35&&(layout!=='ximuoi'||xmLine)){const c=G.outer.reduce((a,p)=>({x:a.x+p.x/G.outer.length,y:a.y+p.y/G.outer.length}),{x:0,y:0}),m=G.width*(.014+.020*clamp((lumRGB(colorRGB(s.color))/Math.max(20,Number(sampleLipColor(face)?.Y)||90)-1.12)/.5,0,1)/* RAY v209 a paler colour over a deep worn lipstick: its smudged rim is covered too */)*lipWear,outer=G.outer.map(p=>{const dx=p.x-c.x,dy=p.y-c.y,L=Math.hypot(dx,dy)||1;return {x:p.x+dx/L*m,y:p.y+dy/L*m*1.15};});const bb=boundsPx(outer,W,H,G.width*.03);if(bb)G={...G,outer,bb};}
  // Base pigment is subtly weighted along the photographed lip thickness.
  // Inner gradients are attached to BOTH inner rims; the center of an open
  // mouth is never used as the colour center of the lip surface.
- const baseBlur=layout==='soft'?Math.max(lipBlur,G.width*.010):Math.max(photoMatchBlur(face,W,.5),G.width*.004);/* V5.55 Viền tan: the base melts at the border like the colour */
+ const baseBlur=layout==='soft'?Math.max(lipBlur,G.width*.010):Math.max(photoMatchBlur(face,W,layout==='defined'?.5:.95),G.width*(layout==='defined'?.004:.0085));/* RAY v209 as soft as the photo's own lip line (a razor edge read as a sticker); Viền rõ stays crisp *//* V5.55 Viền tan: the base melts at the border like the colour */
  // V5.37 on a xí muội the base thins toward the seam: the photographed colour stays in the heart of the lips (a worn
  // red is already the deep centre) and only the outer lip is taken lighter
  // V5.51 a colour close to the lip's own (no base needed) is laid as a TINT on the real lip: hue and colourfulness only
@@ -3592,8 +3620,10 @@ function renderLiner(c,W,H,face){
    const L=Math.min(L0,ew*.95,Math.max(length(O,tail)*1.05,ew*.55)),base=G.at(0,lid(0)-width*.15);let n={x:-dir.y,y:dir.x};if(n.x*up.x+n.y*up.y<0)n={x:-n.x,y:-n.y};
    const t0=thick(0)*P.tw,edgeTop=[],edgeBot=[];
    for(let i=0;i<=16;i++){const t=i/16,lift=L*.035*Math.sin(Math.PI*t)*(P.mix>=0?1:-1),cx=O.x+dir.x*L*t+n.x*lift,cy=O.y+dir.y*L*t+n.y*lift,hw=t0*Math.pow(1-t,1.15);edgeTop.push({x:cx+n.x*hw,y:cy+n.y*hw});edgeBot.push({x:cx-n.x*hw*.25,y:cy-n.y*hw*.25});}
-   const uw=.12,join=G.at(uw,lid(uw)+thick(uw)),back=G.at(uw,lid(uw)-width*.35);
-   wing={join,edgeTop,edgeBot,base,back,tip:edgeTop[16]};
+   // RAY v209 the lid dips to the outer corner and the flick rises from it: the notch between them read as a tick mark.
+   // An upward wing leaves the lash line a little earlier and runs straight into the flick, the corner filled in.
+   const fill=P.mix>=0?clamp(.55+.6*P.mix,0,.8):0,uw=.12+.12*fill,join=G.at(uw,lid(uw)+thick(uw)),back=G.at(uw,lid(uw)-width*.35),land=fill>0?7:3,sweep=pair(edgeTop[0],pair(join,edgeTop[land]),fill);
+   wing={join,land,sweep,edgeTop,edgeBot,base,back,tip:edgeTop[16]};
   }
   const extra=style==='inner'?[G.at(1.14,lid(1)-ew*.05),G.at(1.0,lid(1)+width*.6)]:[];
   const all=[...top,...bot,...extra,...(wing?[...wing.edgeTop,...wing.edgeBot,wing.join]:[])],bb=boundsPx(all,W,H,ew*.05+width*2);if(!bb)continue;
@@ -3601,10 +3631,10 @@ function renderLiner(c,W,H,face){
    // the wing may pass the face outline toward the temple (turned faces); hair is still protected below
    m.save();{const rp=faceRegionPoints(face,W,H),rc=rp.reduce((a,p)=>({x:a.x+p.x/rp.length,y:a.y+p.y/rp.length}),{x:0,y:0});m.beginPath();pathSmoothClosed(m,rp.map(p=>({x:rc.x+(p.x-rc.x)*1.35,y:rc.y+(p.y-rc.y)*1.35})));m.clip();}m.fillStyle='#fff';
    m.beginPath();m.moveTo(top[0].x,top[0].y);for(const q of top)m.lineTo(q.x,q.y);for(let i=bot.length-1;i>=0;i--)m.lineTo(bot[i].x,bot[i].y);m.closePath();m.fill();
-   if(wing){m.beginPath();m.moveTo(wing.join.x,wing.join.y);const e0=wing.edgeTop[0],e1=wing.edgeTop[3];m.quadraticCurveTo(e0.x,e0.y,e1.x,e1.y);for(let i=4;i<wing.edgeTop.length;i++)m.lineTo(wing.edgeTop[i].x,wing.edgeTop[i].y);for(let i=wing.edgeBot.length-1;i>=0;i--)m.lineTo(wing.edgeBot[i].x,wing.edgeBot[i].y);m.lineTo(wing.base.x,wing.base.y);m.lineTo(wing.back.x,wing.back.y);m.closePath();m.fill();}
+   if(wing){m.beginPath();m.moveTo(wing.join.x,wing.join.y);const e0=wing.sweep,e1=wing.edgeTop[wing.land];m.quadraticCurveTo(e0.x,e0.y,e1.x,e1.y);for(let i=wing.land+1;i<wing.edgeTop.length;i++)m.lineTo(wing.edgeTop[i].x,wing.edgeTop[i].y);for(let i=wing.edgeBot.length-1;i>=0;i--)m.lineTo(wing.edgeBot[i].x,wing.edgeBot[i].y);m.lineTo(wing.base.x,wing.base.y);m.lineTo(wing.back.x,wing.back.y);m.closePath();m.fill();}
    if(extra.length){const p=G.at(.96,lid(.96)-width*.3);m.beginPath();m.moveTo(top[0].x,top[0].y);m.lineTo(extra[1].x,extra[1].y);m.lineTo(extra[0].x,extra[0].y);m.lineTo(p.x,p.y);m.closePath();m.fill();}
    m.restore();m.save();m.globalCompositeOperation='destination-out';m.beginPath();pathPoly(m,points(face,side==='left'?EYE_LEFT:EYE_RIGHT,W,H));m.fillStyle='#fff';m.fill();m.restore();
-  },{face,protectOcclusion:true,hairOnly:true,cosmetic:{...s,sheer:0,coverage:100},color:s.color,mode:'ink',noLift:true,strength:Math.min(1,Math.pow(s.intensity/100,.6)*1.12)*(.62+.38*smallEye)*clamp((1-.62*sheerK)/(1-.62*.4),.3,1.15),feather:ew*.0015,photoBlur:Math.max(.18+.35*(1-sharpness),photoMatchBlur(face,W,.25+.60*(1-sharpness))*(.45+.85*softK))+ew*.09*Math.max(0,softK-.65),inkBoost:.6+.8*covK,inkKeep:clamp(.182+(texK-.85)*.95,.02,.34)});
+  },{face,protectOcclusion:true,hairOnly:true,cosmetic:{...s,sheer:0,coverage:100},color:s.color,mode:'ink',noLift:true,strength:Math.min(1,Math.pow(s.intensity/100,.6)*1.12)*(.62+.38*smallEye)*clamp((1-.62*sheerK)/(1-.62*.4),.3,1.15),feather:ew*.0015,photoBlur:Math.max(.18+.35*(1-sharpness),photoMatchBlur(face,W,.46+.60*(1-sharpness))*(.45+.85*softK))+ew*.09*Math.max(0,softK-.65),inkBoost:.6+.8*covK,inkKeep:clamp(.182+(texK-.85)*.95,.02,.34)});
  }
 }
 function v4QuadraticPoint(a,b,c,t){const q=1-t;return {x:q*q*a.x+2*q*t*b.x+t*t*c.x,y:q*q*a.y+2*q*t*b.y+t*t*c.y};}
@@ -4849,17 +4879,25 @@ function paintFaceRegion(m,face,W,H){
  m.save();m.shadowColor='#fff';m.shadowBlur=soft;m.shadowOffsetX=0;m.shadowOffsetY=0;
  m.beginPath();pathSmoothClosed(m,faceRegionPoints(face,W,H));m.fillStyle='#fff';m.fill();m.restore();
 }
-function paintProtectedFeatures(m,face,W,H){
- const ignored=[LIP_OUT,EYE_LEFT,EYE_RIGHT,
-  BROWS.left.top.concat(BROWS.left.bottom),
-  BROWS.right.top.concat(BROWS.right.bottom)];
- m.globalCompositeOperation='destination-out';
- for(const ids of ignored){m.beginPath();pathPoly(m,points(face,ids,W,H));m.fillStyle='#fff';m.fill();}
+// RAY v209 the features are cut out of the skin layers with a soft edge, not along the bare polygon: foundation, brightening
+// and skin tone left a hard stencil around brows, eyes and lips. The edge is as soft as the photo itself (a shaken photo
+// gets a wide one); at the polygon's own line about 4/5 is protected, so brow hairs and the lip line stay crisp.
+// amount < 1 lets that much of a pure light change through, so brows and lips are lit together with the skin around them.
+const FEATURE_GUARD=new WeakMap();
+function featureGuard(face,W,H){
+ const key=W+'x'+H+'|'+finishFaceSignature(face)+'|'+(state.img?prepObjId(state.img):0),hit=FEATURE_GUARD.get(face);if(hit&&hit.key===key&&hit.v.c.width>0)return hit.v;
+ const fw=faceSizePx(face,W,H).w,sigma=clamp(Math.max(fw*.008,photoMatchBlur(face,W,1.5)),.6,Math.max(1,fw*.035)),polys=[LIP_OUT,EYE_LEFT,EYE_RIGHT,BROWS.left.top.concat(BROWS.left.bottom),BROWS.right.top.concat(BROWS.right.bottom)].map(ids=>points(face,ids,W,H)),all=polys.flat().filter(hasNum);if(!all.length)return null;
+ const pad=sigma*4+fw*.06,x=Math.floor(Math.min(...all.map(p=>p.x))-pad),y=Math.floor(Math.min(...all.map(p=>p.y))-pad),w=Math.max(4,Math.ceil(Math.max(...all.map(p=>p.x))+pad)-x),h=Math.max(4,Math.ceil(Math.max(...all.map(p=>p.y))+pad)-y),k=Math.min(1,Math.max(1100/Math.max(w,h),1.2/sigma)),cw=Math.max(4,Math.round(w*k)),ch=Math.max(4,Math.round(h*k)),c=newCanvas(cw,ch),m=c.getContext('2d',{willReadFrequently:true});
+ m.scale(cw/w,ch/h);m.translate(-x,-y);m.fillStyle=m.strokeStyle='#fff';m.lineJoin='round';
+ const open=side=>{let G=null;try{G=eyeGeometry(face,side,W,H);}catch(e){}if(!G)return 0;return G.width*.17*clamp((.22-eyeOpening(face,side,W,H,G)/Math.max(1,G.width))/.12,0,1);};
  // V5.43 an eye looking down / laughing: the mesh closes the lids to a line while the photo still shows a dark slit and
  // lash line around it – the skin layers kept smoothing over it and the eye vanished. A narrow eye keeps a margin.
- for(const side of ['left','right']){let G=null;try{G=eyeGeometry(face,side,W,H);}catch(e){}if(!G)continue;const droop=clamp((.22-eyeOpening(face,side,W,H,G)/Math.max(1,G.width))/.12,0,1);if(!(droop>0))continue;
-  m.beginPath();pathPoly(m,points(face,side==='left'?EYE_LEFT:EYE_RIGHT,W,H));m.lineJoin='round';m.strokeStyle='#fff';m.lineWidth=G.width*.17*droop;m.stroke();}
- m.globalCompositeOperation='source-over';
+ polys.forEach((poly,q)=>{m.beginPath();pathPoly(m,poly);m.closePath();m.fill();m.lineWidth=sigma*1.7+(q===1?open('left'):q===2?open('right'):0);m.stroke();});
+ const v={c:keepCanvas(blurredCanvas(c,sigma*k)),x,y,w,h};FEATURE_GUARD.set(face,{key,v});return v;
+}
+function paintProtectedFeatures(m,face,W,H,amount=1){
+ let g=null;try{g=featureGuard(face,W,H);}catch(e){g=null;}if(!g)return;
+ m.save();m.globalCompositeOperation='destination-out';m.globalAlpha=clamp(amount,0,1);m.imageSmoothingEnabled=true;m.imageSmoothingQuality='high';m.drawImage(g.c,g.x,g.y,g.w,g.h);m.restore();
 }
 // The editable forehead/temple boundary is authoritative. AI only excludes
 // hair/accessories inside it; it cannot silently paint outside the visible guide.
@@ -4867,7 +4905,7 @@ function paintProtectedFeatures(m,face,W,H){
  * Thứ tự: nền theo phạm vi → viền mặt (hình học) → trừ tóc/kính (AI)
  *         → nét bút thêm/xóa của người dùng (ghi đè được tóc, không bị giới hạn bởi ROI)
  *         → trừ mắt/môi/mày. Không có bước nào cắt theo hộp bao. */
-function paintSkinMaskInto(m,face,W,H,ox,oy,scope){
+function paintSkinMaskInto(m,face,W,H,ox,oy,scope,keep=1){
  const seg=state.skinSeg;
  m.save();m.translate(-ox,-oy);
  if(seg&&scope==='all'){m.drawImage(seg.all,0,0,W,H);}
@@ -4902,14 +4940,14 @@ function paintSkinMaskInto(m,face,W,H,ox,oy,scope){
    m.fillStyle=g;m.beginPath();m.arc(px,py,r,0,Math.PI*2);m.fill();m.restore();
   }
  }
- paintProtectedFeatures(m,face,W,H);
+ paintProtectedFeatures(m,face,W,H,keep);
  m.restore();
- if(scope!=='all')try{protectNativeBrows(m,face,W,H,ox,oy);}catch(e){}/* V5.85 every skin layer leaves the client's own brow (with the part of a tattoo past its outline) untouched */
+ if(scope!=='all'&&keep===1)try{protectNativeBrows(m,face,W,H,ox,oy);}catch(e){}/* V5.85 every skin layer leaves the client's own brow (with the part of a tattoo past its outline) untouched */
 }
-function skinMaskTile(face,W,H,startY,height,scope,startX=0,width=W){
+function skinMaskTile(face,W,H,startY,height,scope,startX=0,width=W,keep=1){
  const faceW=faceSizePx(face,W,H).w,pad=clamp(Math.ceil(faceW*.038),8,35),offsetY=startY-pad;
  const canvas=newCanvas(width,height+pad*2),m=canvas.getContext('2d',{willReadFrequently:true});
- paintSkinMaskInto(m,face,W,H,startX,offsetY,scope);
+ paintSkinMaskInto(m,face,W,H,startX,offsetY,scope,keep);
  return m.getImageData(0,pad,width,height).data;
 }
 function skinEffectBounds(face,W,H,scope){
@@ -4941,16 +4979,19 @@ function applySkinLayer(c,W,H,face,kind){
   const warm=clamp(Number(cfg.warmth||0)/40,-1,1),brightTone=clamp(Number(cfg.brightness||0)/40,-1,1),sat=clamp(Number(cfg.saturation??30)/100,0,1),a=strength;
   // V5.51 "Làm sáng" works on the LOCAL mean light (low frequency) and scales each pixel by it, so a pore keeps its depth;
   // adding the same lift to a dark pore and its lighter surround erased the pores
+  // RAY v209 brows, eyes and lips take 40 % of the light (left dark they stood out like a stencil); a dark pixel is lifted
+  // less and keeps its colourfulness from growing with the light (hair at the forehead turned orange)
+  const ml=kind==='skin'&&(cfg.brighten>0||cfg.glow>0)?skinMaskTile(face,W,H,y0,h,scope,bounds.x0,bandW,.6):null;
   let Lb=null;if(kind==='skin'&&cfg.brighten>0){const L=new Float32Array(bandW*h);for(let q=0,i=0;i<d.length;i+=4,q++)L[q]=.2126*d[i]+.7152*d[i+1]+.0722*d[i+2];Lb=v41AgeBoxBlur(L,bandW,h,Math.max(2,faceSizePx(face,W,H).w*.012));}
-  for(let i=0;i<d.length;i+=4){const ma=md[i+3]/255;if(ma<.02)continue;
+  for(let i=0;i<d.length;i+=4){const ma=md[i+3]/255,la=ml?ml[i+3]/255:0;if(ma<.02&&la<.02)continue;
    const r=d[i],g=d[i+1],b=d[i+2],lum=.2126*r+.7152*g+.0722*b;
    if(kind==='skin'){
     // V4.21 frequency separation: blotches and uneven patches are smoothed,
     // pores (fine band) mostly stay, and feature edges are guarded.
     const smooth=ma*ma*(cfg.smooth||0)/100;
     if(blurred&&smooth>0){const bY=blurred[i]*.2126+blurred[i+1]*.7152+blurred[i+2]*.0722,guard=clamp(1-(Math.abs(bY-lum)-10)/22,0,1);for(let ch=0;ch<3;ch++)d[i+ch]=clamp(d[i+ch]+((blurred[i+ch]-fineBlur[i+ch])*.92+(fineBlur[i+ch]-d[i+ch])*.22)*smooth*guard,0,255);}
-    if(cfg.brighten>0){const lb=Lb?Lb[i>>2]:lum,highlightGuard=clamp((258-lb)/135,.16,1);const add=(cfg.brighten/100)*ma*highlightGuard*(.21*(245-lb)+6),k=add/Math.max(24,lb);d[i]=clamp(d[i]*(1+k*1.025),0,255);d[i+1]=clamp(d[i+1]*(1+k),0,255);d[i+2]=clamp(d[i+2]*(1+k*.97),0,255);}
-    if(cfg.glow>0){const gain=ma*(cfg.glow/100)*(.025+.04*lum/255);d[i]=clamp(d[i]*(1+gain)+2*gain,0,255);d[i+1]=clamp(d[i+1]*(1+gain)+2*gain,0,255);d[i+2]=clamp(d[i+2]*(1+gain)+2*gain,0,255);}
+    if(cfg.brighten>0){const lb=Lb?Lb[i>>2]:lum,highlightGuard=clamp((258-lb)/135,.16,1);const add=(cfg.brighten/100)*la*highlightGuard*(.21*(245-lb)+6)*(.35+.65*clamp((lb-22)/70,0,1)),k=add/Math.max(24,lb),kc=k>.12?.12+(k-.12)*.5:k,y=.2126*d[i]+.7152*d[i+1]+.0722*d[i+2],up=y*(1+k);d[i]=clamp(up+(d[i]*(1+kc*.025)-y)*(1+kc),0,255);d[i+1]=clamp(up+(d[i+1]-y)*(1+kc),0,255);d[i+2]=clamp(up+(d[i+2]*(1-kc*.03)-y)*(1+kc),0,255);}
+    if(cfg.glow>0){const gain=la*(cfg.glow/100)*(.025+.04*lum/255);d[i]=clamp(d[i]*(1+gain)+2*gain,0,255);d[i+1]=clamp(d[i+1]*(1+gain)+2*gain,0,255);d[i+2]=clamp(d[i+2]*(1+gain)+2*gain,0,255);}
    }else if(kind==='foundation'){
  const targetY=color[0]*.2126+color[1]*.7152+color[2]*.0722;
  const warmth=clamp((cfg.warmth||0)/30,-1,1),coverage=clamp((cfg.coverage||42)/100,.10,1);
@@ -6605,6 +6646,50 @@ function restoreLensGlare(c,W,H,face){
   for(let i=0;i<d.length;i+=4){const a=Math.min(1,M[i+3]/255*1.3);if(a<.01)continue;any=true;d[i]+=(O[i]-d[i])*a;d[i+1]+=(O[i+1]-d[i+1])*a;d[i+2]+=(O[i+2]-d[i+2])*a;}
   if(any)c.putImageData(raw,x,y);}
 }
+// RAY v209 GỌNG KÍNH: a thin metal frame crosses the cheek and the brow bone; smoothing, evening and foundation took it for
+// a mark on the skin and rubbed it out. On a face that wears glasses every thin line around the eyes that clearly differs
+// from both its sides – light or dark, and goes on in its own direction – is put back from the photo.
+function restoreGlassesFrame(c,W,H,face){
+ if(!state.img||!faceWearsGlasses(face))return;const fw=faceSizePx(face,W,H).w,ps=[...EYE_LEFT,...EYE_RIGHT].map(i=>pxy(face.landmarks[i],W,H)).filter(hasNum);if(!(fw>80)||!ps.length)return;
+ const ew=(eyeGeometry(face,'left',W,H)?.width+eyeGeometry(face,'right',W,H)?.width)/2;if(!(ew>10))return;const x=clamp(Math.floor(Math.min(...ps.map(p=>p.x))-ew*.95),0,W),y=clamp(Math.floor(Math.min(...ps.map(p=>p.y))-ew*.9),0,H),w=clamp(Math.ceil(Math.max(...ps.map(p=>p.x))+ew*.95),0,W)-x,h=clamp(Math.ceil(Math.max(...ps.map(p=>p.y))+ew*1.35),0,H)-y;if(w<24||h<24||w*h>9e6)return;
+ const k=Math.min(1,520/w),sw=Math.max(8,Math.round(w*k)),sh=Math.max(8,Math.round(h*k)),t=newCanvas(sw,sh),tc=t.getContext('2d',{willReadFrequently:true});tc.imageSmoothingQuality='high';tc.drawImage(state.img,x*state.width/W,y*state.height/H,w*state.width/W,h*state.height/H,0,0,sw,sh);
+ const S=tc.getImageData(0,0,sw,sh).data,n=sw*sh,Yo=new Float32Array(n),Bo=new Float32Array(n);for(let i=0;i<n;i++){const q=i*4;Yo[i]=.2126*S[q]+.7152*S[q+1]+.0722*S[q+2];Bo[i]=S[q+2]-S[q+1];}
+ // a gold rim can be as light as the cheek behind it: its yellow (blue against green) is read as well as its light
+ const e=ew*k,planes=[Yo,Bo].map(a=>v41AgeBoxBlur(a,sw,sh,Math.max(1,e*.012))),side=Math.max(2,Math.round(e*.075)),along=Math.max(3,Math.round(e*.13)),hit=new Float32Array(n),at=(near,xx,yy)=>near[clamp(Math.round(yy),0,sh-1)*sw+clamp(Math.round(xx),0,sw-1)];
+ // a ridge: this point and the points before and after it along the line all differ the same way from both sides
+ const ridge=(near,xx,yy,ux,uy)=>{const v=at(near,xx,yy),a=at(near,xx-uy*side,yy+ux*side),b=at(near,xx+uy*side,yy-ux*side);return v>=Math.max(a,b)?v-Math.max(a,b):v<=Math.min(a,b)?v-Math.min(a,b):0;};
+ for(let yy=side;yy<sh-side;yy++)for(let xx=side;xx<sw-side;xx++){let best=0;for(let pl=0;pl<2;pl++){const near=planes[pl],min=pl?4:6,gain=pl?1.4:1;for(let q=0;q<12;q++){const an=q*Math.PI/12,ux=Math.cos(an),uy=Math.sin(an),r0=ridge(near,xx,yy,ux,uy);if(Math.abs(r0)<min||(pl&&r0>0))continue;const sg=Math.sign(r0),go=t=>{let v=0;for(let o=-2;o<=2;o++)v=Math.max(v,sg*ridge(near,xx+ux*t-uy*o,yy+uy*t+ux*o,ux,uy));return v;}/* the rim curves: a step to the side is allowed */,r1=go(along),r2=go(-along),m=(Math.min(r1,r2)>=min*.6?Math.max(Math.min(r1,r2,Math.abs(r0)),Math.min(Math.abs(r0),(r1+r2)/2)):0)*gain;if(m>best)best=m;}}hit[yy*sw+xx]=clamp((best-3.5)/5,0,1);}
+ // short bits (lashes, a crease) are dropped: a frame piece has company along a wider stretch
+ const mass=v41AgeBoxBlur(hit,sw,sh,Math.max(2,e*.16)),mk=newCanvas(sw,sh),mc=mk.getContext('2d',{willReadFrequently:true}),md=mc.createImageData(sw,sh);for(let i=0;i<n;i++)md.data[i*4+3]=Math.round(255*hit[i]*clamp((mass[i]-.05)/.05,0,1));mc.putImageData(md,0,0);
+ const wide=newCanvas(sw,sh),wc=wide.getContext('2d',{willReadFrequently:true}),grow=Math.max(1,e*.026);for(let q=0;q<8;q++)wc.drawImage(mk,Math.cos(q*Math.PI/4)*grow,Math.sin(q*Math.PI/4)*grow);wc.drawImage(mk,0,0);
+ wc.globalCompositeOperation='destination-out';wc.scale(k,k);wc.translate(-x,-y);wc.fillStyle=wc.strokeStyle='#fff';wc.lineJoin='round';
+ for(const [ids,pad]of [[EYE_LEFT,.36],[EYE_RIGHT,.36],[BROWS.left.top.concat(BROWS.left.bottom),.10],[BROWS.right.top.concat(BROWS.right.bottom),.10]]){wc.beginPath();pathPoly(wc,points(face,ids,W,H));wc.closePath();wc.fill();wc.lineWidth=ew*pad;wc.stroke();}
+ {/* the sides and wings of the nose are form, not a rim */wc.beginPath();pathPoly(wc,[197,129,2,358].map(i=>pxy(face.landmarks[i],W,H)));wc.closePath();wc.fill();wc.lineWidth=ew*.34;wc.stroke();}
+ const up=newCanvas(w,h),uc=up.getContext('2d',{willReadFrequently:true});uc.imageSmoothingQuality='high';uc.drawImage(blurredCanvas(wide,Math.max(.6,e*.010)),0,0,w,h);const A=uc.getImageData(0,0,w,h).data,O=originalTile(W,H,x,y,w,h),raw=c.getImageData(x,y,w,h),d=raw.data;let any=false;
+ // the rim takes the light the skin beside it has now: put back as photographed it carried a dark strip of the old skin
+ const lf=[O,d].map(src=>[0,1,2].map(ch=>{const f=new Float32Array(n);for(let yy=0;yy<sh;yy++)for(let xx=0;xx<sw;xx++)f[yy*sw+xx]=src[(Math.min(h-1,Math.floor((yy+.5)/k))*w+Math.min(w-1,Math.floor((xx+.5)/k)))*4+ch];return v41AgeBoxBlur(v41AgeBoxBlur(f,sw,sh,e*.07),sw,sh,e*.05);}));
+ for(let i=0,q=0;i<d.length;i+=4,q++){const a=Math.min(1,A[i+3]/255*1.25);if(a<.01)continue;any=true;const j=Math.min(sh-1,Math.floor(Math.floor(q/w)*k))*sw+Math.min(sw-1,Math.floor((q%w)*k));
+  for(let ch=0;ch<3;ch++){const v=O[i+ch]*clamp((lf[1][ch][j]+4)/(lf[0][ch][j]+4),.7,1.9);d[i+ch]=clamp(d[i+ch]+(v-d[i+ch])*a,0,255);}}
+ if(any)c.putImageData(raw,x,y);
+}
+// RAY v209 GIỮ VÂN DA THẬT: the base layers together took a fifth to a third of the pores and fine lines off. Before any
+// matched grain is made up, the skin gets its own fine relief back from the photo – up to the share the smoothing sliders
+// leave: with none of them on 96 %, "Mịn da" 100 about half. A mark the makeup hid on purpose (a spot, a dark patch) is
+// larger than this relief: where the picture differs from the photo at that size, nothing is put back.
+function skinTextureShare(s){
+ const on=(t,k,w)=>layerEnabled(s,t)?clamp(Number(s[t]?.[k])||0,0,100)/100*w:0,part=t=>clamp(Number(s[t]?.intensity)||0,0,100)/100;
+ return clamp(.96-on('skin','smooth',.5)-on('concealer','blemishSmooth',.16)-on('skintexture','pores',.16*part('skintexture'))-on('finish','smooth',.35*part('finish'))-on('primer','smooth',.25*part('primer'))-on('age','wrinkles',.3),.3,.96);
+}
+function restoreSkinTexture(c,W,H,face){
+ if(!state.img)return;const want=skinTextureShare(face.settings),b=faceBounds(face.landmarks),fw=(b.r-b.l)*W,x=clamp(Math.floor(b.l*W-fw*.06),0,W),y=clamp(Math.floor(b.t*H-fw*.12),0,H),w=clamp(Math.ceil(b.r*W+fw*.06),0,W)-x,h=clamp(Math.ceil(b.b*H+fw*.06),0,H)-y;if(!(fw>=60)||w<16||h<16||w*h>9e6)return;
+ const O=originalTile(W,H,x,y,w,h),raw=c.getImageData(x,y,w,h),d=raw.data,N=w*h,LO=new Float32Array(N),LR=new Float32Array(N);let changed=0;
+ for(let i=0,q=0;q<N;i+=4,q++){LO[q]=.2126*O[i]+.7152*O[i+1]+.0722*O[i+2];LR[q]=.2126*d[i]+.7152*d[i+1]+.0722*d[i+2];if(Math.abs(LO[q]-LR[q])>1)changed++;}if(changed<N*.01)return;
+ const s1=clamp(fw*.0075,1.6,16),s2=clamp(fw*.020,3.5,42),mO=v41AgeBoxBlur(LO,w,h,s1),mR=v41AgeBoxBlur(LR,w,h,s1),wO=v41AgeBoxBlur(LO,w,h,s2),wR=v41AgeBoxBlur(LR,w,h,s2),mask=newCanvas(w,h),m=mask.getContext('2d',{willReadFrequently:true});paintSkinMaskInto(m,face,W,H,x,y,'face');const A=m.getImageData(0,0,w,h).data;
+ const at=q=>{const a=A[q*4+3]/255;if(a<.05)return 0;const spot=Math.abs((mO[q]-wO[q])-(mR[q]-wR[q])),f=Math.abs(LO[q]-mO[q]);return a*clamp((14-f)/6,0,1)*clamp((8-spot)/5,0,1);};
+ let so=0,sr=0;for(let q=0;q<N;q+=3){const a=at(q);if(a<.5)continue;const f=LO[q]-mO[q];so+=f*f;sr+=f*(LR[q]-mR[q]);}if(!(so>50))return;const have=clamp(sr/so,0,1.5),add=want-have;if(!(add>.02))return;
+ for(let q=0,i=0;q<N;q++,i+=4){const a=at(q);if(a<=0)continue;const v=(LO[q]-mO[q])*add*a*clamp(mR[q]/Math.max(12,mO[q]),.6,1.5);d[i]=clamp(d[i]+v,0,255);d[i+1]=clamp(d[i+1]+v,0,255);d[i+2]=clamp(d[i+2]+v,0,255);}
+ c.putImageData(raw,x,y);
+}
 // MATCHED GRAIN: where the makeup changed the skin, the photo's own fine grain is restored if the layers smoothed it, so
 // the face keeps the same "film" as the hair, clothes and background
 function matchPhotoGrain(c,W,H,face){
@@ -6701,13 +6786,13 @@ function renderMakeupLayers(ctx,W,H){
  }
  for(const f of state.faces)run('harmony',()=>renderSkinHarmony(ctx,W,H,f));
  // V5.51 finishing passes that make it read as real makeup, not a filter
- for(const f of state.faces){if(!faceLayerOrder(f).some(tab=>layerEnabled(f.settings,tab)))continue;run('lensGlare',()=>restoreLensGlare(ctx,W,H,f));run('grain',()=>matchPhotoGrain(ctx,W,H,f));}
+ for(const f of state.faces){if(!faceLayerOrder(f).some(tab=>layerEnabled(f.settings,tab)))continue;run('lensGlare',()=>restoreLensGlare(ctx,W,H,f));run('poreKeep',()=>restoreSkinTexture(ctx,W,H,f));run('grain',()=>matchPhotoGrain(ctx,W,H,f));run('glassFrame',()=>restoreGlassesFrame(ctx,W,H,f));}
  run('photoFix',()=>photoWarmVignetteFix(ctx,W,H));
  run('master',()=>applyMasterStrength(ctx,W,H));
  }finally{RENDER_BASE=null;}
  reportRenderFaults(faults);
 }
-const LAYER_LABEL_BY_ID=new Map(LAYER_ORDER.concat([['harmony','Hài hoà da'],['blend','Hoà trộn makeup'],['glossy','Bóng loáng'],['lipshape','Cân môi'],['concealSpots','Che khuyết điểm (chấm)'],['evenTone','Làm đều màu da'],['blemishSmooth','Làm mịn da mụn'],['aegyoKeep','Giữ bọng mắt tự nhiên'],['faceForm','Giữ nét khuôn mặt'],['evenRedness','Trung hoà vùng đỏ · mờ vết thâm'],['lensGlare','Giữ phản chiếu tròng kính'],['grain','Hạt ảnh'],['photoFix','Giảm ám cam / tối góc'],['master','Cường độ tổng']]));
+const LAYER_LABEL_BY_ID=new Map(LAYER_ORDER.concat([['harmony','Hài hoà da'],['blend','Hoà trộn makeup'],['glossy','Bóng loáng'],['lipshape','Cân môi'],['concealSpots','Che khuyết điểm (chấm)'],['evenTone','Làm đều màu da'],['blemishSmooth','Làm mịn da mụn'],['aegyoKeep','Giữ bọng mắt tự nhiên'],['poreKeep','Giữ vân da thật'],['glassFrame','Giữ gọng kính'],['faceForm','Giữ nét khuôn mặt'],['evenRedness','Trung hoà vùng đỏ · mờ vết thâm'],['lensGlare','Giữ phản chiếu tròng kính'],['grain','Hạt ảnh'],['photoFix','Giảm ám cam / tối góc'],['master','Cường độ tổng']]));
 function errorWhere(e){const line=String(e?.stack||'').split('\n').map(x=>x.trim()).find(x=>/\d+:\d+/.test(x))||'';const m=line.match(/([\w$.]*)@?.*?:(\d+):(\d+)\)?$/);return m?((m[1]?m[1]+' ':'')+'dòng '+m[2]):'';}
 function reportRenderFaults(faults){
  const box=document.getElementById('renderFault');if(!box)return;
