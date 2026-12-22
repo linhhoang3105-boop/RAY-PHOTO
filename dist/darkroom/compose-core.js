@@ -41,22 +41,27 @@
  function personPoint(person,image,W,H,u,v){const r=personSize(person,image,W,H),a=(person.angle||0)*Math.PI/180,x=(u-.5)*r.width*(person.flipX?-1:1),y=(v-.5)*r.height*(person.flipY?-1:1);return[person.x*W+x*Math.cos(a)-y*Math.sin(a),person.y*H+x*Math.sin(a)+y*Math.cos(a)];}
  function personUnproject(person,image,W,H,x,y){const r=personSize(person,image,W,H),a=(person.angle||0)*Math.PI/180,dx=x*W-person.x*W,dy=y*H-person.y*H;return[(dx*Math.cos(a)+dy*Math.sin(a))*(person.flipX?-1:1)/r.width+.5,(-dx*Math.sin(a)+dy*Math.cos(a))*(person.flipY?-1:1)/r.height+.5];}
  function resizePerson(person,image,W,H,dx,dy){const r=personSize(person,image,W,H),a=(person.angle||0)*Math.PI/180,x=(r.width*Math.cos(a)-r.height*Math.sin(a))/2,y=(r.width*Math.sin(a)+r.height*Math.cos(a))/2;return clamp(person.size*(1+(dx*x+dy*y)/Math.max(1,x*x+y*y)),.05,3);}
- function drawPerson(c,person,image,W,H){if(person.hidden||!image)return;const r=personSize(person,image,W,H);c.save();c.translate(Number(person.x)*W,Number(person.y)*H);c.rotate((person.angle||0)*Math.PI/180);c.scale(person.flipX?-1:1,person.flipY?-1:1);c.globalAlpha=clamp(person.opacity??1);c.drawImage(image,-r.width/2,-r.height/2,r.width,r.height);c.restore();}
+ // shade: bóng của lớp người (RayPeopleHarmony.shadow), vẽ trước người, nhân với nền để giữ vân cỏ, gạch.
+ function drawPerson(c,person,image,W,H,shade=null){if(person.hidden||!image)return;const r=personSize(person,image,W,H);c.save();c.translate(Number(person.x)*W,Number(person.y)*H);c.rotate((person.angle||0)*Math.PI/180);c.scale(person.flipX?-1:1,person.flipY?-1:1);if(shade?.image&&person.shadow>0){c.globalCompositeOperation='multiply';c.globalAlpha=clamp(person.opacity??1)*clamp(person.shadow);c.drawImage(shade.image,(shade.x-.5)*r.width,(shade.y-.5)*r.height,shade.w*r.width,shade.h*r.height);c.globalCompositeOperation='source-over';}c.globalAlpha=clamp(person.opacity??1);c.drawImage(image,-r.width/2,-r.height/2,r.width,r.height);c.restore();}
+ // v211: lớp người được cắt sát người. Ảnh cắt [x,y,w,h] nằm trong ảnh gốc; đổi khung mà người vẫn đứng đúng chỗ, đúng cỡ.
+ function reframe(person,image,from,to,W,H){const a=from||{x:0,y:0,w:1,h:1},b=to||{x:0,y:0,w:1,h:1},[x,y]=personPoint(person,image,W,H,(b.x+b.w/2-a.x)/a.w,(b.y+b.h/2-a.y)/a.h);return{x:x/W,y:y/H,size:clamp(person.size*b.w/a.w,.02,5)};}
+ // Người vừa thêm, chưa ai kéo: cao vừa khung và đứng ở phần đất phía dưới; người chụp nửa thân thì sát mép dưới.
+ function placeNew(image,body,cutBottom,W,H){const base=Math.min(W,H),ratio=image.height/image.width,tall=(cutBottom?.72:.58)*H,size=clamp(Math.min(tall/(body.h*ratio*base),.8*W/(body.w*base)),.05,3),w=size*base,h=w*ratio;return{x:.5-(body.x+body.w/2-.5)*w/W,y:(cutBottom?1:.94)-(body.y+body.h-.5)*h/H,size};}
  function orderPeople(people){return[...people.filter(p=>p.behindSubject),...people.filter(p=>!p.behindSubject)];}
  function movePerson(people,id,direction){
   const i=people.findIndex(p=>p.id===id);if(i<0||!['front','back'].includes(direction))return people;
   const out=people.slice(),[person]=out.splice(i,1);direction==='front'?out.push(person):out.unshift(person);return out;
  }
- function drawPeople(c,people,imageFor,W,H,subjectMask,makeCanvas){
+ function drawPeople(c,people,imageFor,W,H,subjectMask,makeCanvas,shadeFor=null){
   const behind=people.filter(p=>p.behindSubject&&!p.hidden);
   if(behind.length&&subjectMask){
    const layer=makeCanvas();layer.width=W;layer.height=H;const lc=layer.getContext('2d');
-   for(const p of behind)drawPerson(lc,p,imageFor(p),W,H);
+   for(const p of behind)drawPerson(lc,p,imageFor(p),W,H,shadeFor?.(p));
    lc.globalCompositeOperation='destination-out';lc.drawImage(subjectMask,0,0,W,H);c.drawImage(layer,0,0);layer.width=layer.height=0;
-  }else for(const p of behind)drawPerson(c,p,imageFor(p),W,H);
-  for(const p of people)if(!p.behindSubject)drawPerson(c,p,imageFor(p),W,H);
+  }else for(const p of behind)drawPerson(c,p,imageFor(p),W,H,shadeFor?.(p));
+  for(const p of people)if(!p.behindSubject)drawPerson(c,p,imageFor(p),W,H,shadeFor?.(p));
  }
  function textMetrics(c,text,W,H){const size=clamp(text.size,.002,5)*Math.min(W,H);c.font=textFont(text,size);const lines=String(text.text||'').slice(0,500).split('\n').slice(0,12),lineHeight=size*1.28,width=Math.max(size,...lines.map(line=>c.measureText(line).width));return{size,lines,lineHeight,width,height:lineHeight*lines.length};}
  function drawText(c,text,W,H){if(text.hidden||!String(text.text||'').trim())return;const m=textMetrics(c,text,W,H);c.save();c.translate((Number(text.x)||0)*W,(Number(text.y)||0)*H);c.rotate((Number(text.angle)||0)*Math.PI/180);c.scale(text.flipX?-1:1,text.flipY?-1:1);c.globalAlpha=clamp(text.opacity??1);c.textAlign='center';c.textBaseline='middle';c.fillStyle=/^#[0-9a-f]{6}$/i.test(text.color)?text.color:'#ffffff';c.lineJoin='round';if(text.shadow){c.shadowColor='rgba(0,0,0,.55)';c.shadowBlur=m.size*.12;c.shadowOffsetY=m.size*.06;}for(let i=0;i<m.lines.length;i++){const y=(i-(m.lines.length-1)/2)*m.lineHeight;if(text.outline){c.strokeStyle='#171717';c.lineWidth=m.size*.045;c.strokeText(m.lines[i],0,y);}c.fillText(m.lines[i],0,y);}c.restore();}
- return{defaults,signature,coverRect,buildMask,maskCanvas,prepareSource,cutInterior,personSize,personPoint,personUnproject,resizePerson,drawPerson,orderPeople,movePerson,drawPeople,textFont,textMetrics,drawText,fonts,fontChoices,textColors};
+ return{defaults,signature,coverRect,buildMask,maskCanvas,prepareSource,cutInterior,personSize,personPoint,personUnproject,resizePerson,reframe,placeNew,drawPerson,orderPeople,movePerson,drawPeople,textFont,textMetrics,drawText,fonts,fontChoices,textColors};
 });
