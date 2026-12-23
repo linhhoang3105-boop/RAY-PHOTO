@@ -6,10 +6,15 @@
    - v161 (phiên bản lớp 2): dải rộng hơn, σ = 48 px — thêm khối mắt, mũi, môi, gò má từ AI để mặt tối không còn mờ bệt.
      Nền mờ chỉ lấy trong viền mặt (làm mờ có trọng số theo viền), nên độ chênh mặt–mũ–tóc và ánh sáng toàn mặt vẫn của RAY.
      Lớp phiên bản 1 dựng y như cũ (σ = 24, làm mờ thường).
+   - v225 (phiên bản lớp 3): mặt đủ sáng thì chi tiết không bị nhân 1,5 nữa (trán, má bị cháy thành mảng); chỗ sáng dồn lại
+     mềm trước khi cháy trắng. Xoay, lật, cắt ảnh sau đó thì lớp đi theo khuôn mặt. Lớp phiên bản 1 và 2 dựng y như cũ.
    Không dùng DOM; chạy được trong trang, worker và Node. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.RayFaceAICore=api;})(typeof globalThis!=='undefined'?globalThis:this,()=>{
  'use strict';
- const VERSION=2,SIZE=512,SIGMA=48,MAX_FACES=4,MODEL='gfpgan-1.4-int8w-v1',SIGMAS={1:24,2:48},BOOST={1:1,2:1.5};
+ const VERSION=3,SIZE=512,SIGMA=48,MAX_FACES=4,MODEL='gfpgan-1.4-int8w-v1',SIGMAS={1:24,2:48,3:48},BOOST={1:1,2:1.5};
+ // v3: detail strength per face from its light (gain 1 = well lit, 3 and more = a face in the dark), and the highlight knee.
+ const boostFor=g=>+(1.2+.3*smooth(1.2,3,Number(g)||1)).toFixed(3),KNEE=Math.log2(.5),ROOM=Math.log2(.8/.5);
+ const shoulder=(L,to)=>to<=KNEE||to<=L?to:Math.max(L,KNEE+ROOM*(1-Math.exp(-(to-KNEE)/ROOM)));
  // FFHQ 512 template: image-left eye, image-right eye, nose tip, image-left and image-right mouth corners.
  const TEMPLATE=[[.37691676,.46864664],[.62285697,.46912813],[.50123859,.61331904],[.39308822,.72541100],[.61150205,.72490465]].map(([x,y])=>[x*SIZE,y*SIZE]);
  const OVAL=[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109];
@@ -122,13 +127,22 @@
   if(!desc||typeof desc!=='object'||!Object.hasOwn(SIGMAS,desc.version)||desc.model!==MODEL)throw Error('Lớp nét mặt AI chưa đúng phiên bản.');
   const src=desc.source;if(!src||!Number.isInteger(src.width)||!Number.isInteger(src.height)||src.width<2||src.height<2||src.width>20000||src.height>20000)throw Error('Lớp nét mặt AI thiếu kích thước ảnh.');
   if(desc.geometry!==undefined&&(typeof desc.geometry!=='string'||desc.geometry.length>400))throw Error('Lớp nét mặt AI chưa đúng khung ảnh.');
-  if(typeof desc.id!=='string'||!desc.id||desc.id.length>80||!Array.isArray(desc.faces)||!desc.faces.length||desc.faces.length>MAX_FACES)throw Error('Lớp nét mặt AI chưa có khuôn mặt hợp lệ.');
+  if(typeof desc.id!=='string'||!desc.id||desc.id.length>240||!Array.isArray(desc.faces)||!desc.faces.length||desc.faces.length>MAX_FACES)throw Error('Lớp nét mặt AI chưa có khuôn mặt hợp lệ.');
   const faces=desc.faces.map(f=>{
    const t=Array.isArray(f?.t)&&f.t.length===4&&f.t.every(finite)?{a:f.t[0],b:f.t[1],tx:f.t[2],ty:f.t[3]}:null,scale=t?Math.hypot(t.a,t.b):0;
-   if(!t||!(scale>.02&&scale<64)||!Number.isInteger(f.n)||f.n<96||f.n>SIZE||!finite(f.q)||f.q<=0||f.q>.1||!finite(f.weight)||f.weight<0||f.weight>1||!Array.isArray(f.oval)||f.oval.length!==OVAL.length||f.oval.some(p=>!Array.isArray(p)||p.length!==2||!p.every(v=>finite(v)&&v>-SIZE&&v<2*SIZE)))throw Error('Khuôn mặt trong lớp nét AI chưa hợp lệ.');
-   return{t,scale,n:f.n,q:f.q,weight:f.weight,oval:f.oval.map(p=>[p[0],p[1]]),map:fromBase64(f.map,f.n*f.n)};
+   if(!t||!(scale>.02&&scale<64)||!Number.isInteger(f.n)||f.n<96||f.n>SIZE||!finite(f.q)||f.q<=0||f.q>.1||!finite(f.weight)||f.weight<0||f.weight>1||!Array.isArray(f.oval)||f.oval.length!==OVAL.length||f.oval.some(p=>!Array.isArray(p)||p.length!==2||!p.every(v=>finite(v)&&v>-SIZE&&v<2*SIZE))||desc.version===3&&!(finite(f.boost)&&f.boost>=.5&&f.boost<=1.5))throw Error('Khuôn mặt trong lớp nét AI chưa hợp lệ.');
+   return{t,scale,n:f.n,q:f.q,weight:f.weight,boost:desc.version===3?f.boost:BOOST[desc.version],oval:f.oval.map(p=>[p[0],p[1]]),map:fromBase64(f.map,f.n*f.n)};
   });
-  return{id:desc.id,version:desc.version,sigma:SIGMAS[desc.version],source:{width:src.width,height:src.height},faces};
+  return{id:desc.id,version:desc.version,sigma:SIGMAS[desc.version],flip:desc.flip===true,source:{width:src.width,height:src.height},faces};
+ }
+ // v3: the photo was turned, mirrored or cropped after the run → the same faces on the photo as it is now.
+ // made, now: {width,height,matrix} (original photo → photo then / now). null when the two do not fit.
+ function moved(desc,made,now){
+  const ok=s=>s&&s.width>1&&s.height>1&&Array.isArray(s.matrix)&&s.matrix.length===6&&s.matrix.every(finite);if(desc?.version!==3||!ok(made)||!ok(now))return null;
+  const m=made.matrix,q=now.matrix,det=q[0]*q[3]-q[1]*q[2];if(!(Math.abs(det)>1e-9))return null;
+  const i=[q[3]/det,-q[1]/det,-q[2]/det,q[0]/det,(q[2]*q[5]-q[3]*q[4])/det,(q[1]*q[4]-q[0]*q[5])/det],mul=(a,b)=>[a[0]*b[0]+a[2]*b[1],a[1]*b[0]+a[3]*b[1],a[0]*b[2]+a[2]*b[3],a[1]*b[2]+a[3]*b[3],a[0]*b[4]+a[2]*b[5]+a[4],a[1]*b[4]+a[3]*b[5]+a[5]];
+  let k=mul(m,i);const flip=k[0]*k[3]-k[1]*k[2]<0;if(flip)k=mul(k,[-1,0,0,1,now.width,0]);const size=Math.hypot(k[0],k[1]);if(!(size>.01)||Math.hypot(k[0]-k[3],k[1]+k[2])>.02*size)return null;
+  return{...desc,id:desc.id+'~'+now.matrix.map(v=>+v.toFixed(4)).join()+'~'+now.width+'x'+now.height,flip,source:{width:now.width,height:now.height},faces:desc.faces.map(f=>{const [a,b,x,y]=f.t;return{...f,t:[a*k[0]-b*k[1],b*k[0]+a*k[1],a*k[4]-b*k[5]+x,b*k[4]+a*k[5]+y]};})};
  }
  // Cache decoded faces; descriptors are immutable once made (a new run makes a new id).
  const decoded=new Map(),planes=new Map();
@@ -147,7 +161,7 @@
  function regions(desc,width,height){
   const d=prepared(desc),sx=width/d.source.width,sy=height/d.source.height;if(Math.abs(sx-sy)>Math.max(sx,sy)*.02)return null;
   return d.faces.map(face=>{
-   const corners=[[0,0],[SIZE,0],[0,SIZE],[SIZE,SIZE]].map(([u,v])=>inverse(face.t,u,v)),sigma=d.sigma*sx/face.scale,pad=Math.ceil(sigma*3)+2;
+   const corners=[[0,0],[SIZE,0],[0,SIZE],[SIZE,SIZE]].map(([u,v])=>{const p=inverse(face.t,u,v);return d.flip?[d.source.width-p[0],p[1]]:p;}),sigma=d.sigma*sx/face.scale,pad=Math.ceil(sigma*3)+2;
    const x0=Math.max(0,Math.floor(Math.min(...corners.map(c=>c[0]))*sx)-pad),y0=Math.max(0,Math.floor(Math.min(...corners.map(c=>c[1]))*sy)-pad),x1=Math.min(width,Math.ceil(Math.max(...corners.map(c=>c[0]))*sx)+pad),y1=Math.min(height,Math.ceil(Math.max(...corners.map(c=>c[1]))*sy)+pad);
    return x1>x0&&y1>y0?{x:x0,y:y0,width:x1-x0,height:y1-y0,sigma,sx,sy}:null;
   });
@@ -163,11 +177,11 @@
    for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=((ry0-y0+y)*stride+(rx0-x0+x))*4;L[y*w+x]=Math.log2(.2126*TO_LINEAR[data[i]]+.7152*TO_LINEAR[data[i+1]]+.0722*TO_LINEAR[data[i+2]]+EPS);}
    const mapPerPixel=face.n/SIZE*face.scale/box.sx,{detail:g,mask:m}=planesFor(d.id,f,face,mapPerPixel>1?.5*mapPerPixel:0),k=face.n/SIZE,strength=amount*face.weight;
    const MU=new Float64Array(w*h),MV=new Float64Array(w*h),M=new Float64Array(w*h);
-   for(let y=0;y<h;y++)for(let x=0;x<w;x++){const j=y*w+x,X=(rx0+x+.5)/box.sx,Y=(ry0+y+.5)/box.sy,[u,v]=forward(face.t,X,Y);if(u<0||v<0||u>SIZE||v>SIZE)continue;MU[j]=u*k-.5;MV[j]=v*k-.5;M[j]=sample(m,face.n,face.n,MU[j],MV[j]);}
-   const base=d.version===1?blur(L,w,h,box.sigma):maskedBase(L,M,w,h,box.sigma),boost=BOOST[d.version];
+   for(let y=0;y<h;y++)for(let x=0;x<w;x++){const j=y*w+x,X=d.flip?d.source.width-(rx0+x+.5)/box.sx:(rx0+x+.5)/box.sx,Y=(ry0+y+.5)/box.sy,[u,v]=forward(face.t,X,Y);if(u<0||v<0||u>SIZE||v>SIZE)continue;MU[j]=u*k-.5;MV[j]=v*k-.5;M[j]=sample(m,face.n,face.n,MU[j],MV[j]);}
+   const base=d.version===1?blur(L,w,h,box.sigma):maskedBase(L,M,w,h,box.sigma),boost=face.boost,soft=d.version===3;
    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
     const j=y*w+x,weight=M[j];if(weight<.002)continue;const mu=MU[j],mv=MV[j];
-    const delta=clamp(strength*weight*(boost*sample(g,face.n,face.n,mu,mv)-(L[j]-base[j])),-2.5,2.5);if(Math.abs(delta)<1e-4)continue;
+    let delta=clamp(strength*weight*(boost*sample(g,face.n,face.n,mu,mv)-(L[j]-base[j])),-2.5,2.5);if(soft&&delta>0)delta=shoulder(L[j],L[j]+delta)-L[j];if(Math.abs(delta)<1e-4)continue;
     const gainValue=2**delta,i=((ry0-y0+y)*stride+(rx0-x0+x))*4;
     for(let c=0;c<3;c++){const value=TO_LINEAR[data[i+c]]*gainValue;data[i+c]=value>=1?255:TO_SRGB[Math.round(value*ENCODE_STEPS)];}
     changed++;
@@ -184,5 +198,5 @@
   if(!(e3/n>.05))return 0;const fine=Math.sqrt(e1/Math.max(1e-6,e2)),mid=Math.sqrt(e2/e3),t=v=>Math.max(0,Math.min(1,v));
   return Math.min(t((.36-fine)/.06),t((.47-mid)/.05));
  }
- return{VERSION,SIZE,softness,SIGMA,SIGMAS,MAX_FACES,MODEL,TEMPLATE,OVAL,defaults,fivePoints,similarity,forward,inverse,plan,gain,tensor,logLuma,blur,mask,detail,toBase64,fromBase64,validate,active,regions,render};
+ return{VERSION,SIZE,boostFor,moved,softness,SIGMA,SIGMAS,MAX_FACES,MODEL,TEMPLATE,OVAL,defaults,fivePoints,similarity,forward,inverse,plan,gain,tensor,logLuma,blur,mask,detail,toBase64,fromBase64,validate,active,regions,render};
 });

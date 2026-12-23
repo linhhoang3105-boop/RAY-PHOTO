@@ -41,7 +41,7 @@ test('tách người: bỏ mức sàn của AI (phông cũ hết hiện mờ), m
  const W=64,H=64,r=random(3),data=new Uint8Array(W*H);for(let y=0;y<H;y++)for(let x=0;x<W;x++){const d=20-Math.hypot(x-32,y-36);data[y*W+x]=d>4?250:d>-4?Math.round(17+(d+4)/8*233):17+Math.floor(r()*4);}
  const mask={id:'m',width:W,height:H,data},out=Scene.clearFloor(mask);assert.notEqual(out,mask);assert.equal(out.id,'m');let old=0;for(let i=0;i<data.length;i++){if(data[i]<=22){old++;assert.equal(out.data[i],0);}if(data[i]>=64)assert.equal(out.data[i],data[i]);assert.ok(out.data[i]<=data[i]);}assert.ok(old>1500);
  const clean={...mask,data:data.map(v=>v<30?0:v)};assert.equal(Scene.clearFloor(clean),clean,'mặt nạ đã sạch thì trả lại đúng nó');
- assert.match(read('dist/darkroom/compose-editor.js'),/mask:\{\.\.\.RayBackgroundCore\.clearFloor\(mask\),id:uid\(\)\}/);
+ assert.match(read('dist/darkroom/compose-editor.js'),/wholeFigure\(base,image,RayBackgroundCore\.clearFloor\(mask\),notify\)/);
 });
 
 test('ẩn người trong cảnh không phải tách lại; parts() trả đúng người đang nằm trong ảnh',()=>{

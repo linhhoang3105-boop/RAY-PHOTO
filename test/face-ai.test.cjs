@@ -24,9 +24,10 @@ function synthetic(){
   for(let c=0;c<3;c++){input[c*N+j]=skin;output[c*N+j]=skin-ink;}}
  return{input,output};
 }
-function descriptor(W,H,t,version=Core.VERSION){
+let made=0; // Ids are unique in the app, and the decoded maps are kept by id.
+function descriptor(W,H,t,version=Core.VERSION,boost=1.5){
  const plan=Core.plan(landmarks(t,W,H),W,H),{input,output}=synthetic(),d=Core.detail(output,input,plan,Core.SIGMAS[version]);
- return{plan,d,desc:{version,model:Core.MODEL,id:'test-'+W+'x'+H,source:{width:W,height:H},faces:[{t:[plan.t.a,plan.t.b,plan.t.tx,plan.t.ty],n:d.n,q:d.q,weight:plan.weight,oval:plan.oval,map:Core.toBase64(d.map)}]}};
+ return{plan,d,desc:{version,model:Core.MODEL,id:'test-'+W+'x'+H+'-'+(++made),source:{width:W,height:H},faces:[{t:[plan.t.a,plan.t.b,plan.t.tx,plan.t.ty],n:d.n,q:d.q,weight:plan.weight,...(version===3?{boost}:{}),oval:plan.oval,map:Core.toBase64(d.map)}]}};
 }
 const flat=(W,H,v=96)=>({width:W,height:H,data:new Uint8ClampedArray(W*H*4).fill(v)});
 
@@ -64,19 +65,21 @@ test('base64 maps round-trip at every padding length and reject damage',()=>{
 });
 test('descriptor validation rejects wrong versions, sizes and corrupted faces',()=>{
  const {desc}=descriptor(1206,1608,transform(2.1,.1,-1100,-1240)),face=desc.faces[0];assert.equal(Core.validate(desc).faces.length,1);
- const bad=[{...desc,version:3},{...desc,version:0},{...desc,model:'other'},{...desc,id:''},{...desc,faces:[]},{...desc,faces:Array(5).fill(face)},{...desc,source:{width:0,height:5}},
+ const bad=[{...desc,version:4},{...desc,version:0},{...desc,faces:[{...face,boost:undefined}]},{...desc,faces:[{...face,boost:3}]},{...desc,model:'other'},{...desc,id:''},{...desc,faces:[]},{...desc,faces:Array(5).fill(face)},{...desc,source:{width:0,height:5}},
   {...desc,faces:[{...face,t:[NaN,0,0,0]}]},{...desc,faces:[{...face,n:95}]},{...desc,faces:[{...face,q:1}]},{...desc,faces:[{...face,weight:2}]},{...desc,faces:[{...face,map:face.map.slice(4)}]},{...desc,faces:[{...face,oval:face.oval.slice(1)}]},{...desc,geometry:42},{...desc,geometry:'x'.repeat(401)}];
  assert.equal(Core.validate({...desc,geometry:'1206,1608,1,0,0,1,0,0'}).faces.length,1);
  for(const value of bad)assert.throws(()=>Core.validate(value),JSON.stringify(Object.keys(value)));
  assert.equal(Core.active({rayFaceAI:desc,rayFaceAIAmount:1}),true);assert.equal(Core.active({rayFaceAI:desc,rayFaceAIAmount:0}),false);assert.equal(Core.active(Core.defaults),false);
 });
 const warmFrame=(W,H)=>{const f=flat(W,H);for(let i=0;i<f.data.length;i+=4){f.data[i]=150;f.data[i+1]=96;f.data[i+2]=60;}return f;};
-test('version 1 layers (v160) render byte-identical; new runs make version 2 with a wider band',()=>{
- assert.equal(Core.VERSION,2);assert.deepEqual(Core.SIGMAS,{1:24,2:48});
+test('version 1 and 2 layers render byte-identical; new runs make version 3',()=>{
+ assert.equal(Core.VERSION,3);assert.deepEqual(Core.SIGMAS,{1:24,2:48,3:48});
  const W=1206,H=1608,t=transform(2.1,.1,-1100,-1240),{desc,d,plan}=descriptor(W,H,t,1),{input,output}=synthetic();
  assert.ok(Buffer.from(Old.detail(output,input,plan).map.buffer).equals(Buffer.from(d.map.buffer)),'v1 map unchanged');
  for(const amount of [1,.5]){const a=warmFrame(W,H),b=warmFrame(W,H);Core.render(a,desc,{amount});Old.render(b,desc,{amount});assert.ok(Buffer.from(a.data).equals(Buffer.from(b.data)),'v1 render unchanged at '+amount);}
- const v2=descriptor(W,H,t).desc;assert.equal(v2.version,2);assert.throws(()=>Old.validate(v2),'v160 never reads a v2 layer as v1');
+ const v2=descriptor(W,H,t,2).desc,v3=descriptor(W,H,t).desc;assert.equal(v2.version,2);assert.equal(v3.version,3);assert.throws(()=>Old.validate(v2),'v160 never reads a v2 layer as v1');
+ // Fingerprint of a version 2 layer painted by the code of v224.
+ const c=warmFrame(W,H);Core.render(c,v2,{amount:1});assert.equal(require('node:crypto').createHash('sha256').update(c.data).digest('hex').slice(0,16),'99a26fb8ef527532','v2 render unchanged');
  assert.throws(()=>Core.detail(output,input,plan,30));
 });
 test('version 2 adds clearer eyes and mouth but keeps a lit face as bright as RAY made it',()=>{
@@ -182,9 +185,11 @@ test('v176 one tap: a rescue style on a measured soft face runs face AI once per
  assert.match(js,/const AUTO='ray-face-ai-auto-v1',SOFT=\.4;/);assert.match(js,/lr\.measurements\.length>0&&\(\(Number\(lr\.scores\?\.trueBlur\)\|\|0\)>=SOFT\|\|focusSoft\(lr\)\)/);
  // v179: a face the focus measure reads out of focus (need × confidence ≥ .4) also triggers it, with any Composer style.
  assert.match(js,/function focusSoft\(lr\)\{const f=lr\?\.focus;return !!f&&\(Number\(f\.need\)\|\|0\)\*\(Number\(f\.confidence\)\|\|0\)>=SOFT;\}/);
- assert.match(js,/!\(\/\^recovery-\/\.test\(String\(s\.style\|\|''\)\)\|\|focusSoft\(s\.analysis\?\.lightRecovery\)\)\|\|!softFace\(s\)\|\|current\(\)\|\|autoDone===image\)return;\s*autoDone=image;await run\(\{auto:true\}\);/);
+ assert.match(js,/!\(\/\^recovery-\/\.test\(String\(s\.style\|\|''\)\)\|\|focusSoft\(s\.analysis\?\.lightRecovery\)\)\|\|autoDone===image\)return;/);
+ // v225: the face part needs a soft face, no face layer yet and no refusal; a photo blurred all over is sharpened even without a face.
+ assert.match(js,/const face=!autoDeclined&&softFace\(s\)&&!current\(\);if\(!face&&!root\.RayFrameAI\?\.wanted\?\.\(image\)\)return;\s*autoDone=image;await run\(\{auto:true,face\}\);/);
  // Hooked after a successful compose; the consent dialog is not skipped, and a refusal is remembered for the session.
- assert.match(js,/const done=await compose\.apply\(this,args\);if\(done\)setTimeout/);assert.match(js,/if\(!await consent\(\)\)\{if\(auto\)\{autoDeclined=true;/);
+ assert.match(js,/const done=await compose\.apply\(this,args\);if\(done\)setTimeout/);assert.match(js,/if\(face&&!await consent\(\)\)\{face=false;if\(auto\)\{autoDeclined=true;/);
  // The user can switch it off (stored on the device); the inserted layer hands Composer back at once.
  assert.match(js,/autoBox\.id='rayFaceAIAuto'/);assert.match(js,/localStorage\.setItem\(AUTO,autoBox\.checked\?'1':'0'\)/);assert.match(js,/function autoOn\(\)\{try\{return localStorage\.getItem\(AUTO\)!=='0';\}catch\{return true;\}\}/);
  assert.match(js,/controller\?\.sync\?\.\('Đã áp dụng và làm nét mặt AI\./);
@@ -192,9 +197,23 @@ test('v176 one tap: a rescue style on a measured soft face runs face AI once per
 test('v213: bấm khi AI Composer còn chạy thì tự đợi rồi làm tiếp, không để lại dòng nhắn cũ',async()=>{
  const js=read('dist/darkroom/face-ai.js');assert.doesNotMatch(js,/rồi bấm lại\.'\);return;/);
  assert.match(js,/if\(busy\|\|waiting\)return;/);assert.match(js,/if\(!await turn\(image\)\|\|busy\)return;/);
- const body=js.slice(js.indexOf(' const others=()=>'),js.indexOf(' async function run({auto=false}={})')),said=[],photo={},root={RayAIComposer:{busy:true}},box={hint:{asked:true}};
+ const body=js.slice(js.indexOf(' const others=()=>'),js.indexOf(' async function run({auto=false,face=true}={})')),said=[],photo={},root={RayAIComposer:{busy:true}},box={hint:{asked:true}};
  const make=(getSource)=>Function('root','say','sync','hint','photoNow','let waiting=false;'+body.replaceAll("typeof source!=='undefined'?source:null",'photoNow()')+'return{turn,get waiting(){return waiting;}};')(root,t=>said.push(t),()=>{},box.hint,getSource);
  const a=make(()=>photo),job=a.turn(photo);assert.equal(a.waiting,true);assert.match(said.at(-1),/tự làm tiếp/);setTimeout(()=>{root.RayAIComposer.busy=false;},60);assert.equal(await job,true);assert.equal(a.waiting,false);
  root.RayAIComposer.busy=true;const b=make(()=>({}));assert.equal(await b.turn(photo),false);assert.equal(said.at(-1),'');assert.equal(box.hint.asked,false);
  const c=make(()=>photo);assert.equal(await c.turn(photo,1),false);assert.equal(said.at(-1),'');
+});
+test('v225: a lit face is not pushed into hard white patches, a face in the dark still gets the full detail',()=>{
+ assert.ok(Core.boostFor(1)>=1.15&&Core.boostFor(1)<1.25&&Core.boostFor(4)===1.5&&Core.boostFor(NaN)===Core.boostFor(1));
+ for(let L=-6;L<=0;L+=.25){let last=-99;for(let to=L;to<=1.5;to+=.125){const v=Core.shoulder?Core.shoulder(L,to):to;assert.ok(v>=last-1e-9);last=v;}}
+ const W=1206,H=1608,t=transform(2.1,.1,-1100,-1240),bright=()=>{const f=flat(W,H);for(let i=0;i<f.data.length;i+=4){f.data[i]=232;f.data[i+1]=205;f.data[i+2]=188;f.data[i+3]=255;}return f;},made=v=>{const d=descriptor(W,H,t,v,1.2).desc,map=Core.fromBase64(d.faces[0].map,d.faces[0].n**2);for(let i=0;i<map.length;i++)map[i]=Math.abs(map[i]);d.faces[0].map=Core.toBase64(map);return d;};
+ const hot=f=>{let n=0;for(let i=0;i<f.data.length;i+=4)if(f.data[i+1]>=250)n++;return n;},a=bright(),b=bright();Core.render(a,made(2),{amount:1});Core.render(b,made(3),{amount:1});assert.ok(hot(a)>100,'v2 burns '+hot(a));assert.equal(hot(b),0,'v3 keeps tone');
+});
+test('v225: a new face layer follows the photo when it is cropped, mirrored or turned; older ones do not',()=>{
+ const W=1206,H=1608,t=transform(2.1,.1,-1100,-1240),{desc}=descriptor(W,H,t),made={width:W,height:H,matrix:[1,0,0,1,0,0]},[box]=Core.regions(desc,W,H);
+ const crop=Core.regions(Core.moved(desc,made,{width:800,height:900,matrix:[1,0,0,1,-300,-400]}),800,900)[0];assert.ok(Math.abs(crop.x-(box.x-300))<=2&&Math.abs(crop.y-(box.y-400))<=2&&Math.abs(crop.width-box.width)<=2);
+ const flip=Core.regions(Core.moved(desc,made,{width:W,height:H,matrix:[-1,0,0,1,W,0]}),W,H)[0];assert.ok(Math.abs(flip.x-(W-box.x-box.width))<=2&&Math.abs(flip.y-box.y)<=2);
+ const turn=Core.regions(Core.moved(desc,made,{width:H,height:W,matrix:[0,1,-1,0,H,0]}),H,W)[0];assert.ok(Math.abs(turn.x-(H-box.y-box.height))<=2&&Math.abs(turn.y-box.x)<=2);
+ assert.equal(Core.moved(descriptor(W,H,t,2).desc,made,made),null);
+ const a=warmFrame(W,H),b=warmFrame(W,H);Core.render(a,desc,{amount:1});Core.render(b,Core.moved(desc,made,{width:W,height:H,matrix:[-1,0,0,1,W,0]}),{amount:1});let worst=0;for(let y=0;y<H;y+=3)for(let x=0;x<W;x+=3)worst=Math.max(worst,Math.abs(a.data[(y*W+x)*4+1]-b.data[(y*W+W-1-x)*4+1]));assert.ok(worst<=6,'mirror image '+worst);
 });

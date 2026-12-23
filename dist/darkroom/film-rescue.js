@@ -210,7 +210,8 @@
   return(a>>>0).toString(36)+'.'+(b>>>0).toString(36);
  }
  function applyToContext(ctx,W,H,p){
-  const light=clamp(Number(p?.rescueLight)||0),sharp=clamp(Number(p?.rescueSharp)||0);if(!(light>.001||sharp>.001))return;
+  // v225: ảnh đã được "Cứu nét cả ảnh" (frame-ai.js) thì không giải chập thêm lần nữa.
+  const light=clamp(Number(p?.rescueLight)||0),sharp=root?.RayFrameAI?.covers?.()?0:clamp(Number(p?.rescueSharp)||0);if(!(light>.001||sharp>.001))return;
   const image=ctx.getImageData(0,0,W,H),n=W*H,draft=root?.RayPreview?.isDraft?.()===true||Math.max(W,H)<MIN_SHARP;
   const print=n<=ENTRY_PIXELS&&image.data.byteOffset%4===0?W+'x'+H+':'+fingerprint(image.data,n):'';
   let known=print?plans.find(e=>e.key===print)?.plan:null;

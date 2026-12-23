@@ -65,6 +65,10 @@
       "type": "classic"
     },
     {
+      "path": "dist/darkroom/person-cutout-core.js",
+      "type": "classic"
+    },
+    {
       "path": "dist/darkroom/compose-core.js",
       "type": "classic"
     },
@@ -481,6 +485,14 @@
       "type": "classic"
     },
     {
+      "path": "dist/darkroom/frame-ai-core.js",
+      "type": "classic"
+    },
+    {
+      "path": "dist/darkroom/frame-ai.js",
+      "type": "classic"
+    },
+    {
       "path": "dist/darkroom/face-ai-core.js",
       "type": "classic"
     },
@@ -872,6 +884,7 @@
       "description": "Tách nền, thay ảnh/màu nền và sửa vùng.",
       "sourceFiles": [
         "dist/darkroom/background-core.js",
+        "dist/darkroom/person-cutout-core.js",
         "dist/darkroom/background-editor.js",
         "dist/darkroom/background-live.js"
       ],
@@ -1262,6 +1275,22 @@
         "layers",
         "photo-edit",
         "assets"
+      ]
+    },
+    {
+      "id": "frame-ai",
+      "name": "Cứu nét cả ảnh",
+      "description": "Ảnh mờ cả khung: AI (Real-ESRGAN) chạy trên máy làm nét tóc, áo, đồ vật, cảnh; chỉ lấy phần nét, giữ màu, sáng và hạt của ảnh gốc. Lớp riêng, áp lên ảnh trước mọi bước khác.",
+      "sourceFiles": [
+        "dist/darkroom/frame-ai-core.js",
+        "dist/darkroom/frame-ai-worker.js",
+        "dist/darkroom/frame-ai.js",
+        "dist/vendor/frame-ai/"
+      ],
+      "generatedOutputs": [],
+      "dependencies": [
+        "composer",
+        "layers"
       ]
     },
     {

@@ -150,7 +150,9 @@
  const previous=bodyWarp;bodyWarp=function(c,W,H){const result=previous(c,W,H);apply(c,W,H,P);return result;};
  // Saving waits for a search a blur on this photo is asking for, so the file is never written without its blur.
  async function ready(limit=60000){const job=waiting;if(!job||job.quiet)return false;await Promise.race([job.done,new Promise(done=>setTimeout(done,limit))]);return true;}
- root.RayLensBlur={apply,ready,frame,follows:()=>wanted,get behind(){return wanted&&behind;},get looking(){return!!asking;},clearCache(){looks.length=0;},get busy(){return!!waiting&&!waiting.quiet&&waiting.photo===currentSource();},get message(){return message;}};
+ // The figure with what they hold, for other tools: a promise of {maps,person}, or null when nobody is in the photo.
+ const figure=photo=>{const hit=photoFind(photo,true);return hit!==undefined?Promise.resolve(hit):waiting.done.then(()=>found.get(photo)||null);};
+ root.RayLensBlur={apply,ready,frame,figure,follows:()=>wanted,get behind(){return wanted&&behind;},get looking(){return!!asking;},clearCache(){looks.length=0;},get busy(){return!!waiting&&!waiting.quiet&&waiting.photo===currentSource();},get message(){return message;}};
 
  // ---- Where the sharp spot starts: on the face ----
  const auto=new WeakMap(),mark=()=>[P.rayBlurX,P.rayBlurY,P.rayBlurSize,P.rayBlurAngle].join('/'),START=['rayBlurX','rayBlurY','rayBlurSize','rayBlurAngle'].map(k=>Core.defaults[k]).join('/');

@@ -221,7 +221,10 @@
  // then uses the whole-body lamp (light-recovery-core 'deep').
  const DEEP_FACE=.17;
  const LIGHT_ONLY=['skinTone','faceLight','restoreFirst','hairLight','pop','faceKey','retouch','keyWarmth','flash','edge','halo','hairTone','skinEdge','fill','guidanceKey','deep'];
+ // v225: once "Cứu nét cả ảnh" has redrawn the photo (frame-ai.js) this pass would sharpen the same edges twice.
+ const redrawn=()=>typeof globalThis!=='undefined'&&!!globalThis.RayFrameAI?.covers?.();
  function focusComponent(lr,people=[]){
+  if(redrawn())return null;
   const f=lr?.focus;if(!f||!(f.need>.05)||!(f.confidence>.2)||!(f.radius>0||f.motion>0)||!lr.descriptor)return null;
   const m=lr.metrics||{},s=lr.scores||{},scope=f.scope==='people'&&people.length?'people':'scene',d=copy(lr.descriptor);for(const key of LIGHT_ONLY)delete d[key];
   Object.assign(d,{stage:'focus',ambientEV:0,sceneEV:0,flashEV:0,warmth:0,brightnessEV:0,people:scope==='people'?copy(people).map(p=>({...p,ev:0})):[],restoration:{version:2,stage:'focus',strength:+clamp(.8*f.need).toFixed(4),lumaNoise:clamp(m.lumaNoise),chromaNoise:clamp(m.chromaNoise),confidence:clamp(f.confidence),preserveGrain:false,blur:clamp(s.trueBlur),clippingRisk:clamp(s.clippingRisk),scope,radius:f.radius,...(f.motion>0?{motion:f.motion,angle:f.angle}:{})}});
@@ -338,7 +341,7 @@
    return component('recovery-'+stage,stage==='noise'?'Giảm nhiễu vùng tối':stage==='veil'?'Giảm màn sáng mù':'Chi tiết còn có',stage==='veil'?'light':'texture',desc,stage==='noise'?'Giảm nhiễu màu và nhiễu sáng theo vùng phẳng, giữ biên và màu nguồn.':stage==='veil'?'Ước lượng bằng bộ khử mờ RAY; correction tuyến tính có giới hạn, không cân trắng hoặc tối nền ngoài vùng.':'Dùng Chi tiết RAY ở mức theo tín hiệu, bảo vệ cực trị cục bộ; không dựng lại dữ liệu đã mất.');
   }
   if(!a.empty&&noiseEvidence>.08)components.push(restoration('noise',clamp((.25+noiseEvidence*.65)*(style==='recovery-detail-v2'?1.15:1+.15*detailK),0,.85)));
-  const focusLayer=a.empty?null:focusComponent(lr,d.people),focusPower=focusLayer?lr.focus.need*lr.focus.confidence:0;if(focusLayer)components.push(focusLayer);
+  const focusLayer=a.empty?null:focusComponent(lr,d.people),focusPower=focusLayer||!a.empty&&lr.focus&&redrawn()?lr.focus.need*lr.focus.confidence:0;if(focusLayer)components.push(focusLayer);
   // v176 veil floor: when the whole frame sits under a veil (black point above .2: sun flare over the lens, thick haze),
   // the darkest 1 % of the frame still reads mid-grey and the bounded dehaze above removes only a few levels of it. The
   // floor stage takes most of that common floor off the whole frame (a soft knee, so nothing is crushed and the order

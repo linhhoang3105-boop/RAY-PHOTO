@@ -196,7 +196,7 @@
   // ---- v224: Thay nền (background-live.js) ----
   SCENE,redraw:()=>changed(),ground(){const b=effectiveBackground();return{b,image:sceneImage(b)};},
   // from: ảnh vừa dùng để dựng hình đang hiện, nhờ vậy người đã tách lấy thẳng từ bộ đệm.
-  subject(from=null){const src=from||sourceCache?.src||window.RayRemove?.prepare(preview)||preview,b=effectiveBackground();return{src,b,...RayBackgroundCore.parts(src,b,()=>maskFor(src.width,src.height),sceneImage(b),makeCanvas,beautyApply,makeupTag())};},
+  subject(from=null){const src=from||sourceCache?.src||window.RayRemove?.prepare(window.RayFrameAI?.photo?.(preview)||preview)||window.RayFrameAI?.photo?.(preview)||preview,b=effectiveBackground();return{src,b,...RayBackgroundCore.parts(src,b,()=>maskFor(src.width,src.height),sceneImage(b),makeCanvas,beautyApply,makeupTag())};},
   // Hình che trên khung ảnh: vật che người, người ghép, chữ, dấu ngày, người gốc. Không có gì thì trả null.
   veil({object=false,front=false,behind=false,subject=false,text=true}={}){
    const W=preview.width,H=preview.height,b=effectiveBackground(),g=LASTG,texts=text?state.texts.filter(t=>!t.hidden&&String(t.text||'').trim()):[],stamp=text&&P.stamp&&!!P.dateText.trim(),people=state.people.filter(p=>!p.hidden&&(p.behindSubject?behind:front)),mask=subject?subjectMaskFor(W,H):null;
@@ -217,8 +217,7 @@
   window.RaySession?.record();const image=source,token=++job,input=makeCanvas(),notify=text=>{if(token===job)document.getElementById('personStatus').textContent=text;};busy=true;notify('Đang tách người trong ảnh gốc để ghép phía sau…');syncControls();window.RaySession?.refresh();
   try{
    await window.RaySession?.saveDraft(false);if(token!==job||source!==image)return false;
-   let mask;if(!window.RayRemove?.count&&BEAUTY.source===image&&BEAUTY.maps?.foreground){const m=BEAUTY.maps;mask={width:m.width,height:m.height,data:m.foreground.slice()};}
-   else{const ratio=Math.min(1,768/Math.max(image.width,image.height));input.width=Math.max(2,Math.round(image.width*ratio));input.height=Math.max(2,Math.round(image.height*ratio));input.getContext('2d').drawImage(window.RayRemove?.prepare(image)||image,0,0,input.width,input.height);mask=await segment(input,notify);}
+   const mask=await subjectOf(image,input,notify);
    if(token!==job||source!==image)return false;if(mask.data.reduce((n,v)=>n+(v>128),0)<mask.data.length*.003)throw new Error('Chưa nhận diện được người gốc.');
    state={...state,subjectMask:{...mask,id:uid()}};set();notify('Đã ghép phía sau người gốc. Bạn vẫn có thể kéo vị trí, đổi cỡ hoặc đưa ra trước.');return true;
   }catch(error){if(token===job)notify((error.message==='Chưa nhận diện được người gốc.'?error.message:'Chưa tách được người gốc trên máy này.')+' Người ghép vẫn ở phía trước. Có thể sửa vùng tách bằng bút ở Thay nền rồi thử lại.');return false;}
@@ -244,9 +243,32 @@
   }
   const glCanvas=makeCanvas(),engine=await RayBeautyRuntime.engine(config,async url=>{const vision=await import(url);return{...vision,ImageSegmenter:{createFromOptions:(files,options)=>vision.ImageSegmenter.createFromOptions(files,{...options,canvas:glCanvas})}};});try{const found=await engine.detect(image,notify);if(!found.maps?.foreground)throw new Error('Chưa có vùng chủ thể.');return{width:found.maps.width,height:found.maps.height,data:found.maps.foreground};}finally{await engine.close();glCanvas.width=glCanvas.height=0;}
  }
+ // The person of this photo as {width,height,data}: what AI reading already found (or a fresh look), then the pieces it lost.
+ async function subjectOf(image,input,notify){
+  const base=window.RayRemove?.prepare(image)||image;let mask;
+  if(!window.RayRemove?.count&&BEAUTY.source===image&&BEAUTY.maps?.foreground){const m=BEAUTY.maps;mask={width:m.width,height:m.height,data:m.foreground.slice()};}
+  else{const ratio=Math.min(1,768/Math.max(image.width,image.height));input.width=Math.max(2,Math.round(image.width*ratio));input.height=Math.max(2,Math.round(image.height*ratio));input.getContext('2d').drawImage(base,0,0,input.width,input.height);mask=await segment(input,notify);}
+  return wholeFigure(base,image,RayBackgroundCore.clearFloor(mask),notify);
+ }
+ // v225: tay giơ cạnh đầu, áo len tối, đỉnh tóc hay bị khuyết hoặc trong mờ vì khung nhận diện người chỉ 256 px. Bộ khoanh vật
+ // thể của RAY nhìn cùng người đó kỹ hơn; person-cutout-core.js chỉ lấy đúng mảng còn thiếu. Lỗi ở bước này thì vẫn dùng bản tách đầu.
+ async function wholeFigure(base,image,mask,notify){
+  const Cut=window.RayPersonCutoutCore,Blur=window.RayLensBlurCore,Person=window.RaySunShaftCore,ask=window.RayRemoveAI?.outlines;if(!Cut||!Blur||!Person||!ask)return mask;
+  const W=base.width,H=base.height,crop=makeCanvas(),grid=makeCanvas();
+  try{
+   const k=Math.min(1,768/Math.max(mask.width,mask.height));if(k<1){const big=RayBackgroundCore.maskCanvas(mask,makeCanvas);grid.width=Math.max(2,Math.round(mask.width*k));grid.height=Math.max(2,Math.round(mask.height*k));const c=grid.getContext('2d',{willReadFrequently:true});c.imageSmoothingQuality='high';c.drawImage(big,0,0,grid.width,grid.height);big.width=big.height=0;const px=c.getImageData(0,0,grid.width,grid.height).data,data=new Uint8Array(grid.width*grid.height);for(let i=0;i<data.length;i++)data[i]=px[i*4+3];mask={width:grid.width,height:grid.height,data};}
+   notify('Đang giữ đủ tay, áo và tóc…');
+   const poses=await Promise.resolve(window.RayVision?.ensure?.(image,['pose'])).then(v=>v?.poses||[],()=>[]),rough=Person.base({width:mask.width,height:mask.height,foreground:mask.data},{poses}),points=rough?Blur.points(rough,poses):[];if(!points.length)return mask;
+   const box=Blur.closeup(rough,W/H),b=box||{x:0,y:0,width:1,height:1},s=Math.min(1,1024/Math.max(b.width*W,b.height*H));crop.width=Math.max(2,Math.round(b.width*W*s));crop.height=Math.max(2,Math.round(b.height*H*s));const c=crop.getContext('2d');c.imageSmoothingQuality='high';c.drawImage(base,b.x*W,b.y*H,b.width*W,b.height*H,0,0,crop.width,crop.height);
+   const pieces=(await ask(crop,points.map(q=>({x:(q.x-b.x)/b.width,y:(q.y-b.y)/b.height})))).map((piece,i)=>({...piece,box,point:points[i]}));
+   grid.width=mask.width;grid.height=mask.height;const g=grid.getContext('2d',{willReadFrequently:true});g.imageSmoothingQuality='high';g.drawImage(base,0,0,grid.width,grid.height);
+   const {width,height,data}=Cut.complete(mask,pieces,g.getImageData(0,0,grid.width,grid.height).data,poses);return{width,height,data};
+  }catch(error){console.warn('RAY PHOTO whole figure:',error.message);return mask;}
+  finally{crop.width=crop.height=grid.width=grid.height=0;}
+ }
  $('removeBackground').onclick=async()=>{
   if(!source||busy||BEAUTY.busy||BODY_AI.busy||window.RayRemove?.busy)return;await window.RaySession?.saveDraft(false);const image=source,id=++job;busy=true;message='Đang tách chủ thể…';sync();window.RaySession?.refresh();const input=makeCanvas();
-  try{let mask;if(!window.RayRemove?.count&&BEAUTY.source===image&&BEAUTY.maps?.foreground){const m=BEAUTY.maps;mask={width:m.width,height:m.height,data:m.foreground.slice()};}else{const ratio=Math.min(1,768/Math.max(image.width,image.height));input.width=Math.max(2,Math.round(image.width*ratio));input.height=Math.max(2,Math.round(image.height*ratio));input.getContext('2d').drawImage(window.RayRemove?.prepare(image)||image,0,0,input.width,input.height);mask=await segment(input,text=>{if(id===job){message=text;status.textContent=text;}});}if(id!==job||source!==image)return;const hits=mask.data.reduce((a,v)=>a+(v>128),0);if(hits<mask.data.length*.003)throw new Error('Chưa nhận diện được người.');updateBackground({enabled:true,mask:{...RayBackgroundCore.clearFloor(mask),id:uid()},maskExact:false,strokes:[]});editMode='move';message='Đã tách chủ thể. Chọn phông mới hoặc dùng bút sửa mép.';}
+  try{const mask=await subjectOf(image,input,text=>{if(id===job){message=text;status.textContent=text;}});if(id!==job||source!==image)return;const hits=mask.data.reduce((a,v)=>a+(v>128),0);if(hits<mask.data.length*.003)throw new Error('Chưa nhận diện được người.');updateBackground({enabled:true,mask:{...mask,id:uid()},maskExact:false,strokes:[]});editMode='move';message='Đã tách chủ thể. Chọn phông mới hoặc dùng bút sửa mép.';}
   catch(error){console.warn('RAY PHOTO background AI:',error.message);if(id===job)message=(error.message==='Chưa nhận diện được người.'?error.message:'AI chưa chạy được trên trình duyệt này.')+' Bạn có thể dùng Xóa bằng bút.';}
   finally{input.width=input.height=0;if(id===job){busy=false;sync();queue();window.RaySession?.record('Tách chủ thể');window.RaySession?.refresh();}}
  };
