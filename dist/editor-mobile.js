@@ -13,13 +13,14 @@
    const back=make('a','editor-mobile-back','‹');back.href='#home';back.setAttribute('aria-label','Về khám phá');identity.prepend(back);actions.insertBefore(more.details,doc.getElementById('saveDarkroom'));
    const shortcuts=[doc.getElementById('saveCreative'),doc.getElementById('toBooth')].filter(Boolean).map(node=>({node,place:portal(node)}));
    const nav=make('nav','editor-menu-nav');nav.setAttribute('aria-label','Khu làm việc');for(const [href,label]of [['#album','Kho ảnh & bản nháp'],['#booth','Mở Photobooth'],['#home','Khám phá']]){const a=make('a','',label);a.href=href;nav.append(a);}more.content.append(nav);
+   const language=make('div','editor-menu-lang'),choice=make('div','lang-switch');choice.dataset.noI18n='';for(const [id,name]of [['vi','Tiếng Việt'],['en','English']]){const b=make('button','',name);b.type='button';b.lang=id;b.dataset.uiLang=id;b.setAttribute('aria-pressed',String(id===(win.RayI18n?.language||'vi')));choice.append(b);}language.append(make('span','','Ngôn ngữ'),choice);more.content.append(language);
    moves.push(active=>{back.hidden=more.details.hidden=!active;for(const item of shortcuts){if(active)more.content.insertBefore(item.node,nav);else item.place.restore();}});
   }
   const app=doc.querySelector('.film-workspace'),tabs=app?.querySelector('.editor-tabs'),bar=app?.querySelector('.session-apply-bar'),quick=app?.querySelector('.session-quick');
   if(app&&tabs&&bar&&quick){
    const row=make('div','editor-tool-row'),tabsPlace=portal(tabs),barPlace=portal(bar),more=menu('session-more','Tùy chọn ảnh và lớp','Lớp');quick.append(more.details);
    const layers=app.querySelector('.effect-layers'),layerBox=make('section','editor-menu-layers'),heading=make('p','editor-menu-heading','Lớp đã giữ'),badge=make('span','editor-menu-badge');badge.setAttribute('aria-hidden','true');more.summary.append(badge);layerBox.append(heading);more.content.append(layerBox);
-   const layerPlace=portal(layers),buttons=[quick.querySelector('.quick-date'),quick.querySelector('button[aria-label="Lưu bản nháp"]'),bar.querySelector('button[aria-label="Hủy chỉnh sửa của bước này"]'),app.querySelector('.preview-lite')].filter(Boolean).map(node=>({node,place:portal(node)}));
+   const layerPlace=portal(layers),buttons=[quick.querySelector('.quick-date'),quick.querySelector('.quick-draft'),bar.querySelector('.session-cancel'),app.querySelector('.preview-lite')].filter(Boolean).map(node=>({node,place:portal(node)}));
    const stage=app.querySelector('.stage');const fitMenu=()=>{if(!more.details.open||!stage)return;const available=stage.getBoundingClientRect().bottom-more.content.getBoundingClientRect().top-8;more.content.style.maxHeight=Math.max(64,available)+'px';};more.details.addEventListener('toggle',fitMenu);if(stage&&win.ResizeObserver)new win.ResizeObserver(fitMenu).observe(stage);
    const syncLayers=()=>{const count=layers?.querySelectorAll('.effect-layer-chip').length||0;layerBox.hidden=!count;badge.textContent=count?String(count):'';badge.hidden=!count;};
    if(layers)new win.MutationObserver(syncLayers).observe(layers,{childList:true,attributes:true,attributeFilter:['hidden']});syncLayers();

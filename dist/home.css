@@ -40,6 +40,7 @@
 .lang-switch{display:flex;margin-left:auto;padding:3px;border-radius:10px;background:#1d1e22;border:1px solid #2e2e31}
 .lang-switch button{min-width:36px;min-height:32px;padding:0 8px;border-radius:7px;background:none;font-size:13px;color:#a49c89}
 .lang-switch button[aria-pressed=true]{background:#3a3426;color:#f4d995;font-weight:600}
+.editor-menu-lang{display:flex;align-items:center;gap:8px;margin-top:5px;padding:10px 10px 6px;border-top:1px solid #514632;color:#e8d5af;font:13px/1.4 var(--sans)}.editor-menu-lang .lang-switch button{padding:0 6px;font-size:12px;white-space:nowrap}
 /* Thông báo trong trình chỉnh ảnh nằm trên ảnh, không che thanh công cụ. */
 /* Đầu trang trình chỉnh ảnh: các nút cùng cỡ, cùng bo góc với phần còn lại. */
 .editor-bar .module-actions .button{border-radius:10px}.editor-overflow>summary{border-radius:10px!important}

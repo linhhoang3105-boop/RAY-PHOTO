@@ -78,5 +78,5 @@ test('v174: a saved Ngược sáng mạnh recipe reopens unchanged under AI tự
  const h=ui(),controller=h.h.RayAIComposer.controller;await h.body.querySelector('#rayAIComposerButton').click();assert.equal(await controller.compose('recovery-backlight-v2'),true);await h.flush();
  const saved=controller.recipe('Ngược sáng cũ');assert.equal(saved.style,'recovery-backlight-v2');assert.equal(await controller.loadRecipe(saved,{adapt:false}),true);await h.flush();
  assert.equal(controller.state.style,'recovery-backlight-v2');assert.deepEqual(controller.state.variants[0].components,saved.components);assert.equal(h.textButton('AI tự cứu sáng').getAttribute('aria-pressed'),'true');
- await h.textButton('✦ Tự phối ảnh').click();await h.flush();assert.equal(controller.state.error,null);assert.equal(controller.state.style,'recovery-auto-v2');
+ await h.textButton('✦ Làm ngay').click();await h.flush();assert.equal(controller.state.error,null);assert.equal(controller.state.style,'recovery-auto-v2');
 });

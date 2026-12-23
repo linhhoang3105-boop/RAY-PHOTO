@@ -67,7 +67,7 @@ test('recovery exposes an independently editable face layer and saves its measur
 test('applying then rerolling keeps one Composer group rather than accumulating layers',async()=>{
  const h=harness();await compose(h);await h.textButton('Áp dụng phương án').click();await h.flush();const first=h.layers.filter(l=>l.aiComposer),count=h.layers.length;
  await h.textButton('Phối lại').click();await h.flush();assert.equal(h.layers.length,count);assert.equal(new Set(h.layers.filter(l=>l.aiComposer).map(l=>l.aiComposer.group)).size,1);assert.notEqual(h.layers.find(l=>l.aiComposer).aiComposer.group,first[0].aiComposer.group);
- assert.equal(h.records.filter(v=>v==='Áp dụng AI Composer').length,1);
+ assert.equal(h.records.filter(v=>v==='Áp dụng AI Cứu sáng').length,1);
 });
 test('component controls independently disable, edit, remove and visualize their native region',async()=>{
  const h=harness(FULL);await compose(h,'Nắng ấm');const initialCount=h.body.querySelectorAll('.aic-component').length;let cards=h.body.querySelectorAll('.aic-component');const filmBefore=h.layers.find(l=>l.aiComposer?.componentId==='film');

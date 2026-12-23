@@ -284,7 +284,7 @@
   state.live=false;state.preview=null;
  }
  document.querySelector('.session-apply')?.addEventListener('click',acceptLive,true);
- document.querySelector('.session-toolbar button[aria-label="Lưu bản nháp"]')?.addEventListener('click',acceptLive,true);
+ document.querySelector('.session-toolbar .quick-draft')?.addEventListener('click',acceptLive,true);
  $('save')?.addEventListener('click',acceptLive,true);
  function cancelLive(){state.live=false;state.preview=null;window.RayLayers?.invalidate?.();queue();scheduleOverlay();}
  window.RayRatioLive={get active(){return state.live;},accept:acceptLive,cancel:cancelLive};

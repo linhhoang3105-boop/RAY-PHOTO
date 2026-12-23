@@ -11,8 +11,9 @@
     "dev": "node scripts/ray-web-server.mjs dev",
     "build": "node scripts/ray-web-server.mjs build",
     "source:build": "node scripts/assemble-source.mjs",
-    "source:check": "node scripts/assemble-source.mjs --check && node scripts/build-pixel-kernels.mjs --check",
+    "source:check": "node scripts/assemble-source.mjs --check && node scripts/build-pixel-kernels.mjs --check && node scripts/build-i18n.mjs --check",
     "kernels:build": "node scripts/build-pixel-kernels.mjs",
+    "i18n:build": "node scripts/build-i18n.mjs",
     "source:zip": "node scripts/package-source.mjs",
     "dev:local": "node scripts/serve-local.mjs",
     "start": "node scripts/serve-local.mjs",
@@ -33,6 +34,8 @@
   "devDependencies": {
     "@capacitor/cli": "8.5.3",
     "@napi-rs/canvas": "0.1.100",
+    "acorn": "8.15.0",
+    "acorn-walk": "8.3.4",
     "esbuild": "0.25.12",
     "onnxruntime-web": "1.23.2"
   },

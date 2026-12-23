@@ -41,11 +41,11 @@
  }
  const floating=document.createElement('div');floating.className='session-toolbar';
  function button(label,text,action){const b=document.createElement('button');b.type='button';b.setAttribute('aria-label',label);b.title=label;b.textContent=text;b.onclick=action;return b;}
- const undo=button('Quay lại một bước','↶',()=>stepUndo()),redo=button('Làm lại một bước','↷',()=>stepRedo()),save=button('Lưu bản nháp','Lưu nháp',()=>saveDraft(true));
+ const undo=button('Quay lại một bước','↶',()=>stepUndo()),redo=button('Làm lại một bước','↷',()=>stepRedo()),save=button('Lưu bản nháp','Lưu nháp',()=>saveDraft(true));save.className='quick-draft';
  const historyButtons=document.createElement('div');historyButtons.className='session-history';historyButtons.append(undo,redo);
  const compare=button('Giữ để xem ảnh ban đầu','So sánh',()=>{});const right=document.createElement('div');right.className='session-quick';right.append(compare,save);window.RayControls?.attachDateToggle(right);floating.append(historyButtons,right);stage.append(floating);
  const bar=document.createElement('div');bar.className='session-apply-bar';
- const cancel=button('Hủy chỉnh sửa của bước này','× Hủy bước',cancelStep),status=document.createElement('span');status.id='sessionStatus';status.setAttribute('role','status');
+ const cancel=button('Hủy chỉnh sửa của bước này','× Hủy bước',cancelStep),status=document.createElement('span');cancel.className='session-cancel';status.id='sessionStatus';status.setAttribute('role','status');
  const apply=button('Áp dụng bước chỉnh sửa','Áp dụng ✓',applyStep);apply.className='session-apply';
  const resume=button('Mở lại công cụ chỉnh ảnh','Chỉnh tiếp',()=>showResult(false));resume.className='session-resume';resume.hidden=true;
  const rebuild=button('Tái tạo lại vùng vá cuối bằng AI từ ảnh gốc','Dùng AI',rebuildRemoval);rebuild.className='session-rebuild';rebuild.hidden=true;

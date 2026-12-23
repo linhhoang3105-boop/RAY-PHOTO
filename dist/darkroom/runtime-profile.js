@@ -14,7 +14,7 @@
   let light=preference===null?limited(navigator):preference==='on';
   makePreview=bmp=>previewCanvas(bmp,{light,width:window.innerWidth,dpr:window.devicePixelRatio||1},()=>document.createElement('canvas'),preview);
   document.body.dataset.lightPreview=String(light);
-  api.attach=host=>{const b=document.createElement('button');b.type='button';b.className='preview-lite';b.textContent='Nhẹ';b.setAttribute('aria-label','Xem trước nhẹ');
+  api.attach=host=>{const b=document.createElement('button');b.type='button';b.className='preview-lite';b.textContent='Xem nhanh, nhẹ máy';b.setAttribute('aria-label','Xem trước nhẹ');
    function sync(){b.classList.toggle('on',light);b.setAttribute('aria-pressed',String(light));b.title=light?'Xem nhanh khi kéo. Ảnh sẽ rõ lại sau khi thả tay; ảnh lưu dùng nguồn gốc.':'Bật xem trước nhẹ để kéo mượt hơn. Ảnh sẽ rõ lại sau khi thả tay.';document.body.dataset.lightPreview=String(light);}
    b.onclick=()=>{light=!light;try{localStorage.setItem('ray-photo-preview-light',light?'on':'off');}catch{}sync();if(source){preview=makePreview(source);draw();}};host.append(b);sync();
   };

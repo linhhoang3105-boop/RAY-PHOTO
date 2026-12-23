@@ -25,6 +25,10 @@
       "type": "assembled-classic-native-script"
     },
     {
+      "path": "dist/i18n.js",
+      "type": "classic"
+    },
+    {
       "path": "dist/darkroom/quality-core.js",
       "type": "classic"
     },
@@ -533,9 +537,17 @@
       "sourceFiles": [
         "dist/index.html",
         "dist/studio.js",
-        "dist/studio.css"
+        "dist/studio.css",
+        "dist/home.css",
+        "dist/i18n.js",
+        "source/i18n/en.json",
+        "source/i18n/giu-nguyen.json",
+        "scripts/build-i18n.mjs",
+        "scripts/i18n-texts.mjs"
       ],
-      "generatedOutputs": [],
+      "generatedOutputs": [
+        "dist/i18n-en.js"
+      ],
       "dependencies": [
         "workspace",
         "photobooth",

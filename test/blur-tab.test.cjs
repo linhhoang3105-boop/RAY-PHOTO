@@ -17,7 +17,8 @@ test('home page: a Blur card in both colour sets, and the tool copy that goes wi
  const html=read('dist/index.html'),js=read('dist/studio.js'),card=html.match(/<button class="tool-card blur-tool"[^>]*>/)[0];
  assert.match(card,/data-open-tool="blur"/);assert.doesNotMatch(card,/data-ray-set/,'shown in both apps');assert.match(html,/<symbol id="s-blur"/);
  assert.ok(html.indexOf('blur-tool')<html.indexOf('id="openBeauty"'),'in the first row on a phone');assert.match(js,/blur:\['Blur\.'/);
- for(const drop of ['body','hair']){const numbers=[...html.matchAll(/class="tool-card ([^"]*)".*?tool-number">(\d\d) \//g)].filter(m=>!m[1].includes(drop+'-tool')).map(m=>m[2]);assert.deepEqual(numbers,['01','02','03','04','05','06','07'],'numbers run on without '+drop);}
+ const tools=[...html.matchAll(/<button class="tool-card([^"]*)"[^>]*data-open-tool="(\w+)"/g)].map(m=>[m[2],m[1]]);
+ for(const [drop,rest]of [['body',['film','blur','adjust','sun','beauty','hair']],['hair',['film','blur','adjust','sun','beauty','body']]]){const shown=tools.filter(t=>!t[1].includes(drop+'-tool')).map(t=>t[0]);assert.deepEqual(shown,[...rest,'background','remove','people','text'],'same order as the editor tabs without '+drop);}
 });
 
 test('the old sliders are gone from view; a work saved with them can still turn them down',()=>{
