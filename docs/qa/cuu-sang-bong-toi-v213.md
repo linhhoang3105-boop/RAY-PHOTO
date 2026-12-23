@@ -26,7 +26,7 @@ Công thức và lớp đã lưu không có khóa `deep` cho ra đúng điểm �
   giống v212 từng điểm ảnh.
 - Ba kiểu flash trên ba cảnh tối; bước tự kiểm không báo lỗi nào.
 - Màu Thu Nhật và một màu khác trên 6 ảnh thật, trước và sau.
-- Bộ 90 màu không bật Cứu sáng tự động nên không đổi.
+- Bộ 90 màu: 5 màu (có Thu Nhật) trên 3 ảnh thật, giống v212 từng điểm ảnh.
 
 ## Còn giới hạn
 
