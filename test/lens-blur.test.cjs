@@ -155,17 +155,17 @@ test('wiring: keys, ranges, labels, defaults on restore, scripts, cache, section
  const Layers=require('../dist/darkroom/effect-layers.js'),Strength=require('../dist/darkroom/filter-strength-core.js');
  assert.ok(Layers.keys.includes('rayBlur')&&Strength.keys.includes('rayBlur'));
  for(const key of Object.keys(Core.limits).filter(k=>k!=='rayBlur'))assert.deepEqual(Layers.valueLimits[key],Core.limits[key],key);
- assert.match(read('dist/darkroom/adjust-scope-core.js'),/'rayShaft','rayBlur',/);
+ assert.match(read('dist/darkroom/adjust-scope-core.js'),/'rayShaft','rayTia','rayBlur',/);
  const ranges=/rayBlur:\[0,1\],rayBlurStyle:\[0,5\],rayBlurX:\[0,1\],rayBlurY:\[0,1\],rayBlurSize:\[0,1\],rayBlurSoft:\[0,1\],rayBlurAngle:\[-180,180\],rayBlurLights:\[0,1\]/;
  for(const file of ['dist/darkroom/ai-composer-recipes.js','dist/darkroom/preset-rules.mjs','dist/darkroom/layer-inspector.js'])assert.match(read(file),ranges,file);
  assert.match(read('dist/darkroom/ai-composer-core.js'),/rayBlur:\[0,1\]/);assert.match(read('dist/darkroom/ai-composer-core.js'),/OPTIONAL=\{[^}]*rayBlurStyle:\[0,5\][^}]*rayBlurLights:\[0,1\]/);
  for(const file of ['dist/darkroom/recipe-description.mjs','dist/darkroom/layer-parameters.mjs','dist/darkroom/ai-composer-ui.js'])for(const key of Object.keys(Core.defaults))assert.match(read(file),new RegExp("[\\[{,'\"]"+key+"['\"]?[:,]"),file+' '+key);
  for(const file of ['dist/darkroom/session.js','dist/darkroom/effect-layers.js'])assert.match(read(file),/window\.RayLensBlurCore\?\.defaults/);
- const html=read('dist/darkroom/index.html');assert.match(html,/<script src="sun-shaft\.js"><\/script>\s*<script src="lens-blur-core\.js"><\/script>\s*<script src="lens-blur\.js"><\/script>\s*<script src="lens-blur-gl\.js"><\/script>\s*<script src="person-quick\.js"><\/script>/,'after the lights, so lamps and sunbeams are blurred too');
+ const html=read('dist/darkroom/index.html');assert.match(html,/<script src="sun-rays\.js"><\/script>\s*<script src="lens-blur-core\.js"><\/script>\s*<script src="lens-blur\.js"><\/script>\s*<script src="lens-blur-gl\.js"><\/script>\s*<script src="person-quick\.js"><\/script>/,'after the lights, so lamps and sunbeams are blurred too');
  assert.match(html,/<div class="grp" id="blurGroup" data-tool-only="blur">\s*<p class="lbl">Blur<\/p>/);
  assert.match(read('dist/darkroom/quality-editor.js'),/RayLensBlur\?\.busy\)\{[^}]*await window\.RayLensBlur\.ready\(\)/,'saving waits for the person');assert.doesNotMatch(read('dist/darkroom/video-editor.js'),/blurGroup/,'Blur is offered for videos too');
  assert.match(read('dist/sw.js'),/FILES\.push\('darkroom\/lens-blur-core\.js','darkroom\/lens-blur\.js'\)/);
- const map=JSON.parse(read('source/module-map.json')),order=map.browserDeclarationOrder.map(m=>m.path);assert.equal(order.indexOf('dist/darkroom/lens-blur.js'),order.indexOf('dist/darkroom/sun-shaft.js')+2);assert.ok(map.modules.some(m=>m.id==='lens-blur'));
+ const map=JSON.parse(read('source/module-map.json')),order=map.browserDeclarationOrder.map(m=>m.path);assert.equal(order.indexOf('dist/darkroom/lens-blur.js'),order.indexOf('dist/darkroom/sun-rays.js')+2);assert.ok(map.modules.some(m=>m.id==='lens-blur'));
  assert.match(read('dist/darkroom/remove-ai.js'),/if\(Array\.isArray\(point\)\)return point\.map/);assert.equal(typeof require('../dist/darkroom/remove-ai.js').outlines,'function');
 });
 

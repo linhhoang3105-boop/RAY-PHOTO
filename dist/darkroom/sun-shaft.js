@@ -13,7 +13,7 @@
  for(const [key,value]of Object.entries(Core.defaults))if(!Number.isFinite(Number(P[key])))P[key]=value;
  const currentSource=()=>{try{return typeof source!=='undefined'?source:null;}catch{return null;}};
  const GUIDE=Rim?.GRID||640;
- let message='',waiting=null;const found=new WeakMap(),people=new WeakMap(),mattes=[],fields=[];
+ let message='',waiting=null,job=null;const found=new WeakMap(),people=new WeakMap(),mattes=[],fields=[];
  function say(text){message=text||'';for(const el of document.querySelectorAll('[data-shaft-status]')){el.textContent=message;el.hidden=!message;}}
  // Person, hair/skin and pose for this photo: the shared recognition (cached per photo); undefined while it runs.
  function photoFind(photo){
@@ -21,7 +21,7 @@
   const hub=root.RayVision;if(!hub?.ensure){found.set(photo,null);say('Máy này chưa chạy được nhận diện người nên chưa chiếu được nắng vào người.');return null;}
   if(waiting!==photo){
    waiting=photo;say('Đang tìm người trong ảnh… (lần đầu khoảng 10–20 giây)');
-   Promise.resolve().then(()=>hub.ensure(photo,['segment','hair','pose'],{light:document.body.dataset.lightPreview==='true',notify:text=>{if(waiting===photo&&text)say(String(text));}}))
+   job=Promise.resolve().then(()=>hub.ensure(photo,['segment','hair','pose'],{light:document.body.dataset.lightPreview==='true',notify:text=>{if(waiting===photo&&text)say(String(text));}}))
     .then(out=>{const maps=out?.maps,ok=!!maps?.foreground?.length;found.set(photo,ok?{maps,poses:Array.isArray(out.poses)?out.poses:[]}:null);say(ok?'':'Chưa tìm được người trong ảnh nên chưa chiếu được nắng.');})
     .catch(()=>{found.set(photo,null);say('Chưa tìm được người trong ảnh nên chưa chiếu được nắng.');})
     .finally(()=>{if(waiting===photo)waiting=null;if(photo===currentSource()&&Core.active(P)&&typeof queue==='function')queue();});
@@ -65,7 +65,9 @@
   }catch{/* A failure leaves the photo as it was instead of breaking the render. */}
  }
  const previous=bodyWarp;bodyWarp=function(c,W,H){const result=previous(c,W,H);apply(c,W,H,P);return result;};
- root.RaySunShaft={apply,clearCache(){mattes.length=0;fields.length=0;},get message(){return message;}};
+ // Saving waits for this, so a quick save never loses the light.
+ async function ready(limit=60000){if(waiting&&job)await Promise.race([job,new Promise(done=>setTimeout(done,limit))]);}
+ root.RaySunShaft={apply,ready,get busy(){return Core.active(P)&&!!waiting&&waiting===currentSource();},clearCache(){mattes.length=0;fields.length=0;},get message(){return message;}};
 
  // ---- Controls ----
  const ARROWS=['↑','↗','→','↘','↓','↙','←','↖'];

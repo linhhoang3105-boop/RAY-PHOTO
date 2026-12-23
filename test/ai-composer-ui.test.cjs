@@ -103,6 +103,19 @@ test('changing the original photo drops old Composer ownership and leaving Filte
  const h=harness();await compose(h);h.h.RayControls.onToolChange('beauty');await h.flush();assert.equal(h.body.querySelector('#rayAIComposerPanel').hidden,true);assert.ok(h.layers.some(l=>l.aiComposer));
  const next=h.image(true);h.h.source=next;h.h.P.temp=-.2;const state=h.capture();h.h.draw();await h.flush();assert.deepEqual(h.capture(),state);assert.equal(h.h.RayAIComposer.controller.state.active,false);assert.equal(h.h.source,next);
 });
+test('v220: every tab leaves the panel at once, Bộ lọc and Vẽ included, and the result stays',async()=>{
+ for(const tool of ['film','text','hair','blur']){const h=harness();await compose(h);assert.equal(h.body.querySelector('#rayAIComposerPanel').hidden,false);h.h.RayControls.onToolChange(tool);await h.flush();
+  assert.equal(h.body.querySelector('#rayAIComposerPanel').hidden,true,tool);assert.ok(h.layers.some(l=>l.aiComposer),tool);assert.equal(h.h.RayAIComposer.controller.state.applied,true,tool);}
+});
+test('v220: leaving while the AI is still working keeps its result when it is ready',async()=>{
+ const h=harness();await h.body.querySelector('#rayAIComposerButton').click();const running=h.textButton('Tự nhiên').click();assert.equal(h.h.RayAIComposer.controller.state.busy,true);h.h.RayControls.onToolChange('film');assert.equal(h.body.querySelector('#rayAIComposerPanel').hidden,true);
+ await running;await h.flush();const s=h.h.RayAIComposer.controller.state;assert.equal(s.busy,false);assert.equal(s.applied,true,'kept without coming back to press Áp dụng');assert.ok(h.layers.some(l=>l.aiComposer));assert.equal(h.body.querySelector('#rayAIComposerPanel').hidden,true);
+});
+test('v220: hiding or showing the date never drops or repaints the AI result, and the AI never changes the date',async()=>{
+ const h=harness();Object.assign(h.h.P,{stamp:true,dateText:'2026 12 23',stampScale:1.4});await compose(h);const c=h.h.RayAIComposer.controller;
+ h.h.P.stamp=false;assert.equal(c.setIntensity(70),true);await h.flush();assert.equal(c.state.active,true);assert.equal(h.h.P.stamp,false,'a repaint keeps the date hidden');
+ h.h.P.stamp=true;h.h.P.dateText='2020 1 1';c.cancel();await h.flush();assert.equal(h.layers.some(l=>l.aiComposer),false);assert.deepEqual([h.h.P.stamp,h.h.P.dateText,h.h.P.stampScale],[true,'2020 1 1',1.4],'Đóng brings back the colours, not the old date');
+});
 test('scene palettes lead the choices and expose independent native sky color, region, save and toggle controls',async()=>{
  const h=harness({...FULL,sceneColors:true,sceneClouds:true}),baseline=h.capture(),original=Buffer.from(h.h.source.getContext('2d').getImageData(0,0,120,80).data);await compose(h,'Điện ảnh');const controller=h.h.RayAIComposer.controller,plan=()=>controller.state.variants[controller.state.selected],component=id=>plan().components.find(c=>c.id===id),layer=id=>h.layers.find(l=>l.aiComposer?.componentId===id),card=id=>h.body.querySelectorAll('.aic-component')[plan().components.findIndex(c=>c.id===id)],variant=()=>h.body.querySelectorAll('.aic-variant')[controller.state.selected];
  assert.equal(h.body.querySelectorAll('.aic-styles')[0].children.length,7);assert.ok(component('palette-sky'));assert.ok(component('palette-land'));assert.ok(component('palette-clouds'));assert.ok(component('palette-vegetation'));const note=h.body.querySelector('#rayAIComposerPaletteNote');assert.equal(note.hidden,false);assert.match(note.textContent,/Trời: ước lượng theo ảnh/);assert.match(note.textContent,/Cảnh: ước lượng theo ảnh/);assert.match(note.textContent,/Mây: ước lượng theo ảnh/);assert.match(note.textContent,/Cây: ước lượng theo ảnh/);assert.match(h.body.querySelector('#rayAIComposerMixNote').textContent,/Nền màu phối từ/);assert.ok(card('film').querySelector('legend').textContent.includes('Nền màu'));

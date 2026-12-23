@@ -78,7 +78,7 @@
  for(const tool of curatedTools?['film','blur','adjust','sun','beauty','hair','background','remove','people','text']:['film','blur','adjust','sun','beauty','body','background','remove','people','text']){
   const b=document.createElement('button');b.type='button';b.dataset.tool=tool;
   b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[tool]+'</svg><span>'+toolLabels[tool]+'</span>';
-  b.onclick=()=>{setTools(tool);if(tool==='sun')window.RayControls?.activateLight();};tabs.append(b);
+  b.onclick=()=>setTools(tool);tabs.append(b);
  }
  panel.querySelector('.head').after(tabs,controlHead);
  searchToggle.onclick=()=>{searchExpanded=!searchExpanded;search.hidden=!searchExpanded;searchToggle.setAttribute('aria-expanded',String(searchExpanded));if(searchExpanded)search.focus();};
@@ -148,7 +148,7 @@
  document.querySelector('.who b').textContent='RAY PHOTO';
  const originalStamp=stamp;stamp=function(){return originalStamp().replace(/^buongtoi-/,'ray-photo-');};
  let sessionFile=null;
- function resetColor(){window.RayFilterStrength?.reset();window.RayLayers?.restore([]);Object.assign(P,thumbDefaults,{rayBasePreset:'goc'});document.querySelectorAll('.roll').forEach(b=>b.classList.toggle('on',b.dataset.preset==='goc'));syncControls();queue();}
+ function resetColor(){window.RayFilterStrength?.reset();window.RayLayers?.restore([]);Object.assign(P,thumbDefaults,{rayBasePreset:'goc',stamp:P.stamp});document.querySelectorAll('.roll').forEach(b=>b.classList.toggle('on',b.dataset.preset==='goc'));syncControls();queue();}
  const originalLoad=load;load=async function(file,options={}){const old=source;if(file)window.RaySession?.beforeReplace();await originalLoad(file);if(source&&source!==old){if(options.resetColor){resetColor();draw();}sessionFile=file;window.RaySession?.reset(file,options);refreshThumbnails();old?.close?.();const pick=document.getElementById('pick2'),text=[...pick.childNodes].find(n=>n.nodeType===3);if(text)text.textContent='Thay ảnh';pick.querySelector('input')?.setAttribute('aria-label','Thay ảnh');host?.onImageLoaded(file);}};
  const originalMakeOutput=makeOutput;makeOutput=async function(cv){const out=await originalMakeOutput(cv);let blob=out.blob;if(!blob&&out.dataUrl)blob=await(await fetch(out.dataUrl)).blob();if(blob)host?.onExport({blob,name:stamp(),origin:'darkroom'});return out;};
  window.BuongToiApp={

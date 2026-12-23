@@ -509,6 +509,14 @@
       "type": "classic"
     },
     {
+      "path": "dist/darkroom/sun-rays-core.js",
+      "type": "classic"
+    },
+    {
+      "path": "dist/darkroom/sun-rays.js",
+      "type": "classic"
+    },
+    {
       "path": "dist/darkroom/lens-blur-core.js",
       "type": "classic"
     },
@@ -522,6 +530,10 @@
     },
     {
       "path": "dist/darkroom/person-quick.js",
+      "type": "classic"
+    },
+    {
+      "path": "dist/darkroom/date-tap.js",
       "type": "classic"
     },
     {
@@ -1297,6 +1309,22 @@
       ]
     },
     {
+      "id": "sun-rays",
+      "name": "Tia nắng",
+      "description": "Những tia nắng tỏa ra từ mặt trời: RAY tự tìm chỗ sáng phía trên, tia dài ngắn không đều, mạnh ở chỗ trời lọt qua tán lá, nằm sau người; chạm hoặc kéo trên ảnh để đặt mặt trời; nhóm trong công cụ Nắng.",
+      "sourceFiles": [
+        "dist/darkroom/sun-rays-core.js",
+        "dist/darkroom/sun-rays.js"
+      ],
+      "generatedOutputs": [],
+      "dependencies": [
+        "makeup",
+        "lighting",
+        "layers",
+        "rim-light"
+      ]
+    },
+    {
       "id": "lens-blur",
       "name": "Blur",
       "description": "Blur kiểu Instagram: xóa phông theo người, vòng tròn và dải nét (Tilt Shift), nền lướt, mờ ảo; mờ như ống kính trong ánh sáng tuyến tính, nền dưới người được thay bằng màu xung quanh; mục Blur trong Điều chỉnh và vòng/dải kéo trên ảnh; video vẽ bằng WebGL2 và theo người từng khung.",
@@ -1313,6 +1341,18 @@
         "layers",
         "rim-light",
         "sun-shaft"
+      ]
+    },
+    {
+      "id": "date-tap",
+      "name": "Chạm vào ngày",
+      "description": "Chạm vào dấu ngày trên ảnh để ẩn, chạm vào ảnh để hiện lại; máy nhớ lựa chọn cho ảnh mở sau.",
+      "sourceFiles": [
+        "dist/darkroom/date-tap.js"
+      ],
+      "generatedOutputs": [],
+      "dependencies": [
+        "image-export"
       ]
     },
     {

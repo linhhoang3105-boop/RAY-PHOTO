@@ -11,7 +11,7 @@
  if(!Core||typeof document==='undefined'||typeof bodyWarp!=='function'||typeof P!=='object'||!P)return;
  for(const [key,value]of Object.entries(Core.defaults))if(!Number.isFinite(Number(P[key])))P[key]=value;
  const currentSource=()=>{try{return typeof source!=='undefined'?source:null;}catch{return null;}};
- let message='',waiting=null;const found=new WeakMap(),bases=[],fields=[];
+ let message='',waiting=null,job=null;const found=new WeakMap(),bases=[],fields=[];
  function say(text){message=text||'';for(const el of document.querySelectorAll('[data-rim-status]')){el.textContent=message;el.hidden=!message;}}
  // Person + hair maps for this photo: the shared recognition (cached per photo); undefined while it runs.
  function photoMaps(photo){
@@ -19,7 +19,7 @@
   const hub=root.RayVision;if(!hub?.ensure){found.set(photo,null);say('Máy này chưa chạy được nhận diện người nên chưa thêm được viền nắng.');return null;}
   if(waiting!==photo){
    waiting=photo;say('Đang tìm người và tóc trong ảnh… (lần đầu khoảng 10–20 giây)');
-   Promise.resolve().then(()=>hub.ensure(photo,['segment','hair'],{light:document.body.dataset.lightPreview==='true',notify:text=>{if(waiting===photo&&text)say(String(text));}}))
+   job=Promise.resolve().then(()=>hub.ensure(photo,['segment','hair'],{light:document.body.dataset.lightPreview==='true',notify:text=>{if(waiting===photo&&text)say(String(text));}}))
     .then(out=>{const maps=out?.maps;const ok=!!maps?.foreground?.length;found.set(photo,ok?maps:null);say(ok?'':'Chưa tìm được người trong ảnh nên chưa thêm viền nắng.');})
     .catch(()=>{found.set(photo,null);say('Chưa tìm được người trong ảnh nên chưa thêm viền nắng.');})
     .finally(()=>{if(waiting===photo)waiting=null;if(photo===currentSource()&&Core.active(P)&&typeof queue==='function')queue();});
@@ -60,7 +60,8 @@
   }catch{/* A failure leaves the photo as it was instead of breaking the render. */}
  }
  const previous=bodyWarp;bodyWarp=function(c,W,H){const result=previous(c,W,H);apply(c,W,H,P);return result;};
- root.RayRimLight={apply,clearCache(){bases.length=0;fields.length=0;},get message(){return message;}};
+ async function ready(limit=60000){if(waiting&&job)await Promise.race([job,new Promise(done=>setTimeout(done,limit))]);}
+ root.RayRimLight={apply,ready,get busy(){return Core.active(P)&&!!waiting&&waiting===currentSource();},clearCache(){bases.length=0;fields.length=0;},get message(){return message;}};
 
  // ---- Controls ----
  const ARROWS=['↑','↗','→','↘','↓','↙','←','↖'];
