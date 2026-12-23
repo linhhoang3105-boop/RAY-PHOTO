@@ -79,6 +79,8 @@
  api.init=()=>{
   P.stampScale=1;
   const originalStamp=drawStamp;drawStamp=function(c,text,x,y,h,glow){if(c.canvas.id!=='readout'){const p=stampPlacement(text,x,y,h,P.stampScale,stampWidth);return originalStamp(c,text,p.x,p.y,p.h,glow);}return originalStamp(c,text,x,y,h,glow);};
+  // Blur is one of the first things people look for: its chip comes right after "Cơ bản".
+  {const blur=document.getElementById('blurGroup'),basic=document.getElementById('grpBasicTone');if(blur&&basic)basic.after(blur);}
   const scroller=document.querySelector('.panel>.scroll'),tabs=document.querySelector('.editor-tabs'),groups=[...scroller.querySelectorAll(':scope>.grp')].filter(g=>!['grpBeauty','grpBody'].includes(g.id));
   const nav=document.createElement('nav');nav.className='adjust-categories';nav.setAttribute('aria-label','Các mục điều chỉnh');tabs.after(nav);
   const entries=[{key:'all',name:'Tất cả'}];groups.forEach((group,i)=>{const name=group.querySelector(':scope>.lbl')?.textContent.trim();if(!name)return;group.dataset.adjustSection='adjust-'+i;entries.push({key:group.dataset.adjustSection,name,group});});

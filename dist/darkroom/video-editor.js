@@ -21,6 +21,8 @@
   for(const input of document.querySelectorAll('.pickin,#file')){input.accept='image/*,video/*,.mov,.mp4,.webm,.m4v';input.setAttribute('aria-label','Chọn ảnh hoặc video');}
   document.getElementById('pick1').firstChild.textContent='Chọn ảnh / video';
   const photoSize=$('sizeSeg').closest('.grp');photoSize.classList.add('photo-only-export');document.querySelector('.adjust-categories [data-section="'+photoSize.dataset.adjustSection+'"]').classList.add('photo-only-export');
+  // Blur knows one photo's people, not a moving scene: photos only.
+  const blurGroup=$('blurGroup');if(blurGroup){blurGroup.classList.add('photo-only-export');document.querySelector('.adjust-categories [data-section="'+blurGroup.dataset.adjustSection+'"]')?.classList.add('photo-only-export');}
   document.querySelector('.drop p').textContent='Mở ảnh hoặc video để chọn màu phim. Ảnh có thêm trang điểm và chỉnh dáng; video có thanh thời gian và chọn đoạn xuất.';
   const say=value=>$('rayVideoStatus').textContent=value;
   const clip=()=>planClip(movie.video.duration,$('rayVideoStart').value,$('rayVideoEnd').value);

@@ -1,0 +1,249 @@
+/* RAY "Blur" (v214): làm mờ kiểu Instagram, chạy hẳn trên máy.
+   - Năm kiểu: Xóa phông (người nét, nền mờ), Vòng tròn và Dải (Tilt Shift: nét trong vòng / trong dải), Lướt (nền kéo
+     vệt, người đứng yên), Mờ ảo (cả ảnh mềm và tỏa sáng).
+   - Mờ như ống kính: tính trong ánh sáng tuyến tính, nhân hình tròn, đốm đèn sáng nở thành đốm tròn chứ không thành
+     vệt xám như làm mờ thường.
+   - Xóa phông: trước khi làm mờ, chỗ người đứng được thay bằng màu nền xung quanh, nên màu áo và tóc không loang ra
+     nền thành quầng. Mép người lấy từ chính điểm ảnh của khung đang vẽ (mô hình của bộ lọc dẫn hướng), bám từng sợi tóc.
+   - Ảnh thấy chân: nền đất ngay chỗ đứng còn nét rồi mờ dần ra xa, như ảnh chụp thật; không thành người dán lên nền mờ.
+   - Độ mờ 0: không đổi một điểm ảnh nào. Không dùng DOM; chạy được trong trang, worker và Node. */
+(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.RayLensBlurCore=api;})(typeof globalThis!=='undefined'?globalThis:this,()=>{
+ 'use strict';
+ const VERSION=1,GRID=640,STYLES=Object.freeze(['subject','circle','band','motion','dream']);
+ const defaults={rayBlur:0,rayBlurStyle:0,rayBlurX:.5,rayBlurY:.45,rayBlurSize:.35,rayBlurSoft:.5,rayBlurAngle:0,rayBlurLights:.5};
+ const limits={rayBlur:[0,1],rayBlurStyle:[0,4],rayBlurX:[0,1],rayBlurY:[0,1],rayBlurSize:[0,1],rayBlurSoft:[0,1],rayBlurAngle:[-180,180],rayBlurLights:[0,1]};
+ // Blurred copies are made once at these shares of the largest radius (RADIUS / STREAK, as a share of the long side); every
+ // strength in between is a mix of two neighbours, so dragging "Độ mờ" or the circle needs no new copies.
+ const STEPS=[.05,.14,.3,.54,.78,1],RADIUS=.032,STREAK=.13;
+ const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),smooth=(a,b,v)=>{const t=clamp((v-a)/(b-a));return t*t*(3-2*t);};
+ const num=(v,key)=>{const n=Number(v),[a,b]=limits[key];return v!==null&&v!==''&&Number.isFinite(n)?clamp(n,a,b):defaults[key];};
+ const TO_LINEAR=new Float32Array(256);for(let i=0;i<256;i++){const s=i/255;TO_LINEAR[i]=s<=.04045?s/12.92:((s+.055)/1.055)**2.4;}
+ // Linear → sRGB as 0–255 floats (a fine table, so a smooth sky can be dithered instead of stepping).
+ const FINE=4096,TO_SRGB=new Float32Array(FINE+2);for(let i=0;i<=FINE+1;i++){const v=Math.min(1,i/FINE);TO_SRGB[i]=255*(v<=.0031308?v*12.92:1.055*v**(1/2.4)-.055);}
+ const encode=v=>{if(v>=1)return 255;if(v<=0)return 0;const u=v*FINE,k=u|0;return TO_SRGB[k]+(TO_SRGB[k+1]-TO_SRGB[k])*(u-k);};
+ function settings(p){
+  return{amount:num(p?.rayBlur,'rayBlur'),style:STYLES[Math.round(num(p?.rayBlurStyle,'rayBlurStyle'))],x:num(p?.rayBlurX,'rayBlurX'),y:num(p?.rayBlurY,'rayBlurY'),size:num(p?.rayBlurSize,'rayBlurSize'),soft:num(p?.rayBlurSoft,'rayBlurSoft'),angle:num(p?.rayBlurAngle,'rayBlurAngle'),lights:num(p?.rayBlurLights,'rayBlurLights')};
+ }
+ const active=p=>num(p?.rayBlur,'rayBlur')>.001;
+ // Styles that keep the person sharp need RAY's recognition; the others only need the photo.
+ const needsPerson=p=>{const s=settings(p).style;return s==='subject'||s==='motion';};
+
+ // ---- Blurs on the grid ----
+ function boxPass(src,dst,w,h,r,horizontal){
+  const span=2*r+1;
+  if(horizontal)for(let y=0;y<h;y++){const o=y*w;let s=0;for(let k=-r;k<=r;k++)s+=src[o+clamp(k,0,w-1)];for(let x=0;x<w;x++){dst[o+x]=s/span;s+=src[o+Math.min(w-1,x+r+1)]-src[o+Math.max(0,x-r)];}}
+  else for(let x=0;x<w;x++){let s=0;for(let k=-r;k<=r;k++)s+=src[clamp(k,0,h-1)*w+x];for(let y=0;y<h;y++){dst[y*w+x]=s/span;s+=src[Math.min(h-1,y+r+1)*w+x]-src[Math.max(0,y-r)*w+x];}}
+ }
+ function blur(plane,w,h,sigma){
+  const r=Math.max(0,Math.round(Math.sqrt(sigma*sigma+.25)-.5));if(!r)return Float32Array.from(plane);
+  let a=Float32Array.from(plane),b=new Float32Array(plane.length);
+  for(let pass=0;pass<3;pass++){boxPass(a,b,w,h,r,true);boxPass(b,a,w,h,r,false);}
+  return a;
+ }
+ // A round lens opening: the mean over a disc of radius r, row by row from running sums (cost grows with r, not r²).
+ function disc(src,w,h,r){
+  if(r<2)return blur(src,w,h,Math.max(.6,r*.6));
+  const R=Math.ceil(r),pw=w+2*R,sums=new Float64Array(h*(pw+1)),half=new Int32Array(2*R+1);let area=0;
+  for(let y=0;y<h;y++){const o=y*w,q=y*(pw+1);let s=0;for(let x=0;x<pw;x++){s+=src[o+clamp(x-R,0,w-1)];sums[q+x+1]=s;}}
+  for(let d=-R;d<=R;d++){const c=r*r-d*d;half[d+R]=c>=0?Math.round(Math.sqrt(c)):-1;if(c>=0)area+=2*half[d+R]+1;}
+  const out=new Float32Array(w*h);
+  for(let y=0;y<h;y++)for(let d=-R;d<=R;d++){const k=half[d+R];if(k<0)continue;const q=clamp(y+d,0,h-1)*(pw+1)+R,o=y*w;for(let x=0;x<w;x++)out[o+x]+=sums[q+x+k+1]-sums[q+x-k];}
+  for(let i=0;i<out.length;i++)out[i]/=area;
+  return out;
+ }
+ // A straight streak of the given length (grid pixels) along (dx,dy), fading at both ends like a camera that pans.
+ function streak(src,w,h,length,dx,dy){
+  const n=Math.max(3,Math.min(49,2*Math.ceil(length/2)+1)),out=new Float32Array(w*h);let total=0;
+  for(let k=0;k<n;k++){
+   const t=(k/(n-1)-.5)*length,weight=1-.45*Math.abs(2*k/(n-1)-1),ox=t*dx,oy=t*dy,ix=Math.floor(ox),iy=Math.floor(oy),fx=ox-ix,fy=oy-iy;total+=weight;
+   for(let y=0;y<h;y++){const a=clamp(y+iy,0,h-1)*w,b=clamp(y+iy+1,0,h-1)*w,o=y*w;
+    for(let x=0;x<w;x++){const u=clamp(x+ix,0,w-1),v=clamp(x+ix+1,0,w-1);out[o+x]+=weight*((src[a+u]*(1-fx)+src[a+v]*fx)*(1-fy)+(src[b+u]*(1-fx)+src[b+v]*fx)*fy);}}
+  }
+  for(let i=0;i<out.length;i++)out[i]/=total;
+  return out;
+ }
+ // Bilinear read of a grid plane at a pixel of the W×H frame.
+ function sampler(plane,w,h,W,H){
+  const sx=w/W,sy=h/H;
+  return(x,y)=>{const u=clamp((x+.5)*sx-.5,0,w-1),v=clamp((y+.5)*sy-.5,0,h-1),x0=u|0,y0=v|0,x1=Math.min(w-1,x0+1),y1=Math.min(h-1,y0+1),fx=u-x0,fy=v-y0,a=plane[y0*w+x0],b=plane[y0*w+x1],c=plane[y1*w+x0],d=plane[y1*w+x1];return(a+(b-a)*fx)*(1-fy)+(c+(d-c)*fx)*fy;};
+ }
+ function resample(plane,w,h,W,H){if(w===W&&h===H)return Float32Array.from(plane);const at=sampler(plane,w,h,W,H),out=new Float32Array(W*H);for(let y=0;y<H;y++)for(let x=0;x<W;x++)out[y*W+x]=at(x,y);return out;}
+
+ // ---- The person ----
+ // Where to point RAY's object segmenter (512 px, much finer than the 256 px body map: a raised arm, a bag, flowers held in
+ // the hands): well inside each figure and on each face. person: RaySunShaftCore.base(); at most `most` points, 0–1 units.
+ function points(person,poses,most=3){
+  if(!person?.mask)return[];const w=person.width,h=person.height,m=person.mask,D=Math.max(w,h),out=[],inside=q=>q&&q.x>0&&q.x<1&&q.y>0&&q.y<1&&m[Math.floor(q.y*h)*w+Math.floor(q.x*w)]>.6;
+  let deep=blur(m,w,h,.035*D),best=-1,at=0;for(let i=0;i<m.length;i++){const v=deep[i]*(m[i]>.6?1:0);if(v>best){best=v;at=i;}}
+  if(best>.2)out.push({x:(at%w+.5)/w,y:(Math.floor(at/w)+.5)/h});
+  for(const pose of Array.isArray(poses)?poses:[]){const q=pose?.[0];if(out.length<most&&inside(q)&&out.every(p=>Math.hypot(p.x-q.x,p.y-q.y)>.03))out.push({x:q.x,y:q.y});}
+  return out;
+ }
+ // The body map completed by what the segmenter outlined at those points. A piece is only believed when it holds its own
+ // point, is not nearly the whole picture, and covers most of the figure the body map is sure about.
+ function outline(maps,pieces,person){
+  const W=maps?.width,H=maps?.height;if(!(W>1&&H>1)||maps.foreground?.length!==W*H||!person?.mask)return maps;
+  const sure=resample(person.mask,person.width,person.height,W,H),add=new Float32Array(W*H);let known=0,used=0;for(let i=0;i<sure.length;i++)known+=sure[i]>.8?1:0;
+  const good=[];
+  for(const piece of Array.isArray(pieces)?pieces:[]){
+   const w=piece?.width,h=piece?.height,q=piece?.point;if(!(w>1&&h>1)||piece.data?.length!==w*h||!q)continue;
+   const own=piece.data[Math.min(h-1,Math.floor(q.y*h))*w+Math.min(w-1,Math.floor(q.x*w))];if(!(own>.5))continue;
+   const v=resample(Float32Array.from(piece.data),w,h,W,H);let area=0,hit=0;for(let i=0;i<v.length;i++)if(v[i]>.5){area++;if(sure[i]>.8)hit++;}
+   if(area>.85*W*H||hit<.6*area*Math.min(1,known/Math.max(1,area))||area>3.2*Math.max(known,.004*W*H))continue;good.push({v,hit});}
+  // Together the pieces must explain the figure; one that only caught a hat or a sleeve adds nothing wrong either.
+  for(const {v}of good){used++;for(let i=0;i<v.length;i++){const a=smooth(.3,.7,v[i]);if(a>add[i])add[i]=a;}}
+  if(!used)return maps;
+  const foreground=new Uint8Array(W*H);for(let i=0;i<foreground.length;i++)foreground[i]=Math.max(maps.foreground[i],Math.round(255*add[i]));
+  return{...maps,foreground,outlined:used};
+ }
+ // person: a RaySunShaftCore.base() result (main subject, ground line, feet); matte: a RayRimLightCore.base() result
+ // (outline snapped to the photo, with the linear model that rebuilds it from pixels). Both on their own grids.
+ function subject(person,matte,w,h){
+  if(!person?.mask)return null;
+  const D=Math.max(w,h),own=resample(person.mask,person.width,person.height,w,h),near=blur(own,w,h,.006*D),tight=blur(own,w,h,.0028*D),keep=new Float32Array(w*h),mask=new Float32Array(w*h),snapped=matte?.mask?resample(matte.mask,matte.width,matte.height,w,h):null;
+  // Loose hair reaches well past the outline of the map; a sleeve or a shoe does not, and there a blade of grass or a wave
+  // of the same colour beside it must not stay sharp.
+  const hair=matte?.hairRaw?blur(resample(matte.hairRaw,matte.width,matte.height,w,h),w,h,.009*D):null;
+  for(let i=0;i<own.length;i++){const cloth=smooth(.18,.5,tight[i]),loose=smooth(.06,.3,near[i]),t=hair?smooth(.08,.3,hair[i]):1;keep[i]=cloth+(loose-cloth)*t;mask[i]=snapped?snapped[i]*keep[i]:own[i];}
+  // Well inside the figure everything stays sharp, whatever the outline model says about a pattern on a shirt.
+  const deep=blur(mask,w,h,.004*D),core=new Float32Array(w*h);for(let i=0;i<core.length;i++)core[i]=smooth(.9,.985,deep[i]);
+  return{mask,keep,core,coef:matte?.coef?matte.coef.map(c=>resample(c,matte.width,matte.height,w,h)):null,top:person.top/person.height,bottom:(person.bottom+1)/person.height,feet:clamp(person.feet||0)};
+ }
+ // The backdrop with the person taken out: their place is filled with the colours around it, coarse to fine.
+ function backdrop(planes,mask,w,h,photo){
+  const D=Math.max(w,h),n=w*h,wide=mask?blur(mask,w,h,.0022*D):null,weight=new Float32Array(n);let open=0;
+  for(let i=0;i<n;i++){weight[i]=(mask?1-smooth(.02,.22,Math.max(wide[i],mask[i])):1)*(photo?photo[i]:1);open+=weight[i];}
+  if(open<n*.004)return planes.map(p=>Float32Array.from(p));
+  const scales=[.09,.03,.01,.004].map(s=>s*D),sums=scales.map(s=>blur(weight,w,h,s));
+  return planes.map(plane=>{
+   const held=new Float32Array(n);let mean=0;for(let i=0;i<n;i++){held[i]=plane[i]*weight[i];mean+=held[i];}
+   const fill=new Float32Array(n).fill(mean/open);
+   scales.forEach((s,k)=>{const part=blur(held,w,h,s),sum=sums[k];for(let i=0;i<n;i++)if(sum[i]>1e-4){const t=smooth(0,.25,sum[i]);fill[i]+=(part[i]/sum[i]-fill[i])*t;}});
+   for(let i=0;i<n;i++)fill[i]=plane[i]*weight[i]+fill[i]*(1-weight[i]);
+   return fill;
+  });
+ }
+ // A plain white border round the photo (a scan, an instant print) is not part of the scene: it stays sharp and does not
+ // smear into it. Plane 1 = photo, 0 = border; null when there is none. A white sky or wall reaches much further in.
+ function border(planes,w,h){
+  const D=Math.max(w,h),most=Math.round(.08*D),white=i=>{const r=planes[0][i],g=planes[1][i],b=planes[2][i],hi=Math.max(r,g,b);return Math.min(r,g,b)>.6&&hi-Math.min(r,g,b)<.28*hi;},photo=new Float32Array(w*h).fill(1);let any=false;
+  for(const [lines,depth,at]of [[h,w,(k,d)=>k*w+d],[h,w,(k,d)=>k*w+w-1-d],[w,h,(k,d)=>d*w+k],[w,h,(k,d)=>(h-1-d)*w+k]]){
+   const run=new Int32Array(lines);let ok=0,total=0;
+   for(let k=0;k<lines;k++){let d=0;while(d<=most&&d<depth&&white(at(k,d)))d++;run[k]=d;if(k>=most&&k<lines-most){total++;if(d>=1&&d<=most)ok++;}}
+   if(!total||ok<.9*total)continue;any=true;
+   for(let k=0;k<lines;k++)for(let d=0;d<Math.min(depth,Math.min(run[k],most)+1);d++)photo[at(k,d)]=0;
+  }
+  return any?photo:null;
+ }
+ // Brightest / darkest value within r grid pixels (a square window, two passes).
+ function extreme(src,w,h,r,top){
+  const pick=top?Math.max:Math.min,mid=new Float32Array(src.length),out=new Float32Array(src.length);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){let v=src[y*w+x];for(let u=Math.max(0,x-r);u<=Math.min(w-1,x+r);u++)v=pick(v,src[y*w+u]);mid[y*w+x]=v;}
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){let v=mid[y*w+x];for(let u=Math.max(0,y-r);u<=Math.min(h-1,y+r);u++)v=pick(v,mid[u*w+x]);out[y*w+x]=v;}
+  return out;
+ }
+ // Light sources clip in a photo (a lamp and white paper are both 255). Small bright spots get their energy back, so
+ // they open into bright discs; a big bright sky is left as it is.
+ function lamps(planes,w,h,strength){
+  if(!(strength>.001))return planes;
+  const n=w*h,D=Math.max(w,h),peak=new Float32Array(n);for(let i=0;i<n;i++)peak[i]=Math.max(planes[0][i],planes[1][i],planes[2][i]);
+  // Opening (darkest, then brightest within a small window) wipes out small spots and keeps everything larger: the rest
+  // of a white shirt or of sunlit grass beside a dark coat is no lamp, and light leaves or blades are not bright enough.
+  const r=Math.max(2,Math.round(.013*D)),large=extreme(extreme(peak,w,h,r,false),w,h,r,true),gain=new Float32Array(n);
+  for(let i=0;i<n;i++)gain[i]=1+7*strength*smooth(.5,.95,peak[i])*smooth(.15,.5,peak[i]-large[i]);
+  return planes.map(p=>{const o=new Float32Array(n);for(let i=0;i<n;i++)o[i]=p[i]*gain[i];return o;});
+ }
+ // Linear colour planes of a small copy of the frame, at most GRID on the long side.
+ function guide(image){
+  const W=image?.width,H=image?.height,d=image?.data;if(!Number.isInteger(W)||!Number.isInteger(H)||W<2||H<2||!d||d.length<W*H*4)return null;
+  const k=Math.min(1,GRID/Math.max(W,H)),w=Math.max(2,Math.round(W*k)),h=Math.max(2,Math.round(H*k)),n=w*h,out=[0,1,2].map(()=>new Float32Array(n)),count=new Float32Array(n);
+  for(let y=0;y<H;y++){const row=Math.min(h-1,Math.floor(y*h/H))*w;for(let x=0;x<W;x++){const j=row+Math.min(w-1,Math.floor(x*w/W)),i=(y*W+x)*4;out[0][j]+=TO_LINEAR[d[i]];out[1][j]+=TO_LINEAR[d[i+1]];out[2][j]+=TO_LINEAR[d[i+2]];count[j]++;}}
+  for(let j=0;j<n;j++){const c=count[j]||1;out[0][j]/=c;out[1][j]/=c;out[2][j]/=c;}
+  return{width:w,height:h,planes:out};
+ }
+ // What does not depend on the sliders (cached by the caller per picture): colours, the person, the emptied backdrop.
+ function base(image,person,matte){
+  const g=guide(image);if(!g)return null;const s=person?subject(person,matte,g.width,g.height):null;
+  const w=g.width,h=g.height,photo=border(g.planes,w,h),clean=photo?backdrop(g.planes,null,w,h,photo):g.planes;
+  const empty=s?backdrop(g.planes,s.mask,w,h,photo):null;
+  // local: the backdrop's own colour near each point, to take it back out of the half-covered pixels of the outline.
+  return{version:VERSION,...g,photo,clean,subject:s,empty,local:empty?empty.map(c=>blur(c,w,h,1.2)):null};
+ }
+ // Tilt shift: sharp up to r0, fully blurred from r1 (circle: distance from the centre; band: from the middle line), as a
+ // share of the long side. Also used by the page to draw the guide.
+ function radii(s){
+  if(s.style==='circle'){const r0=.04+.42*s.size;return{r0,r1:r0*(1.12+1.9*s.soft)+.02};}
+  if(s.style==='band'){const r0=.02+.3*s.size;return{r0,r1:r0+.03+.42*s.soft};}
+  return null;
+ }
+ // How strongly the frame is blurred at (x,y) in 0–1 frame units (1 = the chosen strength). ratio = width/height.
+ function spread(s,b,ratio){
+  const kx=ratio>=1?1:ratio,ky=ratio>=1?1/ratio:1,r=radii(s);
+  if(s.style==='circle')return(x,y)=>smooth(r.r0,r.r1,Math.hypot((x-s.x)*kx,(y-s.y)*ky));
+  if(s.style==='band'){const a=s.angle*Math.PI/180,nx=-Math.sin(a),ny=Math.cos(a);return(x,y)=>smooth(r.r0,r.r1,Math.abs((x-s.x)*kx*nx+(y-s.y)*ky*ny));}
+  const p=b.subject;
+  if(s.style==='subject'&&p&&p.feet>.01){
+   // Ground at the person's own distance is in focus; it softens little by little towards the camera and into the distance.
+   // Never a short ramp, not even for a small, far figure or a seated one: that would draw a line across the grass.
+   const line=Math.min(1,p.bottom),tall=Math.max(.08,line-p.top),far=clamp(.45*tall,.2,.34);
+   return(x,y)=>{const d=y-line,g=d>=0?smooth(0,.3,d):smooth(.004,far,-d);return 1-p.feet*(1-g);};
+  }
+  return()=>1;
+ }
+ // What the blurred copies depend on: the same key → the same copies.
+ function bankKey(s){const lights=Math.round(s.lights*100);return s.style==='dream'?'dream'+s.amount:s.style==='motion'?'motion'+s.angle+'/'+lights:(s.style==='subject'?'subject':'whole')+lights;}
+ // The blurred pictures for the current settings, on the grid. old: an earlier field of the same base; its copies are
+ // used again when only the strength, place, size or softness changed.
+ function field(b,p,old){
+  if(!b?.planes)return null;const s=settings(p),w=b.width,h=b.height,D=Math.max(w,h),still=s.style==='subject'||s.style==='motion',person=still?b.subject:null;
+  if(still&&!person)return null;
+  const key=bankKey(s),from=person?b.empty:b.clean;let steps=old?.base===b&&old.key===key?old.steps:null;
+  if(!steps){
+   // A light only shows its extra energy once it is spread out: the boost grows with the radius, so the zone between sharp
+   // and blurred does not turn whiter than both sides.
+   const share=(lit,k)=>lit===from?from:lit.map((c,q)=>{const p=from[q],o=new Float32Array(c.length);for(let i=0;i<o.length;i++)o[i]=p[i]+(c[i]-p[i])*k;return o;});
+   if(s.style==='dream')steps=[.0035,.022].map(k=>from.map(c=>blur(c,w,h,Math.max(.7,k*D*(.35+.9*s.amount)))));
+   else if(s.style==='motion'){const a=s.angle*Math.PI/180,lit=lamps(from,w,h,.35*s.lights);steps=STEPS.map(k=>share(lit,k).map(c=>streak(c,w,h,Math.max(1.5,k*STREAK*D),Math.cos(a),Math.sin(a))));}
+   else{const lit=lamps(from,w,h,s.lights);steps=STEPS.map(k=>share(lit,k).map(c=>disc(c,w,h,Math.max(.8,k*RADIUS*D))));}
+  }
+  return{version:VERSION,base:b,key,width:w,height:h,steps,person,local:person?b.local:null,photo:b.photo,settings:s,reach:s.style==='motion'?.1+.9*s.amount:.08+.92*s.amount,spread:spread(s,b,w/h)};
+ }
+ // image: {data,width,height}, region at (x0,y0) of a frame W×H (preview or full size). Pixels change in place.
+ function render(image,f,opts={}){
+  if(!f?.steps)return 0;const s=f.settings;if(!(s.amount>.001))return 0;
+  const {frameWidth,frameHeight,x0=0,y0=0}=opts,W=frameWidth??image.width,H=frameHeight??image.height,iw=image.width,ih=image.height,data=image.data,w=f.width,h=f.height;
+  const noise=(x,y)=>{let v=Math.imul(x,374761393)+Math.imul(y,668265263)|0;v=Math.imul(v^v>>>13,1274126177);return((v^v>>>16)>>>0)/4294967296-.5;};
+  // Every plane shares one grid, so the bilinear corner and weights are worked out once per pixel.
+  const left=new Int32Array(iw),right=new Int32Array(iw),mix=new Float32Array(iw);for(let x=0;x<iw;x++){const u=clamp((x0+x+.5)*w/W-.5,0,w-1),k=u|0;left[x]=k;right[x]=Math.min(w-1,k+1);mix[x]=u-k;}
+  let ia=0,ib=0,ic=0,id=0,wa=0,wb=0,wc=0,wd=0;const at=p=>p[ia]*wa+p[ib]*wb+p[ic]*wc+p[id]*wd;
+  const steps=f.steps,person=f.person,photo=f.photo,coef=person?.coef||null,local=f.local,last=steps.length-1,dream=s.style==='dream';let changed=0;
+  const depth=smooth(0,1,s.amount)*.5+.5*s.amount,soft=.8*depth,glow=.5*depth,gain=1/(1+.22*glow);
+  for(let y=0;y<ih;y++){
+   const Y=y0+y,v=(Y+.5)/H,t0=clamp((Y+.5)*h/H-.5,0,h-1),ya=(t0|0)*w,yb=Math.min(h-1,(t0|0)+1)*w,fy=t0-(t0|0);
+   for(let x=0;x<iw;x++){
+    const X=x0+x,i=(y*iw+x)*4;let e=dream?1:f.spread((X+.5)/W,v);if(!(e>.004))continue;
+    const fx=mix[x];ia=ya+left[x];ib=ya+right[x];ic=yb+left[x];id=yb+right[x];wa=(1-fx)*(1-fy);wb=fx*(1-fy);wc=(1-fx)*fy;wd=fx*fy;
+    if(photo){e*=at(photo);if(!(e>.004))continue;}
+    if(dream){
+     const z=1.4*noise(X,Y)*e;for(let c=0;c<3;c++){const o=TO_LINEAR[data[i+c]],m=o+(at(steps[0][c])-o)*soft,g=at(steps[1][c])*glow,q=(m+g*(1-Math.min(1,m)))*gain;data[i+c]=Math.round(encode(o+(q-o)*e)+z);}
+     changed++;continue;
+    }
+    let a=0;
+    if(person){const kp=at(person.keep);if(kp>.004){a=coef?(at(coef[0])*data[i]+at(coef[1])*data[i+1]+at(coef[2])*data[i+2])/255+at(coef[3]):at(person.mask);a=Math.max(smooth(.08,.9,a)*kp,at(person.core));}if(a>.996)continue;}
+    // Between which two copies this radius lies; below the first one the sharp photo itself is the lower one.
+    const level=e*f.reach;let k=0;while(k<last&&level>STEPS[k])k++;const lo=k?STEPS[k-1]:0,t=clamp((level-lo)/(STEPS[k]-lo)),z=1.4*noise(X,Y)*Math.min(1,level/STEPS[0]);
+    for(let c=0;c<3;c++){
+     const o=TO_LINEAR[data[i+c]],high=at(steps[k][c]);let out;
+     if(a>.004){
+      // A half-covered pixel holds some of the old, sharp backdrop: take that share out, then lay the person over the blur.
+      const own=clamp((o-(1-a)*at(local[c]))/Math.max(a,.2),0,1.2),low=k?at(steps[k-1][c]):high,back=k?low+(high-low)*t:high,over=a*own+(1-a)*back;out=k?over:o+(over-o)*t;
+     }else{const low=k?at(steps[k-1][c]):o;out=low+(high-low)*t;}
+     data[i+c]=Math.round(encode(out)+z);
+    }
+    changed++;
+   }
+  }
+  return changed;
+ }
+ return{VERSION,GRID,STYLES,STEPS,defaults,limits,settings,active,needsPerson,blur,disc,streak,guide,points,outline,subject,backdrop,border,lamps,base,radii,spread,bankKey,field,render};
+});

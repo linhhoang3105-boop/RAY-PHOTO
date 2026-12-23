@@ -31,7 +31,9 @@
   try{
    if(kind==='object'){
     task=await vision.InteractiveSegmenter.createFromOptions(files,{baseOptions:{modelAssetBuffer:await open(),delegate:'CPU'},outputConfidenceMasks:true,outputCategoryMask:false});
-    const detect=(input,at)=>{let output;task.segment(input,{keypoint:at},result=>{const masks=result.confidenceMasks,mask=masks?.length===1?masks[0]:masks?.[1];if(!mask)throw Error('AI chưa trả được vùng vật.');output={width:mask.width,height:mask.height,data:new Float32Array(mask.getAsFloat32Array())};});if(!output)throw Error('AI chưa nhận diện được vật.');return output;},base=detect(image,point),makeCrop=typeof OffscreenCanvas!=='undefined'?(W,H)=>new OffscreenCanvas(W,H):typeof document!=='undefined'?(W,H)=>{const c=document.createElement('canvas');c.width=W;c.height=H;return c;}:null;
+    const detect=(input,at)=>{let output;task.segment(input,{keypoint:at},result=>{const masks=result.confidenceMasks,mask=masks?.length===1?masks[0]:masks?.[1];if(!mask)throw Error('AI chưa trả được vùng vật.');output={width:mask.width,height:mask.height,data:new Float32Array(mask.getAsFloat32Array())};});if(!output)throw Error('AI chưa nhận diện được vật.');return output;};
+    if(Array.isArray(point))return point.map(at=>({...detect(image,at),point:{x:at.x,y:at.y}}));
+    const base=detect(image,point),makeCrop=typeof OffscreenCanvas!=='undefined'?(W,H)=>new OffscreenCanvas(W,H):typeof document!=='undefined'?(W,H)=>{const c=document.createElement('canvas');c.width=W;c.height=H;return c;}:null;
     if(assets.refine===false||!makeCrop||!image.width||!image.height)return base;
     for(let attempt=0;attempt<2;attempt++){const plan=detectionPlan(base,point,image.width,image.height,attempt);if(!plan)break;const crop=makeCrop(plan.width,plan.height);try{const c=crop.getContext('2d');if(!c)break;c.drawImage(image,plan.x,plan.y,plan.width,plan.height,0,0,plan.width,plan.height);report('Đang xem kỹ đường viền vật được chạm…');const close=detect(crop,plan.point),result=refinedDetection(base,close,plan);if(result)return result;}finally{crop.width=crop.height=0;}}
     return base;
@@ -151,13 +153,14 @@
  let active=null,sequence=0;
  function friendly(error){const text=String(error?.message||error);return /WebGL|kGpuService|emscripten|GPU/i.test(text)?'Trình duyệt chưa chạy được đồ họa cho AI. Dùng bút giữ lại hoặc thử Chrome/Safari trên thiết bị.':/quá lâu|Đã dừng/.test(text)?text:/fetch|network|tải được/i.test(text)?'Chưa tải được mô hình AI. Kiểm tra kết nối rồi thử lại.':'AI chưa thấy rõ vùng này. Chạm vào giữa vật hoặc dùng bút tô.';}
  function cancel(){sequence++;if(active){active.worker?.terminate();active.reject?.(Error('Đã dừng nhận diện.'));active=null;}}
+ function assetsOf(){const root=typeof BODY_AI_ASSETS!=='undefined'?BODY_AI_ASSETS.roots[0]:new URL('../vendor/mediapipe/',location.href).href.replace(/\/$/,'');return{root,object:typeof BODY_AI_ASSETS!=='undefined'&&BODY_AI_ASSETS.object||(/cdn.jsdelivr.net|unpkg.com/.test(root)?'https://storage.googleapis.com/mediapipe-models/interactive_segmenter/magic_touch/float32/1/magic_touch.tflite':root+'/magic_touch.tflite'),pose:typeof BODY_AI_ASSETS!=='undefined'?BODY_AI_ASSETS.pose:root+'/pose_landmarker_lite.task',face:typeof BODY_AI_ASSETS!=='undefined'?BODY_AI_ASSETS.face:root+'/face_landmarker.task',detector:/cdn.jsdelivr.net|unpkg.com/.test(root)?'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite2/int8/1/efficientdet_lite2.tflite':root+'/efficientdet_lite2_int8.tflite'};}
+ const workerCode=()=>'const detectionStats='+detectionStats.toString()+';const detectionPlan='+detectionPlan.toString()+';const refinedDetection='+refinedDetection.toString()+';const infer='+infer.toString()+';self.onmessage=async({data:d})=>{try{const result=await infer(d.image,d.kind,d.point,d.assets,text=>postMessage({status:text}));postMessage({result});}catch(e){postMessage({error:String(e.message||e)});}finally{d.image.close?.();}};';
  async function run(image,kind,point,report=()=>{}){
-  cancel();const token=sequence,root=typeof BODY_AI_ASSETS!=='undefined'?BODY_AI_ASSETS.roots[0]:new URL('../vendor/mediapipe/',location.href).href.replace(/\/$/,''),assets={root,object:typeof BODY_AI_ASSETS!=='undefined'&&BODY_AI_ASSETS.object||(/cdn.jsdelivr.net|unpkg.com/.test(root)?'https://storage.googleapis.com/mediapipe-models/interactive_segmenter/magic_touch/float32/1/magic_touch.tflite':root+'/magic_touch.tflite'),pose:typeof BODY_AI_ASSETS!=='undefined'?BODY_AI_ASSETS.pose:root+'/pose_landmarker_lite.task',face:typeof BODY_AI_ASSETS!=='undefined'?BODY_AI_ASSETS.face:root+'/face_landmarker.task',detector:/cdn.jsdelivr.net|unpkg.com/.test(root)?'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite2/int8/1/efficientdet_lite2.tflite':root+'/efficientdet_lite2_int8.tflite'};
+  cancel();const token=sequence,assets=assetsOf();
   let timer,worker,url,bitmap;
   try{
    if(typeof Worker==='undefined'||typeof OffscreenCanvas==='undefined')return await infer(image,kind,point,assets,report);
-   const code='const detectionStats='+detectionStats.toString()+';const detectionPlan='+detectionPlan.toString()+';const refinedDetection='+refinedDetection.toString()+';const infer='+infer.toString()+';self.onmessage=async({data:d})=>{try{const result=await infer(d.image,d.kind,d.point,d.assets,text=>postMessage({status:text}));postMessage({result});}catch(e){postMessage({error:String(e.message||e)});}finally{d.image.close?.();}};';
-   url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));worker=new Worker(url);bitmap=await createImageBitmap(image);if(token!==sequence)throw Error('Đã dừng nhận diện.');
+   url=URL.createObjectURL(new Blob([workerCode()],{type:'text/javascript'}));worker=new Worker(url);bitmap=await createImageBitmap(image);if(token!==sequence)throw Error('Đã dừng nhận diện.');
    return await new Promise((resolve,reject)=>{active={worker,reject};timer=setTimeout(()=>reject(Error('Nhận diện mất quá lâu. Thử lại hoặc dùng bút giữ lại.')),60000);worker.onmessage=({data:d})=>{if(d.status){report(d.status);return;}d.error?reject(Error(d.error)):resolve(d.result);};worker.onerror=()=>reject(Error('Trình duyệt chưa chạy được AI. Dùng bút giữ lại hoặc thử trình duyệt khác.'));worker.postMessage({image:bitmap,kind,point,assets},[bitmap]);bitmap=null;});
   }catch(error){
    // Some browsers expose Workers without an OffscreenCanvas WebGL context.
@@ -165,5 +168,18 @@
    throw Error(friendly(error));
   }finally{clearTimeout(timer);worker?.terminate();bitmap?.close();if(url)URL.revokeObjectURL(url);if(token===sequence)active=null;}
  }
- return{infer,detectionStats,detectionPlan,refinedDetection,segment:(image,point,report)=>run(image,'object',point,report),people:(image,report)=>run(image,'people',null,report),cancel};
+ // v214: the figure at several points at once, for effects that only need to know what stands there (Blur). It has its own
+ // short-lived worker, so it neither stops nor is stopped by a detection the remove tool is running.
+ async function outlines(image,points,report=()=>{}){
+  const assets={...assetsOf(),refine:false};if(!points?.length)return[];
+  let worker,url,timer,bitmap;
+  try{
+   if(typeof Worker==='undefined'||typeof OffscreenCanvas==='undefined')return await infer(image,'object',points,assets,report);
+   try{
+    url=URL.createObjectURL(new Blob([workerCode()],{type:'text/javascript'}));worker=new Worker(url);bitmap=await createImageBitmap(image);
+    return await new Promise((resolve,reject)=>{timer=setTimeout(()=>reject(Error('Nhận diện mất quá lâu.')),60000);worker.onmessage=({data:d})=>{if(d.status){report(d.status);return;}d.error?reject(Error(d.error)):resolve(d.result);};worker.onerror=()=>reject(Error('Trình duyệt chưa chạy được AI.'));worker.postMessage({image:bitmap,kind:'object',point:points,assets},[bitmap]);bitmap=null;});
+   }catch(error){if(/quá lâu/.test(error.message))throw error;worker?.terminate();worker=null;return await infer(image,'object',points,assets,report);}
+  }finally{clearTimeout(timer);worker?.terminate();bitmap?.close();if(url)URL.revokeObjectURL(url);}
+ }
+ return{infer,detectionStats,detectionPlan,refinedDetection,segment:(image,point,report)=>run(image,'object',point,report),people:(image,report)=>run(image,'people',null,report),outlines,cancel};
 });

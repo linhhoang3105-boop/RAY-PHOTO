@@ -493,6 +493,14 @@
       "type": "classic"
     },
     {
+      "path": "dist/darkroom/lens-blur-core.js",
+      "type": "classic"
+    },
+    {
+      "path": "dist/darkroom/lens-blur.js",
+      "type": "classic"
+    },
+    {
       "path": "dist/darkroom/workspace-dock.js",
       "type": "classic"
     }
@@ -1251,6 +1259,23 @@
         "lighting",
         "layers",
         "rim-light"
+      ]
+    },
+    {
+      "id": "lens-blur",
+      "name": "Blur",
+      "description": "Blur kiểu Instagram: xóa phông theo người, vòng tròn và dải nét (Tilt Shift), nền lướt, mờ ảo; mờ như ống kính trong ánh sáng tuyến tính, nền dưới người được thay bằng màu xung quanh; mục Blur trong Điều chỉnh và vòng/dải kéo trên ảnh.",
+      "sourceFiles": [
+        "dist/darkroom/lens-blur-core.js",
+        "dist/darkroom/lens-blur.js"
+      ],
+      "generatedOutputs": [],
+      "dependencies": [
+        "makeup",
+        "lighting",
+        "layers",
+        "rim-light",
+        "sun-shaft"
       ]
     },
     {

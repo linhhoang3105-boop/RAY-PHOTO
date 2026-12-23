@@ -1,0 +1,199 @@
+/* RAY "Blur" (v214): gắn lõi RayLensBlurCore vào trình chỉnh ảnh.
+   - Mục "Blur" trong Điều chỉnh: năm kiểu (Xóa phông, Vòng tròn, Dải ngang, Lướt, Mờ ảo), chạm một kiểu là bật ngay;
+     Độ mờ, cỡ vùng nét, mềm viền, hướng và đốm sáng chỉnh bằng thanh.
+   - Vòng tròn / Dải ngang như Tilt Shift của Instagram: chạm hoặc kéo trên ảnh để dời chỗ nét, hai ngón để đổi cỡ
+     (và nghiêng dải). Lần đầu bật, chỗ nét tự đặt vào khuôn mặt nếu ảnh có mặt.
+   - Xóa phông / Lướt cần biết ai là người chính: dùng chung nhận diện của RAY (người, tóc, dáng) rồi khoanh kỹ bằng
+     bộ khoanh vật có sẵn (tay giơ, túi, bó hoa cầm tay). Tất cả chạy trên máy, nhớ theo từng ảnh.
+   - Chạy trong bodyWarp, sau các đèn (nắng, viền nắng…) và trước màu phim: hạt phim phủ đều lên cả nền mờ như ảnh
+     chụp thật. Xem trước và bản lưu đủ cỡ dùng cùng một cách tính.
+   - Chỉ dùng cho ảnh; video thì mục này ẩn đi.
+   - Độ mờ 0: không đọc, không đổi điểm ảnh nào. */
+(function(root){
+ 'use strict';
+ const Core=root.RayLensBlurCore,Rim=root.RayRimLightCore,Person=root.RaySunShaftCore;
+ if(!Core||typeof document==='undefined'||typeof bodyWarp!=='function'||typeof P!=='object'||!P)return;
+ for(const [key,value]of Object.entries(Core.defaults))if(!Number.isFinite(Number(P[key])))P[key]=value;
+ const currentSource=()=>{try{return typeof source!=='undefined'?source:null;}catch{return null;}};
+ const GUIDE=Rim?.GRID||Core.GRID,STRIP=768,KEEP=2,NOBODY='Chưa thấy người trong ảnh. Ảnh này hợp với kiểu Vòng tròn hoặc Dải ngang: chạm vào chỗ muốn nét.';
+ let message='',waiting=null,idle=0;const found=new WeakMap(),looks=[];
+ function say(text){message=text||'';for(const el of document.querySelectorAll('[data-blur-status]')){el.textContent=message;el.hidden=!message;}}
+ const light=()=>document.body.dataset.lightPreview==='true';
+ function small(photo,most){const w=photo.naturalWidth||photo.width,h=photo.naturalHeight||photo.height,k=Math.min(1,most/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.max(2,Math.round(w*k));c.height=Math.max(2,Math.round(h*k));const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(photo,0,0,c.width,c.height);return c;}
+ // The main figure of this photo: RAY's shared body map, completed by the finer object segmenter (a raised arm, a bag,
+ // flowers in the hands). Cached per photo; undefined while it runs, null when nobody was found.
+ async function look(photo,tell){
+  const out=await root.RayVision.ensure(photo,['segment','hair','pose'],{light:light(),notify:tell}),maps=out?.maps,poses=Array.isArray(out?.poses)?out.poses:[];
+  if(!maps?.foreground?.length||!Person?.base)return null;
+  const rough=Person.base(maps,{poses});if(!rough)return null;
+  let full=maps;const ask=root.RayRemoveAI?.outlines,points=ask?Core.points(rough,poses):[];
+  if(points.length){let c=null;try{tell('Đang khoanh rõ người và đồ cầm tay…');c=small(photo,1024);full=Core.outline(maps,await ask(c,points,()=>{}),rough);}catch{/* the body map alone still works */}finally{if(c)c.width=c.height=0;}}
+  const person=full===maps?rough:Person.base(full,{poses})||rough;
+  return{maps:full,person};
+ }
+ function photoFind(photo,quiet=false){
+  if(found.has(photo))return found.get(photo);
+  if(!root.RayVision?.ensure){found.set(photo,null);return null;}
+  if(waiting?.photo===photo){if(!quiet&&waiting.quiet){waiting.quiet=false;say(waiting.text);}return undefined;}
+  const job=waiting={photo,quiet,text:'Đang tìm người trong ảnh… (lần đầu khoảng 10–20 giây)'};if(!quiet)say(job.text);
+  const tell=text=>{if(waiting!==job||!text)return;job.text=String(text);if(!job.quiet)say(job.text);};
+  job.done=Promise.resolve().then(()=>look(photo,tell)).then(hit=>{found.set(photo,hit);if(waiting===job)say('');}).catch(()=>{found.set(photo,null);if(waiting===job)say('');})
+   .finally(()=>{if(waiting===job)waiting=null;if(photo===currentSource()&&Core.active(P)&&Core.needsPerson(P)){syncBlur();if(typeof queue==='function')queue();}});
+  return undefined;
+ }
+ function hash(data){let a=0x811c9dc5|0;for(let i=0;i<data.length;i++)a=Math.imul(a^data[i],16777619);return a>>>0;}
+ function guideOf(ctx,W,H){
+  const k=Math.min(1,GUIDE/Math.max(W,H)),w=Math.max(2,Math.round(W*k)),h=Math.max(2,Math.round(H*k));
+  if(k===1)return ctx.getImageData(0,0,W,H);
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  try{const x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.drawImage(ctx.canvas,0,0,W,H,0,0,w,h);return x.getImageData(0,0,w,h);}
+  finally{c.width=c.height=0;}
+ }
+ // The same pixels at this stage → the same colours, outline and blurred copies; only the last KEEP pictures are held.
+ function lookOf(hit,ctx,W,H){
+  const guide=guideOf(ctx,W,H),key=hash(guide.data)+':'+guide.width+'x'+guide.height,at=looks.findIndex(e=>e.hit===hit&&e.key===key);
+  if(at>=0){const [e]=looks.splice(at,1);looks.unshift(e);return e;}
+  let matte=null;if(hit)try{matte=Rim?.base?Rim.base(hit.maps,guide):null;}catch{matte=null;}
+  const e={hit,key,base:Core.base(guide,hit?.person||null,matte),field:null};looks.unshift(e);looks.length=Math.min(looks.length,KEEP);return e;
+ }
+ function rest(){if(typeof setTimeout!=='function')return;clearTimeout(idle);idle=setTimeout(()=>{looks.length=0;},60000);}
+ function apply(ctx,W,H,p){
+  if(!Core.active(p)||document.body.classList?.contains('ray-video-mode'))return;
+  const photo=currentSource();if(!photo)return;
+  const pw=photo.naturalWidth||photo.width,ph=photo.naturalHeight||photo.height;
+  // Only frames of this photo (preview, thumbnails, full-size save); anything else would not line up with its maps.
+  if(!(pw>0&&ph>0)||Math.abs(W/H-pw/ph)>.01*(pw/ph))return;
+  let hit=null;if(Core.needsPerson(p)){hit=photoFind(photo);if(!hit)return;}
+  try{
+   const e=lookOf(hit,ctx,W,H);if(!e.base)return;
+   const field=e.field=Core.field(e.base,p,e.field);if(!field)return;
+   // Strips keep a full-size save from holding a second copy of the whole picture.
+   for(let y0=0;y0<H;y0+=STRIP){const image=ctx.getImageData(0,y0,W,Math.min(STRIP,H-y0));if(Core.render(image,field,{frameWidth:W,frameHeight:H,x0:0,y0}))ctx.putImageData(image,0,y0);}
+   rest();
+  }catch{/* A failure leaves the photo as it was instead of breaking the render. */}
+ }
+ const previous=bodyWarp;bodyWarp=function(c,W,H){const result=previous(c,W,H);apply(c,W,H,P);return result;};
+ // Saving waits for a search a blur on this photo is asking for, so the file is never written without its blur.
+ async function ready(limit=60000){const job=waiting;if(!job||job.quiet)return false;await Promise.race([job.done,new Promise(done=>setTimeout(done,limit))]);return true;}
+ root.RayLensBlur={apply,ready,clearCache(){looks.length=0;},get busy(){return!!waiting&&!waiting.quiet&&waiting.photo===currentSource();},get message(){return message;}};
+
+ // ---- Where the sharp spot starts: on the face ----
+ const auto=new WeakMap(),mark=()=>[P.rayBlurX,P.rayBlurY,P.rayBlurSize,P.rayBlurAngle].join('/'),START=['rayBlurX','rayBlurY','rayBlurSize','rayBlurAngle'].map(k=>Core.defaults[k]).join('/');
+ const free=photo=>mark()===START||mark()===auto.get(photo);
+ function placeOn(photo,faces,style){
+  const boxes=(Array.isArray(faces)?faces:[]).map(f=>{const q=(Array.isArray(f)?f:[]).filter(p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y));if(q.length<4)return null;const xs=q.map(p=>p.x),ys=q.map(p=>p.y),b={l:Math.min(...xs),r:Math.max(...xs),t:Math.min(...ys),b:Math.max(...ys)};b.area=(b.r-b.l)*(b.b-b.t);return b;}).filter(Boolean).sort((a,b)=>b.area-a.area);
+  if(!boxes.length)return false;
+  // Friends standing together share the sharp spot; a small face far behind does not pull it away.
+  const near=boxes.filter(b=>b.area>=.45*boxes[0].area),l=Math.min(...near.map(b=>b.l)),r=Math.max(...near.map(b=>b.r)),t=Math.min(...near.map(b=>b.t)),b=Math.max(...near.map(q=>q.b));
+  const w=photo.naturalWidth||photo.width,h=photo.naturalHeight||photo.height,D=Math.max(w,h),across=(r-l)*w/D/2,down=(b-t)*h/D/2,clamp=(v,a,c)=>Math.max(a,Math.min(c,v)),round=v=>Math.round(v*1000)/1000;
+  P.rayBlurX=round(clamp((l+r)/2,0,1));P.rayBlurY=round(clamp((t+b)/2,0,1));
+  P.rayBlurSize=round(style==='circle'?clamp((2.5*Math.max(across,down)-.04)/.42,.2,.85):clamp((2.4*down-.02)/.3,.2,.85));auto.set(photo,mark());return true;
+ }
+ function faceFirst(style){
+  const photo=currentSource();if(!photo||!free(photo))return;
+  const hub=root.RayVision,known=hub?.peek?.(photo)?.faces;if(placeOn(photo,known,style)||!hub?.ensure||hub.has?.(photo,'face'))return;
+  hub.ensure(photo,['face'],{light:light()}).then(out=>{if(photo!==currentSource()||!free(photo)||Core.settings(P).style!==style||!Core.active(P))return;if(placeOn(photo,out?.faces,style)){syncAll();if(typeof queue==='function')queue();}}).catch(()=>{});
+ }
+
+ // ---- Controls ----
+ const STYLE=[['subject','Xóa phông','<circle cx="28" cy="13" r="6"/><path d="M16 33c1-9 6-12 12-12s11 3 12 12"/><g class="soft"><circle cx="9" cy="10" r="4"/><circle cx="48" cy="8" r="3"/><circle cx="49" cy="24" r="4"/></g>'],
+  ['circle','Vòng tròn','<circle cx="28" cy="18" r="9"/><circle class="soft" cx="28" cy="18" r="15" stroke-dasharray="3 3"/>'],
+  ['band','Dải ngang','<path d="M5 13H51M5 23H51"/><path class="soft" d="M5 6H51M5 30H51" stroke-dasharray="3 3"/>'],
+  ['motion','Lướt','<circle cx="33" cy="11" r="5"/><path d="M24 32c0-8 4-13 9-13s9 5 9 13"/><path class="soft" d="M4 9H20M8 17H22M4 25H18"/>'],
+  ['dream','Mờ ảo','<circle cx="28" cy="18" r="6"/><g class="soft"><circle cx="28" cy="18" r="11"/><circle cx="28" cy="18" r="16"/></g>']];
+ const START_AT={subject:.6,circle:.6,band:.6,motion:.5,dream:.5};
+ const HINT={subject:'Người đứng nét, nền mờ như chụp bằng ống kính chân dung. Đèn và nắng lọt phía sau nở thành đốm tròn. Khi ảnh thấy chân, mặt đất chỗ đứng còn nét rồi mờ dần ra xa.',
+  circle:'Như Tilt Shift tròn của Instagram: nét trong vòng, mờ dần ra ngoài. Chạm hoặc kéo trên ảnh để dời vòng, dùng hai ngón để phóng to thu nhỏ.',
+  band:'Như Tilt Shift dải của Instagram: nét trong dải, mờ hai bên. Chạm hoặc kéo trên ảnh để dời dải, dùng hai ngón để đổi cỡ và nghiêng dải.',
+  motion:'Nền kéo thành vệt như lia máy theo người đang đi, người vẫn đứng nét. Đổi "Hướng" để vệt chạy ngang, chéo hoặc dọc.',
+  dream:'Cả ảnh mềm lại, vùng sáng tỏa nhẹ như gắn kính mờ trước ống kính. Mắt và nét mặt vẫn còn thấy rõ.'};
+ const FOR={rayBlurSize:['circle','band'],rayBlurSoft:['circle','band'],rayBlurAngle:['band','motion'],rayBlurLights:['subject','circle','band','motion']};
+ const show=(key,v)=>key==='rayBlurAngle'?(v>0?'+':'')+Math.round(v)+'°':String(Math.round(v*100));
+ const drop=()=>document.querySelectorAll('.roll').forEach(x=>x.classList.remove('on'));
+ function row(key,label,lo,hi,step){
+  const r=document.createElement('div');r.className='row';r.dataset.blurRow=key;
+  r.innerHTML='<div class="t"><span></span><em></em></div><input type="range">';
+  r.querySelector('span').textContent=label;r.querySelector('em').dataset.v=key;
+  const input=r.querySelector('input');Object.assign(input,{min:lo,max:hi,step});input.dataset.k=key;input.setAttribute('aria-label',label);
+  input.addEventListener('input',()=>{P[key]=parseFloat(input.value);drop();syncBlur();if(typeof queue==='function')queue();});
+  return r;
+ }
+ function syncAll(){if(typeof syncControls==='function')syncControls();else syncBlur();}
+ function choose(style){
+  if(!currentSource())return;
+  if(!style){P.rayBlur=0;say('');}
+  else{
+   const on=Core.active(P),before=Core.settings(P).style;
+   if(on&&before===style)return;
+   P.rayBlurStyle=Core.STYLES.indexOf(style);if(!on)P.rayBlur=START_AT[style];
+   if(before!==style&&(style==='band'||style==='motion'||before==='band'||before==='motion'))P.rayBlurAngle=0;
+   if(style==='circle'||style==='band')faceFirst(style);
+  }
+  drop();syncAll();if(typeof queue==='function')queue();
+ }
+ function syncBlur(){
+  for(const key of Object.keys(Core.defaults)){
+   const v=Number.isFinite(Number(P[key]))?Number(P[key]):Core.defaults[key];
+   for(const el of document.querySelectorAll('em[data-v="'+key+'"]'))el.textContent=show(key,v);
+   for(const el of document.querySelectorAll('input[data-k="'+key+'"]'))if(document.activeElement!==el)el.value=v;
+  }
+  const on=Core.active(P),style=Core.settings(P).style;
+  for(const b of document.querySelectorAll('[data-blur-style]')){const chosen=b.dataset.blurStyle===(on?style:'');b.classList.toggle('on',chosen);b.setAttribute('aria-pressed',String(chosen));}
+  for(const el of document.querySelectorAll('[data-blur-more]'))el.hidden=!on;
+  for(const el of document.querySelectorAll('[data-blur-row]')){const list=FOR[el.dataset.blurRow];if(list)el.hidden=!list.includes(style);}
+  for(const el of document.querySelectorAll('[data-blur-angle]'))el.textContent=style==='band'?'Nghiêng dải':'Hướng vệt';
+  for(const el of document.querySelectorAll('[data-blur-hint]'))el.textContent=on?HINT[style]:'Chọn một kiểu để làm mờ. RAY tính ngay trên máy, ảnh không gửi đi đâu.';
+  const photo=currentSource();
+  if(!on||!Core.needsPerson(P))say('');else if(waiting&&waiting.photo===photo)say(waiting.text);else say(photo&&found.get(photo)===null?NOBODY:'');
+  syncGuide();
+ }
+
+ // ---- The guide on the photo (circle / band) ----
+ let guide=null,svg=null,pressing=false;
+ const guiding=()=>{const s=Core.settings(P);return!!currentSource()&&Core.active(P)&&(s.style==='circle'||s.style==='band')&&document.body.dataset.editorTool==='adjust'&&root.RayControls?.captureSelection?.().adjustName==='Blur'?s:null;};
+ function syncGuide(){
+  if(!guide)return;const s=guiding(),g=s&&typeof bodyGeo==='function'?bodyGeo():null;guide.hidden=!g;if(!g)return;
+  const wrap=guide.parentElement.getBoundingClientRect(),w=g.W*g.k,h=g.H*g.k,D=Math.max(w,h),r=Core.radii(s),x=s.x*w,y=s.y*h;
+  Object.assign(guide.style,{left:g.ox-wrap.left+'px',top:g.oy-wrap.top+'px',width:w+'px',height:h+'px'});svg.setAttribute('viewBox','0 0 '+w+' '+h);guide.classList.toggle('moving',pressing);
+  const line=(d,edge)=>'<path class="'+edge+'" d="M'+(-2*D)+' '+d+'H'+2*D+'"/>',ring=(q,edge)=>'<circle class="'+edge+'" r="'+q+'"/>',a=r.r0*D,b=r.r1*D;
+  svg.innerHTML='<g transform="translate('+x+' '+y+') rotate('+(s.style==='band'?s.angle:0)+')">'+(s.style==='circle'?ring(a,'sharp')+ring(b,'fade'):line(-a,'sharp')+line(a,'sharp')+line(-b,'fade')+line(b,'fade'))+'<circle class="dot" r="4"/></g>';
+ }
+ function bindGuide(){
+  const wrap=document.getElementById('canvasWrap');if(!wrap||!root.RayControls?.bindTransform)return;
+  guide=document.createElement('div');guide.id='blurGuide';guide.hidden=true;guide.setAttribute('role','application');guide.setAttribute('aria-label','Kéo để dời chỗ nét, hai ngón để đổi cỡ');
+  svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('aria-hidden','true');guide.append(svg);wrap.append(guide);
+  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),turn=a=>((a+90)%180+180)%180-90;
+  const redraw=()=>{syncBlur();if(typeof queue==='function')queue();},done=(photo,label)=>{pressing=false;syncBlur();if(photo===currentSource())root.RaySession?.record?.(label);};
+  // Size follows the drawn radius, so the pinch and the ring keep the same pace.
+  const base=()=>Core.settings(P).style==='circle'?[.04,.42]:[.02,.3];
+  root.RayControls.bindTransform(guide,{
+   start(p){const g=guiding()&&bodyGeo();if(!g)return null;pressing=true;return{g,photo:currentSource(),x:P.rayBlurX,y:P.rayBlurY,at:{x:(p.clientX-g.ox)/(g.W*g.k),y:(p.clientY-g.oy)/(g.H*g.k)},far:false};},
+   move(c,m){if(c.photo!==currentSource())return;if(!c.far&&Math.hypot(m.dx,m.dy)<4)return;c.far=true;P.rayBlurX=clamp(c.x+m.dx/(c.g.W*c.g.k),0,1);P.rayBlurY=clamp(c.y+m.dy/(c.g.H*c.g.k),0,1);redraw();},
+   end(c){if(c.cancelled){pressing=false;syncGuide();return;}if(!c.far&&c.photo===currentSource()){P.rayBlurX=clamp(c.at.x,0,1);P.rayBlurY=clamp(c.at.y,0,1);redraw();}done(c.photo,'Dời chỗ nét');},
+   gesture:{
+    start(q){const g=guiding()&&bodyGeo();if(!g)return null;pressing=true;const [k,span]=base();return{g,photo:currentSource(),r:k+span*P.rayBlurSize,x:P.rayBlurX,y:P.rayBlurY,angle:P.rayBlurAngle||0,d:Math.max(20,Math.hypot(q[1].clientX-q[0].clientX,q[1].clientY-q[0].clientY)),a:Math.atan2(q[1].clientY-q[0].clientY,q[1].clientX-q[0].clientX),mx:(q[0].clientX+q[1].clientX)/2,my:(q[0].clientY+q[1].clientY)/2};},
+    move(c,q){if(c.photo!==currentSource())return;const [k,span]=base(),d=Math.hypot(q[1].clientX-q[0].clientX,q[1].clientY-q[0].clientY),a=Math.atan2(q[1].clientY-q[0].clientY,q[1].clientX-q[0].clientX);P.rayBlurSize=clamp((c.r*d/c.d-k)/span,0,1);if(Core.settings(P).style==='band')P.rayBlurAngle=Math.round(turn(c.angle+(a-c.a)*180/Math.PI));P.rayBlurX=clamp(c.x+((q[0].clientX+q[1].clientX)/2-c.mx)/(c.g.W*c.g.k),0,1);P.rayBlurY=clamp(c.y+((q[0].clientY+q[1].clientY)/2-c.my)/(c.g.H*c.g.k),0,1);redraw();},
+    end(c){done(c.photo,'Đổi cỡ vùng nét');}
+   }
+  });
+  if(typeof syncOval==='function'){const original=syncOval;syncOval=function(...args){const result=original.apply(this,args);syncGuide();return result;};}
+  root.addEventListener?.('resize',()=>syncGuide());
+ }
+ function build(){
+  const g=document.getElementById('blurGroup');if(!g)return;
+  const styles=document.createElement('div');styles.className='seg blur-styles';styles.setAttribute('role','group');styles.setAttribute('aria-label','Kiểu blur');
+  for(const [key,label,icon]of [['','Tắt','<circle cx="28" cy="18" r="11"/><path d="M20 26 36 10"/>'],...STYLE]){const b=document.createElement('button');b.type='button';b.dataset.blurStyle=key;b.innerHTML='<svg viewBox="0 0 56 36" aria-hidden="true">'+icon+'</svg><span></span>';b.querySelector('span').textContent=label;b.addEventListener('click',()=>choose(key));styles.append(b);}
+  const status=document.createElement('p');status.className='hint blur-status';status.dataset.blurStatus='';status.setAttribute('role','status');status.hidden=true;
+  const more=document.createElement('div');more.dataset.blurMore='';const strength=row('rayBlur','Độ mờ',0,1,.01);strength.classList.add('effect-strength');
+  const angle=row('rayBlurAngle','Hướng vệt',-90,90,1);angle.querySelector('span').dataset.blurAngle='';
+  more.append(strength,row('rayBlurSize','Cỡ vùng nét',0,1,.01),row('rayBlurSoft','Mềm viền',0,1,.01),angle,row('rayBlurLights','Đốm sáng',0,1,.01));
+  const hint=document.createElement('p');hint.className='hint';hint.dataset.blurHint='';
+  g.append(styles,status,more,hint);bindGuide();
+  if(typeof syncControls==='function'){const original=syncControls;syncControls=function(...args){const result=original.apply(this,args);syncBlur();return result;};}
+  // Opening the section starts looking for the person quietly, so the first tap on "Xóa phông" answers sooner.
+  const opened=()=>{const photo=currentSource();if(photo&&document.body.dataset.editorTool==='adjust'&&root.RayControls?.captureSelection?.().adjustName==='Blur')photoFind(photo,true);syncBlur();};
+  if(typeof MutationObserver==='function')new MutationObserver(opened).observe(document.body,{attributes:true,attributeFilter:['data-adjust-section','data-editor-tool']});
+  syncBlur();
+ }
+ build();
+})(typeof globalThis!=='undefined'?globalThis:this);
