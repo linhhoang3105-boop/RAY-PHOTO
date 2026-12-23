@@ -141,3 +141,13 @@ test('wiring: script order, render step, cache list, curated-only sliders and sa
  assert.match(read('dist/darkroom/app-bridge.js'),/P\.rescueLight=0;P\.rescueSharp=0;P\.filmTex=0;/);
  const map=JSON.parse(read('source/module-map.json'));for(const f of ['dist/darkroom/film-rescue.js','dist/darkroom/film-texture.js'])assert.ok(map.browserDeclarationOrder.some(m=>m.path===f),f);
 });
+
+test('v218: hạt phim giữ lại giữa các lần vẽ, ra đúng từng bit như bản tính lại từ đầu (v216)',()=>{
+ const crypto=require('node:crypto');
+ let s=3;const rnd=()=>(s=(Math.imul(s,1103515245)+12345)&0x7fffffff)/0x7fffffff,h=crypto.createHash('sha256');
+ const photo=(W,H,holes)=>{const d=new Uint8ClampedArray(W*H*4);for(let y=0;y<H;y++)for(let x=0;x<W;x++){const v=60+260*Math.max(0,1-(Math.abs(x-W*.6)+Math.abs(y-H*.4))/(W*.4))+rnd()*40;d.set([v,v-10*rnd(),v*.9,holes&&x<W*.1?0:255],(y*W+x)*4);}return d;};
+ for(const [W,H,o,holes]of [[300,220,{amount:.4,seed:7}],[300,220,{amount:.9,seed:7,unit:1.8}],[180,240,{amount:.6,seed:21},true],[1250,900,{amount:.5,seed:4}]]){
+  const d=photo(W,H,holes),first=Texture.apply({data:d.slice(),width:W,height:H},o).data,again=Texture.apply({data:d.slice(),width:W,height:H},o).data;assert.ok(Buffer.from(first.buffer).equals(Buffer.from(again.buffer)),'lần sau phải y như lần đầu');h.update(first);
+ }
+ assert.equal(h.digest('hex').slice(0,24),'d32a95b65502ce0413074023');
+});

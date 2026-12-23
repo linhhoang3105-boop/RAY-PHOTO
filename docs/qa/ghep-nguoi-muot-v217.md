@@ -1,4 +1,4 @@
-# v217 – Ghép người: kéo, đổi cỡ, chỉnh thanh và tô bút không còn lag
+# v217–v218 – Ghép người: kéo, đổi cỡ, chỉnh thanh và tô bút không còn lag
 
 Yêu cầu: "ghép người lag lắm".
 
@@ -49,6 +49,22 @@ Lần nào ảnh trên màn cũng khớp với bản dựng lại từ đầu v�
 Blur chỉ biết người có sẵn trong ảnh gốc, nên người ghép bị mờ theo nền. Nay người ghép được giữ nét, cả lúc kéo và trong ảnh lưu. Ảnh phong
 cảnh không có ai, ghép người vào thì Xóa phông cũng chạy được. Ảnh cũ có cả Blur và người ghép mở lại sẽ khác trước ở điểm này.
 
-## 6. Chưa thử
+## 6. v218: màu phim của bộ 25 màu vẽ nhanh hơn 2 lần
+
+Thử v217 trên link thật thì bộ 25 màu vẫn có thể khựng 0,7–1,3 giây ở lần chạm đầu. Ở bộ này một lần vẽ tốn 0,35–0,5 giây khi máy rảnh, gần 1 giây khi
+máy bận, nên ở v216 kéo người ghép chỉ được khoảng 1 hình/giây.
+
+Hơn nửa thời gian nằm ở Chất phim (`film-texture.js`): hạt phim của cùng một cỡ ảnh lần nào cũng như nhau nhưng được tính lại từ đầu mỗi lần vẽ.
+Nay hạt của hai cỡ ảnh xem trước gần nhất được giữ lại (bỏ sau 60 giây không dùng); ảnh lớn lúc lưu vẫn tính thẳng để không tốn bộ nhớ.
+
+| Bộ 25 màu, máy chủ giả lập | v216 | v218 |
+| --- | --- | --- |
+| Một lần vẽ | 340–550 ms | 145–250 ms |
+| Kéo người ghép (màu Lam trời), giữa hai khung hình | 1083 ms | 17 ms |
+
+Mọi thanh khác trong bộ 25 màu cũng nhanh theo. Đợi vẽ xong rồi so: cả 25 màu và ảnh Gốc giống v216 từng điểm ảnh, có và không có người ghép.
+Khi so phải đợi vẽ xong, vì khung nháp chưa có bước Cứu nét tự động nên v216 cũng khác chính nó.
+
+## 7. Chưa thử
 
 - iPhone thật.

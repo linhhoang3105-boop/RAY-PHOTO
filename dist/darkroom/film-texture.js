@@ -32,7 +32,9 @@
   for(let pass=0;pass<2;pass++){
    const a=pass?dst:src;
    for(let y=0;y<h;y++){let s=0;const o=y*w;for(let x=-r;x<=r;x++)s+=a[o+clamp(x,0,w-1)];for(let x=0;x<w;x++){tmp[o+x]=s/(2*r+1);s+=a[o+Math.min(w-1,x+r+1)]-a[o+Math.max(0,x-r)];}}
-   for(let x=0;x<w;x++){let s=0;for(let y=-r;y<=r;y++)s+=tmp[clamp(y,0,h-1)*w+x];for(let y=0;y<h;y++){dst[y*w+x]=s/(2*r+1);s+=tmp[Math.min(h-1,y+r+1)*w+x]-tmp[Math.max(0,y-r)*w+x];}}
+   // Chiều dọc cộng dồn cả hàng một lượt: cùng phép tính từng cột, bộ nhớ đi thẳng hàng nên nhanh hơn.
+   const sum=new Float64Array(w);for(let y=-r;y<=r;y++){const o=clamp(y,0,h-1)*w;for(let x=0;x<w;x++)sum[x]+=tmp[o+x];}
+   for(let y=0;y<h;y++){const o=y*w,add=Math.min(h-1,y+r+1)*w,sub=Math.max(0,y-r)*w;for(let x=0;x<w;x++){dst[o+x]=sum[x]/(2*r+1);sum[x]+=tmp[add+x]-tmp[sub+x];}}
   }
  }
  // Lưới nhiễu giá trị (≈ Gauss, trung bình 0) cỡ ô `cell` px, nội suy song tuyến lên từng điểm ảnh.
@@ -41,12 +43,26 @@
   for(let i=0;i<g.length;i++)g[i]=(rnd()+rnd()+rnd()-1.5)*2;
   return{g,gw,gh,cell};
  }
+ // v218: hạt chỉ tùy cỡ ảnh, đơn vị và mã hạt. Ảnh xem trước dựng lại liên tục (kéo thanh, kéo người ghép) nên hạt của hai cỡ
+ // gần nhất được giữ lại; ảnh lớn lúc lưu thì tính thẳng để không tốn bộ nhớ. Kết quả y như tính lại từ đầu.
+ const KEEP=1100000,kept=[];let idle=0;
+ const colour=.12,sample=(n,x,y)=>{const u=x/n.cell,v=y/n.cell,x0=u|0,y0=v|0,fx=u-x0,fy=v-y0,i=y0*n.gw+x0,g=n.g;return(g[i]*(1-fx)+g[i+1]*fx)*(1-fy)+(g[i+n.gw]*(1-fx)+g[i+n.gw+1]*fx)*fy;};
+ function grids(W,H,unit,seed){const rnd=rng((Number(seed)||1)*2654435761),fine=noiseGrid(W,H,Math.max(1,unit*.9),rnd),clump=noiseGrid(W,H,Math.max(1.5,unit*2.4),rnd);return{rnd,fine,clump,perPixel:fine.cell<=1.0001};}
+ function grainOf(W,H,unit,seed){
+  const key=[W,H,unit,seed].join(),at=kept.findIndex(e=>e.key===key);
+  if(typeof setTimeout==='function'){clearTimeout(idle);idle=setTimeout(()=>{kept.length=0;},60000);idle?.unref?.();}
+  if(at>=0){const [e]=kept.splice(at,1);kept.unshift(e);return e;}
+  const {rnd,fine,clump,perPixel}=grids(W,H,unit,seed),N=W*H,n=new Float64Array(N),tint=new Float64Array(N*2);
+  for(let y=0,k=0;y<H;y++)for(let x=0;x<W;x++,k++){n[k]=(perPixel?(rnd()+rnd()+rnd()-1.5)*2:sample(fine,x,y))*.66+sample(clump,x,y)*.42;tint[k*2]=(rnd()-.5)*colour*2;tint[k*2+1]=(rnd()-.5)*colour*2;}
+  const e={key,n,tint};kept.unshift(e);kept.length=Math.min(kept.length,2);return e;
+ }
  function apply(image,{amount=0,unit,seed=1}={}){
   amount=clamp(Number(amount)||0);const {data:d,width:W,height:H}=image;if(!(amount>.001)||!d||W<2||H<2)return image;
-  unit=Number(unit)>0?unit:W/1200;const rnd=rng((Number(seed)||1)*2654435761);
+  unit=Number(unit)>0?unit:W/1200;
   // ---- quầng phim sát mép vùng sáng (tính ở lưới thô, ô ≈ 1,5 đơn vị) ----
-  const cell=Math.max(1,Math.round(unit*1.5)),gw=Math.max(2,Math.ceil(W/cell)),gh=Math.max(2,Math.ceil(H/cell)),M=new Float32Array(gw*gh),cnt=new Float32Array(gw*gh);
-  for(let y=0;y<H;y++){const row=Math.min(gh-1,(y/cell)|0)*gw;for(let x=0,i=y*W*4;x<W;x++,i+=4){const l=(d[i]*.2126+d[i+1]*.7152+d[i+2]*.0722)/255,k=row+Math.min(gw-1,(x/cell)|0);M[k]+=smooth(.80,.985,l);cnt[k]++;}}
+  const cell=Math.max(1,Math.round(unit*1.5)),gw=Math.max(2,Math.ceil(W/cell)),gh=Math.max(2,Math.ceil(H/cell)),M=new Float32Array(gw*gh),cnt=new Float32Array(gw*gh),col=new Int32Array(W);let solid=true;
+  for(let x=0;x<W;x++)col[x]=Math.min(gw-1,(x/cell)|0);
+  for(let y=0;y<H;y++){const row=Math.min(gh-1,(y/cell)|0)*gw;for(let x=0,i=y*W*4;x<W;x++,i+=4){const l=(d[i]*.2126+d[i+1]*.7152+d[i+2]*.0722)/255,k=row+col[x];if(l>.80)M[k]+=smooth(.80,.985,l);cnt[k]++;if(!d[i+3])solid=false;}}
   let any=0;for(let k=0;k<M.length;k++){M[k]/=cnt[k]||1;any+=M[k];}
   let halo=null;
   if(any>gw*gh*.0004){
@@ -54,19 +70,19 @@
    halo=new Float32Array(M.length);for(let k=0;k<M.length;k++)halo[k]=clamp(B[k]*1.6-M[k]*1.1)*(1-.6*M[k]);
   }
   // ---- hạt: mịn (≈ 0,9 đơn vị) + cụm (≈ 2,4 đơn vị) ----
-  const fine=noiseGrid(W,H,Math.max(1,unit*.9),rnd),clump=noiseGrid(W,H,Math.max(1.5,unit*2.4),rnd);
-  const sample=(n,x,y)=>{const u=x/n.cell,v=y/n.cell,x0=u|0,y0=v|0,fx=u-x0,fy=v-y0,i=y0*n.gw+x0,g=n.g;return(g[i]*(1-fx)+g[i+1]*fx)*(1-fy)+(g[i+n.gw]*(1-fx)+g[i+n.gw+1]*fx)*fy;};
-  const perPixel=fine.cell<=1.0001,amp=amount*11,hal=amount*.34,colour=.12;
+  // Điểm trong suốt không tung số ngẫu nhiên, nên ảnh có chỗ trong suốt phải tính thẳng.
+  const grain=solid&&W*H<=KEEP?grainOf(W,H,unit,seed):null,{rnd,fine,clump,perPixel}=grain?{}:grids(W,H,unit,seed),amp=amount*11,hal=amount*.34;
   const AMP=new Float32Array(256);for(let k=0;k<256;k++){const l=k/255;AMP[k]=amp*(.22+.78*Math.pow(4*l*(1-l),.8))*(1-.5*smooth(.9,1,l));}
-  for(let y=0;y<H;y++){
+  const HX=new Int32Array(W),HF=new Float64Array(W);if(halo)for(let x=0;x<W;x++){const hu=clamp((x+.5)/cell-.5,0,gw-1);HX[x]=Math.min(gw-2,hu|0);HF[x]=hu-HX[x];}
+  for(let y=0,p=0;y<H;y++){
    const hv=halo?clamp((y+.5)/cell-.5,0,gh-1):0,hy0=Math.min(gh-2,hv|0),hfy=hv-hy0;
-   for(let x=0,i=y*W*4;x<W;x++,i+=4){
+   for(let x=0,i=y*W*4;x<W;x++,i+=4,p++){
     if(!d[i+3])continue;let r=d[i],g=d[i+1],b=d[i+2];
-    if(halo){const hu=clamp((x+.5)/cell-.5,0,gw-1),hx0=Math.min(gw-2,hu|0),hfx=hu-hx0,k=hy0*gw+hx0,h=((halo[k]*(1-hfx)+halo[k+1]*hfx)*(1-hfy)+(halo[k+gw]*(1-hfx)+halo[k+gw+1]*hfx)*hfy)*hal;
-     if(h>.002){const R=LIN[r],G=LIN[g],Bb=LIN[b];r=SRGB[Math.min(4095,Math.round((1-(1-R)*(1-h))*4095))];g=SRGB[Math.min(4095,Math.round((1-(1-G)*(1-h*.30))*4095))];b=SRGB[Math.min(4095,Math.round((1-(1-Bb)*(1-h*.10))*4095))];}}
-    const l=(r*.2126+g*.7152+b*.0722+.5)|0,a=AMP[l>255?255:l];
-    const n=(perPixel?(rnd()+rnd()+rnd()-1.5)*2:sample(fine,x,y))*.66+sample(clump,x,y)*.42;
-    const c1=(rnd()-.5)*colour*2,c2=(rnd()-.5)*colour*2;
+    if(halo){const k=hy0*gw+HX[x],a=halo[k],q=halo[k+1],c=halo[k+gw],e=halo[k+gw+1];if(a||q||c||e){const hfx=HF[x],h=((a*(1-hfx)+q*hfx)*(1-hfy)+(c*(1-hfx)+e*hfx)*hfy)*hal;
+     if(h>.002){const R=LIN[r],G=LIN[g],Bb=LIN[b];r=SRGB[Math.min(4095,Math.round((1-(1-R)*(1-h))*4095))];g=SRGB[Math.min(4095,Math.round((1-(1-G)*(1-h*.30))*4095))];b=SRGB[Math.min(4095,Math.round((1-(1-Bb)*(1-h*.10))*4095))];}}}
+    const l=(r*.2126+g*.7152+b*.0722+.5)|0,a=AMP[l>255?255:l];let n,c1,c2;
+    if(grain){n=grain.n[p];c1=grain.tint[p*2];c2=grain.tint[p*2+1];}
+    else{n=(perPixel?(rnd()+rnd()+rnd()-1.5)*2:sample(fine,x,y))*.66+sample(clump,x,y)*.42;c1=(rnd()-.5)*colour*2;c2=(rnd()-.5)*colour*2;}
     d[i]=r+n*a*(1+c1);d[i+1]=g+n*a;d[i+2]=b+n*a*(1+c2);
    }
   }
