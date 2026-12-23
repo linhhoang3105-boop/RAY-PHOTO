@@ -92,6 +92,9 @@ test('a white scan border stays white, straight and out of the blur',()=>{
  const s=scene({border:9,feet:false}),{base}=made(s);assert.ok(base.photo,'border found');
  for(const style of [0,1,3,4]){const {out}=run(s,{...Core.defaults,rayBlur:.8,rayBlurStyle:style},base);for(const [x,y]of [[3,100],[316,300],[60,4],[250,476]])assert.deepEqual(px(out,x,y),px(s.image,x,y),Core.STYLES[style]+' '+x+','+y);const [r,g,b]=px(out,18,200);assert.ok(Math.max(r,g,b)<192&&g>r+15&&g>b+15,Core.STYLES[style]+': no white fog inside the frame '+[r,g,b]);}
  assert.equal(Core.base(scene().image,null,null).photo,null,'no border here');
+ // A yellow fringe between border and scene (a scan) does not come back as a stripe inside the blurred backdrop.
+ const film=scene({border:9,feet:false,plain:true});for(let y=9;y<film.H-9;y++)for(let x=9;x<11;x++)film.image.data.set([235,205,60,255],(y*film.W+x)*4);
+ {const {base}=made(film);for(const style of [0,1,3]){const {out}=run(film,{...Core.defaults,rayBlur:.8,rayBlurStyle:style},base);assert.deepEqual(px(out,4,200),px(film.image,4,200));for(const x of [14,18,24]){const [r,g,b]=px(out,x,200);assert.ok(Math.abs(r-60)<9&&Math.abs(g-70)<9&&Math.abs(b-80)<9,Core.STYLES[style]+' '+x+': '+[r,g,b]);}}}
  const sky=scene({plain:true});for(let y=0;y<160;y++)for(let x=0;x<sky.W;x++)if(!sky.part[y*sky.W+x])sky.image.data.set([250,250,250,255],(y*sky.W+x)*4);assert.equal(Core.base(sky.image,null,null).photo,null,'a white sky is no border');
 });
 

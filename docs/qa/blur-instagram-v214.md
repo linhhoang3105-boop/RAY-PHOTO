@@ -23,7 +23,7 @@ Thanh kéo: Độ mờ, Cỡ vùng nét, Mềm viền, Nghiêng dải / Hướng
 - Vùng người: nhận diện có sẵn của RAY (người, tóc, dáng), rồi khoanh kỹ bằng bộ khoanh vật của công cụ Xóa người.
 - Blur chạy sau các đèn và trước màu phim: hạt phim phủ đều cả ảnh.
 - Lưu ảnh khi còn đang tìm người: RAY đợi tìm xong rồi mới dựng ảnh.
-- Viền trắng của ảnh scan được giữ nguyên.
+- Viền trắng của ảnh scan được giữ nguyên; mép vàng, đỏ của viền scan không bị kéo thành vạch trong nền mờ.
 - Độ mờ 0: không đọc, không đổi điểm ảnh nào.
 
 ## Đã thử

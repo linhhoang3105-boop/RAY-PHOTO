@@ -135,6 +135,12 @@
   }
   return any?photo:null;
  }
+ // The strip where the border meets the scene. inner: the scene without the yellow or red fringe a scan leaves there, so
+ // that fringe is not smeared into the blur; edge: where each pixel tells by its own whiteness on which side it lies.
+ function seam(photo,w,h){
+  const inner=extreme(photo,w,h,Math.max(2,Math.round(.009*Math.max(w,h))),false),near=extreme(photo,w,h,2,false),scene=extreme(photo,w,h,2,true);
+  return{inner,edge:near.map((v,i)=>(1-v)*scene[i])};
+ }
  // Brightest / darkest value within r grid pixels (a square window, two passes).
  function extreme(src,w,h,r,top){
   const pick=top?Math.max:Math.min,mid=new Float32Array(src.length),out=new Float32Array(src.length);
@@ -164,10 +170,10 @@
  // What does not depend on the sliders (cached by the caller per picture): colours, the person, the emptied backdrop.
  function base(image,person,matte){
   const g=guide(image);if(!g)return null;const s=person?subject(person,matte,g.width,g.height):null;
-  const w=g.width,h=g.height,photo=border(g.planes,w,h),clean=photo?backdrop(g.planes,null,w,h,photo):g.planes;
-  const empty=s?backdrop(g.planes,s.mask,w,h,photo):null;
+  const w=g.width,h=g.height,photo=border(g.planes,w,h),rim=photo?seam(photo,w,h):null,clean=rim?backdrop(g.planes,null,w,h,rim.inner):g.planes;
+  const empty=s?backdrop(g.planes,s.mask,w,h,rim?.inner||null):null;
   // local: the backdrop's own colour near each point, to take it back out of the half-covered pixels of the outline.
-  return{version:VERSION,...g,photo,clean,subject:s,empty,local:empty?empty.map(c=>blur(c,w,h,1.2)):null};
+  return{version:VERSION,...g,photo,edge:rim?.edge||null,clean,subject:s,empty,local:empty?empty.map(c=>blur(c,w,h,1.2)):null};
  }
  // Tilt shift: sharp up to r0, fully blurred from r1 (circle: distance from the centre; band: from the middle line), as a
  // share of the long side. Also used by the page to draw the guide.
@@ -206,7 +212,7 @@
    else if(s.style==='motion'){const a=s.angle*Math.PI/180,lit=lamps(from,w,h,.35*s.lights);steps=STEPS.map(k=>share(lit,k).map(c=>streak(c,w,h,Math.max(1.5,k*STREAK*D),Math.cos(a),Math.sin(a))));}
    else{const lit=lamps(from,w,h,s.lights);steps=STEPS.map(k=>share(lit,k).map(c=>disc(c,w,h,Math.max(.8,k*RADIUS*D))));}
   }
-  return{version:VERSION,base:b,key,width:w,height:h,steps,person,local:person?b.local:null,photo:b.photo,settings:s,reach:s.style==='motion'?.1+.9*s.amount:.08+.92*s.amount,spread:spread(s,b,w/h)};
+  return{version:VERSION,base:b,key,width:w,height:h,steps,person,local:person?b.local:null,photo:b.photo,edge:b.edge,settings:s,reach:s.style==='motion'?.1+.9*s.amount:.08+.92*s.amount,spread:spread(s,b,w/h)};
  }
  // image: {data,width,height}, region at (x0,y0) of a frame W×H (preview or full size). Pixels change in place.
  function render(image,f,opts={}){
@@ -216,14 +222,14 @@
   // Every plane shares one grid, so the bilinear corner and weights are worked out once per pixel.
   const left=new Int32Array(iw),right=new Int32Array(iw),mix=new Float32Array(iw);for(let x=0;x<iw;x++){const u=clamp((x0+x+.5)*w/W-.5,0,w-1),k=u|0;left[x]=k;right[x]=Math.min(w-1,k+1);mix[x]=u-k;}
   let ia=0,ib=0,ic=0,id=0,wa=0,wb=0,wc=0,wd=0;const at=p=>p[ia]*wa+p[ib]*wb+p[ic]*wc+p[id]*wd;
-  const steps=f.steps,person=f.person,photo=f.photo,coef=person?.coef||null,local=f.local,last=steps.length-1,dream=s.style==='dream';let changed=0;
+  const steps=f.steps,person=f.person,photo=f.photo,edge=f.edge,coef=person?.coef||null,local=f.local,last=steps.length-1,dream=s.style==='dream';let changed=0;
   const depth=smooth(0,1,s.amount)*.5+.5*s.amount,soft=.8*depth,glow=.5*depth,gain=1/(1+.22*glow);
   for(let y=0;y<ih;y++){
    const Y=y0+y,v=(Y+.5)/H,t0=clamp((Y+.5)*h/H-.5,0,h-1),ya=(t0|0)*w,yb=Math.min(h-1,(t0|0)+1)*w,fy=t0-(t0|0);
    for(let x=0;x<iw;x++){
     const X=x0+x,i=(y*iw+x)*4;let e=dream?1:f.spread((X+.5)/W,v);if(!(e>.004))continue;
     const fx=mix[x];ia=ya+left[x];ib=ya+right[x];ic=yb+left[x];id=yb+right[x];wa=(1-fx)*(1-fy);wb=fx*(1-fy);wc=(1-fx)*fy;wd=fx*fy;
-    if(photo){e*=at(photo);if(!(e>.004))continue;}
+    if(photo){let inside=at(photo);const q=at(edge);if(q>.004)inside+=(1-smooth(.35,.65,TO_LINEAR[Math.min(data[i],data[i+1],data[i+2])])-inside)*q;e*=inside;if(!(e>.004))continue;}
     if(dream){
      const z=1.4*noise(X,Y)*e;for(let c=0;c<3;c++){const o=TO_LINEAR[data[i+c]],m=o+(at(steps[0][c])-o)*soft,g=at(steps[1][c])*glow,q=(m+g*(1-Math.min(1,m)))*gain;data[i+c]=Math.round(encode(o+(q-o)*e)+z);}
      changed++;continue;
@@ -245,5 +251,5 @@
   }
   return changed;
  }
- return{VERSION,GRID,STYLES,STEPS,defaults,limits,settings,active,needsPerson,blur,disc,streak,guide,points,outline,subject,backdrop,border,lamps,base,radii,spread,bankKey,field,render};
+ return{VERSION,GRID,STYLES,STEPS,defaults,limits,settings,active,needsPerson,blur,disc,streak,guide,points,outline,subject,backdrop,border,seam,lamps,base,radii,spread,bankKey,field,render};
 });
