@@ -111,7 +111,7 @@
   await new Promise((resolve,reject)=>{const tx=db.transaction('drafts','readwrite');tx.objectStore('drafts').put(payload);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();
  }
  function rememberDraft(id){try{localStorage.setItem(resumeKey,id);}catch{}try{sessionStorage.setItem(resumeKey,id);}catch{}}
- function scheduleSave(){clearTimeout(saveTimer);if(!transient&&!restoringFile)saveTimer=setTimeout(()=>window.RayPeopleLive?.active?scheduleSave():saveDraft(false),300);}
+ function scheduleSave(){clearTimeout(saveTimer);if(!transient&&!restoringFile)saveTimer=setTimeout(()=>window.RayPeopleLive?.active||window.RayBackgroundLive?.active?scheduleSave():saveDraft(false),300);}
  let lastPoster=null;
  function saveDraft(showMessage=false){
   clearTimeout(saveTimer);if(transient||!source||!originalFile||restoringFile)return Promise.resolve(false);record();clearTimeout(saveTimer);

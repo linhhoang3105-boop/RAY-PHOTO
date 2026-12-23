@@ -73,6 +73,12 @@
   for(let y=y0;y<y1;y++)for(let x=0;x<w;x++){const a=data[y*w+x]/255;if(a<.3)continue;sx+=(x+.5)/w*a;sw+=a;fl=Math.min(fl,x/w);fr=Math.max(fr,(x+1)/w);}
   return{left,right,top,bottom,footX:sw?sx/sw:(left+right)/2,footWidth:Math.max((right-left)*.2,fr-fl),coverage:total/(w*h)};
  }
+ // v224: mô hình tách người không bao giờ trả về 0 tuyệt đối: phần phông vẫn còn độ phủ khoảng 7–8%, nên cảnh cũ hiện mờ trên nền mới.
+ // Tìm đúng mức sàn của tấm mặt nạ này rồi bỏ nó đi; từ mức thấy được trở lên (mép, tóc tơ) giữ nguyên từng điểm.
+ function clearFloor(mask){
+  const hist=new Array(65).fill(0),{data}=mask;for(const v of data)if(v<64)hist[v]++;let top=0;for(let v=1;v<48;v++)if(hist[v]>hist[top])top=v;let near=0;for(let v=Math.max(0,top-4);v<=top+4;v++)near+=hist[v];
+  if(!top||near<data.length*.1)return mask;const lo=top+10,hi=lo+34;return{...mask,data:Uint8Array.from(data,v=>v>=hi?v:v<=lo?0:Math.round(v*smooth((v-lo)/(hi-lo))))};
+ }
  function selectionMask(raw,at,id){
   const {width:w,height:h}=raw,n=w*h,seedX=Math.round(clamp(at.x)*(w-1)),seedY=Math.round(clamp(at.y)*(h-1)),byte=raw.data instanceof Uint8Array||raw.data instanceof Uint8ClampedArray?1:255,values=Uint8Array.from(raw.data,v=>Math.round(smooth((v*byte/255-.28)/.5)*255));
   let seed=-1,best=Infinity;for(let y=Math.max(0,seedY-8);y<=Math.min(h-1,seedY+8);y++)for(let x=Math.max(0,seedX-8);x<=Math.min(w-1,seedX+8);x++){const d=(x-seedX)**2+(y-seedY)**2;if(values[y*w+x]>96&&d<best){best=d;seed=y*w+x;}}
@@ -114,7 +120,7 @@
   if(tag&&portraitCache)releasePortrait(portraitCache);if(tag)portraitCache=null;
   const cv=make(),W=cv.width=src.width,H=cv.height=src.height,c=cv.getContext('2d');c.drawImage(src,0,0);retouch?.(c,W,H);
   const k=Math.min(1,1536/Math.max(W,H)),w=Math.max(2,Math.round(W*k)),h=Math.max(2,Math.round(H*k)),guide=make();guide.width=w;guide.height=h;const gc=guide.getContext('2d');gc.drawImage(cv,0,0,w,h);const rgb=gc.getImageData(0,0,w,h).data;
-  gc.clearRect(0,0,w,h);gc.drawImage(mask,0,0,w,h);const rgba=gc.getImageData(0,0,w,h).data,base=Uint8Array.from({length:w*h},(_,i)=>rgba[i*4+3]*rgb[i*4+3]/255),data=refineAlpha(base,rgb,w,h,clamp(b.softness,0,.5)*2);for(let i=0;i<data.length;i++)data[i]=Math.min(data[i],rgb[i*4+3]);const bounds=alphaBounds({width:w,height:h,data});
+  gc.clearRect(0,0,w,h);gc.drawImage(typeof mask==='function'?mask():mask,0,0,w,h);const rgba=gc.getImageData(0,0,w,h).data,base=Uint8Array.from({length:w*h},(_,i)=>rgba[i*4+3]*rgb[i*4+3]/255),data=refineAlpha(base,rgb,w,h,clamp(b.softness,0,.5)*2);for(let i=0;i<data.length;i++)data[i]=Math.min(data[i],rgb[i*4+3]);const bounds=alphaBounds({width:w,height:h,data});
   if(s.dehalo>0&&bounds){const edge=gc.createImageData(w,h),radius=Math.max(2,Math.round(Math.max(w,h)/350));
    for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,a=data[i]/255;if(a<.035||a>.97)continue;let best=-1,distance=Infinity;
     for(const [dx,dy]of [[-radius,0],[radius,0],[0,-radius],[0,radius],[-radius,-radius],[radius,-radius],[-radius,radius],[radius,radius]]){const xx=x+dx,yy=y+dy;if(xx<0||xx>=w||yy<0||yy>=h)continue;const j=yy*w+xx;if(data[j]<244)continue;const d=Math.abs(rgb[i*4]-rgb[j*4])+Math.abs(rgb[i*4+1]-rgb[j*4+1])+Math.abs(rgb[i*4+2]-rgb[j*4+2]);if(d<distance){distance=d;best=j;}}
@@ -178,12 +184,22 @@
  function compose(src,b,mask,bgImage,make,retouch,tag){
   const W=src.width,H=src.height,out=make();out.width=W;out.height=H;const c=out.getContext('2d');
   if(b.mode==='image'&&(!bgImage?.width||!bgImage?.height)){c.drawImage(src,0,0);retouch?.(c,W,H);return out;}
-  const s=settings(b.scene),portrait=prepareSubject(src,b,mask,make,retouch,tag);
+  const s=settings(b.scene),portrait=s.subject.hidden?null:prepareSubject(src,b,mask,make,retouch,tag);
   if(b.mode==='image'){const r=cover(W,H,bgImage.width,bgImage.height,b.zoom,b.x,b.y);c.drawImage(bgImage,r.x,r.y,r.width,r.height);}else if(b.mode!=='transparent'){c.fillStyle=b.color||'#eee5d5';c.fillRect(0,0,W,H);}
   const occlusion=!s.subject.hidden&&b.mode==='image'&&s.depth==='behind'?occlusionCanvas(b,bgImage,W,H,make):null,layer=occlusion?make():out;if(occlusion){layer.width=W;layer.height=H;}const lc=layer.getContext('2d');
   if(!s.subject.hidden){if(b.mode!=='transparent')drawShadow(lc,portrait,s,W,H,make);lc.save();lc.transform(...matrix(s.subject,W,H));drawWarp(lc,preparedWarp(portrait,'portraitWarp',lightAdjust(portrait,b,bgImage,W,H,make),s.subject,W,H,make));lc.restore();}
   if(occlusion){lc.globalCompositeOperation='destination-out';lc.drawImage(occlusion,0,0);lc.globalCompositeOperation='source-over';c.drawImage(layer,0,0);release(layer);release(occlusion);}
-  if(!tag)releasePortrait(portrait);return out;
+  if(!tag&&portrait)releasePortrait(portrait);return out;
  }
- return{defaults,settings,signature,regionAt,toggleRegion,contour,matrix,point,inverse,multiply,product3,inverse3,point3,perspective,warpOf,localPoint,project,reframe,adjustAt,gestureTransform,tilt,placeAt,warpImage,unproject,remapSubject,cover,scenePoint,sample,alphaBounds,selectionMask,mergeMasks,clipBelow,occlusionMask,maskCanvas,refineAlpha,blurAlpha,prepareSubject,occlusionCanvas,transformMask,compose,clear};
+ // v224: background-live.js kéo người bằng hình có sẵn. Hai phép chiếu dưới đây đặt hình đó (và bóng của nó) đúng chỗ
+ // compose() sẽ vẽ, kể cả khi nghiêng: từ tọa độ 0..1 của người ra điểm ảnh của khung W×H.
+ const unit=(W,H)=>[W,0,0,0,H,0,0,0,1];
+ function pose(subject,W,H){return product3(affine3(matrix(subject,W,H)),product3(unit(W,H),warpOf(subject,W,H)));}
+ function shadowPose(scene,b,W,H){
+  const s=settings(scene),sh=s.shadow;if(!sh.enabled||!b||sh.opacity<=0)return null;const contact=s.subject.anchor||{u:b.footX,v:b.bottom},[x,y]=localPoint(s.subject,W,H,contact.u,contact.v),A=localPoint(s.subject,W,H,contact.u-b.footWidth/2,contact.v),B=localPoint(s.subject,W,H,contact.u+b.footWidth/2,contact.v),span=Math.max(W*.015,Math.hypot(A[0]-B[0],A[1]-B[1])*.65),a=finite(sh.angle,35)*Math.PI/180,length=clamp(sh.length),vx=Math.cos(a)*length,vy=Math.sin(a)*length*.5,flatten=.12+clamp(sh.softness)*.12,place=affine3(matrix(s.subject,W,H));
+  return{opacity:clamp(sh.opacity),cast:product3(place,product3(affine3([1,0,-vx,-vy,y*vx,y*(1+vy)]),product3(unit(W,H),warpOf(s.subject,W,H)))),contact:clamp(sh.contact),foot:product3(place,[span*2,0,x-span,0,span*2*flatten,y-span*flatten,0,0,1])};
+ }
+ // Người đã tách, đã chỉnh sáng theo cảnh, và bóng mềm — bản đang nằm trong bộ đệm nếu vừa dựng xong ảnh.
+ function parts(src,b,mask,bgImage,make,retouch,tag){const p=prepareSubject(src,b,mask,make,retouch,tag),s=settings(b.scene);return{image:lightAdjust(p,b,bgImage,src.width,src.height,make),bounds:p.bounds,shadow:b.mode!=='transparent'&&s.shadow.enabled&&p.bounds&&s.shadow.opacity>0?softShadow(p,s.shadow.softness,make):null};}
+ return{pose,shadowPose,parts,clearFloor,defaults,settings,signature,regionAt,toggleRegion,contour,matrix,point,inverse,multiply,product3,inverse3,point3,perspective,warpOf,localPoint,project,reframe,adjustAt,gestureTransform,tilt,placeAt,warpImage,unproject,remapSubject,cover,scenePoint,sample,alphaBounds,selectionMask,mergeMasks,clipBelow,occlusionMask,maskCanvas,refineAlpha,blurAlpha,prepareSubject,occlusionCanvas,transformMask,compose,clear};
 });

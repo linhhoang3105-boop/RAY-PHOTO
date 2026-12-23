@@ -127,11 +127,13 @@
    const area=stamp(now.mask,w,h,points.at(-2)||last,last,stroke.size,stroke.softness);if(!area)return true;
    brush(now.before,now.pixels,w,now.mask,area,stroke.mode==='erase'?null:now.full);body.getContext('2d').putImageData(new ImageData(now.pixels,w,h),0,0,area.x,area.y,area.w,area.h);return true;
   };
-  api.end=(wait=240)=>{if(!now)return;now.painting=false;now.ending=true;clearTimeout(endTimer);endTimer=setTimeout(api.flush,wait);};
+  // v224: dựng lại cả ảnh mà nặng (AI cứu sáng) thì chờ lâu hơn, để thả ra nắm lại chỉnh tiếp không bị khựng.
+  let heavy=0,began=0;
+  api.end=(wait=heavy>350?900:240)=>{if(!now)return;now.painting=false;now.ending=true;clearTimeout(endTimer);endTimer=setTimeout(api.flush,wait);};
   api.flush=()=>{if(!now)return;clearTimeout(endTimer);clearTimeout(restTimer);now.ending=true;live.hide();};
   // Có việc khác cần vẽ lại ảnh khi vừa thả tay: trả lớp về ảnh ngay trong lượt vẽ đó.
-  api.beforeDraw=()=>{if(now?.ending&&!showing&&live.id)live.release();};
-  api.painted=()=>{if(now&&!showing&&!live.id)takeAway();else if(now&&!showing)layout();api.warmSoon();};
+  api.beforeDraw=()=>{if(now?.ending&&!showing&&live.id)live.release(false);began=Date.now();};
+  api.painted=()=>{if(began){heavy=Math.max(Date.now()-began,heavy*.8);began=0;}if(now&&!showing&&!live.id)takeAway();else if(now&&!showing)layout();api.warmSoon();};
   api.cancel=()=>{live.cancel();if(now)takeAway();};
   api.relayout=()=>{if(now&&!showing)layout();};
   // Lúc rảnh, dựng sẵn ảnh không có lớp đang chọn để lần chạm đầu tiên không phải chờ.

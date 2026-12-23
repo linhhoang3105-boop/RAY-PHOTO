@@ -282,6 +282,27 @@
  // the sun rims to skin luminance therefore stays dark instead of turning to grey
  // fog with a dark ring at its outline. Without a skin region it equals 'smooth'.
  const OTHER_SKIN=.35,MIX=.5;
+ // Weighted sum of src over a (2r+1)² window, kernel along rows then columns. v224: whole rows at a time, four taps per
+ // step, and only where src has something — the terms are added in the same order as before, so every bit is the same.
+ function blurMap(src,w,h,kernel,r){
+  const out=new Float32Array(w*h),taps=2*r+1;let x0=w,x1=-1,y0=h,y1=-1;
+  for(let y=0;y<h;y++){const o=y*w;let a=0;while(a<w&&!src[o+a])a++;if(a===w)continue;let b=w-1;while(!src[o+b])b--;if(y0===h)y0=y;y1=y;if(a<x0)x0=a;if(b>x1)x1=b;}
+  if(y1<0)return out;
+  const l=Math.max(0,x0-r),m=Math.min(w,x1+r+1)-l,tmp=new Float32Array(m*(y1-y0+1)),line=new Float32Array(m+2*r),sum=new Float64Array(m),from=Math.max(0,l-r),to=Math.min(w,l+m+r);
+  for(let y=y0;y<=y1;y++){
+   line.set(src.subarray(y*w+from,y*w+to),from-l+r);sum.fill(0);let j=0;
+   for(;j+3<taps;j+=4){const a=kernel[j],b=kernel[j+1],c=kernel[j+2],d=kernel[j+3];for(let x=0;x<m;x++)sum[x]=sum[x]+line[x+j]*a+line[x+j+1]*b+line[x+j+2]*c+line[x+j+3]*d;}
+   for(;j<taps;j++){const a=kernel[j];for(let x=0;x<m;x++)sum[x]+=line[x+j]*a;}
+   tmp.set(sum,(y-y0)*m);
+  }
+  for(let y=Math.max(0,y0-r),last=Math.min(h-1,y1+r);y<=last;y++){
+   sum.fill(0);let q=Math.max(y-r,y0);const end=Math.min(y+r,y1);
+   for(;q+3<=end;q+=4){const o=(q-y0)*m,o1=o+m,o2=o1+m,o3=o2+m,j=q-y+r,a=kernel[j],b=kernel[j+1],c=kernel[j+2],d=kernel[j+3];for(let x=0;x<m;x++)sum[x]=sum[x]+tmp[o+x]*a+tmp[o1+x]*b+tmp[o2+x]*c+tmp[o3+x]*d;}
+   for(;q<=end;q++){const o=(q-y0)*m,a=kernel[q-y+r];for(let x=0;x<m;x++)sum[x]+=tmp[o+x]*a;}
+   out.set(sum,y*w+l);
+  }
+  return out;
+ }
  function lightMap(person,at,skin,material,w,h,split=false,faceLight=0){
   const n=w*h,value=new Float32Array(n),weight=new Float32Array(n),sigma=Math.max(1.5,Math.max(w,h)*.03),r=Math.ceil(sigma*3),kernel=new Float32Array(2*r+1),inside=[],prior=split&&skin?new Float32Array(n):null,other=prior?new Float32Array(n):null;
   for(let k=-r;k<=r;k++)kernel[k+r]=Math.exp(-k*k/(2*sigma*sigma));
@@ -289,9 +310,7 @@
    const dark=.08+.92*smooth(.025,.30,luma),snr=1+(person.noise/Math.max(.025,luma)*3)**2,colour=materialResponse(person,R,G,B,luma,dark),response=(faceLight&&skin?Math.max(colour,faceLight*clamp(skin(x,y))):colour)/snr;value[k]=a*response;weight[k]=a;
    // Outside the measured skin, deep shadow makes black fabric and skin share a colour: trust that colour less.
    if(prior){prior[k]=clamp(skin(x,y));other[k]=a*materialResponse(person,R,G,B,luma,dark,OTHER_SKIN)/snr;}if(skin&&a>.5&&clamp(skin(x,y))>.5)inside.push(k);}
-  const blur=(src,kernel=KERNEL,r=R)=>{const tmp=new Float32Array(n),out=new Float32Array(n);
-   for(let y=0;y<h;y++)for(let x=0;x<w;x++){let s=0;for(let k=Math.max(-r,-x);k<=Math.min(r,w-1-x);k++)s+=src[y*w+x+k]*kernel[k+r];tmp[y*w+x]=s;}
-   for(let y=0;y<h;y++)for(let x=0;x<w;x++){let s=0;for(let k=Math.max(-r,-y);k<=Math.min(r,h-1-y);k++)s+=tmp[(y+k)*w+x]*kernel[k+r];out[y*w+x]=s;}return out;},KERNEL=kernel,R=r;
+  const blur=(src,k=kernel,reach=r)=>blurMap(src,w,h,k,reach);
   const out=new Float32Array(n);
   if(prior){
    const vs=new Float32Array(n),ws=new Float32Array(n),vo=new Float32Array(n),wo=new Float32Array(n);for(let k=0;k<n;k++){const s=prior[k];vs[k]=value[k]*s;ws[k]=weight[k]*s;vo[k]=other[k]*(1-s);wo[k]=weight[k]*(1-s);}

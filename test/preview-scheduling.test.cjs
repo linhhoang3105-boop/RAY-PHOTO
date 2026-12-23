@@ -26,6 +26,13 @@ test('a long slider drag never starts source-size refinement until all pointers 
  e.events.pointerdown({pointerId:2});e.events.pointerup({pointerId:1});e.settle();assert.equal(e.renders,0);
  e.events.pointerup({pointerId:2});e.settle();assert.equal(e.renders,1);
 });
+test('letting go of a smoothly dragged layer leaves the redraw to that layer; any other drag redraws at once',()=>{
+ for(const [name,gliding]of [['RayBackgroundLive',true],['RayPeopleLive',true],['RayPeopleLive',false]]){
+  const e=editor();let queued=0;e.h.queue=()=>queued++;const slider={closest:()=>({})};e.events.pointerdown({pointerId:1,target:slider});e.h.draw();e.h[name]={active:gliding};e.events.pointerup({pointerId:1});assert.equal(queued,gliding?0:1,name+' '+gliding);
+  // The layer redraws the photo itself a moment later; from then on everything goes on as usual.
+  e.h[name]={active:false};e.h.draw();e.settle();assert.equal(e.renders,1);
+ }
+});
 test('AI starting after idle scheduling still prevents a heavy render, without touching the detected face',()=>{
  const e=editor();e.h.draw();e.timer();e.h.BEAUTY.busy=true;e.settle();assert.equal(e.renders,0);assert.equal(e.h.BEAUTY.faces,e.faces);
  e.h.BEAUTY.busy=false;e.h.draw();e.settle();assert.equal(e.renders,1);

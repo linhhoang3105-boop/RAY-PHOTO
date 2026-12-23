@@ -265,6 +265,10 @@
       "type": "classic"
     },
     {
+      "path": "dist/darkroom/background-live.js",
+      "type": "classic"
+    },
+    {
       "path": "dist/darkroom/people-editor.js",
       "type": "classic"
     },
@@ -868,7 +872,8 @@
       "description": "Tách nền, thay ảnh/màu nền và sửa vùng.",
       "sourceFiles": [
         "dist/darkroom/background-core.js",
-        "dist/darkroom/background-editor.js"
+        "dist/darkroom/background-editor.js",
+        "dist/darkroom/background-live.js"
       ],
       "generatedOutputs": [],
       "dependencies": [

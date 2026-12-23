@@ -79,7 +79,9 @@
   document.addEventListener('pointerdown',e=>{if(scrollGesture(e.target))return;lastInput=now();pointers.add(e.pointerId);if(draftGesture(e.target))dragging.add(e.pointerId);cancel();},{capture:true,passive:true});
   document.addEventListener('input',()=>{lastInput=now();},{capture:true,passive:true});
   // Thả tay sau khi kéo: khung đang hiện là bản nháp nên dựng lại đầy đủ ngay (rồi tinh chỉnh như thường).
-  for(const event of ['pointerup','pointercancel'])document.addEventListener(event,e=>{pointers.delete(e.pointerId);dragging.delete(e.pointerId);if(source&&!dragging.size&&draftShown){draftShown=false;queue();return;}if(source&&!pointers.size&&view.dataset.previewQuality==='quick'&&!timer&&!idle)schedule();},{capture:true,passive:true});
+  // v224: lớp đang kéo mượt (Thay nền, Ghép người) tự lo việc dựng lại khi buông; dựng ngay ở đây thì nắm lại chỉnh tiếp sẽ bị khựng.
+  const gliding=()=>window.RayBackgroundLive?.active||window.RayPeopleLive?.active;
+  for(const event of ['pointerup','pointercancel'])document.addEventListener(event,e=>{pointers.delete(e.pointerId);dragging.delete(e.pointerId);if(gliding())return;if(source&&!dragging.size&&draftShown){draftShown=false;queue();return;}if(source&&!pointers.size&&view.dataset.previewQuality==='quick'&&!timer&&!idle)schedule();},{capture:true,passive:true});
   window.addEventListener('blur',()=>{pointers.clear();dragging.clear();cancel();if(source&&draftShown){draftShown=false;queue();}});
   window.addEventListener('focus',()=>{pointers.clear();dragging.clear();if(source&&view.dataset.previewQuality==='quick')schedule();});
   document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel();else if(source)queue();});

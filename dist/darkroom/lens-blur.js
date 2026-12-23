@@ -80,6 +80,14 @@
   const mask=Float32Array.from(person.mask,(v,i)=>Math.max(v,own[i]/255));let top=person.top,bottom=person.bottom;for(let i=0;i<own.length;i++)if(own[i]>128){const y=Math.floor(i/person.width);if(y<top)top=y;if(y>bottom)bottom=y;}
   return{maps:{...maps,foreground:Uint8Array.from(maps.foreground,(v,i)=>Math.max(v,wide[i]))},person:{...person,mask,top,bottom}};
  }
+ // v224: in Thay nền the cut-out person can be moved, resized or hidden; the recognition only knows where they stood in the
+ // original photo. Their own cut-out, at its new place, is the sharp side then, and no search has to run.
+ let moved=null;
+ function movedPerson(W,H){
+  const at=root.RayCompose?.movedSubject?.(W,H);if(!at)return undefined;if(moved?.key===at.key)return moved.hit;
+  const k=512/Math.max(W,H),maps={width:Math.max(2,Math.round(W*k)),height:Math.max(2,Math.round(H*k))};maps.foreground=at.alpha(maps.width,maps.height);const person=Person?.base?Person.base(maps,{}):null;
+  if(person&&at.gone){person.mask.fill(0);maps.foreground.fill(0);}moved={key:at.key,hit:person?{maps,person}:null};return moved.hit;
+ }
  // The same pixels at this stage → the same colours, outline and blurred copies; only the last KEEP pictures are held.
  function lookOf(hit,ctx,W,H,who=''){
   const guide=guideOf(ctx,W,H),key=hash(guide.data)+':'+guide.width+'x'+guide.height+who,at=looks.findIndex(e=>e.hit===hit&&e.key===key);
@@ -96,7 +104,7 @@
   // Only frames of this photo (preview, thumbnails, full-size save); anything else would not line up with its maps.
   if(!(pw>0&&ph>0)||Math.abs(W/H-pw/ph)>.01*(pw/ph))return;
   if(filming()){applyVideo(ctx,W,H,p,photo);return;}
-  let hit=null,who='';if(Core.needsPerson(p)){hit=photoFind(photo)||drafts.get(photo)||null;who=pastedNow(!hit);if(!hit&&!(who&&found.has(photo)))return;}
+  let hit=null,who='';if(Core.needsPerson(p)){const here=movedPerson(W,H);hit=here!==undefined?here:photoFind(photo)||drafts.get(photo)||null;who=pastedNow(!hit);if(!hit&&!(who&&(here!==undefined||found.has(photo))))return;}
   try{
    const e=lookOf(hit,ctx,W,H,who);if(!e.base)return;
    const field=e.field=Core.field(e.base,p,e.field);if(!field)return;
