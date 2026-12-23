@@ -66,3 +66,44 @@ test('nối dây: thứ tự tải, chạy ngoại tuyến, đợi khi lưu, nú
  const hint=face.slice(face.indexOf('function mountHint'),face.indexOf('function current()'));assert.match(hint,/RAY_FILTER_SET!=='curated'/);assert.match(hint,/button\.onclick=.*run\(\)/);
  const look=face.slice(face.indexOf('async function lookForLostFace'),face.indexOf('function syncHint'));assert.doesNotMatch(look,/\brun\(|consent\(/,'phát hiện mặt mờ không tự tải hay tự chạy AI');
 });
+
+// v213: người đứng trong bóng rất tối.
+test('v213 hai lượt nhận diện ghép lại: bộ phận nào một lượt thấy thì có, tóc theo bản nâng sáng, mặt không trùng',()=>{
+ const s=scene(),n=W*H,cut={...s.maps,foreground:Uint8Array.from(s.maps.foreground,(v,i)=>(i/W|0)>220?0:v),hair:new Uint8Array(n),skin:Uint8Array.from(s.maps.skin,(v,i)=>v||s.maps.hair[i])};
+ const other=[s.faces[0].map(p=>({...p,x:p.x*.3,y:p.y*.3}))],out=C.join({maps:cut,faces:[s.faces[0],...other],poses:[]},{maps:s.maps,faces:s.faces,poses:[[{x:.5,y:.5}]]});
+ assert.equal(out.maps.foreground[300*W+120],255,'nửa thân mất ở lượt đầu được trả lại');assert.equal(out.maps.hair[62*W+120],255);assert.equal(out.maps.skin[62*W+120],0,'tóc không bị coi là da');
+ assert.equal(out.faces.length,2);assert.equal(out.poses.length,1);const plain={maps:s.maps,faces:s.faces};assert.equal(C.join(plain,{}),plain,'lượt hai hỏng thì giữ lượt đầu');
+});
+test('v213 mức mặt: đo mặt tối nhất, không thấy mặt là 0 (cần nhìn lại)',()=>{
+ const s=scene();assert.ok(C.faceLevel(s.image,s.faces)<C.DEEP);assert.ok(C.faceLevel(scene({skin:[180,150,130]}).image,s.faces)>.5);assert.equal(C.faceLevel(s.image,[]),0);
+});
+test('v213 da bị thủng được vá theo chính bức ảnh: nửa má và cả bàn tay, không lan sang áo',()=>{
+ const s=scene(),m={...s.maps,skin:Uint8Array.from(s.maps.skin,(v,i)=>i%W<112?0:v),foreground:Uint8Array.from(s.maps.foreground)},image=clone(s.image);
+ for(let y=236;y<266;y++)for(let x=106;x<136;x++){const i=y*W+x;image.data.set([33,23,19,255],i*4);m.foreground[i]=255;if(x>126)m.skin[i]=200;}
+ const pose=Array.from({length:33},()=>({x:0,y:0,visibility:0}));for(const j of [16,18,20,22])pose[j]={x:121/W,y:251/H,visibility:.9};
+ const out=C.flesh(m,s.faces,[pose],image);assert.ok(out.skin[130*W+100]>200,'nửa má');assert.ok(out.skin[250*W+110]>200,'cả bàn tay');assert.ok(out.skin[250*W+146]<20,'áo cạnh tay');assert.ok(out.skin[62*W+120]<20,'tóc');
+ assert.equal(m.skin[130*W+100],0,'không sửa bản đồ gốc');assert.equal(C.flesh(m,[],[pose],image),m);
+});
+test('v213 cánh tay khung xương thấy được giữ lại dù nhận diện còn yếu; mảng rời không có xương vẫn bị bỏ',()=>{
+ const s=scene(),fg=Uint8Array.from(s.maps.foreground);for(let y=170;y<230;y++)for(let x=20;x<34;x++){fg[y*W+x]=110;fg[y*W+x+182]=110;}
+ const pose=Array.from({length:33},()=>({x:0,y:0,visibility:0}));pose[13]={x:27/W,y:228/H,visibility:.8};pose[15]={x:27/W,y:176/H,visibility:.8};
+ const out=C.tidy({...s.maps,foreground:fg},s.faces,[pose]);assert.ok(out.foreground[200*W+27]>120,'cẳng tay '+out.foreground[200*W+27]);assert.ok(out.foreground[200*W+209]<20,'mảng rời');
+});
+test('v213 cạnh nền đỏ rực, tóc đen không hiện dải xanh; bớt sáng vải thì da giữ nguyên',()=>{
+ const s=scene({sky:[150,26,30],coat:[7,5,4],hair:[7,5,4],noise:2}),f=C.measure(s.image,s.maps,s.faces,null,{}),o=clone(s.image);C.render(o,f,{amount:1});
+ for(const y of [90,100,110])for(let x=150;x<166;x++){const i=(y*W+x)*4;if(!s.maps.hair[y*W+x])continue;assert.ok(o.data[i+2]-o.data[i]<14,`(${x},${y}) ${[...o.data.slice(i,i+3)]}`);}
+ const half=clone(s.image);C.render(half,f,{amount:1,cloth:.5});assert.ok(Math.abs(Y(at(half,120,125))-Y(at(o,120,125)))<4);assert.ok(Y(at(half,120,260))<=Y(at(o,120,260)));
+});
+test('v213 màu Thu Nhật chạy sau đèn người: đen phim không bị nâng thành xanh',()=>{
+ for(const f of ['dist/darkroom/index.html','source/editor/index.template.html']){const html=read(f),at=n=>html.indexOf(`src="${n}"`);assert.ok(at('film-rescue.js')>0&&at('film-rescue.js')<at('thu-nhat-adapter.js')&&at('thu-nhat-adapter.js')<at('clarity-adapter.js'),f);}
+});
+test('v213 chỉ mặt bị che bóng (tay, chân, áo sáng hơn hẳn) thì không dùng đèn cả người',()=>{
+ const s=scene(),coat=(level)=>{const image=clone(s.image),maps={...s.maps,skin:Uint8Array.from(s.maps.skin)};for(let y=200;y<300;y++)for(let x=90;x<112;x++){image.data.set([level,level*.8,level*.7,255],(y*W+x)*4);maps.skin[y*W+x]=255;}return C.evenly(maps,s.faces,image);};
+ assert.equal(coat(36),true);assert.equal(coat(110),false);assert.equal(C.evenly(s.maps,[],s.image),false);
+});
+test('v213 hạt JPEG cạnh trời sáng không bị thổi thành đốm trắng trên tóc',()=>{
+ const s=scene({hair:[14,14,14],skin:[26,21,18]}),f=C.measure(s.image,s.maps,s.faces,null,{});let seed=11;const rnd=()=>{seed=seed*16807%2147483647;return seed/2147483647-.5;};
+ for(let y=60;y<150;y++)for(let x=70;x<170;x++){const i=y*W+x;if(!s.maps.hair[i])continue;let edge=false;for(const [a,b]of [[-7,0],[7,0],[0,-7],[5,-5],[-5,-5]])if(!s.maps.foreground[(y+b)*W+x+a])edge=true;if(edge){const v=Math.max(0,14+22*rnd());s.image.data.set([v,v,v,255],i*4);}}
+ const o=clone(s.image);C.render(o,f,{amount:1});let worst=0;for(let y=64;y<140;y++)for(let x=74;x<166;x++){const i=y*W+x;if(!s.maps.hair[i])continue;let inside=true;for(const [a,b]of [[-3,0],[3,0],[0,-3],[0,3]])if(!s.maps.foreground[(y+b)*W+x+a])inside=false;if(!inside)continue;const v=[-2,-1,0,1,2].map(k=>o.data[(i+k)*4]).sort((a,b)=>a-b);worst=Math.max(worst,o.data[i*4]-v[2]);}
+ assert.ok(worst<52,'đốm cao nhất '+worst);
+});

@@ -1,8 +1,8 @@
 /* Versioned photographic light recovery. Masks grant coverage; they never define the lamp. */
 (function(root,factory){
- const api=factory(typeof module==='object'&&module.exports?require('./adjust-scope-core.js'):root.RayAdjustScope,()=>typeof module==='object'&&module.exports?require('./light-recovery-restoration.js'):root.RayLightRecoveryRestoration,()=>typeof module==='object'&&module.exports?require('./tone-core.js'):root.RayTone,()=>typeof module==='object'&&module.exports?require('./skin-tone-core.js'):root.RaySkinToneCore);
+ const api=factory(typeof module==='object'&&module.exports?require('./adjust-scope-core.js'):root.RayAdjustScope,()=>typeof module==='object'&&module.exports?require('./light-recovery-restoration.js'):root.RayLightRecoveryRestoration,()=>typeof module==='object'&&module.exports?require('./tone-core.js'):root.RayTone,()=>typeof module==='object'&&module.exports?require('./skin-tone-core.js'):root.RaySkinToneCore,()=>typeof module==='object'&&module.exports?require('./person-rescue-core.js'):root.RayPersonRescueCore,()=>typeof module==='object'&&module.exports?require('./rim-light-core.js'):root.RayRimLightCore);
  if(typeof module==='object'&&module.exports)module.exports=api;else root.RayLightRecovery=api;
-})(typeof globalThis!=='undefined'?globalThis:this,(Scope,getRestoration,getTone,getSkin)=>{
+})(typeof globalThis!=='undefined'?globalThis:this,(Scope,getRestoration,getTone,getSkin,getPerson,getRim)=>{
  'use strict';
  const defaults={rayRecovery:null,rayRecoveryAmount:1,rayRecoveryBrightness:0};
  const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
@@ -34,7 +34,7 @@
   return out;
  }
  function validate(value){
-  keys(value,['version','stage','field','people','sceneEV','flashEV','maxEV','mode','warmth','brightnessEV','restoration','guidanceKey','material','ambientEV','skinTone','faceLight','restoreFirst','hairLight','pop','faceKey','retouch','keyWarmth','flash','edge','halo','hairTone','fill']);
+  keys(value,['version','stage','field','people','sceneEV','flashEV','maxEV','mode','warmth','brightnessEV','restoration','guidanceKey','material','ambientEV','skinTone','faceLight','restoreFirst','hairLight','pop','faceKey','retouch','keyWarmth','flash','edge','halo','hairTone','fill','deep']);
   if(value.version!==2||!['light','noise','veil','detail','focus'].includes(value.stage)||!Array.isArray(value.people)||value.people.length>10)fail();
   keys(value.field,['cx','cy','rx','ry','angle','softness']);
   const f=value.field,field={cx:number(f.cx,0,1),cy:number(f.cy,0,1),rx:number(f.rx,.01,2),ry:number(f.ry,.01,2),angle:number(f.angle??0,-180,180),softness:number(f.softness??.75,0,1)},ids=new Set(),budget={points:0};
@@ -103,6 +103,12 @@
   // of it), so it turned flat grey; with hairTone, owned pixels that are not skin and sit well below the face's level
   // get less of it. Absent = v175 pixel for pixel.
   if(value.hairTone!==undefined){out.hairTone=number(value.hairTone,0,1);if(value.stage!=='light')fail();}
+  // v213 deep shadow (0…1): a face at the bottom of the tone scale leaves the per-pixel tests above nothing to hold on to
+  // (skin and hair have the same few grey levels), so the lamp came out in patches with black specks. With deep, people
+  // are lit by the "Cứu người tối" lamp of the film colours (RayPersonRescueCore): one light for the whole body, in
+  // proportion to its materials, on a denoised signal. Scene exposure, film flash and surround stay as they are.
+  // Absent = as before, so a saved recipe renders exactly as it did.
+  if(value.deep!==undefined){out.deep=number(value.deep,0,1);if(value.stage!=='light')fail();}
   if(value.stage==='light'){if(value.restoration!==undefined)fail();}
   else{const helper=getRestoration();if(typeof helper?.validate!=='function')throw new Error('Chưa tải công cụ phục hồi ảnh.');out.restoration=helper.validate(value.restoration);if(out.restoration.stage!==value.stage)fail();}
   return out;
@@ -602,12 +608,50 @@
    fill(j,x,y){return fills&&fills[j]&&inside(x,y)?sample(fills[j],x,y):0;}
   };
  }
+ // v213: plan of the whole-body lamp from what the descriptor carries (regions and face ovals), measured on the pixels this
+ // pass receives. Kept for the last few frames: moving a slider does not measure again.
+ const deepPlans=[],DEEP_GRID=384,DEEP_GUIDE=640,DEEP_SPILL=.5,DEEP_CLOTH=.5;
+ function deepGuide(image){
+  const {width:W,height:H,data:d}=image,k=Math.min(1,DEEP_GUIDE/Math.max(W,H)),w=Math.max(2,Math.round(W*k)),h=Math.max(2,Math.round(H*k)),out=new Uint8ClampedArray(w*h*4);
+  for(let y=0;y<h;y++){const y0=Math.floor(y*H/h),y1=Math.max(y0+1,Math.floor((y+1)*H/h));for(let x=0;x<w;x++){const x0=Math.floor(x*W/w),x1=Math.max(x0+1,Math.floor((x+1)*W/w));let r=0,g=0,b=0,n=0;for(let yy=y0;yy<y1;yy++)for(let xx=x0;xx<x1;xx++){const i=(yy*W+xx)*4;r+=d[i];g+=d[i+1];b+=d[i+2];n++;}const j=(y*w+x)*4;out[j]=r/n+.5;out[j+1]=g/n+.5;out[j+2]=b/n+.5;out[j+3]=255;}}
+  return{data:out,width:w,height:h};
+ }
+ function deepField(plan,image){
+  const Person=getPerson?.();if(typeof Person?.measure!=='function'||!plan.people.length)return null;
+  const guide=deepGuide(image);let hash=0x811c9dc5|0;for(let i=0;i<guide.data.length;i++)hash=Math.imul(hash^guide.data[i],16777619);
+  const key=image.width+'x'+image.height+':'+hash+':'+!!plan.flash+JSON.stringify(plan.people.map(p=>[p.permission,p.skinRegion,p.hairRegion,p.face])),known=deepPlans.findIndex(e=>e.key===key);
+  if(known>=0){const [entry]=deepPlans.splice(known,1);deepPlans.unshift(entry);return entry.field;}
+  const k=Math.min(1,DEEP_GRID/Math.max(image.width,image.height)),w=Math.max(2,Math.round(image.width*k)),h=Math.max(2,Math.round(image.height*k)),n=w*h,maps={width:w,height:h,foreground:new Uint8Array(n),skin:new Uint8Array(n),hair:new Uint8Array(n)};
+  for(const p of plan.people)for(const [name,region]of [['foreground',p.permission],['skin',p.skinRegion],['hair',p.hairRegion]]){if(!region)continue;const at=sampling(region,w,h),o=maps[name];
+   for(let y=0;y<h;y++)for(let x=0;x<w;x++){const v=Math.round(255*clamp(at(x,y)*1.25)),j=y*w+x;if(v>o[j])o[j]=v;}}
+  const faces=plan.people.filter(p=>p.face).map(({face:f})=>Array.from({length:24},(_,i)=>({x:f.cx+f.rx*Math.cos(i*Math.PI/12),y:f.cy+f.ry*Math.sin(i*Math.PI/12)})));let matte=null;
+  try{matte=getRim?.()?.base?.(maps,guide)||null;}catch{matte=null;}
+  const field=Person.measure(guide,maps,faces,matte,{trusted:true,goal:plan.flash?.44:.40});deepPlans.unshift({key,field});deepPlans.length=Math.min(deepPlans.length,3);return field;
+ }
+ // Lights the people, then runs the rest of the plan (scene exposure, flash, surround) with every person lamp at zero.
+ function applyDeep(image,plan,{amount,brightness,area,debug,draft}){
+  const Person=getPerson?.(),field=deepField(plan,image),d=image.data,before=area||debug?new Uint8ClampedArray(d):null;
+  if(field){
+   // What the scene steps below add or take is settled here, so a face ends at its own level: a held-down scene (flash)
+   // gives the person the same amount back, a scene lift is taken off the lamp.
+   const shift=brightness*plan.brightnessEV-(plan.ambientEV||0)-Math.max(0,plan.sceneEV||0),t=plan.keyWarmth||0,tint=[field.tint[0]*(1+.3*t),field.tint[1]*(1+.05*t),field.tint[2]*(1-.3*t)],ev=field.field.map(v=>v>.02?clamp(v*plan.deep+shift,0,Person.MAX_EV+1):0);
+   // A lamp for the person: the dark things round them join in half as much as with the film colours, and
+   // cloth that is all but black opens half as far (at full strength its few grey levels turn to mist).
+   Person.render(image,{...field,field:ev,tint,spill:field.spill.map(v=>v*DEEP_SPILL)},{amount,cloth:DEEP_CLOTH});
+   if(area)for(let y=0,i=0;y<image.height;y++)for(let x=0;x<image.width;x++,i+=4){const a=clamp(Number(area(x,y))||0);if(a<1)for(let c=0;c<3;c++)d[i+c]=before[i+c]+(d[i+c]-before[i+c])*a;}
+  }
+  const rest={...plan,people:plan.people.map(p=>({...p,ev:0})),flashEV:0};for(const key of ['deep','skinTone','faceLight','restoreFirst','hairLight','faceKey','retouch','keyWarmth','hairTone','fill'])delete rest[key];
+  if(rest.sceneEV||rest.ambientEV||rest.flash||rest.pop||rest.halo||debug)apply(image,rest,{amount,brightness:0,area,debug,draft});
+  if(debug){const maps=debugMaps(debug,image.width,image.height),Y=(p,i)=>.2126*LINEAR[p[i]]+.7152*LINEAR[p[i+1]]+.0722*LINEAR[p[i+2]];if(maps)for(let n=0,i=0;i<d.length;n++,i+=4){maps.effectiveEV[n]=Math.log2((Y(d,i)+1e-8)/(Y(before,i)+1e-8));maps.budgetEV[n]=Math.max(maps.budgetEV[n],maps.effectiveEV[n]);}}
+  return image;
+ }
  function apply(image,descriptor,{amount=1,brightness=0,area=null,debug=null,draft=false}={}){
   amount=clamp(Number(amount)||0);brightness=clamp(Number(brightness)||0,-1,1);
   if(!descriptor||!amount)return image;
   const plan=validate(descriptor),W=image?.width,H=image?.height,d=image?.data;
   if(!Number.isInteger(W)||!Number.isInteger(H)||W<1||H<1||!d||d.length!==W*H*4)fail();
   if(!Scope?.weight)throw new Error('Chưa tải công cụ vùng cứu sáng.');
+  if(plan.deep&&plan.people.length&&getPerson?.()?.render)return applyDeep(image,plan,{amount,brightness,area,debug,draft});
   // The first active pass freezes a small pre-processing guide for the whole group.
   // Smoothed material evidence always needs a guide, even without a group key.
   const reference=referenceFor(plan,image)||(regional(plan.material)&&plan.stage==='light'?buildReference(plan,image,null):null);

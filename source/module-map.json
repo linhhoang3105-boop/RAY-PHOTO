@@ -89,10 +89,6 @@
       "type": "classic"
     },
     {
-      "path": "dist/darkroom/thu-nhat-adapter.js",
-      "type": "classic"
-    },
-    {
       "path": "dist/darkroom/clarity-core.js",
       "type": "classic"
     },
@@ -106,6 +102,10 @@
     },
     {
       "path": "dist/darkroom/film-rescue.js",
+      "type": "classic"
+    },
+    {
+      "path": "dist/darkroom/thu-nhat-adapter.js",
       "type": "classic"
     },
     {

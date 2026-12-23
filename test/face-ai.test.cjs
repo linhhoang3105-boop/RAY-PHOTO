@@ -189,3 +189,12 @@ test('v176 one tap: a rescue style on a measured soft face runs face AI once per
  assert.match(js,/autoBox\.id='rayFaceAIAuto'/);assert.match(js,/localStorage\.setItem\(AUTO,autoBox\.checked\?'1':'0'\)/);assert.match(js,/function autoOn\(\)\{try\{return localStorage\.getItem\(AUTO\)!=='0';\}catch\{return true;\}\}/);
  assert.match(js,/controller\?\.sync\?\.\('Đã áp dụng và làm nét mặt AI\./);
 });
+test('v213: bấm khi AI Composer còn chạy thì tự đợi rồi làm tiếp, không để lại dòng nhắn cũ',async()=>{
+ const js=read('dist/darkroom/face-ai.js');assert.doesNotMatch(js,/rồi bấm lại\.'\);return;/);
+ assert.match(js,/if\(busy\|\|waiting\)return;/);assert.match(js,/if\(!await turn\(image\)\|\|busy\)return;/);
+ const body=js.slice(js.indexOf(' const others=()=>'),js.indexOf(' async function run({auto=false}={})')),said=[],photo={},root={RayAIComposer:{busy:true}},box={hint:{asked:true}};
+ const make=(getSource)=>Function('root','say','sync','hint','photoNow','let waiting=false;'+body.replaceAll("typeof source!=='undefined'?source:null",'photoNow()')+'return{turn,get waiting(){return waiting;}};')(root,t=>said.push(t),()=>{},box.hint,getSource);
+ const a=make(()=>photo),job=a.turn(photo);assert.equal(a.waiting,true);assert.match(said.at(-1),/tự làm tiếp/);setTimeout(()=>{root.RayAIComposer.busy=false;},60);assert.equal(await job,true);assert.equal(a.waiting,false);
+ root.RayAIComposer.busy=true;const b=make(()=>({}));assert.equal(await b.turn(photo),false);assert.equal(said.at(-1),'');assert.equal(box.hint.asked,false);
+ const c=make(()=>photo);assert.equal(await c.turn(photo,1),false);assert.equal(said.at(-1),'');
+});

@@ -88,10 +88,24 @@
  function imageData(image,edge=256,fine=false){const c=make(),k=Math.min(1,edge/Math.max(image.width,image.height));c.width=Math.max(1,Math.round(image.width*k));c.height=Math.max(1,Math.round(image.height*k));try{if(fine)c.getContext('2d').imageSmoothingQuality='high';c.getContext('2d').drawImage(image,0,0,c.width,c.height);const im=c.getContext('2d').getImageData(0,0,c.width,c.height);return{data:im.data,width:c.width,height:c.height};}finally{c.width=c.height=0;}}
  // Mở bảng là bắt đầu nhận diện ngay trong worker (một lượt cho ảnh, dùng chung): khi bấm phối, phần lớn đã xong.
  function prefetch(){const hub=window.RayVision;if(!source||!hub?.ensure||hub.has?.(source,'segment')&&hub.has?.(source,'face'))return;try{hub.ensure(source,['segment','face'],{light:document.body.dataset.lightPreview==='true'}).catch(()=>{});}catch{}}
+ // v213: a person in deep shadow is recognised in patches; look at a brightened copy too (shared with the film colours'
+ // "Cứu người tối"), which gives the whole body, hair and hands. null when the faces are bright enough, when
+ // only the face is in shade, or when nobody is there.
+ const canLookDeep=()=>!!(window.RayPersonRescueCore?.faceLevel&&window.RayPersonRescue?.look&&window.RayVision?.resampleMaps);
+ async function deepLook(image,seen,notify){
+  if(!canLookDeep())return null;const Person=window.RayPersonRescueCore,hub=window.RayVision,look=window.RayPersonRescue.look;
+  try{
+   if(!seen?.faces?.length){const fg=seen?.maps?.foreground;let n=0;for(let i=0;i<(fg?.length||0);i+=7)if(fg[i]>140)n++;if(!fg||n*7<fg.length*.004)return null;}
+   if(Person.faceLevel(imageData(image,320),seen.faces)>=Person.DEEP)return null;
+   const out=await look(image,notify);if(!out?.deep||!out.faces.length||source!==image)return null;
+   const maps=Person.tidy(out.maps,out.faces,out.poses);if(!Person.evenly(maps,out.faces,imageData(image,320)))return null;
+   return{source:image,maps:{...hub.resampleMaps(maps,512),personGuided:true,deep:true},faces:out.faces};
+  }catch{return null;}
+ }
  async function recognize(image,notify){
   // Trung tâm nhận diện dùng chung (v129): dùng lại mặt và vùng người đã quét cho ảnh này; Composer giữ bản đồ ≤512 px.
   const hub=window.RayVision;
-  if(hub?.ensure)try{const out=await hub.ensure(image,['segment','face'],{light:document.body.dataset.lightPreview==='true',notify});if(out.maps||out.faces.length)return{...out,maps:hub.resampleMaps(out.maps,512)};}catch{/* Đường cũ. */}
+  if(hub?.ensure)try{const out=await hub.ensure(image,['segment','face'],{light:document.body.dataset.lightPreview==='true',notify});if(out.maps||out.faces.length)return await deepLook(image,out,notify)||{...out,maps:hub.resampleMaps(out.maps,512)};}catch{/* Đường cũ. */}
   const c=make(),k=Math.min(1,512/Math.max(image.width,image.height));c.width=Math.max(2,Math.round(image.width*k));c.height=Math.max(2,Math.round(image.height*k));let engine;const resume=window.RayPreview?.pause?.();
   try{c.getContext('2d').drawImage(image,0,0,c.width,c.height);engine=await RayBeautyRuntime.engine({...BEAUTY_ASSETS,kinds:['segment','face'],refineHeads:false});return await engine.detect(c,notify);}
   finally{await engine?.close?.();c.width=c.height=0;resume?.();}
@@ -105,6 +119,7 @@
   if(people.some(p=>!p||p.area<=0))return recognition;
   // Recovery records are sorted by area; match locations instead of sharing indices.
   const matched=(a.recovery?.faces||[]).filter(f=>needsPersonRefinement({...a,recovery:{...a.recovery,faces:[f]}})).some(f=>people.some(p=>Math.hypot((p.cx-f.focus.cx)/Math.max(.001,f.focus.rx),(p.cy-f.focus.cy)/Math.max(.001,f.focus.ry))<1.5));if(!matched)return recognition;
+  if(maps.personGuided)return recognition;if(canLookDeep()){const deep=await deepLook(image,recognition,notify);if(source!==image)return recognition;if(deep)return{...recognition,...deep};}
   const c=make(),scale=Math.min(1,512/Math.max(image.width,image.height)),root=typeof BODY_AI_ASSETS!=='undefined'?BODY_AI_ASSETS.roots[0]:new URL('../vendor/mediapipe/',location.href).href.replace(/\/$/,''),foreground=new Uint8Array(maps.width*maps.height),resume=window.RayPreview?.pause?.();c.width=Math.max(2,Math.round(image.width*scale));c.height=Math.max(2,Math.round(image.height*scale));
   try{
    c.getContext('2d').drawImage(image,0,0,c.width,c.height);

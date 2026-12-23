@@ -73,3 +73,31 @@ test('v175 halo: a background darkened next to the subject on purpose is not a b
  assert.deepEqual(ring([55,55,55],true),[],'the halo pass may darken the ring round the subject');
  assert.ok(ring([140,140,140],true).includes('boundary'),'light spilling onto the background is still caught');
 });
+
+// v213: mặt chìm trong tối thì lớp sáng dùng đèn cả người ('deep').
+function dusk(){
+ const width=192,height=256,data=new Uint8ClampedArray(width*height*4);
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){const i=(y*width+x)*4,face=((x/width-.5)/.13)**2+((y/height-.4)/.14)**2<1,body=((x/width-.5)/.25)**2+((y/height-.5)/.35)**2<1,n=(x*7+y*13)%3;data.set(face?[26+n,17+n,12+n,255]:body?[9+n,7+n,6+n,255]:[190,185,180,255],i);}
+ return{width,height,data};
+}
+function dark(deep){
+ const plan=fixture(),d=plan.components[0].p.rayRecovery,face={cx:.5,cy:.4,rx:.13,ry:.14},skin={...d.people[0].permission,adjustRegionY:.4,adjustRegionRX:.13,adjustRegionRY:.14};
+ Object.assign(d,{skinTone:1,maxEV:4,flashEV:0,keyWarmth:.2});Object.assign(d.people[0],{ev:4,face,skinRegion:skin});if(deep!==undefined)d.deep=deep;return plan;
+}
+const luma=(im,x,y)=>{const i=(Math.round(y*im.height)*im.width+Math.round(x*im.width))*4;return .2126*im.data[i]+.7152*im.data[i+1]+.0722*im.data[i+2];};
+test("v213 deep: khóa chỉ hợp lệ ở lớp sáng, trong 0…1; công thức cũ không có khóa thì ra đúng điểm ảnh như trước",()=>{
+ const d=dark(1).components[0].p.rayRecovery;assert.equal(Engine.validate(d).deep,1);assert.ok(!('deep'in Engine.validate(dark().components[0].p.rayRecovery)));
+ for(const bad of [-1,2,'1',null])assert.throws(()=>Engine.validate({...d,deep:bad}));
+ const a=dusk(),b=dusk();Engine.apply(a,dark().components[0].p.rayRecovery);Engine.apply(b,dark(0).components[0].p.rayRecovery);assert.deepEqual(a.data,b.data);
+});
+test('v213 deep: một đèn cho cả người, mặt sáng đều, áo vẫn tối, nền sáng giữ nguyên, kéo cường độ được',()=>{
+ const before=dusk(),out=dusk(),half=dusk(),desc=dark(1).components[0].p.rayRecovery;Engine.apply(out,desc);Engine.apply(half,desc,{amount:.5});
+ const face=luma(out,.5,.4);assert.ok(face>70&&face<150,'mặt '+face.toFixed(0));assert.ok(luma(half,.5,.4)<face-12&&luma(half,.5,.4)>luma(before,.5,.4)+8);
+ assert.ok(Math.abs(luma(out,.45,.36)-luma(out,.55,.45))<14,'hai bên mặt đều');assert.ok(luma(out,.5,.7)<face*.45,'áo '+luma(out,.5,.7).toFixed(0));assert.ok(Math.abs(luma(out,.05,.05)-luma(before,.05,.05))<3);
+ const outside=dusk();Engine.apply(outside,desc,{area:()=>0});assert.deepEqual(outside.data,before.data,'vùng chọn 0 thì không đổi');
+});
+test('v213 deep: bước tự kiểm không tắt đèn vì ánh lan nhẹ quanh người, nhưng vẫn bắt quầng sáng thật',()=>{
+ const before=dusk(),after=dusk(),plan=dark(1);Engine.apply(after,plan.components[0].p.rayRecovery);const ok=Review.check(plan,before,after,{preLight:before,lightOnly:after});assert.ok(!ok.metrics.flags.includes('boundary'),ok.metrics.flags.join());assert.ok(!ok.metrics.flags.includes('color'));
+ const ring={...after,data:new Uint8ClampedArray(after.data)};for(let y=0;y<256;y++)for(let x=0;x<192;x++){const r=Math.sqrt(((x/192-.5)/.25)**2+((y/256-.5)/.35)**2);if(r>1&&r<1.25)ring.data.set([254,254,254,255],(y*192+x)*4);}
+ const bad=Review.check(plan,before,ring,{preLight:before,lightOnly:ring});assert.ok(bad.metrics.flags.includes('boundary'));assert.equal(bad.plan.components[0].p.rayRecovery.deep,.85);
+});

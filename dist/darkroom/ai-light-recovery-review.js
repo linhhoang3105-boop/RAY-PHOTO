@@ -53,11 +53,13 @@
  // on purpose, so a large colour change alone is no fault there. It is still one when the lit face does not end as skin:
  // the mean colour must sit in the skin hues (OKLab 15°–85°) at a skin-like chroma. Older recipes keep the plain test.
  function intendedSkin(light,lit){
-  const d=light?.p?.rayRecovery;if(!d||d.skinTone!==1||!(d.keyWarmth||d.flash)||lit[3]<20)return false;
+  const d=light?.p?.rayRecovery;if(!d||d.skinTone!==1||!(d.keyWarmth||d.flash||d.deep)||lit[3]<20)return false;
   const r=lit[0]/lit[3],g=lit[1]/lit[3],b=lit[2]/lit[3],l=Math.cbrt(.4122214708*r+.5363325363*g+.0514459929*b),m=Math.cbrt(.2119034982*r+.6806995451*g+.1073969566*b),q=Math.cbrt(.0883024619*r+.2817188376*g+.6299787005*b);
   const A=1.9779984951*l-2.428592205*m+.4505937099*q,B=.0259040371*l+.7827717662*m-.808675766*q,C=Math.hypot(A,B),hue=Math.atan2(B,A)*180/Math.PI;
   return C>.012&&C<.13&&hue>=15&&hue<=85;
  }
+ // v213: the whole-body lamp lets dark things round the person join in a little on purpose, falling off with distance.
+ // There a fault is a band that stands out from the background further out, not the soft lift itself.
  function check(plan,before,after,{analysis=plan?.analysis,iteration=0,preLight=null,lightOnly=null}={}){
   if(!valid(before)||!valid(after)||before.width!==after.width||before.height!==after.height)throw Error('Proxy trước/sau phải cùng kích thước.');
   const a=metrics(before),b=metrics(after),N=before.width*before.height;let newlyClipped=0,crushed=0,absoluteChange=0,maxAbsRGBBytes=0,changedPixels=0,measuredPixels=0;
@@ -68,7 +70,7 @@
   for(const face of analysis?.lightRecovery?.measurements||[]){const p=light?.p.rayRecovery.people.find(p=>p.id===face.id);if(!p)continue;const old=recordMetric(before,face,p.permission),next=recordMetric(after,face,p.permission);if(old.p50>.02)faceEV.push(Math.log2((linear(next.p50)+1/65535)/(linear(old.p50)+1/65535)));
    const f=face.focus,W=before.width,H=before.height;for(let y=Math.max(0,Math.floor((f.cy-f.ry*.5)*H));y<Math.min(H,Math.ceil((f.cy+f.ry*.5)*H));y++)for(let x=Math.max(0,Math.floor((f.cx-f.rx*.5)*W));x<Math.min(W,Math.ceil((f.cx+f.rx*.5)*W));x++){const i=(y*W+x)*4,s=before.data[i]+before.data[i+1]+before.data[i+2],t=after.data[i]+after.data[i+1]+after.data[i+2];if(s<40||t<40)continue;lit[0]+=linear(after.data[i]/255);lit[1]+=linear(after.data[i+1]/255);lit[2]+=linear(after.data[i+2]/255);lit[3]++;colors.push(Math.hypot(before.data[i]/s-after.data[i]/t,before.data[i+1]/s-after.data[i+1]/t,before.data[i+2]/s-after.data[i+2]/t));}
   }
-  const flags=[],clipRisk=newlyClipped>Math.max(2,N*.00005),noiseRisk=noiseAfter>noiseBefore*1.3&&b.lumaNoise>a.lumaNoise+.004,haloRisk=halo&&halo.nearCount>=12&&halo.farCount>=12&&(halo.farP95>.1||halo.nearP95-halo.farP95>.20),colorRisk=quantile(colors.slice(),.5)>.08&&!intendedSkin(light,lit),blackRisk=crushed>Math.max(3,N*.001);
+  const flags=[],clipRisk=newlyClipped>Math.max(2,N*.00005),noiseRisk=noiseAfter>noiseBefore*1.3&&b.lumaNoise>a.lumaNoise+.004,deep=light?.p.rayRecovery.deep>0,haloRisk=halo&&halo.nearCount>=12&&halo.farCount>=12&&(deep?halo.farMedian>1||halo.nearMedian-halo.farMedian>.3:halo.farP95>.1||halo.nearP95-halo.farP95>.20),colorRisk=quantile(colors.slice(),.5)>.08&&!intendedSkin(light,lit),blackRisk=crushed>Math.max(3,N*.001);
   if(clipRisk)flags.push('clipping');if(noiseRisk)flags.push('noise');if(haloRisk)flags.push('boundary');if(colorRisk)flags.push('color');if(blackRisk)flags.push('black-point');
   const requested=Math.max(0,...(light?.p.rayRecovery.people||[]).map(p=>p.ev)),medianFaceEV=quantile(faceEV.slice(),.5),underfilled=faceEV.length>0&&requested>1&&medianFaceEV<.15,meanAbsRGBBytes=absoluteChange/Math.max(1,measuredPixels*3),sceneResponseEV=Math.log2((linear(b.p50)+1/65535)/(linear(a.p50)+1/65535));
   // Report ineffective automatic proposals from rendered pixels, rather than
@@ -85,7 +87,7 @@
    else if(d.stage==='light'){d.flashEV*=.5;d.sceneEV*=.75;for(const p of d.people)p.ev*=.75;
     // v174: subject pop (clarity on clothes and hair) and the film flash are the parts that push a bright subject's
     // highlights to white; they are halved first, so the second check does not have to drop the whole lamp.
-    if(d.pop)d.pop=+(d.pop*.5).toFixed(4);if(d.flash)d.flash=+(d.flash*.7).toFixed(4);}
+    if(d.pop)d.pop=+(d.pop*.5).toFixed(4);if(d.flash)d.flash=+(d.flash*.7).toFixed(4);if(d.deep)d.deep=+(d.deep*.85).toFixed(4);}
    else c.p.rayRecoveryAmount=Number(c.p.rayRecoveryAmount??1)*.55;
    baseline(c);
   }
