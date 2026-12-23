@@ -79,8 +79,6 @@
  api.init=()=>{
   P.stampScale=1;
   const originalStamp=drawStamp;drawStamp=function(c,text,x,y,h,glow){if(c.canvas.id!=='readout'){const p=stampPlacement(text,x,y,h,P.stampScale,stampWidth);return originalStamp(c,text,p.x,p.y,p.h,glow);}return originalStamp(c,text,x,y,h,glow);};
-  // Blur is one of the first things people look for: its chip comes right after "Cơ bản".
-  {const blur=document.getElementById('blurGroup'),basic=document.getElementById('grpBasicTone');if(blur&&basic)basic.after(blur);}
   const scroller=document.querySelector('.panel>.scroll'),tabs=document.querySelector('.editor-tabs'),groups=[...scroller.querySelectorAll(':scope>.grp')].filter(g=>!['grpBeauty','grpBody'].includes(g.id));
   const nav=document.createElement('nav');nav.className='adjust-categories';nav.setAttribute('aria-label','Các mục điều chỉnh');tabs.after(nav);
   const entries=[{key:'all',name:'Tất cả'}];groups.forEach((group,i)=>{const name=group.querySelector(':scope>.lbl')?.textContent.trim();if(!name)return;group.dataset.adjustSection='adjust-'+i;entries.push({key:group.dataset.adjustSection,name,group});});
@@ -92,9 +90,10 @@
   for(const e of entries){if(e.group?.dataset.toolOnly)continue;const b=document.createElement('button');b.type='button';b.dataset.section=e.key;b.textContent=e.name;b.onclick=()=>{choose(e.key);b.scrollIntoView({block:'nearest',inline:'center'});};nav.append(b);}
   api.onToolChange=value=>{tool=value;nav.hidden=value!=='adjust';lightNav.hidden=value!=='sun';if(value==='adjust')choose(selected);if(value==='sun')chooseLight(selectedLight);drawSun();syncNangHandle();syncOval();};
   api.captureSelection=()=>({adjustName:entries.find(e=>e.key===selected)?.name||'Cơ bản',lightName:selectedLight});
-  const unified=name=>['Màu','Chất phim'].includes(name)?'Cơ bản':name;
+  // Names saved by earlier versions: Blur has its own tab since v216, and the ring section only steers the light now.
+  const unified=name=>['Màu','Chất phim','Blur'].includes(name)?'Cơ bản':name==='Vùng nét'?'Vòng ánh sáng':name;
   api.restoreSelection=value=>{if(!value)return;selected=entries.find(e=>e.name===unified(value.adjustName))?.key||selected;if(['Nắng','Vệt nắng','Viền nắng','Nắng chiếu người'].includes(value.lightName))selectedLight=value.lightName;api.onToolChange(document.body.dataset.editorTool);};
-  api.openSection=name=>{if(name==='Nắng'||name==='Vệt nắng'||name==='Viền nắng'||name==='Nắng chiếu người'){window.BuongToiApp.showTools('sun');chooseLight(name);return;}window.BuongToiApp.showTools('adjust');const entry=entries.find(e=>e.name===unified(name));choose(entry?.key||'all');};
+  api.openSection=name=>{if(name==='Blur'){window.BuongToiApp.showTools('blur');return;}if(name==='Nắng'||name==='Vệt nắng'||name==='Viền nắng'||name==='Nắng chiếu người'){window.BuongToiApp.showTools('sun');chooseLight(name);return;}window.BuongToiApp.showTools('adjust');const entry=entries.find(e=>e.name===unified(name));choose(entry?.key||'all');};
   function mirror(key,title,section){
    const original=document.querySelector('input[data-k="'+key+'"]'),entry=entries.find(e=>e.name===section);if(!original||!entry)return;
    const row=document.createElement('label');row.className='row effect-strength';row.innerHTML='<span class="t"><span>'+title+'</span><em></em></span><input type="range" min="0" max="1" step="0.01" aria-label="'+title+'">';const input=row.querySelector('input'),value=row.querySelector('em');input.dataset.effectMirror=key;
@@ -134,7 +133,7 @@
    const entry=entries.find(e=>e.name===section);if(!entry)continue;const block=document.createElement('details');block.className='effect-region';const summary=document.createElement('summary');summary.textContent='Vùng oval riêng (tùy chọn)';block.append(summary);block.setAttribute('role','group');block.setAttribute('aria-label',label);
    const title=document.createElement('p');title.className='effect-region-title';title.textContent='Vùng áp dụng';const seg=document.createElement('div');seg.className='seg region-seg';
    for(const original of regionSource.querySelectorAll('button')){const b=document.createElement('button');b.type='button';b.dataset.region=original.dataset.v;b.textContent=original.textContent;b.onclick=()=>{original.click();sync();};seg.append(b);regionMirrors.push(b);}
-   const help=document.createElement('p');help.className='hint';help.textContent='Dùng chung vùng oval với Vùng nét. Bật tay chỉnh để kéo, đổi cỡ hoặc xoay; ẩn tay chỉnh vẫn giữ nguyên hiệu ứng.';block.append(title,seg,help);entry.group.append(block);
+   const help=document.createElement('p');help.className='hint';help.textContent='Dùng chung vùng oval với Vòng ánh sáng. Bật tay chỉnh để kéo, đổi cỡ hoặc xoay; ẩn tay chỉnh vẫn giữ nguyên hiệu ứng.';block.append(title,seg,help);entry.group.append(block);
   }
   regionSource.addEventListener('click',()=>{sync();syncOval();});
   const oval=document.getElementById('focusOval'),sizeHandle=document.getElementById('focusHandle'),wrap=document.getElementById('canvasWrap');
@@ -163,10 +162,10 @@
   function setSunAngle(degrees){const size=source||{width:1,height:1},position=sunPositionAtAngle(sunCenter(),degrees,size.width,size.height);P.nangManual=true;Object.assign(NK,position);sync();syncNangHandle();queue();}
   angleInput.oninput=()=>setSunAngle(Number(angleInput.value));
   [...angleBlock.querySelectorAll('button')].forEach((button,index)=>{button.onclick=()=>{const size=source||{width:1,height:1},degrees=index===1?0:sunAngle(sunCenter(),size.width,size.height)+(index===0?-15:15);setSunAngle(degrees);window.RaySession?.record('Góc nắng');};});
-  const focusEntry=entries.find(e=>e.name==='Vùng nét');lightSlider(focusEntry,'focusAngle','Góc vòng chọn',-180,180,1);
+  const focusEntry=entries.find(e=>e.name==='Vòng ánh sáng');lightSlider(focusEntry,'focusAngle','Góc vòng chọn',-180,180,1);
   oval.setAttribute('aria-label','Vòng chọn vùng ánh sáng');sizeHandle.title='Kéo để đổi cỡ vòng ánh sáng';
   const photoPoint=clientToFrac;clientToFrac=function(x,y){const g=bodyGeo();return g?{x:(x-g.ox)/(g.W*g.k),y:(y-g.oy)/(g.H*g.k)}:photoPoint(x,y);};
-  syncOval=function(){const g=bodyGeo();if(!g){oval.classList.remove('on');return;}const wr=wrap.getBoundingClientRect();oval.style.left=(g.ox+F.cx*g.W*g.k-wr.left)+'px';oval.style.top=(g.oy+F.cy*g.H*g.k-wr.top)+'px';oval.style.width=(F.rx*2*g.W*g.k)+'px';oval.style.height=(F.ry*2*g.H*g.k)+'px';oval.style.transform='translate(-50%,-50%) rotate('+(P.focusAngle||0)+'deg)';oval.classList.toggle('on',!!source&&((tool==='adjust'&&entries.find(e=>e.key===selected)?.name==='Vùng nét')||(tool==='sun'&&P.lightGuide))&&(P.bgBlur>.001||P.motion>.001||P.rgAtmos!=='off'));};
+  syncOval=function(){const g=bodyGeo();if(!g){oval.classList.remove('on');return;}const wr=wrap.getBoundingClientRect();oval.style.left=(g.ox+F.cx*g.W*g.k-wr.left)+'px';oval.style.top=(g.oy+F.cy*g.H*g.k-wr.top)+'px';oval.style.width=(F.rx*2*g.W*g.k)+'px';oval.style.height=(F.ry*2*g.H*g.k)+'px';oval.style.transform='translate(-50%,-50%) rotate('+(P.focusAngle||0)+'deg)';oval.classList.toggle('on',!!source&&((tool==='adjust'&&entries.find(e=>e.key===selected)?.name==='Vòng ánh sáng')||(tool==='sun'&&P.lightGuide))&&(P.bgBlur>.001||P.motion>.001||P.rgAtmos!=='off'));};
   for(const [element,resize]of [[oval,false],[sizeHandle,true]])bindDrag(element,{start(point){if(!source||(!resize&&point.target===sizeHandle))return;const g=bodyGeo();return g?{g,cx:F.cx,cy:F.cy,rx:F.rx,ry:F.ry,localAngle:window.RayToneUI?.dragAngle(),signX:Number(sizeHandle.dataset.toneX??1),signY:Number(sizeHandle.dataset.toneY??1)}:null;},move(start,p){const dx=p.dx/(start.g.W*start.g.k),dy=p.dy/(start.g.H*start.g.k);if(resize){if(start.localAngle!=null)Object.assign(F,window.RayTone.resizeRegion(start,start.g.W,start.g.H,p.dx/start.g.k,p.dy/start.g.k,start.localAngle,start.signX,start.signY));else{F.rx=clamp(start.rx+dx,.08,.9);F.ry=clamp(start.ry+dy,.08,.9);}}else{F.cx=clamp(start.cx+dx,.05,.95);F.cy=clamp(start.cy+dy,.05,.95);}syncOval();queue();},end(){window.RaySession?.record('Vị trí / cỡ vùng ánh sáng');}});
   for(const [id,state,enabled]of [['nangHandle',NK,()=>tool==='sun'&&sunEditing()&&P.lightGuide&&P.nang>.001],['leakHandle',LK,()=>tool==='sun'&&selectedLight==='Vệt nắng'&&P.lightGuide&&P.leak>.001]]){
    const isSun=id==='nangHandle',handle=document.getElementById(id),draw=()=>{const g=bodyGeo(),position=lightCenter();if(g){const wr=wrap.getBoundingClientRect();handle.style.left=(g.ox+position.x*g.W*g.k-wr.left)+'px';handle.style.top=(g.oy+position.y*g.H*g.k-wr.top)+'px';}handle.classList.toggle('on',!!source&&enabled());drawSun();};

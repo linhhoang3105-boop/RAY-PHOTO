@@ -134,8 +134,8 @@ body[data-editor-tool=body] .ray-body-tabs{top:0;min-height:42px}
 .adjust-shared-scope[hidden]{display:none!important}.adjust-shared-scope{max-width:800px;margin:0 auto 12px;width:100%}.adjust-shared-scope h3{margin:0 0 6px;font-size:13px;color:#e7c778}.adjust-shared-scope .adjust-scope-bar{padding-inline:0}.adjust-shared-scope .hint{margin:5px 0 8px}.tone-shapes[hidden],.tone-region[hidden]{display:none!important}
 
 /* Keep the same filter toolbar nodes visible across film, adjustments and sunlight. */
-body:is([data-editor-tool="adjust"],[data-editor-tool="sun"]) .preset-dock{min-height:0}
-body:is([data-editor-tool="adjust"],[data-editor-tool="sun"]) .preset-dock>:is(.preset-dock-head,.preset-search,.preset-groups,.rolls){display:none!important}
+body:is([data-editor-tool="blur"],[data-editor-tool="adjust"],[data-editor-tool="sun"]) .preset-dock{min-height:0}
+body:is([data-editor-tool="blur"],[data-editor-tool="adjust"],[data-editor-tool="sun"]) .preset-dock>:is(.preset-dock-head,.preset-search,.preset-groups,.rolls){display:none!important}
 .preset-dock>.adjust-shared-scope{margin:0;padding:0 10px;max-width:none}
 .preset-dock>.adjust-shared-scope .adjust-scope-tools{margin:0;border:0;padding:0}
 .preset-dock>.adjust-shared-scope .adjust-scope-settings{max-height:28dvh;overflow-y:auto;overscroll-behavior:contain;padding-bottom:8px}
@@ -303,7 +303,10 @@ body[data-editor-tool="background"] .background-toolbar #backgroundMode button.o
 .film-workspace .blur-styles button{display:flex;flex-direction:column;align-items:center;gap:1px;min-height:54px;padding:5px 6px 6px;border-radius:8px;letter-spacing:0;white-space:normal}
 .blur-styles svg{width:42px;height:27px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}.blur-styles svg .soft{opacity:.45}
 .blur-status{color:#e8cf96!important}
-@media(max-width:860px){body:not([data-adjust-section="all"]) #blurGroup>.lbl{display:none}}
+@media(max-width:860px){#blurGroup>.lbl{display:none}}
+.blur-keep{margin:0 0 8px}
+/* On a phone all six buttons show at once, so no style hides beyond the edge. */
+@media(max-width:760px){.ray-fixed-workspace .blur-styles{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:4px!important;margin-top:4px}.ray-fixed-workspace .blur-styles>button{min-width:0!important;max-width:none!important;padding:4px 1px 5px;font-size:12px;line-height:1.2}.blur-styles svg{width:38px;height:24px}}
 #blurGuide{position:absolute;z-index:8;overflow:hidden;touch-action:none;cursor:move;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #blurGuide[hidden]{display:none!important}
 #blurGuide svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:.55;transition:opacity .2s;filter:drop-shadow(0 0 1.5px #000a)}

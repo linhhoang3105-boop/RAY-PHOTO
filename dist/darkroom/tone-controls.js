@@ -4,7 +4,7 @@
  const core=window.RayTone,scroller=document.querySelector('.panel>.scroll'),rows=[];
  const shapeNames={ellipse:'Vòng tròn',rect:'Chữ nhật',beam:'Tia sáng',curve:'Đường cong',line:'Đường thẳng'};
  const localEditing=()=>!window.RayAdjustScopeUI?.localShared()&&!!source&&document.body.dataset.editorTool==='adjust'&&!local.hidden;
- const focusEditing=()=>!!source&&((document.body.dataset.editorTool==='sun'&&P.lightGuide)||(document.body.dataset.editorTool==='adjust'&&window.RayControls?.captureSelection().adjustName==='Vùng nét'));
+ const focusEditing=()=>!!source&&((document.body.dataset.editorTool==='sun'&&P.lightGuide)||(document.body.dataset.editorTool==='adjust'&&window.RayControls?.captureSelection().adjustName==='Vòng ánh sáng'));
  const degrees=v=>((v+180)%360+360)%360-180;
  function group(id,title){const g=document.createElement('div');g.className='grp';g.id=id;const h=document.createElement('p');h.className='lbl';h.textContent=title;g.append(h);return g;}
  const basic=group('grpBasicTone','Cơ bản'),local=group('grpLocalTone','Sáng/tối vùng');scroller.prepend(basic,local);

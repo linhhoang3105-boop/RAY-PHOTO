@@ -26,10 +26,10 @@ const px=(im,x,y)=>[0,1,2].map(c=>im.data[(y*im.width+x)*4+c]);
 
 test('settings: defaults, limits, styles; Độ mờ 0 changes no pixel in any style',()=>{
  assert.equal(Core.active({}),false);assert.equal(Core.active({rayBlur:0}),false);assert.equal(Core.active({rayBlur:.4}),true);
- assert.deepEqual(Core.settings({rayBlur:4,rayBlurStyle:9,rayBlurX:-2,rayBlurAngle:900,rayBlurSize:'x',rayBlurSoft:null}),{amount:1,style:'dream',x:0,y:Core.defaults.rayBlurY,size:Core.defaults.rayBlurSize,soft:Core.defaults.rayBlurSoft,angle:180,lights:Core.defaults.rayBlurLights});
- assert.deepEqual(Core.STYLES.map((_,i)=>Core.needsPerson({rayBlurStyle:i})),[true,false,false,true,false]);
+ assert.deepEqual(Core.settings({rayBlur:4,rayBlurStyle:9,rayBlurX:-2,rayBlurAngle:900,rayBlurSize:'x',rayBlurSoft:null}),{amount:1,style:'sweep',x:0,y:Core.defaults.rayBlurY,size:Core.defaults.rayBlurSize,soft:Core.defaults.rayBlurSoft,angle:180,lights:Core.defaults.rayBlurLights});
+ assert.deepEqual(Core.STYLES.map((_,i)=>Core.needsPerson({rayBlurStyle:i})),[true,false,false,true,false,false]);
  const s=scene(),{base}=made(s);
- for(let i=0;i<5;i++){const {out,changed}=run(s,{...Core.defaults,rayBlurStyle:i},base);assert.equal(changed,0);assert.ok(same(out,s.image),Core.STYLES[i]);}
+ for(let i=0;i<Core.STYLES.length;i++){const {out,changed}=run(s,{...Core.defaults,rayBlurStyle:i},base);assert.equal(changed,0);assert.ok(same(out,s.image),Core.STYLES[i]);}
 });
 
 test('Xóa phông: the person stays untouched, the backdrop loses its pattern, no red spills beside the coat',()=>{
@@ -156,13 +156,13 @@ test('wiring: keys, ranges, labels, defaults on restore, scripts, cache, section
  assert.ok(Layers.keys.includes('rayBlur')&&Strength.keys.includes('rayBlur'));
  for(const key of Object.keys(Core.limits).filter(k=>k!=='rayBlur'))assert.deepEqual(Layers.valueLimits[key],Core.limits[key],key);
  assert.match(read('dist/darkroom/adjust-scope-core.js'),/'rayShaft','rayBlur',/);
- const ranges=/rayBlur:\[0,1\],rayBlurStyle:\[0,4\],rayBlurX:\[0,1\],rayBlurY:\[0,1\],rayBlurSize:\[0,1\],rayBlurSoft:\[0,1\],rayBlurAngle:\[-180,180\],rayBlurLights:\[0,1\]/;
+ const ranges=/rayBlur:\[0,1\],rayBlurStyle:\[0,5\],rayBlurX:\[0,1\],rayBlurY:\[0,1\],rayBlurSize:\[0,1\],rayBlurSoft:\[0,1\],rayBlurAngle:\[-180,180\],rayBlurLights:\[0,1\]/;
  for(const file of ['dist/darkroom/ai-composer-recipes.js','dist/darkroom/preset-rules.mjs','dist/darkroom/layer-inspector.js'])assert.match(read(file),ranges,file);
- assert.match(read('dist/darkroom/ai-composer-core.js'),/rayBlur:\[0,1\]/);assert.match(read('dist/darkroom/ai-composer-core.js'),/OPTIONAL=\{[^}]*rayBlurStyle:\[0,4\][^}]*rayBlurLights:\[0,1\]/);
+ assert.match(read('dist/darkroom/ai-composer-core.js'),/rayBlur:\[0,1\]/);assert.match(read('dist/darkroom/ai-composer-core.js'),/OPTIONAL=\{[^}]*rayBlurStyle:\[0,5\][^}]*rayBlurLights:\[0,1\]/);
  for(const file of ['dist/darkroom/recipe-description.mjs','dist/darkroom/layer-parameters.mjs','dist/darkroom/ai-composer-ui.js'])for(const key of Object.keys(Core.defaults))assert.match(read(file),new RegExp("[\\[{,'\"]"+key+"['\"]?[:,]"),file+' '+key);
  for(const file of ['dist/darkroom/session.js','dist/darkroom/effect-layers.js'])assert.match(read(file),/window\.RayLensBlurCore\?\.defaults/);
  const html=read('dist/darkroom/index.html');assert.match(html,/<script src="sun-shaft\.js"><\/script>\s*<script src="lens-blur-core\.js"><\/script>\s*<script src="lens-blur\.js"><\/script>\s*<script src="lens-blur-gl\.js"><\/script>\s*<script src="person-quick\.js"><\/script>/,'after the lights, so lamps and sunbeams are blurred too');
- assert.match(html,/<div class="grp" id="blurGroup">\s*<p class="lbl">Blur<\/p>/);
+ assert.match(html,/<div class="grp" id="blurGroup" data-tool-only="blur">\s*<p class="lbl">Blur<\/p>/);
  assert.match(read('dist/darkroom/quality-editor.js'),/RayLensBlur\?\.busy\)\{[^}]*await window\.RayLensBlur\.ready\(\)/,'saving waits for the person');assert.doesNotMatch(read('dist/darkroom/video-editor.js'),/blurGroup/,'Blur is offered for videos too');
  assert.match(read('dist/sw.js'),/FILES\.push\('darkroom\/lens-blur-core\.js','darkroom\/lens-blur\.js'\)/);
  const map=JSON.parse(read('source/module-map.json')),order=map.browserDeclarationOrder.map(m=>m.path);assert.equal(order.indexOf('dist/darkroom/lens-blur.js'),order.indexOf('dist/darkroom/sun-shaft.js')+2);assert.ok(map.modules.some(m=>m.id==='lens-blur'));

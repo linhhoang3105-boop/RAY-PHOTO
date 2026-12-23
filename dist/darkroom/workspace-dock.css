@@ -28,16 +28,23 @@ body[data-editor-tool=film] .ray-fixed-workspace .ray-dock-content>.panel{displa
 .ray-preset-tools>.adjust-scope-bar{flex:0 0 auto;width:max-content;max-width:none;height:38px;min-height:38px;margin:0;padding:2px 0;overflow:visible}
 .ray-preset-tools>.adjust-shape-picker{display:flex;flex:0 0 auto;height:38px;min-width:300px;max-width:none;padding:0;gap:6px}
 .ray-preset-tools>.adjust-shape-picker button{flex:0 0 46px;min-height:36px;padding:2px;font-size:10px}
-body:is([data-editor-tool=adjust],[data-editor-tool=sun]) .ray-preset-tools>.preset-dock-head{display:none!important}
+body:is([data-editor-tool=blur],[data-editor-tool=adjust],[data-editor-tool=sun]) .ray-preset-tools>.preset-dock-head{display:none!important}
 .ray-fixed-workspace .preset-dock>.preset-groups{flex:none;height:34px;min-height:34px;max-height:34px;padding:2px 8px;overflow-x:auto;overflow-y:hidden}
 .ray-fixed-workspace .preset-dock>.rolls{flex:1 1 0;min-height:0;height:auto;align-items:flex-start;overflow-x:auto;overflow-y:auto;padding:3px 8px 5px}
 .ray-fixed-workspace .preset-dock>.adjust-shared-scope:not([hidden]){position:absolute;inset:40px 0 0;z-index:9;width:100%;max-width:none;height:auto;margin:0;padding:8px 12px;background:#1b1c20;overflow-y:auto}
 .ray-fixed-workspace .preset-dock>.adjust-shared-scope .adjust-scope-settings{max-height:none;overflow:visible}
-body:is([data-editor-tool=adjust],[data-editor-tool=sun]) .ray-fixed-workspace .preset-dock:has(.adjust-scope-settings[open]){flex:1 1 0;height:100%}
-body:is([data-editor-tool=adjust],[data-editor-tool=sun]) .ray-fixed-workspace .ray-dock-content:has(.adjust-scope-settings[open])>.panel{display:none!important}
+body:is([data-editor-tool=blur],[data-editor-tool=adjust],[data-editor-tool=sun]) .ray-fixed-workspace .preset-dock:has(.adjust-scope-settings[open]){flex:1 1 0;height:100%}
+body:is([data-editor-tool=blur],[data-editor-tool=adjust],[data-editor-tool=sun]) .ray-fixed-workspace .ray-dock-content:has(.adjust-scope-settings[open])>.panel{display:none!important}
 .ray-fixed-workspace .editor-tabs>.aic-entry{flex:none;display:flex;padding:2px 4px}
 .ray-fixed-workspace .editor-tabs .aic-trigger{width:auto;min-width:126px;min-height:44px;padding:6px 10px;font-size:13px;line-height:1.3;white-space:nowrap}
 .ray-fixed-workspace .editor-tabs .aic-trigger-caption{display:none}
+/* On a phone the first four tools (Bộ lọc, AI Composer, Blur, Điều chỉnh) all fit beside "Áp dụng", and the
+   edge of the next one shows that the row goes on. */
+@media(max-width:760px){
+ .ray-mobile-editor .ray-fixed-workspace .ray-dock-navigation .editor-tabs button{min-width:46px;padding:4px}
+ .ray-fixed-workspace .editor-tabs>.aic-entry{padding:2px 1px}
+ .ray-mobile-editor .ray-fixed-workspace .ray-dock-navigation .editor-tabs .aic-trigger{align-items:center;min-width:0;width:70px;padding:3px 2px;font-size:12px;line-height:1.25;text-align:center;white-space:normal}
+}
 body.ray-composer-open .ray-fixed-workspace .ray-dock-content>.preset-dock{display:block!important;flex:1 1 0;height:100%}
 body.ray-composer-open .ray-fixed-workspace .ray-dock-content>.panel{display:none!important}
 .ray-fixed-workspace .aic-panel{height:100%;min-height:0;max-height:none;padding:0 12px 12px;overflow-y:auto}

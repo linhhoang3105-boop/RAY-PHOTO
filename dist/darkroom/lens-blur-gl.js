@@ -101,13 +101,13 @@ void main(){float raw=texture(map,uv).r,m=smoothstep(.3,.7,raw),lo=m,hi=m,by=raw
  float lamp=0.;if(lights>.001){float p=max(c.r,max(c.g,c.b));vec4 q=textureLod(open,uv,4.);vec3 n=q.rgb/max(q.a,.25);lamp=smoothstep(.5,.95,p)*smoothstep(.15,.5,p-max(n.r,max(n.g,n.b)));}
  o=vec4(c,lamp);}`,
   spread:`uniform int style;uniform vec2 at,scale,ring,ground;uniform float angle,feet;
-float spread(vec2 q){if(style==1)return smoothstep(ring.x,ring.y,length((q-at)*scale));if(style==2){vec2 d=(q-at)*scale;return smoothstep(ring.x,ring.y,abs(dot(d,vec2(-sin(angle),cos(angle)))));}
+float spread(vec2 q){if(style==1||style==5)return smoothstep(ring.x,ring.y,length((q-at)*scale));if(style==2){vec2 d=(q-at)*scale;return smoothstep(ring.x,ring.y,abs(dot(d,vec2(-sin(angle),cos(angle)))));}
  if(style==0&&feet>.01){float d=q.y-ground.y,far=clamp(.45*max(.08,ground.y-ground.x),.2,.34),g=d>=0.?smoothstep(0.,.3,d):smoothstep(.004,far,-d);return 1.-feet*(1.-g);}return 1.;}
 `,
   // A round opening (golden-angle points), a camera streak, or a soft bell; size in grid pixels.
   gather:`uniform sampler2D fill;uniform vec2 px;uniform float reach,lights,bell,grid;const int N=56;
 void main(){float e=style==4?1.:spread(uv)*reach;vec3 s=vec3(0.);float t=0.;
- if(style==3){float len=max(1.5,e*${STREAK}*grid);vec2 d=vec2(cos(angle),sin(angle));float l=log2(max(1.,len/float(N)*1.4));for(int i=0;i<N;i++){float k=(float(i)+.5)/float(N)*2.-1.,w=1.-.45*abs(k);vec4 c=textureLod(fill,uv+d*k*.5*len*px,l);s+=w*c.rgb*(1.+7.*.35*lights*e*c.a);t+=w;}}
+ if(style==3||style==5){float len=max(1.5,e*${STREAK}*grid);vec2 d=vec2(cos(angle),sin(angle));float l=log2(max(1.,len/float(N)*1.4));for(int i=0;i<N;i++){float k=(float(i)+.5)/float(N)*2.-1.,w=1.-.45*abs(k);vec4 c=textureLod(fill,uv+d*k*.5*len*px,l);s+=w*c.rgb*(1.+7.*.35*lights*e*c.a);t+=w;}}
  else{float r=style==4?bell:max(.8,e*${RADIUS}*grid),l=max(0.,log2(max(1.,(style==4?2.6:1.77)*r/sqrt(float(N)))));
   for(int i=0;i<N;i++){float k=(float(i)+.5)/float(N),a=float(i)*2.399963,q=style==4?sqrt(-2.*log(1.-k*.985)):sqrt(k);vec4 c=textureLod(fill,uv+vec2(cos(a),sin(a))*q*r*px,l);s+=c.rgb*(style==4?1.:1.+7.*lights*e*c.a);t+=1.;}}
  o=vec4(s/t,1.);}`,
@@ -149,7 +149,7 @@ void main(){vec3 own=textureLod(frame,uv,0.).rgb,c=own;float z=1.4*grain(uv*size
    gl.activeTexture(gl.TEXTURE0);gl.bindFramebuffer(gl.FRAMEBUFFER,out?target:null);if(out)gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,out.id,0);
    gl.viewport(0,0,out?out.w:canvas.width,out?out.h:canvas.height);gl.bindBuffer(gl.ARRAY_BUFFER,square);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.disable(gl.BLEND);gl.drawArrays(gl.TRIANGLES,0,3);
   }
-  // image: a canvas W×H; person: a follow() result, needed by "Xóa phông" and "Lướt". Returns the canvas with the result, or null.
+  // image: a canvas W×H; person: a follow() result, needed by "Xóa phông" and "Chuyển động" theo người. Returns the canvas with the result, or null.
   function draw(image,W,H,p,person){
    if(lost||gl.isContextLost())return null;const s=Core.settings(p),kind=Core.STYLES.indexOf(s.style),needs=s.style==='subject'||s.style==='motion';if(!(s.amount>.001)||needs&&!person?.data)return null;
    if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H;}
@@ -161,7 +161,7 @@ void main(){vec3 own=textureLod(frame,uv,0.).rgb,c=own;float z=1.4*grain(uv*size
    const on=needs?1:0,lights=s.style==='dream'?0:s.lights,open=texture('open',w,h,color,true),fill=texture('fill',w,h,color,true);
    pass('open',open,{frame,matte,px,lod,person:on});mips(open);pass('fill',fill,{open,top:open.top,person:on,lights});mips(fill);
    const ring=Core.radii(s),ratio=W/H,where={style:kind,at:[s.x,s.y],scale:ratio>=1?[1,1/ratio]:[ratio,1],ring:ring?[ring.r0,ring.r1]:[0,1],ground:on?[person.top,Math.min(1,person.bottom)]:[0,1],angle:s.angle*Math.PI/180,feet:on&&s.style==='subject'?person.feet:0};
-   const reach=s.style==='motion'?.1+.9*s.amount:.08+.92*s.amount,near=texture('near',w,h,color,false),wide=texture('wide',w,h,color,false),bell=q=>Math.max(.7,q*grid*(.35+.9*s.amount));
+   const reach=Core.streaks(s)?.1+.9*s.amount:.08+.92*s.amount,near=texture('near',w,h,color,false),wide=texture('wide',w,h,color,false),bell=q=>Math.max(.7,q*grid*(.35+.9*s.amount));
    if(s.style==='dream')pass('gather',near,{fill,px,...where,reach,lights,bell:bell(.0035),grid});else pass('open',near,{frame,matte,px,lod,person:0});
    pass('gather',wide,{fill,px,...where,reach,lights,bell:bell(.022),grid});
    pass('finish',null,{frame,matte,fill,near,wide,px,size:[W,H],...where,reach,amount:s.amount,person:on});

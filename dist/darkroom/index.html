@@ -430,7 +430,7 @@
         </div>
       </div>
 
-      <div class="grp" id="blurGroup">
+      <div class="grp" id="blurGroup" data-tool-only="blur">
         <p class="lbl">Blur</p>
       </div>
 
@@ -470,16 +470,16 @@
       </div>
 
       <div class="grp">
-        <p class="lbl">Vùng nét</p>
-        <div class="row">
+        <p class="lbl">Vòng ánh sáng</p>
+        <div class="row" data-old-blur="bgBlur" hidden>
           <div class="t"><span>Độ mờ nền</span><em data-v="bgBlur">0</em></div>
           <input type="range" min="0" max="1" step="0.01" data-k="bgBlur" aria-label="Độ mờ nền">
         </div>
-        <div class="row">
+        <div class="row" data-old-blur="motion" hidden>
           <div class="t"><span>Mờ chuyển động</span><em data-v="motion">0</em></div>
           <input type="range" min="0" max="1" step="0.01" data-k="motion" aria-label="Mờ chuyển động">
         </div>
-        <div class="row">
+        <div class="row" data-old-blur="motion" hidden>
           <div class="t"><span>Góc chéo</span><em data-v="motionAngle">-25°</em></div>
           <input type="range" min="-180" max="180" step="1" data-k="motionAngle" aria-label="Góc chéo">
         </div>
@@ -488,7 +488,7 @@
           <button data-v="out">Ngoài vòng</button>
           <button data-v="in">Trong vòng</button>
         </div>
-        <p class="hint" id="focusHint">Kéo lên để hiện vòng nét trên ảnh — kéo giữa vòng để di chuyển, kéo góc để đổi kích cỡ. Mờ chuyển động kéo vệt theo hướng chéo, như nền đang lướt qua — chỉnh Góc chéo để đổi hướng vệt. "Ngoài vòng": Nắng/Quầng sáng/Độ bóng/Vệt sáng lọt chỉ hiện ở nền, chủ thể sạch. "Trong vòng": ngược lại, chỉ hiện lên đúng chủ thể trong vòng nét.</p>
+        <p class="hint" id="focusHint">Chọn Ngoài vòng hoặc Trong vòng để hiện vòng trên ảnh — kéo giữa vòng để di chuyển, kéo góc để đổi kích cỡ. "Ngoài vòng": Nắng/Quầng sáng/Độ bóng/Vệt sáng lọt chỉ hiện ở nền, chủ thể sạch. "Trong vòng": ngược lại, chỉ hiện lên đúng chủ thể trong vòng. Làm mờ nền và mờ chuyển động nằm ở nút Blur.</p>
       </div>
 
       <div class="grp">

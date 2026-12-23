@@ -164,3 +164,6 @@ body.ray-fixed-editor-host.ray-lab-immersive[data-view="darkroom"] #darkroomView
 @media(min-width:761px){body.ray-fixed-editor-host.ray-lab-immersive[data-view="darkroom"] .rail{display:flex}}
 /* v190 · bản Gọn màu: thẻ Nhuộm tóc thay chỗ Chỉnh dáng (Chỉnh dáng thành module riêng). Bản 90 màu không đổi. */
 html:not([data-ray-filter-set="curated"]) [data-ray-set="curated"]{display:none!important}html[data-ray-filter-set="curated"] .body-tool{display:none!important}
+/* v216: Blur has its own card; with seven cards the last one fills the row. */
+.blur-tool{background:radial-gradient(ellipse at 100% 0%,#5f7f9a2e,transparent 70%),#1b1c20}.tool-grid>.tool-card:last-child{grid-column:span 2}
+.home-footer>#homeVersion{font-size:11px;color:#c9c1b0}.home-footer>#homeVersion:empty{display:none}

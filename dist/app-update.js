@@ -9,7 +9,7 @@
  'use strict';
  const RELOADED='ray-updated-to',RESUME='ray-resume-after-update';
  const versionOf=name=>String(name||'').replace(/^ray-(?:photo|gon-mau)-/,'');
- function label(build){const m=/^(\d{4})(\d{2})(\d{2})-.*-(v\d+)$/.exec(build||'');return m?`${m[4]} · ${m[3]}/${m[2]}/${m[1]}`:'';}
+ function label(build){const m=/^(\d{4})(\d{2})(\d{2})-(?:.*-)?(v\d+)(?:-[a-z-]+)?$/.exec(build||'');return m?`${m[4]} · ${m[3]}/${m[2]}/${m[1]}`:'';}
  // Hỏi phiên bản qua MessageChannel; service worker cũ không trả lời thì coi như chưa rõ ('').
  function ask(worker,{wait=4000,timers=globalThis}={}){
   return new Promise(resolve=>{

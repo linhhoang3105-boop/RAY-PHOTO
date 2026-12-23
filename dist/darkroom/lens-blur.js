@@ -1,9 +1,11 @@
 /* RAY "Blur" (v215): gắn lõi RayLensBlurCore vào trình chỉnh ảnh.
-   - Mục "Blur" trong Điều chỉnh: năm kiểu (Xóa phông, Vòng tròn, Dải ngang, Lướt, Mờ ảo), chạm một kiểu là bật ngay;
-     Độ mờ, cỡ vùng nét, mềm viền, hướng và đốm sáng chỉnh bằng thanh.
+   - Nút "Blur" riêng trên thanh công cụ (v216): năm kiểu (Xóa phông, Vòng tròn, Dải ngang, Chuyển động, Mờ ảo), chạm một
+     kiểu là bật ngay; Độ mờ, cỡ vùng nét, mềm viền, hướng và đốm sáng chỉnh bằng thanh.
+   - Chuyển động giữ nét theo người hoặc theo vòng (v216, thay "Mờ chuyển động" và "Độ mờ nền" của mục Vùng nét cũ; hai
+     thanh cũ chỉ còn hiện khi mở bài đã dùng chúng).
    - Vòng tròn / Dải ngang như Tilt Shift của Instagram: chạm hoặc kéo trên ảnh để dời chỗ nét, hai ngón để đổi cỡ
      (và nghiêng dải). Lần đầu bật, chỗ nét tự đặt vào khuôn mặt nếu ảnh có mặt.
-   - Xóa phông / Lướt cần biết ai là người chính: dùng chung nhận diện của RAY (người, tóc, dáng) rồi khoanh kỹ bằng
+   - Xóa phông / Chuyển động theo người cần biết ai là người chính: dùng chung nhận diện của RAY (người, tóc, dáng) rồi khoanh kỹ bằng
      bộ khoanh vật có sẵn (tay giơ, túi, bó hoa cầm tay). Tất cả chạy trên máy, nhớ theo từng ảnh. Trong lúc tìm kỹ,
      bản tách người nhanh (person-quick.js) cho xem blur trước; tìm xong thì viền tự rõ lại. Lưu luôn chờ bản kỹ.
    - Chạy trong bodyWarp, sau các đèn (nắng, viền nắng…) và trước màu phim: hạt phim phủ đều lên cả nền mờ như ảnh
@@ -16,8 +18,8 @@
  if(!Core||typeof document==='undefined'||typeof bodyWarp!=='function'||typeof P!=='object'||!P)return;
  for(const [key,value]of Object.entries(Core.defaults))if(!Number.isFinite(Number(P[key])))P[key]=value;
  const currentSource=()=>{try{return typeof source!=='undefined'?source:null;}catch{return null;}};
- const GUIDE=Rim?.GRID||Core.GRID,STRIP=768,KEEP=2,NOBODY='Chưa thấy người trong ảnh. Ảnh này hợp với kiểu Vòng tròn hoặc Dải ngang: chạm vào chỗ muốn nét.';
- const NOBODY_VIDEO='Chưa thấy người trong khung hình này. Tua tới chỗ có người, hoặc chọn kiểu Vòng tròn / Dải ngang.',EMPTY_VIDEO='Khung này không có người, nên cả khung là phông nền mờ.',NO_GL='Trình duyệt này chưa vẽ được blur cho video. Blur vẫn dùng được cho ảnh.';
+ const GUIDE=Rim?.GRID||Core.GRID,STRIP=768,KEEP=2,NOBODY='Chưa thấy người trong ảnh. Chọn Vòng tròn, hoặc Chuyển động · Giữ nét trong vòng, rồi chạm vào chỗ muốn nét.';
+ const NOBODY_VIDEO='Chưa thấy người trong khung hình này. Tua tới chỗ có người, hoặc chọn Vòng tròn, Chuyển động · Giữ nét trong vòng.',EMPTY_VIDEO='Khung này không có người, nên cả khung là phông nền mờ.',NO_GL='Trình duyệt này chưa vẽ được blur cho video. Blur vẫn dùng được cho ảnh.';
  let message='',waiting=null,idle=0;const found=new WeakMap(),drafts=new WeakMap(),looks=[];
  const filming=()=>!!document.body.classList?.contains('ray-video-mode');
  function say(text){message=text||'';for(const el of document.querySelectorAll('[data-blur-status]')){el.textContent=message;el.hidden=!message;}}
@@ -140,8 +142,10 @@
   // Friends standing together share the sharp spot; a small face far behind does not pull it away.
   const near=boxes.filter(b=>b.area>=.45*boxes[0].area),l=Math.min(...near.map(b=>b.l)),r=Math.max(...near.map(b=>b.r)),t=Math.min(...near.map(b=>b.t)),b=Math.max(...near.map(q=>q.b));
   const w=photo.naturalWidth||photo.width,h=photo.naturalHeight||photo.height,D=Math.max(w,h),across=(r-l)*w/D/2,down=(b-t)*h/D/2,clamp=(v,a,c)=>Math.max(a,Math.min(c,v)),round=v=>Math.round(v*1000)/1000;
-  P.rayBlurX=round(clamp((l+r)/2,0,1));P.rayBlurY=round(clamp((t+b)/2,0,1));
-  P.rayBlurSize=round(style==='circle'?clamp((2.5*Math.max(across,down)-.04)/.42,.2,.85):clamp((2.4*down-.02)/.3,.2,.85));auto.set(photo,mark());return true;
+  // The round spot of "Chuyển động" takes in head and shoulders: a streak through the chest would tear the person apart.
+  const far=style==='sweep'?4.6:2.5,lower=style==='sweep'?1.1*(b-t):0;
+  P.rayBlurX=round(clamp((l+r)/2,0,1));P.rayBlurY=round(clamp((t+b)/2+lower,0,1));
+  P.rayBlurSize=round(style!=='band'?clamp((far*Math.max(across,down)-.04)/.42,.2,.85):clamp((2.4*down-.02)/.3,.2,.85));auto.set(photo,mark());return true;
  }
  function faceFirst(style){
   const photo=currentSource();if(!photo||!free(photo))return;
@@ -158,15 +162,18 @@
  const STYLE=[['subject','Xóa phông','<circle cx="28" cy="13" r="6"/><path d="M16 33c1-9 6-12 12-12s11 3 12 12"/><g class="soft"><circle cx="9" cy="10" r="4"/><circle cx="48" cy="8" r="3"/><circle cx="49" cy="24" r="4"/></g>'],
   ['circle','Vòng tròn','<circle cx="28" cy="18" r="9"/><circle class="soft" cx="28" cy="18" r="15" stroke-dasharray="3 3"/>'],
   ['band','Dải ngang','<path d="M5 13H51M5 23H51"/><path class="soft" d="M5 6H51M5 30H51" stroke-dasharray="3 3"/>'],
-  ['motion','Lướt','<circle cx="33" cy="11" r="5"/><path d="M24 32c0-8 4-13 9-13s9 5 9 13"/><path class="soft" d="M4 9H20M8 17H22M4 25H18"/>'],
+  ['motion','Chuyển động','<circle cx="33" cy="11" r="5"/><path d="M24 32c0-8 4-13 9-13s9 5 9 13"/><path class="soft" d="M4 9H20M8 17H22M4 25H18"/>'],
   ['dream','Mờ ảo','<circle cx="28" cy="18" r="6"/><g class="soft"><circle cx="28" cy="18" r="11"/><circle cx="28" cy="18" r="16"/></g>']];
- const START_AT={subject:.6,circle:.6,band:.6,motion:.5,dream:.5};
+ const START_AT={subject:.6,circle:.6,band:.6,motion:.5,sweep:.5,dream:.5};
  const HINT={subject:'Người đứng nét, nền mờ như chụp bằng ống kính chân dung. Đèn và nắng lọt phía sau nở thành đốm tròn. Khi ảnh thấy chân, mặt đất chỗ đứng còn nét rồi mờ dần ra xa.',
   circle:'Như Tilt Shift tròn của Instagram: nét trong vòng, mờ dần ra ngoài. Chạm hoặc kéo trên ảnh để dời vòng, dùng hai ngón để phóng to thu nhỏ.',
   band:'Như Tilt Shift dải của Instagram: nét trong dải, mờ hai bên. Chạm hoặc kéo trên ảnh để dời dải, dùng hai ngón để đổi cỡ và nghiêng dải.',
-  motion:'Nền kéo thành vệt như lia máy theo người đang đi, người vẫn đứng nét. Đổi "Hướng" để vệt chạy ngang, chéo hoặc dọc.',
+  motion:'Nền kéo thành vệt như lia máy theo người đang đi, người vẫn đứng nét. Đổi "Hướng vệt" để vệt chạy ngang, chéo hoặc dọc.',
+  sweep:'Nền kéo thành vệt quanh một vòng nét, như xe hay cảnh đang lướt qua. Chạm hoặc kéo trên ảnh để dời vòng, dùng hai ngón để đổi cỡ, đổi "Hướng vệt" để vệt chạy chéo.',
   dream:'Cả ảnh mềm lại, vùng sáng tỏa nhẹ như gắn kính mờ trước ống kính. Mắt và nét mặt vẫn còn thấy rõ.'};
- const FOR={rayBlurSize:['circle','band'],rayBlurSoft:['circle','band'],rayBlurAngle:['band','motion'],rayBlurLights:['subject','circle','band','motion']};
+ const FOR={rayBlurSize:['circle','band','sweep'],rayBlurSoft:['circle','band','sweep'],rayBlurAngle:['band','motion','sweep'],rayBlurLights:['subject','circle','band','motion','sweep']};
+ // One button for the camera movement; what stays sharp is chosen under it.
+ const MOVING=['motion','sweep'],KEEP_SHARP=[['motion','Giữ nét người'],['sweep','Giữ nét trong vòng']];let moving='motion';
  const show=(key,v)=>key==='rayBlurAngle'?(v>0?'+':'')+Math.round(v)+'°':String(Math.round(v*100));
  const drop=()=>document.querySelectorAll('.roll').forEach(x=>x.classList.remove('on'));
  function row(key,label,lo,hi,step){
@@ -184,9 +191,10 @@
   else{
    const on=Core.active(P),before=Core.settings(P).style;
    if(on&&before===style)return;
+   const turns=s=>s==='band'?1:MOVING.includes(s)?2:0;
    P.rayBlurStyle=Core.STYLES.indexOf(style);if(!on)P.rayBlur=START_AT[style];
-   if(before!==style&&(style==='band'||style==='motion'||before==='band'||before==='motion'))P.rayBlurAngle=0;
-   if(style==='circle'||style==='band')faceFirst(style);
+   if(turns(before)!==turns(style))P.rayBlurAngle=0;
+   if(Core.radii({style,size:0,soft:0}))faceFirst(style);
   }
   drop();syncAll();if(typeof queue==='function')queue();
  }
@@ -196,10 +204,15 @@
    for(const el of document.querySelectorAll('em[data-v="'+key+'"]'))el.textContent=show(key,v);
    for(const el of document.querySelectorAll('input[data-k="'+key+'"]'))if(document.activeElement!==el)el.value=v;
   }
-  const on=Core.active(P),style=Core.settings(P).style;
-  for(const b of document.querySelectorAll('[data-blur-style]')){const chosen=b.dataset.blurStyle===(on?style:'');b.classList.toggle('on',chosen);b.setAttribute('aria-pressed',String(chosen));}
+  const on=Core.active(P),style=Core.settings(P).style;if(on&&MOVING.includes(style))moving=style;
+  for(const b of document.querySelectorAll('[data-blur-style]')){const own=b.dataset.blurStyle,chosen=own===(!on?'':MOVING.includes(style)?'motion':style);b.classList.toggle('on',chosen);b.setAttribute('aria-pressed',String(chosen));}
+  for(const b of document.querySelectorAll('[data-blur-keep]')){const chosen=on&&b.dataset.blurKeep===style;b.classList.toggle('on',chosen);b.setAttribute('aria-pressed',String(chosen));}
+  for(const el of document.querySelectorAll('[data-blur-moving]'))el.hidden=!on||!MOVING.includes(style);
   for(const el of document.querySelectorAll('[data-blur-more]'))el.hidden=!on;
+  // "Độ mờ nền" and the older motion blur only show for a work saved with them, so they can still be turned down.
+  for(const el of document.querySelectorAll('[data-old-blur]'))el.hidden=!(Number(P[el.dataset.oldBlur])>.001);
   for(const el of document.querySelectorAll('[data-blur-row]')){const list=FOR[el.dataset.blurRow];if(list)el.hidden=!list.includes(style);}
+  for(const el of document.querySelectorAll('[data-blur-amount]'))el.textContent=MOVING.includes(style)?'Mờ chuyển động':'Độ mờ';
   for(const el of document.querySelectorAll('[data-blur-angle]'))el.textContent=style==='band'?'Nghiêng dải':'Hướng vệt';
   for(const el of document.querySelectorAll('[data-blur-hint]'))el.textContent=on?HINT[style]:'Chọn một kiểu để làm mờ. RAY tính ngay trên máy, ảnh không gửi đi đâu.';
   const photo=currentSource();
@@ -209,13 +222,13 @@
 
  // ---- The guide on the photo (circle / band) ----
  let guide=null,svg=null,pressing=false;
- const guiding=()=>{const s=Core.settings(P);return!!currentSource()&&Core.active(P)&&(s.style==='circle'||s.style==='band')&&document.body.dataset.editorTool==='adjust'&&root.RayControls?.captureSelection?.().adjustName==='Blur'?s:null;};
+ const guiding=()=>{const s=Core.settings(P);return!!currentSource()&&Core.active(P)&&(Core.round(s)||s.style==='band')&&document.body.dataset.editorTool==='blur'?s:null;};
  function syncGuide(){
   if(!guide)return;const s=guiding(),g=s&&typeof bodyGeo==='function'?bodyGeo():null;guide.hidden=!g;if(!g)return;
   const wrap=guide.parentElement.getBoundingClientRect(),w=g.W*g.k,h=g.H*g.k,D=Math.max(w,h),r=Core.radii(s),x=s.x*w,y=s.y*h;
   Object.assign(guide.style,{left:g.ox-wrap.left+'px',top:g.oy-wrap.top+'px',width:w+'px',height:h+'px'});svg.setAttribute('viewBox','0 0 '+w+' '+h);guide.classList.toggle('moving',pressing);
   const line=(d,edge)=>'<path class="'+edge+'" d="M'+(-2*D)+' '+d+'H'+2*D+'"/>',ring=(q,edge)=>'<circle class="'+edge+'" r="'+q+'"/>',a=r.r0*D,b=r.r1*D;
-  svg.innerHTML='<g transform="translate('+x+' '+y+') rotate('+(s.style==='band'?s.angle:0)+')">'+(s.style==='circle'?ring(a,'sharp')+ring(b,'fade'):line(-a,'sharp')+line(a,'sharp')+line(-b,'fade')+line(b,'fade'))+'<circle class="dot" r="4"/></g>';
+  svg.innerHTML='<g transform="translate('+x+' '+y+') rotate('+(s.style==='band'?s.angle:0)+')">'+(Core.round(s)?ring(a,'sharp')+ring(b,'fade'):line(-a,'sharp')+line(a,'sharp')+line(-b,'fade')+line(b,'fade'))+'<circle class="dot" r="4"/></g>';
  }
  function bindGuide(){
   const wrap=document.getElementById('canvasWrap');if(!wrap||!root.RayControls?.bindTransform)return;
@@ -224,7 +237,7 @@
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),turn=a=>((a+90)%180+180)%180-90;
   const redraw=()=>{syncBlur();if(typeof queue==='function')queue();},done=(photo,label)=>{pressing=false;syncBlur();if(photo===currentSource())root.RaySession?.record?.(label);};
   // Size follows the drawn radius, so the pinch and the ring keep the same pace.
-  const base=()=>Core.settings(P).style==='circle'?[.04,.42]:[.02,.3];
+  const base=()=>Core.round(Core.settings(P))?[.04,.42]:[.02,.3];
   root.RayControls.bindTransform(guide,{
    start(p){const g=guiding()&&bodyGeo();if(!g)return null;pressing=true;return{g,photo:currentSource(),x:P.rayBlurX,y:P.rayBlurY,at:{x:(p.clientX-g.ox)/(g.W*g.k),y:(p.clientY-g.oy)/(g.H*g.k)},far:false};},
    move(c,m){if(c.photo!==currentSource())return;if(!c.far&&Math.hypot(m.dx,m.dy)<4)return;c.far=true;P.rayBlurX=clamp(c.x+m.dx/(c.g.W*c.g.k),0,1);P.rayBlurY=clamp(c.y+m.dy/(c.g.H*c.g.k),0,1);redraw();},
@@ -241,17 +254,19 @@
  function build(){
   const g=document.getElementById('blurGroup');if(!g)return;
   const styles=document.createElement('div');styles.className='seg blur-styles';styles.setAttribute('role','group');styles.setAttribute('aria-label','Kiểu blur');
-  for(const [key,label,icon]of [['','Tắt','<circle cx="28" cy="18" r="11"/><path d="M20 26 36 10"/>'],...STYLE]){const b=document.createElement('button');b.type='button';b.dataset.blurStyle=key;b.innerHTML='<svg viewBox="0 0 56 36" aria-hidden="true">'+icon+'</svg><span></span>';b.querySelector('span').textContent=label;b.addEventListener('click',()=>choose(key));styles.append(b);}
+  for(const [key,label,icon]of [['','Tắt','<circle cx="28" cy="18" r="11"/><path d="M20 26 36 10"/>'],...STYLE]){const b=document.createElement('button');b.type='button';b.dataset.blurStyle=key;b.innerHTML='<svg viewBox="0 0 56 36" aria-hidden="true">'+icon+'</svg><span></span>';b.querySelector('span').textContent=label;b.addEventListener('click',()=>choose(key==='motion'?moving:key));styles.append(b);}
   const status=document.createElement('p');status.className='hint blur-status';status.dataset.blurStatus='';status.setAttribute('role','status');status.hidden=true;
-  const more=document.createElement('div');more.dataset.blurMore='';const strength=row('rayBlur','Độ mờ',0,1,.01);strength.classList.add('effect-strength');
+  const keep=document.createElement('div');keep.className='seg blur-keep';keep.dataset.blurMoving='';keep.setAttribute('role','group');keep.setAttribute('aria-label','Giữ nét');
+  for(const [key,label]of KEEP_SHARP){const b=document.createElement('button');b.type='button';b.dataset.blurKeep=key;b.textContent=label;b.addEventListener('click',()=>choose(key));keep.append(b);}
+  const more=document.createElement('div');more.dataset.blurMore='';const strength=row('rayBlur','Độ mờ',0,1,.01);strength.classList.add('effect-strength');strength.querySelector('span').dataset.blurAmount='';
   const angle=row('rayBlurAngle','Hướng vệt',-90,90,1);angle.querySelector('span').dataset.blurAngle='';
   more.append(strength,row('rayBlurSize','Cỡ vùng nét',0,1,.01),row('rayBlurSoft','Mềm viền',0,1,.01),angle,row('rayBlurLights','Đốm sáng',0,1,.01));
   const hint=document.createElement('p');hint.className='hint';hint.dataset.blurHint='';
-  g.append(styles,status,more,hint);bindGuide();
+  g.append(styles,keep,status,more,hint);bindGuide();
   if(typeof syncControls==='function'){const original=syncControls;syncControls=function(...args){const result=original.apply(this,args);syncBlur();return result;};}
   // Opening the section starts looking for the person quietly, so the first tap on "Xóa phông" answers sooner.
-  const opened=()=>{const photo=currentSource();if(photo&&document.body.dataset.editorTool==='adjust'&&root.RayControls?.captureSelection?.().adjustName==='Blur'&&!filming())photoFind(photo,true);syncBlur();};
-  if(typeof MutationObserver==='function')new MutationObserver(opened).observe(document.body,{attributes:true,attributeFilter:['data-adjust-section','data-editor-tool']});
+  const opened=()=>{const photo=currentSource();if(photo&&document.body.dataset.editorTool==='blur'&&!filming())photoFind(photo,true);syncBlur();};
+  if(typeof MutationObserver==='function')new MutationObserver(opened).observe(document.body,{attributes:true,attributeFilter:['data-editor-tool']});
   syncBlur();
  }
  build();

@@ -1,7 +1,7 @@
 /* Video frames use the existing film renderer. Images keep their original loading/export path. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else{root.RayVideoEditor=api;api.init();}})(typeof globalThis!=='undefined'?globalThis:this,()=>{
  'use strict';
- const MAX_DURATION=60,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+ const TOOLS=['film','blur','adjust','sun'],MAX_DURATION=60,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
  function planClip(duration,start=0,end=duration){
   if(!Number.isFinite(duration)||duration<.2)throw new Error('Video cần dài ít nhất 0,2 giây.');
   const from=clamp(Number(start)||0,0,duration-.2),to=clamp(Number(end)||duration,from+.2,Math.min(duration,from+MAX_DURATION));
@@ -27,7 +27,7 @@
   const time=t=>Media.formatTime(t);
   function sync(){
    bar.hidden=!movie;document.body.classList.toggle('ray-video-mode',!!movie);
-   for(const button of document.querySelectorAll('.editor-tabs button'))button.disabled=!!movie&&!['film','adjust','sun'].includes(button.dataset.tool);
+   for(const button of document.querySelectorAll('.editor-tabs button'))button.disabled=!!movie&&!TOOLS.includes(button.dataset.tool);
    if(!movie)return;
    const c=clip();$('rayVideoTime').min=String(c.start);$('rayVideoTime').max=String(c.end);$('rayVideoTime').value=String(movie.video.currentTime);$('rayVideoClock').textContent=time(movie.video.currentTime)+' / '+time(c.end);
    $('rayVideoPlay').textContent=movie.video.paused?'▶ Phát':'Ⅱ Dừng';
@@ -87,7 +87,7 @@
    pause();loading=true;const old=source;try{await previousLoad(file,options);if(source!==old){await dispose();host?.onMediaChanged?.('image');}}finally{loading=false;}queue();
   };
   const previousDraw=draw;draw=function(...args){if(movie&&!loading&&!movie.fixed)paint();return previousDraw.apply(this,args);};
-  const previousTools=app.showTools;app.showTools=tool=>previousTools(movie&&!['film','adjust','sun'].includes(tool)?'film':tool);
+  const previousTools=app.showTools;app.showTools=tool=>previousTools(movie&&!TOOLS.includes(tool)?'film':tool);
   const previousSourceFile=app.sourceFile;app.sourceFile=()=>movie?.file||previousSourceFile();
   function capture(){if(!movie)return null;const c=clip();return{kind:'video',start:c.start,end:c.end,time:clamp(movie.video.currentTime,c.start,c.end-.001),edge:Number($('rayVideoSize').value),audio:$('rayVideoAudio').checked};}
   async function restore(meta){if(!movie||meta?.kind!=='video')return;$('rayVideoStart').value=String(meta.start??0);$('rayVideoEnd').value=String(meta.end??movie.video.duration);$('rayVideoSize').value=String(meta.edge===720?720:1080);$('rayVideoAudio').checked=meta.audio!==false;changed();await seekTo(meta.time??meta.start??0);}

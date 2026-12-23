@@ -1,6 +1,6 @@
 /* RAY "Blur" (v214): làm mờ kiểu Instagram, chạy hẳn trên máy.
-   - Năm kiểu: Xóa phông (người nét, nền mờ), Vòng tròn và Dải (Tilt Shift: nét trong vòng / trong dải), Lướt (nền kéo
-     vệt, người đứng yên), Mờ ảo (cả ảnh mềm và tỏa sáng).
+   - Năm kiểu: Xóa phông (người nét, nền mờ), Vòng tròn và Dải (Tilt Shift: nét trong vòng / trong dải), Chuyển động (nền
+     kéo vệt; giữ nét người = 'motion', hoặc một vòng tròn = 'sweep', v216), Mờ ảo (cả ảnh mềm và tỏa sáng).
    - Mờ như ống kính: tính trong ánh sáng tuyến tính, nhân hình tròn, đốm đèn sáng nở thành đốm tròn chứ không thành
      vệt xám như làm mờ thường.
    - Xóa phông: trước khi làm mờ, chỗ người đứng được thay bằng màu nền xung quanh, nên màu áo và tóc không loang ra
@@ -9,9 +9,9 @@
    - Độ mờ 0: không đổi một điểm ảnh nào. Không dùng DOM; chạy được trong trang, worker và Node. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.RayLensBlurCore=api;})(typeof globalThis!=='undefined'?globalThis:this,()=>{
  'use strict';
- const VERSION=1,GRID=640,STYLES=Object.freeze(['subject','circle','band','motion','dream']);
+ const VERSION=1,GRID=640,STYLES=Object.freeze(['subject','circle','band','motion','dream','sweep']);
  const defaults={rayBlur:0,rayBlurStyle:0,rayBlurX:.5,rayBlurY:.45,rayBlurSize:.35,rayBlurSoft:.5,rayBlurAngle:0,rayBlurLights:.5};
- const limits={rayBlur:[0,1],rayBlurStyle:[0,4],rayBlurX:[0,1],rayBlurY:[0,1],rayBlurSize:[0,1],rayBlurSoft:[0,1],rayBlurAngle:[-180,180],rayBlurLights:[0,1]};
+ const limits={rayBlur:[0,1],rayBlurStyle:[0,5],rayBlurX:[0,1],rayBlurY:[0,1],rayBlurSize:[0,1],rayBlurSoft:[0,1],rayBlurAngle:[-180,180],rayBlurLights:[0,1]};
  // Blurred copies are made once at these shares of the largest radius (RADIUS / STREAK, as a share of the long side); every
  // strength in between is a mix of two neighbours, so dragging "Độ mờ" or the circle needs no new copies.
  const STEPS=[.05,.14,.3,.54,.78,1],RADIUS=.032,STREAK=.13;
@@ -26,6 +26,8 @@
  }
  const active=p=>num(p?.rayBlur,'rayBlur')>.001;
  // Styles that keep the person sharp need RAY's recognition; the others only need the photo.
+ // 'motion' and 'sweep' are one effect (a camera moving past): the first keeps the person sharp, the second a round spot.
+ const round=s=>s.style==='circle'||s.style==='sweep',streaks=s=>s.style==='motion'||s.style==='sweep';
  const needsPerson=p=>{const s=settings(p).style;return s==='subject'||s==='motion';};
 
  // ---- Blurs on the grid ----
@@ -219,14 +221,14 @@
  // Tilt shift: sharp up to r0, fully blurred from r1 (circle: distance from the centre; band: from the middle line), as a
  // share of the long side. Also used by the page to draw the guide.
  function radii(s){
-  if(s.style==='circle'){const r0=.04+.42*s.size;return{r0,r1:r0*(1.12+1.9*s.soft)+.02};}
+  if(round(s)){const r0=.04+.42*s.size;return{r0,r1:r0*(1.12+1.9*s.soft)+.02};}
   if(s.style==='band'){const r0=.02+.3*s.size;return{r0,r1:r0+.03+.42*s.soft};}
   return null;
  }
  // How strongly the frame is blurred at (x,y) in 0–1 frame units (1 = the chosen strength). ratio = width/height.
  function spread(s,b,ratio){
   const kx=ratio>=1?1:ratio,ky=ratio>=1?1/ratio:1,r=radii(s);
-  if(s.style==='circle')return(x,y)=>smooth(r.r0,r.r1,Math.hypot((x-s.x)*kx,(y-s.y)*ky));
+  if(round(s))return(x,y)=>smooth(r.r0,r.r1,Math.hypot((x-s.x)*kx,(y-s.y)*ky));
   if(s.style==='band'){const a=s.angle*Math.PI/180,nx=-Math.sin(a),ny=Math.cos(a);return(x,y)=>smooth(r.r0,r.r1,Math.abs((x-s.x)*kx*nx+(y-s.y)*ky*ny));}
   const p=b.subject;
   if(s.style==='subject'&&p&&p.feet>.01){
@@ -238,7 +240,7 @@
   return()=>1;
  }
  // What the blurred copies depend on: the same key → the same copies.
- function bankKey(s){const lights=Math.round(s.lights*100);return s.style==='dream'?'dream'+s.amount:s.style==='motion'?'motion'+s.angle+'/'+lights:(s.style==='subject'?'subject':'whole')+lights;}
+ function bankKey(s){const lights=Math.round(s.lights*100);return s.style==='dream'?'dream'+s.amount:streaks(s)?s.style+s.angle+'/'+lights:(s.style==='subject'?'subject':'whole')+lights;}
  // The blurred pictures for the current settings, on the grid. old: an earlier field of the same base; its copies are
  // used again when only the strength, place, size or softness changed.
  function field(b,p,old){
@@ -250,10 +252,10 @@
    // and blurred does not turn whiter than both sides.
    const share=(lit,k)=>lit===from?from:lit.map((c,q)=>{const p=from[q],o=new Float32Array(c.length);for(let i=0;i<o.length;i++)o[i]=p[i]+(c[i]-p[i])*k;return o;});
    if(s.style==='dream')steps=[.0035,.022].map(k=>from.map(c=>blur(c,w,h,Math.max(.7,k*D*(.35+.9*s.amount)))));
-   else if(s.style==='motion'){const a=s.angle*Math.PI/180,lit=lamps(from,w,h,.35*s.lights);steps=STEPS.map(k=>share(lit,k).map(c=>streak(c,w,h,Math.max(1.5,k*STREAK*D),Math.cos(a),Math.sin(a))));}
+   else if(streaks(s)){const a=s.angle*Math.PI/180,lit=lamps(from,w,h,.35*s.lights);steps=STEPS.map(k=>share(lit,k).map(c=>streak(c,w,h,Math.max(1.5,k*STREAK*D),Math.cos(a),Math.sin(a))));}
    else{const lit=lamps(from,w,h,s.lights);steps=STEPS.map(k=>share(lit,k).map(c=>disc(c,w,h,Math.max(.8,k*RADIUS*D))));}
   }
-  return{version:VERSION,base:b,key,width:w,height:h,steps,person,local:person?b.local:null,photo:b.photo,edge:b.edge,settings:s,reach:s.style==='motion'?.1+.9*s.amount:.08+.92*s.amount,spread:spread(s,b,w/h)};
+  return{version:VERSION,base:b,key,width:w,height:h,steps,person,local:person?b.local:null,photo:b.photo,edge:b.edge,settings:s,reach:streaks(s)?.1+.9*s.amount:.08+.92*s.amount,spread:spread(s,b,w/h)};
  }
  // image: {data,width,height}, region at (x0,y0) of a frame W×H (preview or full size). Pixels change in place.
  function render(image,f,opts={}){
@@ -292,5 +294,5 @@
   }
   return changed;
  }
- return{VERSION,GRID,STYLES,STEPS,defaults,limits,settings,active,needsPerson,blur,disc,streak,guide,points,closeup,hands,outline,subject,backdrop,border,seam,lamps,base,radii,spread,bankKey,field,render};
+ return{VERSION,GRID,STYLES,STEPS,defaults,limits,settings,active,needsPerson,round,streaks,blur,disc,streak,guide,points,closeup,hands,outline,subject,backdrop,border,seam,lamps,base,radii,spread,bankKey,field,render};
 });

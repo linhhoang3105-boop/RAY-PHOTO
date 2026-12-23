@@ -15,9 +15,9 @@ test('filter-set marks <html> with the active set so CSS can switch the Gọn m�
  assert.deepEqual(filterSet('',{'ray-filter-set':'curated'}),{set:'curated',mark:'curated'});
 });
 
-test('Gọn màu tabs: Nhuộm tóc right after Makeup, no Chỉnh dáng; the 90-colour tabs are unchanged',()=>{
+test('Gọn màu tabs: Nhuộm tóc right after Makeup, no Chỉnh dáng; the 90-colour app keeps Chỉnh dáng; Blur right after the film tab in both',()=>{
  const s=read('dist/darkroom/app-bridge.js');
- assert.ok(s.includes("curatedTools?['film','adjust','sun','beauty','hair','background','remove','people','text']:['film','adjust','sun','beauty','body','background','remove','people','text']"));
+ assert.ok(s.includes("curatedTools?['film','blur','adjust','sun','beauty','hair','background','remove','people','text']:['film','blur','adjust','sun','beauty','body','background','remove','people','text']"));
  assert.match(s,/if\(curatedTools\)\{toolLabels\.hair='Nhuộm tóc';delete toolLabels\.body;\}/,'showTools("body") falls back to Bộ lọc');
  assert.match(s,/curatedTools&&g\.id==='grpBody'\?true:/,'the Chỉnh dáng group never shows in Gọn màu');
  assert.match(s,/tool==='beauty'\|\|tool==='hair'\?g\.id!=='grpBeauty'/,'Nhuộm tóc reuses the recognition and people of the beauty group');

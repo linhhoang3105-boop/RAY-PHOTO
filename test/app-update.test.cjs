@@ -12,6 +12,8 @@ test('the page build and the service worker cache name are the same version, and
  assert.match(sw,/FILES\.push\('app-update\.js'\)/);assert.match(html,/<small id="appVersion">/);
  assert.equal(Update.versionOf('ray-gon-mau-'+build),build,'the Gọn màu build keeps the same version');
  assert.match(Update.label('20261201-auto-update-v139'),/^v139 · 01\/12\/2026$/);
+ assert.equal(Update.label('20261229-v216-blur-tab'),'v216 · 29/12/2026');assert.match(Update.label(build),/^v\d+ · \d\d\/\d\d\/\d{4}$/,'the home page and the about box can show the running version');
+ assert.match(html,/<span id="homeVersion"/);
 });
 
 test('the service worker revalidates every file with the server and answers its version',async()=>{
