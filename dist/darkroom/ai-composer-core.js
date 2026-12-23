@@ -865,7 +865,7 @@
   if(style==='film-recovery')return filmRecovery(analysis,{seed,count,presets,keepNeutralComponents});
   if(style==='subject-pro')return subjectPro(analysis,{seed,count,presets,keepNeutralComponents});
   if(style==='signature')return signature(analysis,{seed,count,presets,keepNeutralComponents,compact:layout});
-  if(!INTENTS[style])throw Error('Phong cách AI Composer không hợp lệ.');
+  if(!INTENTS[style])throw Error('Phong cách AI Cứu sáng không hợp lệ.');
   if(looks&&layout&&LOOKS[style]&&!directions)return family(analysis,{style,seed,count,presets,keepNeutralComponents});
   const a=analysis,n=Math.round(clamp(count,3,5)),start=seed>>>0,t=INTENTS[style],random=rng(start^parseInt(a.fingerprint||'0',16)),catalog=(Array.isArray(presets)?presets:[]).filter(r=>r&&typeof r.id==='string'&&r.p&&typeof r.p==='object');if(!catalog.length)catalog.push({id:'goc',name:'Gốc',p:{}});
   const creative=style==='creative',backlight=rescueStyle(style),candidateTarget={...t,temp:t.temp-clamp(a.warmCast||0,-.4,.4)*.20,tint:t.tint-clamp(a.tintCast||0,-.3,.3)*.25};

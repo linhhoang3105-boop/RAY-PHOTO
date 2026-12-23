@@ -50,7 +50,7 @@
  const resume=button('Mở lại công cụ chỉnh ảnh','Chỉnh tiếp',()=>showResult(false));resume.className='session-resume';resume.hidden=true;
  const rebuild=button('Tái tạo lại vùng vá cuối bằng AI từ ảnh gốc','Dùng AI',rebuildRemoval);rebuild.className='session-rebuild';rebuild.hidden=true;
  const stopRemove=button('Dừng xử lý xóa và giữ nguyên vùng chọn','Dừng',()=>window.RayRemove?.cancel());stopRemove.className='session-remove-stop';stopRemove.hidden=true;
- bar.append(cancel,status,apply,stopRemove,rebuild,resume);app.append(bar);
+ bar.append(cancel,status,apply,stopRemove,rebuild,resume);bar.classList.add('is-clean');app.append(bar);
  async function rebuildRemoval(){
   if(!source||BEAUTY.busy||BODY_AI.busy||window.RayCompose?.busy||window.RayRemove?.busy||!window.RayRemove?.resultInfo?.canRebuild)return false;
   const image=source,id=documentKey;window.BuongToiApp?.showTools?.('remove');activeTool='remove';showResult(false);
@@ -70,6 +70,8 @@
   app.classList.toggle('has-remove-result',hasResult);app.classList.toggle('remove-processing',removing);status.dataset.removeKind=hasResult?info.kind:'';
   rebuild.hidden=!hasResult||!info.canRebuild;rebuild.disabled=!enabled||aiBusy;stopRemove.hidden=!removing;stopRemove.disabled=!removing;
   if(removing||hasResult)status.classList.remove('error');
+  // v219: with nothing new to keep, the button steps aside and the tools get the whole row.
+  bar.classList.toggle('is-clean',!removing&&!viewing&&(!enabled||capture().key===appliedKey));
   const layerCount=window.RayLayers?.count||0;status.textContent=!enabled?'Mở ảnh để bắt đầu':removing?window.RayRemove.message:hasResult?info.label:viewing?'Đã áp dụng · '+(layerCount?layerCount+' lớp':'Xem ảnh'):capture().key===appliedKey?(layerCount?'Đã giữ '+layerCount+' lớp · Chỉnh tiếp':'Đã áp dụng · '+history.cursor+' bước'):names[activeTool]||'Chỉnh ảnh';
  }
  function record(label=names[activeTool]){

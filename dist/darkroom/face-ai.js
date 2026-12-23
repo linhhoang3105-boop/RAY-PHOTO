@@ -145,7 +145,7 @@
  }
  // v213: pressed while another AI tool is still at work: wait for it and go on by itself. (It used to ask to press again,
  // and that line stayed there after the other tool had finished.) false = the photo changed or the other tool never ended.
- const others=()=>root.RayAIComposer?.busy?'AI Composer phối':typeof BEAUTY!=='undefined'&&BEAUTY.busy||typeof BODY_AI!=='undefined'&&BODY_AI.busy||root.RayCompose?.busy||root.RayRemove?.busy?'công cụ AI khác chạy':'';
+ const others=()=>root.RayAIComposer?.busy?'AI Cứu sáng':typeof BEAUTY!=='undefined'&&BEAUTY.busy||typeof BODY_AI!=='undefined'&&BODY_AI.busy||root.RayCompose?.busy||root.RayRemove?.busy?'công cụ AI khác chạy':'';
  async function turn(image,limit=180000){
   let what=others();if(!what)return true;waiting=true;sync();say('Đang đợi '+what+' xong, RAY sẽ tự làm tiếp…');
   try{for(const start=Date.now();what&&Date.now()-start<limit;what=others()){await new Promise(done=>setTimeout(done,250));if((typeof source!=='undefined'?source:null)!==image)break;}}

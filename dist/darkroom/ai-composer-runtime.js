@@ -22,14 +22,14 @@
   });
  }
  function create(host,dependencies={}){
-  for(const key of ['getSource','readImage','capture','restore','paint'])if(typeof host?.[key]!=='function')throw Error('Thiếu kết nối AI Composer: '+key);
+  for(const key of ['getSource','readImage','capture','restore','paint'])if(typeof host?.[key]!=='function')throw Error('Thiếu kết nối AI Cứu sáng: '+key);
   const core=dependencies.core||getCore(),recipes=dependencies.recipes||getRecipes();
   const isRecovery=style=>typeof core?.isRecoveryStyle==='function'&&core.isRecoveryStyle(style)===true;
   // Comparisons only read: an optional host.peek() serializes like capture() without copying.
   const view=()=>typeof host.peek==='function'?host.peek():host.capture();
-  if(!core||!recipes)throw Error('AI Composer chưa tải đủ mô-đun.');
+  if(!core||!recipes)throw Error('AI Cứu sáng chưa tải đủ mô-đun.');
   let photo=null,geometry=null,base=null,baseKind=null,lastPaint=null,checkpoint=null,checkpointState=null,ticket=0,analysisPromise=null,analysisCache=null,pixelsCache=null,recognitionCache=null,recoveryPromise=null,recoveryCache=null,recoveryKey=null,faceScanAttempted=false,personScanAttempted=false,writing=false,recorded=false;
-  const state={style:host.defaultStyle||core.STYLES?.[0]?.id||'auto-beauty',seed:(Number(host.seed)>>>0)||1234,variants:[],selected:0,intensity:100,brightness:0,busy:false,status:'Mở ảnh rồi chọn phong cách để AI phối.',active:false,applied:false,analysis:null,error:null,comparing:false};
+  const state={style:host.defaultStyle||core.STYLES?.[0]?.id||'auto-beauty',seed:(Number(host.seed)>>>0)||1234,variants:[],selected:0,intensity:100,brightness:0,busy:false,status:'Mở ảnh rồi chọn một kiểu cứu sáng.',active:false,applied:false,analysis:null,error:null,comparing:false};
   const snapshot=()=>clone(state),emit=()=>{try{host.onChange?.(snapshot());}catch(error){host.onError?.(error);}};
   const currentPlan=()=>state.variants[state.selected]||null;
   const canonicalState=()=>clone(Object.fromEntries(['style','seed','variants','selected','intensity','brightness','analysis','active','applied','comparing'].map(key=>[key,state[key]])));
@@ -38,12 +38,12 @@
   const restoreSession=s=>{if(s.comparison){writing=true;try{host.restore(clone(s.comparison));}finally{writing=false;}}base=s.base;baseKind=s.baseKind;lastPaint=s.lastPaint;checkpoint=s.checkpoint;checkpointState=s.checkpointState;recorded=s.recorded;};
   function resetForPhoto(next){
    ticket++;photo=next;geometry=sourceGeometry(next);base=baseKind=lastPaint=checkpoint=checkpointState=null;analysisPromise=analysisCache=pixelsCache=recognitionCache=recoveryPromise=recoveryCache=recoveryKey=null;faceScanAttempted=false;personScanAttempted=false;recorded=false;
-   Object.assign(state,{variants:[],selected:0,intensity:100,brightness:0,busy:false,active:false,applied:false,analysis:null,error:null,comparing:false,status:next?'Chọn phong cách để AI phân tích ảnh gốc.':'Mở ảnh rồi chọn phong cách để AI phối.'});
+   Object.assign(state,{variants:[],selected:0,intensity:100,brightness:0,busy:false,active:false,applied:false,analysis:null,error:null,comparing:false,status:next?'Chọn một kiểu, AI đọc ảnh gốc rồi làm.':'Mở ảnh rồi chọn một kiểu cứu sáng.'});
   }
   function observeSource(){const next=host.getSource();if(next!==photo||geometry!==sourceGeometry(next)){resetForPhoto(next);return false;}return true;}
   function releaseExternal(note){
    ticket++;base=baseKind=lastPaint=checkpoint=checkpointState=null;recoveryPromise=recoveryCache=recoveryKey=null;recorded=false;
-   Object.assign(state,{variants:[],selected:0,busy:false,active:false,applied:false,comparing:false,error:null,status:typeof note==='string'&&note?note:'Đã giữ chỉnh sửa bên ngoài Composer. Bấm phối lại để bắt đầu từ trạng thái hiện tại.'});emit();
+   Object.assign(state,{variants:[],selected:0,busy:false,active:false,applied:false,comparing:false,error:null,status:typeof note==='string'&&note?note:'Đã giữ chỉnh sửa bên ngoài AI Cứu sáng. Bấm phối lại để bắt đầu từ trạng thái hiện tại.'});emit();
   }
   function ownership(){
    if(writing||!base||lastPaint===null)return true;
@@ -53,9 +53,9 @@
   function available({begin=false}={}){
    observeSource();
    if(host.transient?.())return false;
-   if(!photo){state.error='Mở một ảnh trước khi dùng AI Composer.';state.status=state.error;emit();return false;}
+   if(!photo){state.error='Mở một ảnh trước khi dùng AI Cứu sáng.';state.status=state.error;emit();return false;}
    if(!ownership())return false;
-   if(host.busy?.()){state.status='Đợi bước chỉnh ảnh đang xử lý xong rồi dùng AI Composer.';emit();return false;}
+   if(host.busy?.()){state.status='Đợi bước chỉnh ảnh đang xử lý xong rồi dùng AI Cứu sáng.';emit();return false;}
    if(begin&&!base){base=clone(host.capture());baseKind='legacy';lastPaint=stable(base);checkpoint=clone(base);checkpointState=null;recorded=false;}
    return true;
   }
@@ -70,7 +70,7 @@
    catch(error){if(photo===host.getSource()){host.restore(before);lastPaint=stable(view());}throw error;}
    finally{writing=false;}
   }
-  function noteBefore(){if(!recorded){host.record?.('Trước AI Composer');recorded=true;}}
+  function noteBefore(){if(!recorded){host.record?.('Trước AI Cứu sáng');recorded=true;}}
   function paint({keepApplied=false}={}){
    const plan=currentPlan();if(!plan||!base)return false;
    noteBefore();const scaled=isRecovery(plan.style)?core.scale(plan,state.intensity,state.brightness):core.scale(plan,state.intensity),components=scaled.components||[];
@@ -192,7 +192,7 @@
   }
   function checked(plan){
    if(!plan.components.length)return plan;
-   const recipe=recipes.create(plan,{name:plan.title||'AI Composer',intensity:state.intensity,brightness:state.brightness});
+   const recipe=recipes.create(plan,{name:plan.title||'AI Cứu sáng',intensity:state.intensity,brightness:state.brightness});
    return {...plan,components:clone(recipe.components)};
   }
   function setComponent(id,patch){
@@ -228,9 +228,9 @@
   function apply(){
    if(!available()||state.busy||!currentPlan())return false;
    try{
-    if(state.comparing)paint({keepApplied:true});host.record?.('Áp dụng AI Composer');
+    if(state.comparing)paint({keepApplied:true});host.record?.('Áp dụng AI Cứu sáng');
     checkpoint=clone(host.capture());checkpointState={style:state.style,seed:state.seed,variants:clone(state.variants),selected:state.selected,intensity:state.intensity,brightness:state.brightness,analysis:clone(state.analysis)};
-    lastPaint=stable(checkpoint);state.applied=true;state.active=true;state.status='Đã áp dụng AI Composer. Vẫn có thể chỉnh hoặc phối lại.';emit();return true;
+    lastPaint=stable(checkpoint);state.applied=true;state.active=true;state.status='Đã áp dụng AI Cứu sáng. Vẫn có thể chỉnh hoặc phối lại.';emit();return true;
    }catch(error){state.error=String(error.message||error);state.status=state.error;emit();return false;}
   }
   function cancel(){
@@ -246,7 +246,7 @@
   }
   function recipe(name){
    if(!available()||!currentPlan()?.components.length)throw Error('Chưa có công thức AI để lưu.');
-   return recipes.create(clone(currentPlan()),{name:name||currentPlan().title||'AI Composer',intensity:state.intensity,brightness:state.brightness});
+   return recipes.create(clone(currentPlan()),{name:name||currentPlan().title||'AI Cứu sáng',intensity:state.intensity,brightness:state.brightness});
   }
   async function loadRecipe(input,{adapt=true,recoveryGroup}={}){
    const saved=recipes.validate(input);if(!available())return false;

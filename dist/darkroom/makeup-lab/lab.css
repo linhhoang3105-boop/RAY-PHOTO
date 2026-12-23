@@ -771,9 +771,7 @@ body.ray-lab-fixed-shell{position:relative;display:block;height:var(--ray-lab-vi
 .ray-lab-fixed-shell .ray-lab-command-strip>:is(.topbar,.ray-makeup-access,.toolbar,.sheet-head,.tool-groups){position:static;display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;flex:0 0 auto;gap:5px;order:0;width:max-content;height:42px;min-height:42px;max-height:42px;margin:0;padding:2px 4px;border:0;border-right:1px solid #4b4131;overflow:visible;background:transparent}
 .ray-lab-fixed-shell .ray-lab-command-strip :is(.topbar,.ray-makeup-access,.toolbar,.sheet-head,.tool-groups)>button{flex:0 0 auto;min-width:36px;min-height:36px;max-height:38px;height:auto;margin:0;padding:5px 8px;font-size:12px;line-height:1.35;white-space:nowrap}
 .ray-lab-fixed-shell .ray-lab-command-strip .ray-makeup-access button{min-width:94px;height:36px;min-height:36px;max-height:36px;padding:5px 8px}
-.ray-lab-fixed-shell .ray-lab-command-strip .brand{flex:none;min-width:0;margin-right:5px}
-.ray-lab-fixed-shell .ray-lab-command-strip .brand strong{font-size:13px;letter-spacing:.1em}
-.ray-lab-fixed-shell .ray-lab-command-strip .brand small{font-size:8px;padding:3px 0 0}
+.ray-lab-fixed-shell .ray-lab-command-strip .brand{display:none}
 .ray-lab-fixed-shell .ray-lab-command-strip .header-actions{flex:none;gap:5px;margin:0}
 .ray-lab-fixed-shell .ray-lab-command-strip :is(.header-actions button,.header-actions .upload-button){height:36px;min-height:36px;padding:5px 8px;font-size:12px;line-height:1.35;white-space:nowrap}
 .ray-lab-fixed-shell .ray-lab-command-strip .lab-badge{display:none}

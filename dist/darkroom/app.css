@@ -247,7 +247,7 @@ body:is([data-editor-tool="background"],[data-editor-tool="people"],[data-editor
  .ray-mobile-editor .session-toolbar button{min-height:32px;padding:4px 7px;font-size:11px}
  .ray-mobile-editor .session-history button{min-width:32px;font-size:20px;padding:1px 6px}
  .session-more{position:relative;pointer-events:auto}
- .session-more>summary{display:flex;align-items:center;justify-content:center;gap:4px;min-width:34px;height:32px;padding:2px 6px;color:#f1dab0;border:1px solid #8c795455;border-radius:6px;background:#111214d9;font:24px/1 var(--sans);cursor:pointer;list-style:none}
+ .session-more>summary{display:flex;align-items:center;justify-content:center;gap:4px;min-width:34px;height:32px;padding:2px 6px;color:#f1dab0;border:1px solid #8c795455;border-radius:6px;background:#111214d9;font:12px/1 var(--sans);cursor:pointer;list-style:none}
  .session-more>summary::-webkit-details-marker{display:none}
  .editor-menu-badge{display:grid;place-items:center;min-width:16px;height:16px;padding-inline:3px;background:#e7c778;color:#211c13;border-radius:9px;font:10px/1 var(--sans)}
  .session-more .editor-menu-content{position:absolute;right:0;top:calc(100% + 7px);z-index:40;width:260px;max-height:calc(100dvh - 65px);overflow:auto;padding:9px;background:#1c1d22;border:1px solid #7c6945;border-radius:10px;box-shadow:0 12px 36px #0009;overscroll-behavior:contain}

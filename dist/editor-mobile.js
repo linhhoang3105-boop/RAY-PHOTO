@@ -6,7 +6,7 @@
   if(!doc.body||doc.body.dataset.mobileEditorReady)return;doc.body.dataset.mobileEditorReady='true';
   const make=(tag,className,text)=>{const n=doc.createElement(tag);if(className)n.className=className;if(text)n.textContent=text;return n;};
   const menus=[],moves=[],media=win.matchMedia('(max-width:760px)');
-  function menu(className,label){const details=make('details',className),summary=make('summary','', '⋯'),content=make('div','editor-menu-content');summary.setAttribute('aria-label',label);details.append(summary,content);details.addEventListener('click',e=>{if(e.target.closest('button,a'))details.open=false;});menus.push(details);return{details,summary,content};}
+  function menu(className,label,face='⋯'){const details=make('details',className),summary=make('summary','',face),content=make('div','editor-menu-content');summary.setAttribute('aria-label',label);details.append(summary,content);details.addEventListener('click',e=>{if(e.target.closest('button,a'))details.open=false;});menus.push(details);return{details,summary,content};}
   const header=doc.querySelector('#darkroomView .editor-bar');
   if(header){
    const actions=header.querySelector('.module-actions'),identity=header.querySelector('.editor-identity'),more=menu('editor-overflow','Tùy chọn chỉnh ảnh');
@@ -17,9 +17,9 @@
   }
   const app=doc.querySelector('.film-workspace'),tabs=app?.querySelector('.editor-tabs'),bar=app?.querySelector('.session-apply-bar'),quick=app?.querySelector('.session-quick');
   if(app&&tabs&&bar&&quick){
-   const row=make('div','editor-tool-row'),tabsPlace=portal(tabs),barPlace=portal(bar),more=menu('session-more','Tùy chọn ảnh và lớp');quick.append(more.details);
+   const row=make('div','editor-tool-row'),tabsPlace=portal(tabs),barPlace=portal(bar),more=menu('session-more','Tùy chọn ảnh và lớp','Lớp');quick.append(more.details);
    const layers=app.querySelector('.effect-layers'),layerBox=make('section','editor-menu-layers'),heading=make('p','editor-menu-heading','Lớp đã giữ'),badge=make('span','editor-menu-badge');badge.setAttribute('aria-hidden','true');more.summary.append(badge);layerBox.append(heading);more.content.append(layerBox);
-   const layerPlace=portal(layers),buttons=[quick.querySelector('.quick-date'),quick.querySelector('button[aria-label="Lưu bản nháp"]'),bar.querySelector('button[aria-label="Hủy chỉnh sửa của bước này"]')].filter(Boolean).map(node=>({node,place:portal(node)}));
+   const layerPlace=portal(layers),buttons=[quick.querySelector('.quick-date'),quick.querySelector('button[aria-label="Lưu bản nháp"]'),bar.querySelector('button[aria-label="Hủy chỉnh sửa của bước này"]'),app.querySelector('.preview-lite')].filter(Boolean).map(node=>({node,place:portal(node)}));
    const stage=app.querySelector('.stage');const fitMenu=()=>{if(!more.details.open||!stage)return;const available=stage.getBoundingClientRect().bottom-more.content.getBoundingClientRect().top-8;more.content.style.maxHeight=Math.max(64,available)+'px';};more.details.addEventListener('toggle',fitMenu);if(stage&&win.ResizeObserver)new win.ResizeObserver(fitMenu).observe(stage);
    const syncLayers=()=>{const count=layers?.querySelectorAll('.effect-layer-chip').length||0;layerBox.hidden=!count;badge.textContent=count?String(count):'';badge.hidden=!count;};
    if(layers)new win.MutationObserver(syncLayers).observe(layers,{childList:true,attributes:true,attributeFilter:['hidden']});syncLayers();

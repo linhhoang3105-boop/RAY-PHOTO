@@ -35,20 +35,22 @@ body:is([data-editor-tool=blur],[data-editor-tool=adjust],[data-editor-tool=sun]
 .ray-fixed-workspace .preset-dock>.adjust-shared-scope .adjust-scope-settings{max-height:none;overflow:visible}
 body:is([data-editor-tool=blur],[data-editor-tool=adjust],[data-editor-tool=sun]) .ray-fixed-workspace .preset-dock:has(.adjust-scope-settings[open]){flex:1 1 0;height:100%}
 body:is([data-editor-tool=blur],[data-editor-tool=adjust],[data-editor-tool=sun]) .ray-fixed-workspace .ray-dock-content:has(.adjust-scope-settings[open])>.panel{display:none!important}
-.ray-fixed-workspace .editor-tabs>.aic-entry{flex:none;display:flex;padding:2px 4px}
-.ray-fixed-workspace .editor-tabs .aic-trigger{width:auto;min-width:126px;min-height:44px;padding:6px 10px;font-size:13px;line-height:1.3;white-space:nowrap}
-.ray-fixed-workspace .editor-tabs .aic-trigger-caption{display:none}
-/* On a phone the first four tools (Bộ lọc, AI Composer, Blur, Điều chỉnh) all fit beside "Áp dụng", and the
-   edge of the next one shows that the row goes on. */
+/* v219: AI Cứu sáng is a tool like the others: an icon over its name, lit while its panel is open. */
+.ray-fixed-workspace .editor-tabs>.aic-entry{flex:none;display:flex;padding:0}
+.ray-fixed-workspace .editor-tabs .aic-trigger{flex-direction:column;align-items:center;justify-content:center;gap:3px;width:auto;min-width:88px;height:48px;min-height:48px;padding:4px 9px;border:0;border-radius:7px;background:none;color:#aaa799;font:400 13px/1.3 var(--sans);white-space:nowrap}
+.ray-fixed-workspace .editor-tabs .aic-trigger strong{font-weight:400}
+.ray-fixed-workspace .editor-tabs .aic-trigger::before{content:'';width:20px;height:20px;background:currentColor;-webkit-mask:var(--aic-icon) center/contain no-repeat;mask:var(--aic-icon) center/contain no-repeat;--aic-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m11 4 2.2 5.8L19 12l-5.8 2.2L11 20l-2.2-5.8L3 12l5.8-2.2ZM19 2v5m-2.5-2.5h5'/%3E%3C/svg%3E")}
+body.ray-composer-open .ray-fixed-workspace .editor-tabs .aic-trigger{color:#e7c778;background:#e7c7780c}
+:is(body.ray-composer-open .ray-fixed-workspace,.ray-fixed-workspace.ray-doodle-building) .editor-tabs button[data-tool].active{color:#aaa799;background:none;border-color:transparent}
+.ray-fixed-workspace .ray-dock-navigation>.session-apply-bar.is-clean:not(:has(.error)){display:none!important}
+/* On a phone the names set the width, so six tools show at once and the edge of the next one says that the row goes on. */
 @media(max-width:760px){
- .ray-mobile-editor .ray-fixed-workspace .ray-dock-navigation .editor-tabs button{min-width:46px;padding:4px}
- .ray-fixed-workspace .editor-tabs>.aic-entry{padding:2px 1px}
- .ray-mobile-editor .ray-fixed-workspace .ray-dock-navigation .editor-tabs .aic-trigger{align-items:center;min-width:0;width:70px;padding:3px 2px;font-size:12px;line-height:1.25;text-align:center;white-space:normal}
+ .ray-mobile-editor .ray-fixed-workspace .ray-dock-navigation .editor-tabs button{min-width:52px;padding:4px 6px;font-size:12px}
 }
 body.ray-composer-open .ray-fixed-workspace .ray-dock-content>.preset-dock{display:block!important;flex:1 1 0;height:100%}
 body.ray-composer-open .ray-fixed-workspace .ray-dock-content>.panel{display:none!important}
 .ray-fixed-workspace .aic-panel{height:100%;min-height:0;max-height:none;padding:0 12px 12px;overflow-y:auto}
-.ray-fixed-workspace .aic-header{position:static;padding:8px 0;min-height:40px}
+.ray-fixed-workspace .aic-header{position:static;padding:6px 0;min-height:40px}.ray-fixed-workspace .aic-header strong{display:none}.ray-fixed-workspace .aic-header .aic-status{margin:0;min-height:0;font-size:13px;line-height:1.45}.ray-fixed-workspace .aic-header .aic-button{flex:none;min-height:34px;padding:4px 12px;font-size:13px}
 .ray-fixed-workspace .aic-subtitle{display:none}
 .ray-fixed-workspace :is(.aic-styles,.aic-actions,.aic-variants,.aic-components){display:flex;flex-wrap:nowrap;gap:7px;max-width:100%;overflow-x:auto;overflow-y:hidden;align-items:stretch;touch-action:pan-x pan-y;scrollbar-width:thin}
 .ray-fixed-workspace .aic-styles>.aic-button{flex:0 0 auto;min-height:38px;max-width:190px;padding:7px 12px;white-space:normal}
@@ -76,3 +78,10 @@ body.ray-composer-open .ray-fixed-workspace .ray-dock-content>.panel{display:non
 .ray-fixed-workspace.is-result-preview .ray-dock-content>.panel{display:none!important}
 @media(max-width:760px){.ray-fixed-workspace .ray-dock-navigation .session-apply-bar{max-width:108px}.ray-fixed-workspace .ray-dock-navigation .session-apply-bar button{min-width:88px;width:88px}.ray-fixed-workspace .ray-dock-navigation .session-apply-bar .session-remove-stop,.ray-fixed-workspace .ray-dock-navigation .session-apply-bar .session-rebuild{min-width:54px;width:54px}.ray-fixed-workspace .ray-dock-navigation .session-apply-bar:has(.session-remove-stop:not([hidden])),.ray-fixed-workspace .ray-dock-navigation .session-apply-bar:has(.session-rebuild:not([hidden])){max-width:176px}}
 @media(min-width:700px) and (max-height:520px){.film-workspace.app.ray-fixed-workspace{grid-template-columns:minmax(0,1fr) minmax(300px,44%)!important;grid-template-rows:minmax(0,1fr)!important}.ray-fixed-workspace>.stage{grid-column:1!important;grid-row:1!important}.ray-tool-dock{grid-column:2;grid-row:1;grid-template-rows:56px minmax(0,1fr);border-left:1px solid #514735}}
+/* The tool bar already names the tool, so the panel does not say it again. */
+.ray-fixed-workspace .ray-preset-tools .preset-dock-title{display:none}
+.ray-fixed-workspace .ray-preset-tools>.preset-dock-head{min-width:0}
+.ray-mobile-editor .ray-fixed-workspace .session-toolbar button{border-radius:8px;font-size:12px;padding:4px 11px}.ray-mobile-editor .session-more>summary{border-radius:8px;padding:2px 11px}
+.ray-mobile-editor .ray-fixed-workspace .session-history button{min-width:36px;padding:1px 6px;font-size:20px}
+.ray-fixed-workspace .session-apply-bar .session-apply{border-radius:10px}
+.session-more .preview-lite[aria-pressed=true]{color:#e7c778}
