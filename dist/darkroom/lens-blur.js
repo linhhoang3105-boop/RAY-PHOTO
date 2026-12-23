@@ -250,9 +250,9 @@
   // Size follows the drawn radius, so the pinch and the ring keep the same pace.
   const base=()=>Core.round(Core.settings(P))?[.04,.42]:[.02,.3];
   root.RayControls.bindTransform(guide,{
-   start(p){const g=guiding()&&bodyGeo();if(!g)return null;pressing=true;return{g,photo:currentSource(),x:P.rayBlurX,y:P.rayBlurY,at:{x:(p.clientX-g.ox)/(g.W*g.k),y:(p.clientY-g.oy)/(g.H*g.k)},far:false};},
+   start(p){const g=guiding()&&bodyGeo();if(!g)return null;pressing=true;return{g,date:!!root.RayDateTap?.over?.(p.clientX,p.clientY),photo:currentSource(),x:P.rayBlurX,y:P.rayBlurY,at:{x:(p.clientX-g.ox)/(g.W*g.k),y:(p.clientY-g.oy)/(g.H*g.k)},far:false};},
    move(c,m){if(c.photo!==currentSource())return;if(!c.far&&Math.hypot(m.dx,m.dy)<4)return;c.far=true;P.rayBlurX=clamp(c.x+m.dx/(c.g.W*c.g.k),0,1);P.rayBlurY=clamp(c.y+m.dy/(c.g.H*c.g.k),0,1);redraw();},
-   end(c){if(c.cancelled){pressing=false;syncGuide();return;}if(!c.far&&c.photo===currentSource()){P.rayBlurX=clamp(c.at.x,0,1);P.rayBlurY=clamp(c.at.y,0,1);redraw();}done(c.photo,'Dời chỗ nét');},
+   end(c){if(c.cancelled){pressing=false;syncGuide();return;}if(!c.far&&c.date){pressing=false;syncGuide();return;}if(!c.far&&c.photo===currentSource()){P.rayBlurX=clamp(c.at.x,0,1);P.rayBlurY=clamp(c.at.y,0,1);redraw();}done(c.photo,'Dời chỗ nét');},
    gesture:{
     start(q){const g=guiding()&&bodyGeo();if(!g)return null;pressing=true;const [k,span]=base();return{g,photo:currentSource(),r:k+span*P.rayBlurSize,x:P.rayBlurX,y:P.rayBlurY,angle:P.rayBlurAngle||0,d:Math.max(20,Math.hypot(q[1].clientX-q[0].clientX,q[1].clientY-q[0].clientY)),a:Math.atan2(q[1].clientY-q[0].clientY,q[1].clientX-q[0].clientX),mx:(q[0].clientX+q[1].clientX)/2,my:(q[0].clientY+q[1].clientY)/2};},
     move(c,q){if(c.photo!==currentSource())return;const [k,span]=base(),d=Math.hypot(q[1].clientX-q[0].clientX,q[1].clientY-q[0].clientY),a=Math.atan2(q[1].clientY-q[0].clientY,q[1].clientX-q[0].clientX);P.rayBlurSize=clamp((c.r*d/c.d-k)/span,0,1);if(Core.settings(P).style==='band')P.rayBlurAngle=Math.round(turn(c.angle+(a-c.a)*180/Math.PI));P.rayBlurX=clamp(c.x+((q[0].clientX+q[1].clientX)/2-c.mx)/(c.g.W*c.g.k),0,1);P.rayBlurY=clamp(c.y+((q[0].clientY+q[1].clientY)/2-c.my)/(c.g.H*c.g.k),0,1);redraw();},

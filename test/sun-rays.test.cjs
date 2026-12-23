@@ -19,7 +19,7 @@ const peaks=(v,by)=>{let n=0,up=v[0],down=v[0],rising=true;for(const x of v){if(
 
 test('off (strength 0) changes nothing; settings are clamped',()=>{
  const im=scene(),f=Core.field(im,{...Core.defaults},null),out=copy(im);assert.equal(Core.render(out,f),0);assert.ok(Buffer.from(out.data).equals(Buffer.from(im.data)));assert.equal(Core.active({rayTia:0}),false);assert.equal(Core.defaults.rayTia,0);
- const s=Core.settings({rayTia:4,rayTiaX:-9,rayTiaY:'x',rayTiaAngle:500});assert.deepEqual([s.amount,s.x,s.y,s.angle,s.spread],[1,-.3,Core.defaults.rayTiaY,90,Core.defaults.rayTiaSpread]);
+ const s=Core.settings({rayTia:4,rayTiaX:-9,rayTiaY:'x',rayTiaAngle:500});assert.deepEqual([s.amount,s.x,s.y,s.angle,s.spread],[1,-.3,Core.defaults.rayTiaY,180,Core.defaults.rayTiaSpread]);
 });
 
 test('separate warm rays spread from the sun, fade with distance and never lie like stripes over the whole photo',()=>{
@@ -69,6 +69,22 @@ test('preview and full size agree; bands equal the whole; highlights stay below 
  const coarse=copy(small);Core.render(coarse,Core.field(small,{...Core.defaults,rayTia:.8},null,{grid:200,open:f.open}));assert.ok(Math.abs(mean(coarse,.4,.3,.8,.7)-mean(a,.4,.3,.8,.7))<1.5);
 });
 
+test('v221: while a finger moves them the rays are looked up, not worked out again, and look the same',()=>{
+ const im=scene({sun:[.3,.2]}),mask={data:new Float32Array(80*60).map((_,i)=>i%80>30&&i%80<45&&i>80*25?1:0),width:80,height:60},base=Core.base(im,mask);
+ for(const p of [{},{rayTiaX:.3,rayTiaY:.2,rayTiaAngle:150},{rayTiaX:1.3,rayTiaY:1.3},{rayTiaX:-.3,rayTiaY:-.3,rayTiaLength:1,rayTiaCount:1,rayTiaSoft:0}]){
+  const q={...Core.defaults,rayTia:.8,...p},rest=Core.field(im,q,mask,{grid:300}),again=Core.field(im,q,mask,{grid:300,base}),quick=Core.field(im,q,mask,{grid:300,base,quick:true});assert.deepEqual(again.rays,rest.rays,'the prepared reading changes nothing');
+  let off=0;for(let i=0;i<rest.rays.length;i++)off+=Math.abs(rest.rays[i]-quick.rays[i]);assert.ok(off/rest.rays.length<.02,JSON.stringify(p)+' '+off/rest.rays.length);assert.equal(quick.open.quick,true);assert.equal(rest.open.quick,false);}
+});
+
+test('v221: handles – the rays keep their direction when moved, and the knob is always in reach',()=>{
+ const W=382,H=286,near=(a,b,m)=>assert.ok(Math.abs(((a-b+540)%360)-180)<1e-6,m+': '+a+' ≠ '+b);
+ for(const [x,y]of [[.2,.1],[.9,.9],[.5,.55],[-.3,.4],[1.3,-.3]])for(const way of [-150,-20,0,64,179]){const s=Core.settings({rayTia:1,rayTiaX:x,rayTiaY:y,rayTiaAngle:Core.aim(x,y,W,H,way)});near(Core.direction(s,W,H),way,x+' '+y);assert.ok(s.angle>=-180&&s.angle<=180);}
+ for(let x=-.3;x<=1.31;x+=.1)for(let y=-.3;y<=1.31;y+=.1)for(let angle=-180;angle<180;angle+=30)for(const length of [0,.6,1]){
+  const s=Core.settings({rayTia:1,rayTiaX:x,rayTiaY:y,rayTiaAngle:angle,rayTiaLength:length}),h=Core.handles(s,W,H),at=[x,y,angle,length].join(' ');
+  assert.ok(h.knob.x>=19.9&&h.knob.y>=19.9&&h.knob.x<=W-19.9&&h.knob.y<=H-19.9,'inside '+at);assert.ok(Math.hypot(h.knob.x-h.seen.x,h.knob.y-h.seen.y)>=51.9,'apart from the sun '+at);assert.ok(h.seen.x>=14&&h.seen.x<=W-14);}
+ const s=Core.settings({rayTia:1,rayTiaX:.4,rayTiaY:.15,rayTiaAngle:Core.aim(.4,.15,W,H,-28)}),h=Core.handles(s,W,H);assert.ok(Math.abs(Math.atan2(h.knob.y-h.seen.y,h.knob.x-h.seen.x)*180/Math.PI+28)<40,'beside the sun, about where the rays go');
+});
+
 test('sunlight turns and flips with the photo (rim light and sun shaft too)',()=>{
  const p={rayTia:.5,rayTiaX:.2,rayTiaY:-.04,rayTiaAngle:25,rayShaft:.7,rayShaftAngle:-50,rayShaftShift:.3,rayRim:.6,rayRimAngle:30,brushStrokes:[]},snap=q=>({p:q,focus:{cx:.5,cy:.5,rx:.3,ry:.3},sun:{x:.5,y:.1},leak:{x:.9,y:.1},layers:[]});
  const go=(kind,q=p)=>Photo.remap(snap(q),1600,1200,Photo.operation(1600,1200,kind,{x:.1,y:.1,width:.8,height:.8})).p,near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' ≠ '+b);
@@ -79,14 +95,22 @@ test('sunlight turns and flips with the photo (rim light and sun shaft too)',()=
  const off=go('flipX',{...p,rayTia:0,rayShaft:0,rayRim:0});near(off.rayTiaX,.2);near(off.rayShaftAngle,-50);near(off.rayRimAngle,30);
 });
 
-function page({maps=null,video=false}={}){
+function page({maps=null,video=false,guide=false}={}){
  const im=scene({sun:[.3,.2]}),frame=im.data.slice(),photo={width:im.width,height:im.height},listeners={};let reads=0,queued=0,asked=0,resolve;
  const ctx={canvas:{},getImageData(x,y,w,h){reads++;return{width:w,height:h,data:frame.slice(y*w*4,(y+h)*w*4)};},putImageData(i,x,y){frame.set(i.data,y*i.width*4);}};
  const make=()=>({width:0,height:0,getContext(){const self=this;return{drawImage(){},getImageData:()=>({width:self.width,height:self.height,data:im.data.slice()})};}});
- const context={P:{},source:photo,bodyWarp:()=>'base',queue(){queued++;},setTimeout,clearTimeout,document:{body:{dataset:{},classList:{contains:c=>video&&c==='ray-video-mode'}},getElementById:()=>null,querySelectorAll:()=>[],querySelector:()=>null,createElement:make,activeElement:null},
+ const node=()=>{const names=new Set();return{style:{},dataset:{},hidden:false,append(){},setAttribute(){},addEventListener(){},classList:{toggle:(k,v)=>v?names.add(k):names.delete(k),contains:k=>names.has(k)},getBoundingClientRect:()=>({left:0,top:0,width:400,height:300})};},wrap=node(),hold={};let kept=[],held=0;const steps=[];
+ const extra=guide?{bodyGeo:()=>({ox:40,oy:60,W:320,H:240,k:1}),syncOval(){},syncControls(){},
+  RayControls:{captureSelection:()=>({lightName:'Tia nắng'}),bindTransform(el,h){el.parentElement=wrap;Object.assign(hold,{surface:el,...h});}},
+  RaySession:{record(label){if(held)return false;if(label)steps.push(label);return true;},suspendTransient(){held++;let done=false;return()=>{if(!done){done=true;held--;}};}},
+  RayDateTap:{shows:0,on:false,over(){return this.on;},show(){this.shows++;return true;},say(){}},
+  RayAdjustScope:{defaults:{adjustRegion:'all',adjustRegionStack:[],adjustRegionTargets:[]}},
+  RayLayers:{capture:()=>kept.slice(),restore(v){kept=v.map(l=>({...l,p:{...l.p}}));},active:p=>Core.active(p)||Number(p.fade)>.001}}:{};
+ const context={...extra,P:{},source:photo,bodyWarp:()=>'base',queue(){queued++;},setTimeout,clearTimeout,document:{body:{dataset:guide?{editorTool:'sun'}:{},classList:{contains:c=>video&&c==='ray-video-mode'}},getElementById:id=>guide&&id==='canvasWrap'?wrap:null,querySelectorAll:()=>[],querySelector:()=>null,createElement:kind=>kind==='canvas'?make():node(),activeElement:null},
   RaySunRaysCore:Core,RayRimLightCore:Rim,RayVision:{ensure(img,kinds){asked++;assert.equal(img,photo);assert.equal(JSON.stringify(kinds),JSON.stringify(['segment','hair']));return new Promise(r=>{resolve=()=>r({maps});});}},Promise,Math,Number,Object,Array,JSON,String,Uint8Array,Uint8ClampedArray,Float32Array,Int32Array,WeakMap,WeakSet};
  context.globalThis=context;vm.createContext(context);vm.runInContext(read('dist/darkroom/sun-rays.js'),context);
- return{context,ctx,im,frame,photo,get reads(){return reads;},get queued(){return queued;},get asked(){return asked;},found:async()=>{resolve();for(let i=0;i<4;i++)await new Promise(r=>setTimeout(r,0));}};
+ const at=(x,y)=>({clientX:40+x*320,clientY:60+y*240}),drag=(a,b,{steps:n=3}={})=>{const c=hold.start(at(...a));if(!c)return null;for(let i=1;i<=n;i++)hold.move(c,{dx:(b[0]-a[0])*320*i/n,dy:(b[1]-a[1])*240*i/n});hold.end(c);return c;};
+ return{hold,steps,at,drag,get held(){return held;},get kept(){return kept;},set kept(v){kept=v;},context,ctx,im,frame,photo,get reads(){return reads;},get queued(){return queued;},get asked(){return asked;},found:async()=>{resolve();for(let i=0;i<4;i++)await new Promise(r=>setTimeout(r,0));}};
 }
 test('adapter: off reads nothing; on draws at once, then again behind the person; saving can wait for that',async()=>{
  const s=page({maps:null}),{context:c,ctx,im}=s;assert.equal(c.bodyWarp(ctx,320,240),'base');assert.equal(s.reads,0);assert.equal(s.asked,0);assert.deepEqual(Object.keys(Core.defaults).map(k=>c.P[k]),Object.values(Core.defaults));
@@ -97,6 +121,36 @@ test('adapter: off reads nothing; on draws at once, then again behind the person
 });
 test('adapter: a video asks for no person and keeps one steady set of rays',async()=>{
  const s=page({video:true}),c=s.context;c.P.rayTia=.6;c.bodyWarp(s.ctx,320,240);await new Promise(r=>setTimeout(r,0));assert.equal(s.asked,0);assert.equal(c.RaySunRays.busy,false);assert.ok(!Buffer.from(s.frame).equals(Buffer.from(s.im.data)));
+});
+
+const seen=s=>{const q=Core.settings(s.context.P),h=Core.handles(q,320,240);return{q,dir:Core.direction(q,320,240),knob:[h.knob.x/320,h.knob.y/240],dot:[h.seen.x/320,h.seen.y/240]};},close=(a,b,m,e=.002)=>assert.ok(Math.abs(a-b)<=e,(m||'')+' '+a+' ≠ '+b);
+test('v221: a drag anywhere on the photo carries the rays along; on the sun it moves the sun and they keep pointing into the photo',()=>{
+ const s=page({guide:true}),P=s.context.P;assert.equal(s.hold.start(s.at(.5,.5)),null,'nothing to move at strength 0');
+ Object.assign(P,{rayTia:.6,rayTiaX:.3,rayTiaY:.05,rayTiaAngle:10});const was=seen(s);
+ s.drag([.6,.7],[.8,.8]);let now=seen(s);close(now.q.x,.5);close(now.q.y,.15);close(now.dir,was.dir,'same direction',.06);assert.equal(now.q.length,was.q.length);assert.deepEqual(s.steps,['Dời tia nắng'],'one step to undo');assert.equal(s.held,0);
+ s.drag([.95,.9],[-.9,.9]);assert.equal(P.rayTiaX,-.3,'no further than its range');
+ Object.assign(P,{rayTiaX:.3,rayTiaY:.2,rayTiaAngle:0});s.drag([.3,.2],[.8,.2]);now=seen(s);close(now.q.x,.8);assert.equal(now.q.angle,0,'still pointing at the middle');assert.ok(now.dir>90,'so they turned round');
+});
+test('v221: the knob turns the rays and makes them longer or shorter; the sun stays',()=>{
+ const s=page({guide:true}),P=s.context.P;Object.assign(P,{rayTia:.6,rayTiaX:.5,rayTiaY:.1});const was=seen(s);close(was.dir,90,'',.01);
+ s.drag(was.knob,[.85,.1]);let now=seen(s);close(now.dir,0,'to the right',.6);assert.equal(now.q.x,.5);assert.equal(now.q.y,.1);assert.deepEqual(s.steps,['Đổi hướng tia nắng']);
+ Object.assign(P,{rayTiaAngle:0,rayTiaLength:.6});s.drag(was.knob,[was.knob[0],was.knob[1]-.2]);assert.ok(seen(s).q.length<.5);close(seen(s).dir,90,'',.1);
+});
+test('v221: two fingers move, twist and stretch; a tap puts the sun there, but a tap on the date is left to the date',()=>{
+ const s=page({guide:true}),P=s.context.P,g=s.hold.gesture;Object.assign(P,{rayTia:.6,rayTiaX:.5,rayTiaY:.2,rayTiaAngle:-30});const was=seen(s);
+ const c=g.start([s.at(.4,.5),s.at(.6,.5)]);g.move(c,[s.at(.4,.5),s.at(.6,.5)]);assert.equal(P.rayTiaX,.5,'resting fingers change nothing');assert.equal(s.held,0);
+ g.move(c,[{clientX:232,clientY:140},{clientX:232,clientY:240}]);assert.equal(s.held,1,'no step is written half-way');g.end(c);assert.equal(s.held,0);const now=seen(s);close(now.q.x,.6);close(now.dir,((was.dir+90+540)%360)-180,'quarter turn',.2);assert.ok(now.q.length>was.q.length);assert.deepEqual(s.steps,['Xoay / phóng tia nắng']);
+ s.drag([.2,.3],[.2,.3]);close(P.rayTiaX,.2);close(P.rayTiaY,.3);s.drag([.3,.005],[.3,.005]);assert.ok(P.rayTiaY<0,'at the very edge: just outside the frame');
+ const kept=P.rayTiaX;s.context.RayDateTap.on=true;s.drag([.8,.9],[.8,.9]);assert.equal(P.rayTiaX,kept);s.drag([.8,.9],[.7,.9]);close(P.rayTiaX,kept-.1,'a drag from the date does move them');
+});
+test('v221: applied rays can still be moved: they come back from their layer, look the same, and nothing else is touched',()=>{
+ const s=page({guide:true}),P=s.context.P,rays={rayTia:.7,rayTiaX:.4,rayTiaY:.1,rayTiaAngle:20,rayTiaLength:.8,rayTiaWarm:.2},layer=(id,p,more={})=>({id,enabled:true,title:id,p:{...Core.defaults,...p},...more});
+ s.kept=[layer('film',{fade:.5}),layer('rays',rays)];s.drag([.5,.5],[.5,.5]);assert.equal(P.rayTia,0);assert.equal(s.kept.length,2,'a tap changes nothing');assert.equal(s.context.RayDateTap.shows,1,'and shows a hidden date');
+ s.drag([.6,.6],[.7,.6]);assert.deepEqual(s.kept.map(l=>l.id),['film'],'a layer with only rays goes');close(P.rayTiaX,.5);for(const k of ['rayTia','rayTiaLength','rayTiaWarm'])assert.equal(P[k],rays[k]);
+ P.rayTia=0;s.kept=[layer('both',{...rays,fade:.4})];assert.equal(s.context.RaySunRays.takeBack(),true);assert.equal(s.kept[0].p.fade,.4,'the colour in the same layer stays');assert.equal(s.kept[0].p.rayTia,0);assert.equal(P.rayTia,.7);
+ P.rayTia=0;s.kept=[layer('part',{...rays,adjustRegion:'in'})];assert.equal(s.context.RaySunRays.takeBack(),true);assert.equal(P.adjustRegion,'in','rays kept to a region bring it along');
+ Object.assign(P,{rayTia:0,fade:.3,adjustRegion:'all'});s.kept=[layer('part',{...rays,adjustRegion:'in'})];assert.equal(s.context.RaySunRays.takeBack(),false,'not when that would spread them');
+ P.fade=0;for(const l of [layer('off',rays,{enabled:false}),layer('ai',rays,{aiComposer:{}})]){s.kept=[l];assert.equal(s.context.RaySunRays.takeBack(),false,l.id);assert.equal(s.hold.start(s.at(.5,.5)),null);}
 });
 
 test('wiring: keys, ranges, labels, defaults on restore, scripts, cache, the Nắng chip and module map',()=>{

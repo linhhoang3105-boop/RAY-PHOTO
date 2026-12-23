@@ -6,9 +6,9 @@
    Không dùng DOM; chạy được trong trang, worker và Node. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.RaySunRaysCore=api;})(typeof globalThis!=='undefined'?globalThis:this,()=>{
  'use strict';
- const VERSION=1,GRID=560,OPEN=288;
+ const VERSION=1,GRID=560,OPEN=288,REACH=[.28,1.05];
  const defaults={rayTia:0,rayTiaX:.85,rayTiaY:-.04,rayTiaAngle:0,rayTiaSpread:.5,rayTiaLength:.6,rayTiaCount:.45,rayTiaSoft:.4,rayTiaWarm:.6,rayTiaFront:.3,rayTiaSeed:1};
- const limits={rayTia:[0,1],rayTiaX:[-.3,1.3],rayTiaY:[-.3,1.3],rayTiaAngle:[-90,90],rayTiaSpread:[0,1],rayTiaLength:[0,1],rayTiaCount:[0,1],rayTiaSoft:[0,1],rayTiaWarm:[0,1],rayTiaFront:[0,1],rayTiaSeed:[0,99]};
+ const limits={rayTia:[0,1],rayTiaX:[-.3,1.3],rayTiaY:[-.3,1.3],rayTiaAngle:[-180,180],rayTiaSpread:[0,1],rayTiaLength:[0,1],rayTiaCount:[0,1],rayTiaSoft:[0,1],rayTiaWarm:[0,1],rayTiaFront:[0,1],rayTiaSeed:[0,99]};
  const clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v,smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);},mix=(a,b,t)=>a+(b-a)*t;
  const num=(v,key)=>{const n=Number(v),[a,b]=limits[key];return v!=null&&Number.isFinite(n)?clamp(n,a,b):defaults[key];};
  const LINEAR=new Float32Array(256);for(let i=0;i<256;i++){const s=i/255;LINEAR[i]=s<=.04045?s/12.92:((s+.055)/1.055)**2.4;}
@@ -41,43 +41,75 @@
  }
  // How much light gets through from the sun to each point: the bright gaps (sky between leaves, a window) met on the way,
  // inside the picture only. A picture without gaps gives no reading (weight 0) and the rays stay even.
- function openness(l,s,mask){
+ // `quick` (a finger is moving the rays): a quarter of the points and half the steps, close enough until it rests.
+ function openness(l,s,mask,quick=false){
   const {plane,width:w,height:h}=l,n=w*h,bright=new Float32Array(n);let mean=0;
   for(let i=0;i<n;i++)mean+=plane[i];mean/=n;
   // What counts as a gap depends on the picture: clearly brighter than its average.
   const lo=clamp(mean+.05,.25,.7),hi=clamp(lo+.28,.5,.97);
   for(let i=0;i<n;i++)bright[i]=smooth(lo,hi,plane[i])*(mask?1-mask[i]:1);
-  const sx=s.x*w,sy=s.y*h,D=Math.max(w,h),reach=.55*D,N=40,out=new Float32Array(n);let sum=0,sq=0;
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const dx=x+.5-sx,dy=y+.5-sy,r=Math.hypot(dx,dy)||1,R=Math.min(r,reach);let a=0,c=0;
+  const q=quick?2:1,ow=Math.ceil(w/q),oh=Math.ceil(h/q),m=ow*oh,sx=s.x*w,sy=s.y*h,D=Math.max(w,h),reach=.55*D,N=40/q,out=new Float32Array(m);let sum=0,sq=0;
+  for(let y=0;y<oh;y++)for(let x=0;x<ow;x++){const dx=(x+.5)*w/ow-sx,dy=(y+.5)*h/oh-sy,r=Math.hypot(dx,dy)||1,R=Math.min(r,reach);let a=0,c=0;
    for(let k=0;k<N;k++){const t=(k+.5)/N*R/r,u=sx+dx*t,v=sy+dy*t,g=1-.6*k/N;if(u<0||v<0||u>=w||v>=h)continue;a+=g*bright[(v|0)*w+(u|0)];c+=g;}
-   const v=c?a/c:0;out[y*w+x]=v;sum+=v;sq+=v*v;}
-  mean=sum/n;const sd=Math.sqrt(Math.max(0,sq/n-mean*mean)),scale=1/Math.max(.08,mean+1.2*sd);for(let i=0;i<n;i++)out[i]=clamp(out[i]*scale,0,1.25);
-  return{plane:out,width:w,height:h,weight:smooth(.02,.12,sd)};
+   const v=c?a/c:0;out[y*ow+x]=v;sum+=v;sq+=v*v;}
+  mean=sum/m;const sd=Math.sqrt(Math.max(0,sq/m-mean*mean)),scale=1/Math.max(.08,mean+1.2*sd);for(let i=0;i<m;i++)out[i]=clamp(out[i]*scale,0,1.25);
+  return{plane:out,width:ow,height:oh,weight:smooth(.02,.12,sd),quick};
+ }
+ // The part of the reading that does not depend on the sun: once per photo, whatever moves.
+ function base(image,mask){
+  const l=luma(image,OPEN);let small=null;if(mask){const at=sampler(mask.data,mask.width,mask.height,l.width,l.height);small=new Float32Array(l.width*l.height);for(let y=0;y<l.height;y++)for(let x=0;x<l.width;x++)small[y*l.width+x]=at(x,y);}
+  return{luma:l,mask:small};
+ }
+ // Directions in degrees, clockwise from "to the right". The rays point at the middle of the picture; `angle` turns them
+ // from there. aim() gives the angle that keeps them pointing one way wherever the sun goes.
+ const turn=a=>((a+180)%360+360)%360-180,bearing=(x,y,W,H)=>Math.atan2((.55-y)*H,(.5-x)*W)*180/Math.PI;
+ const direction=(s,W,H)=>turn(bearing(s.x,s.y,W,H)+s.angle),aim=(x,y,W,H,degrees)=>turn(degrees-bearing(x,y,W,H));
+ // Where the handles go on a picture shown w×h: the sun itself, the dot standing for it (a sun outside the frame shows on
+ // the nearest edge) and the knob along the rays, further away for longer rays and always where a finger can reach it.
+ function handles(s,w,h){
+  const D=Math.max(w,h),x=s.x*w,y=s.y*h,way=direction(s,w,h)*Math.PI/180,pad=20,room=52,seen={x:clamp(x,14,w-14),y:clamp(y,14,h-14)},inside=(u,v)=>u>=pad&&v>=pad&&u<=w-pad&&v<=h-pad;
+  let near=0,far=Infinity;for(const [at,u,m]of [[x,Math.cos(way),w],[y,Math.sin(way),h]]){if(Math.abs(u)<1e-6){if(at<pad||at>m-pad)far=-1;continue;}const a=(pad-at)/u,b=(m-pad-at)/u;near=Math.max(near,Math.min(a,b));far=Math.min(far,Math.max(a,b));}
+  if(far>near){const t=clamp(D*(.2+.4*s.length),near,far),knob={x:x+Math.cos(way)*t,y:y+Math.sin(way)*t};if(Math.hypot(knob.x-seen.x,knob.y-seen.y)>=room)return{sun:{x,y},seen,knob,D};}
+  // The rays leave the picture right away: the knob stays beside the sun, as close to their direction as the frame allows.
+  for(let k=0;k<=36;k++)for(const side of [1,-1]){const a=way+side*k*Math.PI/36,knob={x:seen.x+Math.cos(a)*room,y:seen.y+Math.sin(a)*room};if(inside(knob.x,knob.y))return{sun:{x,y},seen,knob,D};}
+  return{sun:{x,y},seen,knob:{x:w/2,y:h/2},D};
+ }
+ // How uneven the rays are around the sun: broad beams, finer ones inside them, and a slow change along the way.
+ const uneven=(s,u,r,row)=>.52*wave2(u,r*1.3,row+11)+.31*wave2(u*2.27+7,r*1.9,row+401)+.17*wave2(u*4.9+3,r*2.6,row+809)*(1-.75*s.soft)+.17*.5*.75*s.soft;
+ // The same as a table: it moves and turns with the sun, so while a finger drags it only has to be looked up.
+ const TA=1536,TR=48,FAR=1.95;let table=null;
+ function pattern(s,freq,row){
+  const key=[s.count,s.soft,s.seed].join();if(table?.key===key)return table.at;
+  const t=new Float32Array((TA+1)*TR);for(let j=0;j<TR;j++)for(let i=0;i<=TA;i++)t[j*(TA+1)+i]=uneven(s,i/TA*2*Math.PI*freq,j/(TR-1)*FAR,row);
+  const at=(da,r)=>{const u=clamp((da+Math.PI)/(2*Math.PI)*TA,0,TA-.001),v=clamp(r/FAR*(TR-1),0,TR-1.001),i=u|0,j=v|0,f=u-i,g=v-j,k=j*(TA+1)+i,a=t[k],b=t[k+1],c=t[k+TA+1],d=t[k+TA+2];return(a+(b-a)*f)*(1-g)+(c+(d-c)*f)*g;};
+  table={key,at};return at;
  }
  // The light of the rays on a grid for one frame shape. image: a small copy of the photo; mask: {data (0–1), width, height}.
  // opts.grid: a coarser grid while the user is dragging; opts.open: the openness of the same sun and mask, computed before.
  function field(image,p,mask,opts={}){
   const s=settings(p),W=image.width,H=image.height,k=(opts.grid||GRID)/Math.max(W,H),w=Math.max(2,Math.round(W*k)),h=Math.max(2,Math.round(H*k)),D=Math.max(w,h);
   const maskAt=mask?sampler(mask.data,mask.width,mask.height,w,h):null;let open=opts.open;
-  if(!open){const l=luma(image,OPEN);let small=null;if(mask){const at=sampler(mask.data,mask.width,mask.height,l.width,l.height);small=new Float32Array(l.width*l.height);for(let y=0;y<l.height;y++)for(let x=0;x<l.width;x++)small[y*l.width+x]=at(x,y);}open=openness(l,s,small);}
+  if(!open){const b=opts.base||base(image,mask);open=openness(b.luma,s,b.mask,!!opts.quick);}
   const openAt=sampler(open.plane,open.width,open.height,w,h);
-  const sx=s.x*w,sy=s.y*h,cx=w*.5,cy=h*.55,away=Math.hypot(cx-sx,cy-sy)/D,axis=Math.atan2(cy-sy,cx-sx)+s.angle*Math.PI/180,half=(12+70*s.spread)*Math.PI/180;
+  const sx=s.x*w,sy=s.y*h,away=Math.hypot(w*.5-sx,h*.55-sy)/D,axis=Math.atan2(h*.55-sy,w*.5-sx)+s.angle*Math.PI/180,half=(12+70*s.spread)*Math.PI/180;
   // A sun in the middle of the picture shines all round.
-  const round=1-smooth(.12,.34,away),freq=mix(3.2,17,s.count),reach=.28+1.05*s.length,row=(s.seed|0)*977;
+  const round=1-smooth(.12,.34,away),freq=mix(3.2,17,s.count),reach=REACH[0]+REACH[1]*s.length,row=(s.seed|0)*977,noise=opts.quick?pattern(s,freq,row):null;
   const rays=new Float32Array(w*h),veil=new Float32Array(w*h);
+  // How the rays and the glow fade with distance; read from a short table while a finger is moving them.
+  const fade=r=>Math.exp(-((r/reach)**1.7)),glow=r=>.5*Math.exp(-((r/.17)**1.15)),listed=f=>{const t=new Float32Array(514);for(let i=0;i<514;i++)t[i]=f(i/256);return r=>{const u=Math.min(512,r*256),i=u|0;return t[i]+(t[i+1]-t[i])*(u-i);};};
+  const fadeAt=noise?listed(fade):fade,glowAt=noise?listed(glow):glow;
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-   const dx=x+.5-sx,dy=y+.5-sy,r=Math.hypot(dx,dy)/D,at=Math.atan2(dy,dx);let da=at-axis;da-=2*Math.PI*Math.round(da/(2*Math.PI));
-   const cone=mix(1-smooth(half*.45,half*1.12,Math.abs(da)),1,round),fall=Math.exp(-((r/reach)**1.7));if(cone*fall<.002&&r>.6)continue;
-   // Broad beams, finer ones inside them, and a slow change along the way: no two rays alike. The noise runs along the
-   // direction as a point on a circle would jump at ±180°, so the angle is taken from the axis (the seam lies behind).
-   const u=(da+Math.PI)*freq,n=.52*wave2(u,r*1.3,row+11)+.31*wave2(u*2.27+7,r*1.9,row+401)+.17*wave2(u*4.9+3,r*2.6,row+809)*(1-.75*s.soft)+.17*.5*.75*s.soft;
+   const dx=x+.5-sx,dy=y+.5-sy,r=Math.sqrt(dx*dx+dy*dy)/D,at=Math.atan2(dy,dx);let da=at-axis;da-=2*Math.PI*Math.round(da/(2*Math.PI));
+   const cone=mix(1-smooth(half*.45,half*1.12,Math.abs(da)),1,round),fall=fadeAt(r);if(cone*fall<.002&&r>.6)continue;
+   // The angle is taken from the axis, so the seam at ±180° lies behind the sun.
+   const n=noise?noise(da,r):uneven(s,(da+Math.PI)*freq,r,row);
    // Edges open up with distance: crisp near the sun, washed out far away.
    const edge=mix(.05,.2,s.soft)+.07*r,beam=smooth(.5-edge,.6+edge*1.15,n);
    // Close to the sun the rays melt into its glow.
    const melt=smooth(.02,.2,r),lit=mix(1,.5+.68*openAt(x,y),open.weight*melt);
    const body=mix(.5,beam,melt)*lit;
    rays[y*w+x]=cone*fall*body;
-   veil[y*w+x]=.16*cone*fall*lit+.5*Math.exp(-((r/.17)**1.15));
+   veil[y*w+x]=.16*cone*fall*lit+glowAt(r);
   }
   let m=null;if(maskAt){m=new Float32Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++)m[y*w+x]=maskAt(x,y);}
   return{version:VERSION,width:w,height:h,rays,veil,mask:m,open,settings:s};
@@ -100,5 +132,5 @@
     changed++;}}
   return changed;
  }
- return{VERSION,GRID,defaults,limits,settings,active,guess,openness,luma,field,render,sunColor};
+ return{VERSION,GRID,REACH,defaults,limits,settings,active,guess,base,openness,luma,direction,aim,handles,field,render,sunColor};
 });

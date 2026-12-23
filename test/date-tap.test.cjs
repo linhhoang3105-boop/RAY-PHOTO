@@ -39,9 +39,18 @@ test('on the page: one short tap switches, a drag or two fingers do not, and eve
  p.tap(100,100,{to:[160,100]});assert.equal(p.context.P.stamp,false,'a drag is not a tap');p.tap(100,100,{second:true});assert.equal(p.context.P.stamp,false,'nor is a pinch');
  p.tap(100,100);assert.equal(p.context.P.stamp,true);assert.equal(p.records,2);assert.equal(p.store.get(Tap.KEY),'on');p.tap(100,100);assert.equal(p.context.P.stamp,true,'a tap away from the date leaves it');
 });
-test('over the surface that places the sun, a tap on the date does not move the sun',()=>{
- const p=page(),surface={closest:s=>s==='#sunRaysSurface'?surface:null},hit=p.tap(370,300,{target:surface});assert.equal(hit.stopped,true);assert.equal(p.context.P.stamp,false);
+test('over a surface where the light jumps to the finger, a tap on the date is kept from it',()=>{
+ const p=page(),surface={closest:s=>s==='#lightMoveSurface'?surface:null},hit=p.tap(370,300,{target:surface});assert.equal(hit.stopped,true);assert.equal(p.context.P.stamp,false);
  const other=p.tap(100,100,{target:surface});assert.equal(other.stopped,undefined,'elsewhere the sun gets its tap');assert.equal(p.context.P.stamp,false);
+});
+test('v221: over the rays and the blur ring the date still hides on a tap, and a drag may start on it',()=>{
+ for(const id of ['#sunRaysSurface','#blurGuide']){
+  const p=page(),surface={closest:s=>s===id?surface:null},drag=p.tap(370,300,{target:surface,to:[300,260]});assert.equal(drag.stopped,undefined,'the surface gets its drag');assert.equal(p.context.P.stamp,true,'and the date stays');
+  assert.equal(p.context.RayDateTap.over(370,300),true,'the surface can ask');assert.equal(p.context.RayDateTap.over(100,100),false);
+  p.tap(370,300,{target:surface});assert.equal(p.context.P.stamp,false,id);assert.equal(p.context.RayDateTap.over(370,300),false);
+  assert.equal(p.context.RayDateTap.show(),true);assert.equal(p.context.P.stamp,true);assert.equal(p.context.RayDateTap.show(),false,'already there');
+ }
+ assert.match(read('dist/darkroom/lens-blur.js'),/if\(!c\.far&&c\.date\)\{pressing=false;syncGuide\(\);return;\}/,'the blur ring leaves that tap to the date');
 });
 test('the choice is remembered for the next photo, and a new photo no longer switches the date back on',()=>{
  const p=page({stored:'off'});assert.equal(p.context.P.stamp,false);assert.equal(p.button.attrs['aria-pressed'],'false');assert.equal(p.classes.has('on'),false);assert.equal(page().context.P.stamp,true,'shown the first time, as before');

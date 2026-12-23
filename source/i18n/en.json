@@ -5508,12 +5508,19 @@
  "↻ Đổi dáng tia": "↻ Change ray pattern",
  "Đổi dáng tia": "Change ray pattern",
  "Đặt mặt trời": "Place the sun",
- "Chạm hoặc kéo trên ảnh để đặt mặt trời. Kéo ra sát mép để nắng chiếu từ ngoài khung.": "Tap or drag on the photo to place the sun. Drag it to the edge to have the light come from outside the frame.",
- "Chạm hoặc kéo để đặt mặt trời": "Tap or drag to place the sun",
  "Hướng tia": "Ray direction",
  "Độ xòe": "Spread",
  "Số tia (thưa → dày)": "Number of rays (few → many)",
  "Mềm tia": "Softness",
  "Nắng phủ lên người": "Light over people",
- "Kéo Cường độ để bật. RAY tìm chỗ sáng nhất phía trên ảnh làm mặt trời rồi tỏa tia ra cảnh, dài ngắn không đều như nắng sớm lọt qua tán lá; tia nằm sau người. Tất cả tính trên máy.": "Drag the strength to turn it on. RAY takes the brightest spot in the upper part of the photo as the sun and spreads rays into the scene, long and short like morning light through leaves; the rays stay behind people. Everything runs on your device."
+ "Kéo Cường độ để bật. RAY tìm chỗ sáng nhất phía trên ảnh làm mặt trời rồi tỏa tia ra cảnh, dài ngắn không đều như nắng sớm lọt qua tán lá; tia nằm sau người. Tất cả tính trên máy.": "Drag the strength to turn it on. RAY takes the brightest spot in the upper part of the photo as the sun and spreads rays into the scene, long and short like morning light through leaves; the rays stay behind people. Everything runs on your device.",
+ "Kéo trên ảnh để dời cả chùm tia. Nắm mặt trời để dời nguồn nắng, nắm nút tròn ở đầu tia để đổi hướng và độ dài; hai ngón để xoay, phóng to. Chạm một cái là mặt trời tới đó.": "Drag on the photo to move all the rays. Hold the sun to move the light source, or the round button at the end of the rays to change their direction and length; use two fingers to turn and enlarge. One tap puts the sun there.",
+ "Kéo trên ảnh để dời tia nắng": "Drag on the photo to move the rays",
+ "Kéo để dời tia nắng": "Drag to move the rays",
+ "Dời tia nắng": "Move the rays",
+ "Đổi hướng tia nắng": "Change ray direction",
+ "Xoay / phóng tia nắng": "Turn / enlarge the rays",
+ "Tia nắng đã áp dụng vẫn dời được: kéo trên ảnh, hoặc lấy lại để chỉnh mọi thanh.": "Applied rays can still be moved: drag on the photo, or take them back to use every slider.",
+ "✎ Chỉnh lại tia đã áp dụng": "✎ Edit the applied rays",
+ "Chỉnh lại tia nắng": "Edit the rays"
 }
