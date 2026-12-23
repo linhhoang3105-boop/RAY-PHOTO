@@ -65,7 +65,7 @@
   }
   api.isQuiet=()=>!paused&&!pointers.size&&!timer&&!idle&&now()-lastInput>300&&!document.hidden&&!busy.classList.contains('on')&&!BEAUTY.busy&&!BODY_AI.busy&&!window.RayCompose?.busy&&!window.RayRemove?.busy;
   api.layoutChanged=()=>{cancel();if(source){const display=screen(),plan=refinementPlan(source.width,source.height,{screen:display,longEdge:exportLong}),size=screenSize(plan.width,plan.height,display);if(view.dataset.previewQuality!=='quick'&&view.width>=size.width&&view.height>=size.height){window.RayWorkspace?.fitPhoto?.();return;}schedule();}};
-  api.pause=({refineOnResume=true}={})=>{paused++;cancel();releaseInput();let released=false;return()=>{if(released)return;released=true;paused--;if(!paused&&source&&refineOnResume)schedule();};};
+  api.pause=({refineOnResume=true,keepInput=false}={})=>{paused++;cancel();if(!keepInput)releaseInput();let released=false;return()=>{if(released)return;released=true;paused--;if(!paused&&source&&refineOnResume)schedule();};};
   // Pause before draft saving/model loading as well as during inference. Resume after AI releases its resources.
   for(const id of ['beautyScan','bodyAiScan']){const button=document.getElementById(id),handler=button.onclick;button.onclick=async function(...args){const resume=api.pause();try{return await handler.apply(this,args);}finally{resume();}};}
   draw=function(){

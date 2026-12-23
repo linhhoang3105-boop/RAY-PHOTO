@@ -70,13 +70,24 @@
   try{const x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.drawImage(ctx.canvas,0,0,W,H,0,0,w,h);return x.getImageData(0,0,w,h);}
   finally{c.width=c.height=0;}
  }
- // The same pixels at this stage → the same colours, outline and blurred copies; only the last KEEP pictures are held.
- function lookOf(hit,ctx,W,H){
-  const guide=guideOf(ctx,W,H),key=hash(guide.data)+':'+guide.width+'x'+guide.height,at=looks.findIndex(e=>e.hit===hit&&e.key===key);
-  if(at>=0){const [e]=looks.splice(at,1);looks.unshift(e);return e;}
-  let matte=null;if(hit)try{matte=Rim?.base?Rim.base(hit.maps,guide):null;}catch{matte=null;}
-  const e={hit,key,base:Core.base(guide,hit?.person||null,matte),field:null};looks.unshift(e);looks.length=Math.min(looks.length,KEEP);return e;
+ // People added to the photo (RayCompose) belong to the sharp side too; the recognition only ever saw the original photo.
+ function withPasted(hit,W,H){
+  const alpha=root.RayCompose?.pastedAlpha;if(!alpha)return hit;
+  if(!hit){const k=512/Math.max(W,H),maps={width:Math.max(2,Math.round(W*k)),height:Math.max(2,Math.round(H*k))};const here=alpha(maps.width,maps.height);maps.foreground=here||alpha(maps.width,maps.height,true);const person=maps.foreground&&Person?.base?Person.base(maps,{}):null;
+   // The only person is being dragged right now: the whole backdrop stays blurred while they are lifted off the photo.
+   if(person&&!here){person.mask.fill(0);maps.foreground.fill(0);}return person?{maps,person}:null;}
+  const {maps,person}=hit,wide=alpha(maps.width,maps.height),own=wide&&person?.mask?alpha(person.width,person.height):null;if(!own)return hit;
+  const mask=Float32Array.from(person.mask,(v,i)=>Math.max(v,own[i]/255));let top=person.top,bottom=person.bottom;for(let i=0;i<own.length;i++)if(own[i]>128){const y=Math.floor(i/person.width);if(y<top)top=y;if(y>bottom)bottom=y;}
+  return{maps:{...maps,foreground:Uint8Array.from(maps.foreground,(v,i)=>Math.max(v,wide[i]))},person:{...person,mask,top,bottom}};
  }
+ // The same pixels at this stage → the same colours, outline and blurred copies; only the last KEEP pictures are held.
+ function lookOf(hit,ctx,W,H,who=''){
+  const guide=guideOf(ctx,W,H),key=hash(guide.data)+':'+guide.width+'x'+guide.height+who,at=looks.findIndex(e=>e.hit===hit&&e.key===key);
+  if(at>=0){const [e]=looks.splice(at,1);looks.unshift(e);return e;}
+  const all=who?withPasted(hit,W,H):hit;let matte=null;if(all)try{matte=Rim?.base?Rim.base(all.maps,guide):null;}catch{matte=null;}
+  const e={hit,key,base:Core.base(guide,all?.person||null,matte),field:null};looks.unshift(e);looks.length=Math.min(looks.length,KEEP);return e;
+ }
+ function pastedNow(alone){const alpha=root.RayCompose?.pastedAlpha;return alpha?.(64,64)?':pasted':alone&&alpha?.(64,64,true)?':lifted':'';}
  function rest(){if(typeof setTimeout!=='function')return;clearTimeout(idle);idle=setTimeout(()=>{looks.length=0;},60000);}
  function apply(ctx,W,H,p){
   if(!Core.active(p))return;
@@ -85,9 +96,9 @@
   // Only frames of this photo (preview, thumbnails, full-size save); anything else would not line up with its maps.
   if(!(pw>0&&ph>0)||Math.abs(W/H-pw/ph)>.01*(pw/ph))return;
   if(filming()){applyVideo(ctx,W,H,p,photo);return;}
-  let hit=null;if(Core.needsPerson(p)){hit=photoFind(photo)||drafts.get(photo);if(!hit)return;}
+  let hit=null,who='';if(Core.needsPerson(p)){hit=photoFind(photo)||drafts.get(photo)||null;who=pastedNow(!hit);if(!hit&&!(who&&found.has(photo)))return;}
   try{
-   const e=lookOf(hit,ctx,W,H);if(!e.base)return;
+   const e=lookOf(hit,ctx,W,H,who);if(!e.base)return;
    const field=e.field=Core.field(e.base,p,e.field);if(!field)return;
    // Strips keep a full-size save from holding a second copy of the whole picture.
    for(let y0=0;y0<H;y0+=STRIP){const image=ctx.getImageData(0,y0,W,Math.min(STRIP,H-y0));if(Core.render(image,field,{frameWidth:W,frameHeight:H,x0:0,y0}))ctx.putImageData(image,0,y0);}
@@ -216,7 +227,7 @@
   for(const el of document.querySelectorAll('[data-blur-angle]'))el.textContent=style==='band'?'Nghiêng dải':'Hướng vệt';
   for(const el of document.querySelectorAll('[data-blur-hint]'))el.textContent=on?HINT[style]:'Chọn một kiểu để làm mờ. RAY tính ngay trên máy, ảnh không gửi đi đâu.';
   const photo=currentSource();
-  if(on&&filming()){if(stage===null)say(NO_GL);else if(!Core.needsPerson(P)&&!asking)say('');}else if(!on||!Core.needsPerson(P))say('');else if(waiting&&waiting.photo===photo)say(waiting.text);else say(photo&&found.get(photo)===null?NOBODY:'');
+  if(on&&filming()){if(stage===null)say(NO_GL);else if(!Core.needsPerson(P)&&!asking)say('');}else if(!on||!Core.needsPerson(P))say('');else if(waiting&&waiting.photo===photo)say(waiting.text);else say(photo&&found.get(photo)===null&&!root.RayCompose?.capture?.().people.some(p=>!p.hidden)?NOBODY:'');
   syncGuide();
  }
 

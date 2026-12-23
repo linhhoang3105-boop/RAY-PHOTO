@@ -249,6 +249,10 @@
       "type": "classic"
     },
     {
+      "path": "dist/darkroom/people-live.js",
+      "type": "classic"
+    },
+    {
       "path": "dist/darkroom/people-editor.js",
       "type": "classic"
     },
@@ -846,6 +850,7 @@
         "dist/darkroom/compose-core.js",
         "dist/darkroom/people-harmony.js",
         "dist/darkroom/compose-editor.js",
+        "dist/darkroom/people-live.js",
         "dist/darkroom/people-editor.js"
       ],
       "generatedOutputs": [],

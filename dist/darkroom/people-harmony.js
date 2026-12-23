@@ -20,11 +20,17 @@
  function fromOklab(L,a,b){let l=L+.3963377774*a+.2158037573*b,m=L-.1055613458*a-.0638541728*b,s=L-.0894841775*a-1.2914855480*b;l*=l*l;m*=m*m;s*=s*s;return[toSrgb(4.0767416621*l-3.3077115913*m+.2309699292*s)*255,toSrgb(-1.2684380046*l+2.6097574011*m-.3413193965*s)*255,toSrgb(-.0041960863*l-.7034186147*m+1.7076147010*s)*255];}
 
  /* ---------- 1. Mép người ghép ---------- */
+ // Chiều dọc cộng dồn cả hàng một lượt (bộ nhớ đi thẳng hàng, nhanh hơn nhiều); thứ tự cộng trừ của từng cột vẫn như cũ.
  function boxBlur(src,W,H,r,channels){
-  const out=new Float32Array(src.length),tmp=new Float32Array(src.length);
-  for(let c=0;c<channels;c++){
-   for(let y=0;y<H;y++){let s=0,n=0;const row=y*W;for(let k=0;k<=Math.min(W-1,r);k++){s+=src[(row+k)*channels+c];n++;}for(let x=0;x<W;x++){tmp[(row+x)*channels+c]=s/n;const a=x-r,b=x+r+1;if(a>=0){s-=src[(row+a)*channels+c];n--;}if(b<W){s+=src[(row+b)*channels+c];n++;}}}
-   for(let x=0;x<W;x++){let s=0,n=0;for(let k=0;k<=Math.min(H-1,r);k++){s+=tmp[(k*W+x)*channels+c];n++;}for(let y=0;y<H;y++){out[(y*W+x)*channels+c]=s/n;const a=y-r,b=y+r+1;if(a>=0){s-=tmp[(a*W+x)*channels+c];n--;}if(b<H){s+=tmp[(b*W+x)*channels+c];n++;}}}
+  const row=W*channels,out=new Float32Array(src.length),tmp=new Float32Array(src.length),sum=new Float64Array(row);
+  for(let y=0;y<H;y++)for(let c=0;c<channels;c++){
+   const o=y*row+c;let s=0,n=0;for(let k=0;k<=Math.min(W-1,r);k++){s+=src[o+k*channels];n++;}
+   for(let x=0;x<W;x++){tmp[o+x*channels]=s/n;const a=x-r,b=x+r+1;if(a>=0){s-=src[o+a*channels];n--;}if(b<W){s+=src[o+b*channels];n++;}}
+  }
+  let n=0;for(let k=0;k<=Math.min(H-1,r);k++){const o=k*row;for(let i=0;i<row;i++)sum[i]+=tmp[o+i];n++;}
+  for(let y=0;y<H;y++){
+   const o=y*row,a=y-r,b=y+r+1;for(let i=0;i<row;i++)out[o+i]=sum[i]/n;
+   if(a>=0){const q=a*row;for(let i=0;i<row;i++)sum[i]-=tmp[q+i];n--;}if(b<H){const q=b*row;for(let i=0;i<row;i++)sum[i]+=tmp[q+i];n++;}
   }
   return out;
  }
@@ -48,15 +54,18 @@
  }
 
  /* ---------- 2. Đo và hòa màu ---------- */
+ // Mảng số cố định và vòng lặp thẳng: cùng kết quả từng số, nhanh gấp vài lần (chạy mỗi lần đặt lại người).
  function measure(data,W,H,{alpha=false,noise=true}={}){
-  const N=W*H,step=Math.max(1,Math.round(Math.sqrt(N/40000))),Ls=[],Cs=[];let nw=0,na=0,nb=0,n=0;
-  for(let y=0;y<H;y+=step)for(let x=0;x<W;x+=step){const i=(y*W+x)*4;if(alpha&&data[i+3]<160)continue;const [L,a,b]=oklab(data[i],data[i+1],data[i+2]),C=Math.hypot(a,b),w=Math.exp(-(C/.045)*(C/.045));Ls.push(L);Cs.push(C);nw+=w;na+=w*a;nb+=w*b;n++;}
+  const N=W*H,step=Math.max(1,Math.round(Math.sqrt(N/40000))),most=Math.ceil(W/step)*Math.ceil(H/step),Ls=new Float64Array(most),Cs=new Float64Array(most);let nw=0,na=0,nb=0,n=0;
+  for(let y=0;y<H;y+=step)for(let x=0;x<W;x+=step){const i=(y*W+x)*4;if(alpha&&data[i+3]<160)continue;
+   const r=LIN[data[i]],g=LIN[data[i+1]],bl=LIN[data[i+2]],l=Math.cbrt(.4122214708*r+.5363325363*g+.0514459929*bl),m=Math.cbrt(.2119034982*r+.6806995451*g+.1073969566*bl),s=Math.cbrt(.0883024619*r+.2817188376*g+.6299787005*bl);
+   const a=1.9779984951*l-2.428592205*m+.4505937099*s,b=.0259040371*l+.7827717662*m-.808675766*s,C=Math.hypot(a,b),w=Math.exp(-(C/.045)*(C/.045));Ls[n]=.2104542553*l+.793617785*m-.0040720468*s;Cs[n]=C;nw+=w;na+=w*a;nb+=w*b;n++;}
   if(n<16)return null;
-  Ls.sort((p,q)=>p-q);Cs.sort((p,q)=>p-q);const q=(arr,p)=>arr[Math.min(arr.length-1,Math.floor(p*arr.length))];
+  const sorted=v=>v.subarray(0,n).sort(),L=sorted(Ls),S=sorted(Cs),q=(arr,p)=>arr[Math.min(n-1,Math.floor(p*n))];
   // Hạt ảnh: độ lệch trung bình của độ sáng so với trung bình 3×3 (trong vùng không có mép lớn).
-  let grain=0,gn=0;if(noise){const Y=i=>.299*data[i]+.587*data[i+1]+.114*data[i+2];const gs=Math.max(1,Math.round(Math.sqrt(N/20000)));
-   for(let y=1;y<H-1;y+=gs)for(let x=1;x<W-1;x+=gs){const i=(y*W+x)*4;if(alpha&&data[i+3]<250)continue;let s=0,ok=true;for(let dy=-1;dy<=1&&ok;dy++)for(let dx=-1;dx<=1;dx++){const j=((y+dy)*W+x+dx)*4;if(alpha&&data[j+3]<250){ok=false;break;}s+=Y(j);}if(!ok)continue;const d=Math.abs(Y(i)-s/9);if(d<12){grain+=d;gn++;}}}
-  return{L05:q(Ls,.05),L50:q(Ls,.5),L95:q(Ls,.95),cast:nw>1?[na/nw,nb/nw]:[0,0],c75:q(Cs,.75),grain:gn>20?grain/gn:0,samples:n};
+  let grain=0,gn=0;if(noise){const gs=Math.max(1,Math.round(Math.sqrt(N/20000))),row=W*4,Y=i=>.299*data[i]+.587*data[i+1]+.114*data[i+2],around=[-row-4,-row,-row+4,-4,0,4,row-4,row,row+4];
+   for(let y=1;y<H-1;y+=gs)for(let x=1;x<W-1;x+=gs){const i=(y*W+x)*4;if(alpha&&data[i+3]<250)continue;let s=0,ok=true;for(let k=0;k<9;k++){const j=i+around[k];if(alpha&&data[j+3]<250){ok=false;break;}s+=Y(j);}if(!ok)continue;const d=Math.abs(Y(i)-s/9);if(d<12){grain+=d;gn++;}}}
+  return{L05:q(L,.05),L50:q(L,.5),L95:q(L,.95),cast:nw>1?[na/nw,nb/nw]:[0,0],c75:q(S,.75),grain:gn>20?grain/gn:0,samples:n};
  }
  // dest: nền quanh chỗ đặt (ánh sáng chiếu lên người: sáng tối, ám màu, hạt ảnh). scene: toàn ảnh (điểm đen, tương phản,
  // độ rực) — người thường đứng ở tiền cảnh, không bị sương của dãy núi xa phía sau phủ lên.
