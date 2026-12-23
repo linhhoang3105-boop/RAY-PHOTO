@@ -9,7 +9,7 @@
  }
  function frameSize(width,height,edge=1080){const k=Math.min(1,edge/Math.max(width,height));return{width:Math.max(2,Math.floor(width*k/2)*2),height:Math.max(2,Math.floor(height*k/2)*2)};}
  let movie=null;
- const api={MAX_DURATION,planClip,frameSize,get active(){return !!movie;}};
+ const api={MAX_DURATION,planClip,frameSize,time:0,get active(){return !!movie;},get playing(){return !!movie&&!movie.video.paused;}};
  function init(){
   const $=id=>document.getElementById(id),Media=window.BoothMedia,app=window.BuongToiApp,host=window.parent!==window?window.parent.BuongToiHost:null;
   if(!app||!Media)return;
@@ -21,8 +21,6 @@
   for(const input of document.querySelectorAll('.pickin,#file')){input.accept='image/*,video/*,.mov,.mp4,.webm,.m4v';input.setAttribute('aria-label','Chọn ảnh hoặc video');}
   document.getElementById('pick1').firstChild.textContent='Chọn ảnh / video';
   const photoSize=$('sizeSeg').closest('.grp');photoSize.classList.add('photo-only-export');document.querySelector('.adjust-categories [data-section="'+photoSize.dataset.adjustSection+'"]').classList.add('photo-only-export');
-  // Blur knows one photo's people, not a moving scene: photos only.
-  const blurGroup=$('blurGroup');if(blurGroup){blurGroup.classList.add('photo-only-export');document.querySelector('.adjust-categories [data-section="'+blurGroup.dataset.adjustSection+'"]')?.classList.add('photo-only-export');}
   document.querySelector('.drop p').textContent='Mở ảnh hoặc video để chọn màu phim. Ảnh có thêm trang điểm và chỉnh dáng; video có thanh thời gian và chọn đoạn xuất.';
   const say=value=>$('rayVideoStatus').textContent=value;
   const clip=()=>planClip(movie.video.duration,$('rayVideoStart').value,$('rayVideoEnd').value);
@@ -42,12 +40,18 @@
    m.canvas.getContext('2d').drawImage(v,0,0,m.canvas.width,m.canvas.height);
    const size=frameSize(v.videoWidth,v.videoHeight,960);if(m.preview.width!==size.width||m.preview.height!==size.height){m.preview.width=size.width;m.preview.height=size.height;}
    m.preview.getContext('2d').drawImage(m.canvas,0,0,m.preview.width,m.preview.height);
-   source=m.canvas;preview=m.preview;m.lastTime=v.currentTime;window.RayLayers?.invalidate?.();sync();
+   source=m.canvas;preview=m.preview;m.lastTime=api.time=v.currentTime;window.RayLayers?.invalidate?.();sync();
   }
   function tick(stamp){
    if(!movie||movie.video.paused||exporting)return;
    if(movie.video.currentTime>=clip().end-.02){pause();void seekTo(clip().end-.001).catch(error=>say(error.message));return;}
-   if(stamp-(movie.lastTick||0)>=80){movie.lastTick=stamp;draw();}raf=requestAnimationFrame(tick);
+   if(stamp-(movie.lastTick||0)>=80&&!movie.following){
+    movie.lastTick=stamp;const m=movie,blur=window.RayLensBlur;
+    // Blur round a person: this frame waits for its own outline, then the same frame is drawn.
+    if(blur?.follows?.()){paint();m.following=blur.frame(m.canvas,api.time).catch(()=>{}).then(()=>{m.following=null;if(m!==movie||exporting)return;m.fixed=true;try{draw();}finally{m.fixed=false;}});}
+    else draw();
+   }
+   raf=requestAnimationFrame(tick);
   }
   async function play(){if(!movie||exporting)return;if(!movie.video.paused){pause();return;}
    try{const c=clip();if(movie.video.currentTime<c.start||movie.video.currentTime>=c.end-.03)await seekTo(c.start);hold();movie.video.muted=true;await movie.video.play();sync();raf=requestAnimationFrame(tick);}catch(error){pause();say('Chưa phát được video: '+error.message);}
@@ -55,7 +59,7 @@
   function seekTo(value){
    const m=movie;if(!m)return Promise.resolve();const c=clip();m.pendingTime=clamp(Number(value)||0,c.start,c.end-.001);
    if(m.seeking)return m.seeking;
-   m.seeking=(async()=>{while(m===movie&&m.pendingTime!==null){const next=m.pendingTime;m.pendingTime=null;await Media.seekFrame(m.video,next);if(m===movie){paint(true);queue();}}})().finally(()=>m.seeking=null);
+   m.seeking=(async()=>{while(m===movie&&m.pendingTime!==null){const next=m.pendingTime;m.pendingTime=null;await Media.seekFrame(m.video,next);if(m!==movie)break;paint(true);const blur=window.RayLensBlur;if(blur?.follows?.()&&!exporting)await blur.frame(m.canvas,api.time);if(m===movie&&m.pendingTime===null)queue();}})().finally(()=>m.seeking=null);
    return m.seeking;
   }
   function changed(){if(!movie)return;const c=clip();$('rayVideoStart').value=String(Number(c.start.toFixed(2)));$('rayVideoEnd').value=String(Number(c.end.toFixed(2)));sync();window.RaySession?.contextChanged();}
@@ -74,7 +78,7 @@
     v.addEventListener('timeupdate',()=>{if(movie?.video!==v||exporting||v.paused||v.currentTime<clip().end)return;pause();void seekTo(clip().end-.001).catch(error=>say(error.message));});
     v.addEventListener('ended',()=>{if(movie?.video===v&&!exporting){pause();void seekTo(clip().end-.001).catch(error=>say(error.message));}});
     paint(true);window.RaySession?.reset(file,options);window.RayControls?.restoreSelection({adjustName:'Cơ bản'});app.showTools('film');app.refreshThumbnails();queue();sync();host?.onMediaChanged?.('video');
-    say(time(v.duration)+' · '+v.videoWidth+' × '+v.videoHeight+' · Chọn preset để xem màu trên video.');
+    say(v.videoWidth+' × '+v.videoHeight+' · chọn màu ở Bộ lọc');
    }catch(error){media?.dispose();if(host?.toast)host.toast(error.message,true);else note(error.message);throw error;}finally{loading=false;}
   }
   load=async function(file,options){
@@ -82,7 +86,7 @@
    if(exporting)throw new Error('Dừng xuất video trước khi mở tệp khác.');
    pause();loading=true;const old=source;try{await previousLoad(file,options);if(source!==old){await dispose();host?.onMediaChanged?.('image');}}finally{loading=false;}queue();
   };
-  const previousDraw=draw;draw=function(...args){if(movie&&!loading)paint();return previousDraw.apply(this,args);};
+  const previousDraw=draw;draw=function(...args){if(movie&&!loading&&!movie.fixed)paint();return previousDraw.apply(this,args);};
   const previousTools=app.showTools;app.showTools=tool=>previousTools(movie&&!['film','adjust','sun'].includes(tool)?'film':tool);
   const previousSourceFile=app.sourceFile;app.sourceFile=()=>movie?.file||previousSourceFile();
   function capture(){if(!movie)return null;const c=clip();return{kind:'video',start:c.start,end:c.end,time:clamp(movie.video.currentTime,c.start,c.end-.001),edge:Number($('rayVideoSize').value),audio:$('rayVideoAudio').checked};}
@@ -106,7 +110,7 @@
     await Media.seekFrame(m.video,c.start);hold();
     const edge=Number($('rayVideoSize').value),size=frameSize(m.video.videoWidth,m.video.videoHeight,edge);input.width=size.width;input.height=size.height;
     const out=await Media.record(target,{duration:c.duration,maxDuration:MAX_DURATION,fps:15,audioStream:audio,signal:controller.signal,includeStartupTime:true,renderFinalFrame:false,
-     renderAt:async()=>{if(m.video.currentTime>c.end){m.video.pause();await Media.seekFrame(m.video,Math.max(c.start,c.end-1/30));}input.getContext('2d').drawImage(m.video,0,0,input.width,input.height);render(rendered,input);const output=frameSize(rendered.width,rendered.height,edge),w=output.width,h=output.height;if(target.width!==w||target.height!==h){target.width=w;target.height=h;}target.getContext('2d').drawImage(rendered,0,0,w,h);},
+     renderAt:async()=>{if(m.video.currentTime>c.end){m.video.pause();await Media.seekFrame(m.video,Math.max(c.start,c.end-1/30));}input.getContext('2d').drawImage(m.video,0,0,input.width,input.height);api.time=m.video.currentTime;const blur=window.RayLensBlur;await blur?.frame?.(input);render(rendered,input);if(blur?.behind){await blur.frame(input);render(rendered,input);}const output=frameSize(rendered.width,rendered.height,edge),w=output.width,h=output.height;if(target.width!==w||target.height!==h){target.width=w;target.height=h;}target.getContext('2d').drawImage(rendered,0,0,w,h);},
      onStart:async()=>{m.video.muted=!withAudio;await m.video.play();},onStop:()=>m.video.pause(),
      onProgress:(t,total)=>{const message='Đang xuất video · '+Math.round(t/total*100)+'%';say(message);busy.textContent=message;}
     });

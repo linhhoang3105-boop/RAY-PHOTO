@@ -1,13 +1,14 @@
-/* RAY "Blur" (v214): gắn lõi RayLensBlurCore vào trình chỉnh ảnh.
+/* RAY "Blur" (v215): gắn lõi RayLensBlurCore vào trình chỉnh ảnh.
    - Mục "Blur" trong Điều chỉnh: năm kiểu (Xóa phông, Vòng tròn, Dải ngang, Lướt, Mờ ảo), chạm một kiểu là bật ngay;
      Độ mờ, cỡ vùng nét, mềm viền, hướng và đốm sáng chỉnh bằng thanh.
    - Vòng tròn / Dải ngang như Tilt Shift của Instagram: chạm hoặc kéo trên ảnh để dời chỗ nét, hai ngón để đổi cỡ
      (và nghiêng dải). Lần đầu bật, chỗ nét tự đặt vào khuôn mặt nếu ảnh có mặt.
    - Xóa phông / Lướt cần biết ai là người chính: dùng chung nhận diện của RAY (người, tóc, dáng) rồi khoanh kỹ bằng
-     bộ khoanh vật có sẵn (tay giơ, túi, bó hoa cầm tay). Tất cả chạy trên máy, nhớ theo từng ảnh.
+     bộ khoanh vật có sẵn (tay giơ, túi, bó hoa cầm tay). Tất cả chạy trên máy, nhớ theo từng ảnh. Trong lúc tìm kỹ,
+     bản tách người nhanh (person-quick.js) cho xem blur trước; tìm xong thì viền tự rõ lại. Lưu luôn chờ bản kỹ.
    - Chạy trong bodyWarp, sau các đèn (nắng, viền nắng…) và trước màu phim: hạt phim phủ đều lên cả nền mờ như ảnh
      chụp thật. Xem trước và bản lưu đủ cỡ dùng cùng một cách tính.
-   - Chỉ dùng cho ảnh; video thì mục này ẩn đi.
+   - Video: cùng năm kiểu, vẽ bằng lens-blur-gl.js; người được theo trong từng khung (frame(), video-editor.js gọi).
    - Độ mờ 0: không đọc, không đổi điểm ảnh nào. */
 (function(root){
  'use strict';
@@ -16,29 +17,47 @@
  for(const [key,value]of Object.entries(Core.defaults))if(!Number.isFinite(Number(P[key])))P[key]=value;
  const currentSource=()=>{try{return typeof source!=='undefined'?source:null;}catch{return null;}};
  const GUIDE=Rim?.GRID||Core.GRID,STRIP=768,KEEP=2,NOBODY='Chưa thấy người trong ảnh. Ảnh này hợp với kiểu Vòng tròn hoặc Dải ngang: chạm vào chỗ muốn nét.';
- let message='',waiting=null,idle=0;const found=new WeakMap(),looks=[];
+ const NOBODY_VIDEO='Chưa thấy người trong khung hình này. Tua tới chỗ có người, hoặc chọn kiểu Vòng tròn / Dải ngang.',EMPTY_VIDEO='Khung này không có người, nên cả khung là phông nền mờ.',NO_GL='Trình duyệt này chưa vẽ được blur cho video. Blur vẫn dùng được cho ảnh.';
+ let message='',waiting=null,idle=0;const found=new WeakMap(),drafts=new WeakMap(),looks=[];
+ const filming=()=>!!document.body.classList?.contains('ray-video-mode');
  function say(text){message=text||'';for(const el of document.querySelectorAll('[data-blur-status]')){el.textContent=message;el.hidden=!message;}}
  const light=()=>document.body.dataset.lightPreview==='true';
- function small(photo,most){const w=photo.naturalWidth||photo.width,h=photo.naturalHeight||photo.height,k=Math.min(1,most/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.max(2,Math.round(w*k));c.height=Math.max(2,Math.round(h*k));const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(photo,0,0,c.width,c.height);return c;}
+ function small(photo,most,box){const W=photo.naturalWidth||photo.width,H=photo.naturalHeight||photo.height,x0=box?box.x*W:0,y0=box?box.y*H:0,w=box?box.width*W:W,h=box?box.height*H:H,k=Math.min(1,most/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.max(2,Math.round(w*k));c.height=Math.max(2,Math.round(h*k));const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(photo,x0,y0,w,h,0,0,c.width,c.height);return c;}
  // The main figure of this photo: RAY's shared body map, completed by the finer object segmenter (a raised arm, a bag,
  // flowers in the hands). Cached per photo; undefined while it runs, null when nobody was found.
  async function look(photo,tell){
   const out=await root.RayVision.ensure(photo,['segment','hair','pose'],{light:light(),notify:tell}),maps=out?.maps,poses=Array.isArray(out?.poses)?out.poses:[];
-  if(!maps?.foreground?.length||!Person?.base)return null;
+  if(!maps?.foreground?.length||!Person?.base)throw new Error('no body map');
   const rough=Person.base(maps,{poses});if(!rough)return null;
   let full=maps;const ask=root.RayRemoveAI?.outlines,points=ask?Core.points(rough,poses):[];
-  if(points.length){let c=null;try{tell('Đang khoanh rõ người và đồ cầm tay…');c=small(photo,1024);full=Core.outline(maps,await ask(c,points,()=>{}),rough);}catch{/* the body map alone still works */}finally{if(c)c.width=c.height=0;}}
+  if(points.length){
+   // A figure small in the frame is outlined from a cut-out round it; fingers reaching past the figure are asked about too.
+   const w=photo.naturalWidth||photo.width,h=photo.naturalHeight||photo.height,box=Core.closeup(rough,w/h),hands=Core.hands(rough,poses),inside=q=>box?{x:(q.x-box.x)/box.width,y:(q.y-box.y)/box.height}:q,all=[...points,...hands.flat()].filter(q=>{const p=inside(q);return p.x>0&&p.x<1&&p.y>0&&p.y<1;});let c=null;
+   try{tell('Đang khoanh rõ người và đồ cầm tay…');c=small(photo,1024,box);const got=(await ask(c,all.map(inside),()=>{})).map((piece,i)=>({...piece,box,point:all[i]})),of=q=>got[all.indexOf(q)];full=Core.outline(maps,points.map(of).filter(Boolean),rough,hands.map(pair=>pair.map(of)).filter(pair=>pair.every(Boolean)));}
+   catch{/* the body map alone still works */}finally{if(c)c.width=c.height=0;}
+  }
   const person=full===maps?rough:Person.base(full,{poses})||rough;
   return{maps:full,person};
+ }
+ // A first look within about a second: only where the person is. The full search replaces it.
+ async function draft(photo){
+  const quick=root.RayPersonQuick,GL=root.RayLensBlurGL;if(!quick||!GL||!Person?.base)return null;
+  const w=photo.naturalWidth||photo.width,h=photo.naturalHeight||photo.height,seen=await GL.follow((image,box)=>quick.mask(image,box)).step(photo,w/h);if(!seen)return null;
+  const maps={width:seen.width,height:seen.height,foreground:seen.data},person=Person.base(maps,{});return person?{maps,person,draft:true}:null;
  }
  function photoFind(photo,quiet=false){
   if(found.has(photo))return found.get(photo);
   if(!root.RayVision?.ensure){found.set(photo,null);return null;}
   if(waiting?.photo===photo){if(!quiet&&waiting.quiet){waiting.quiet=false;say(waiting.text);}return undefined;}
   const job=waiting={photo,quiet,text:'Đang tìm người trong ảnh… (lần đầu khoảng 10–20 giây)'};if(!quiet)say(job.text);
-  const tell=text=>{if(waiting!==job||!text)return;job.text=String(text);if(!job.quiet)say(job.text);};
-  job.done=Promise.resolve().then(()=>look(photo,tell)).then(hit=>{found.set(photo,hit);if(waiting===job)say('');}).catch(()=>{found.set(photo,null);if(waiting===job)say('');})
-   .finally(()=>{if(waiting===job)waiting=null;if(photo===currentSource()&&Core.active(P)&&Core.needsPerson(P)){syncBlur();if(typeof queue==='function')queue();}});
+  const tell=text=>{if(waiting!==job||!text||job.early)return;job.text=String(text);if(!job.quiet)say(job.text);};
+  const redraw=()=>{if(photo===currentSource()&&Core.active(P)&&Core.needsPerson(P)){syncBlur();if(typeof queue==='function')queue();}};
+  const early=draft(photo).catch(()=>null);
+  early.then(hit=>{if(!hit||found.has(photo)||waiting!==job)return;drafts.set(photo,hit);job.early=true;job.text='Đang làm nét viền người và đồ cầm tay…';if(!job.quiet)say(job.text);redraw();});
+  job.done=Promise.resolve().then(()=>look(photo,tell)).then(hit=>{found.set(photo,hit);if(waiting===job)say('');}).catch(async()=>{
+    // The full search could not run (a model that will not load here): the quick outline is still better than no blur.
+    found.set(photo,await early);if(waiting===job)say('');})
+   .finally(()=>{drafts.delete(photo);if(waiting===job)waiting=null;redraw();});
   return undefined;
  }
  function hash(data){let a=0x811c9dc5|0;for(let i=0;i<data.length;i++)a=Math.imul(a^data[i],16777619);return a>>>0;}
@@ -58,12 +77,13 @@
  }
  function rest(){if(typeof setTimeout!=='function')return;clearTimeout(idle);idle=setTimeout(()=>{looks.length=0;},60000);}
  function apply(ctx,W,H,p){
-  if(!Core.active(p)||document.body.classList?.contains('ray-video-mode'))return;
+  if(!Core.active(p))return;
   const photo=currentSource();if(!photo)return;
   const pw=photo.naturalWidth||photo.width,ph=photo.naturalHeight||photo.height;
   // Only frames of this photo (preview, thumbnails, full-size save); anything else would not line up with its maps.
   if(!(pw>0&&ph>0)||Math.abs(W/H-pw/ph)>.01*(pw/ph))return;
-  let hit=null;if(Core.needsPerson(p)){hit=photoFind(photo);if(!hit)return;}
+  if(filming()){applyVideo(ctx,W,H,p,photo);return;}
+  let hit=null;if(Core.needsPerson(p)){hit=photoFind(photo)||drafts.get(photo);if(!hit)return;}
   try{
    const e=lookOf(hit,ctx,W,H);if(!e.base)return;
    const field=e.field=Core.field(e.base,p,e.field);if(!field)return;
@@ -72,10 +92,44 @@
    rest();
   }catch{/* A failure leaves the photo as it was instead of breaking the render. */}
  }
+ // ---- Video ----
+ // The person is looked for in every frame that is drawn. Time comes from the video editor, so a frame is laid over its
+ // own outline: frame() is awaited before a frame of the playback or of the saved file is drawn.
+ let stage,tracker=null,shown=null,asking=null,wanted=false,behind=false;
+ function gpu(){
+  if(stage&&!stage.lost)return stage;if(stage===null)return null;
+  try{stage=root.RayLensBlurGL?.create(document.createElement('canvas'))||null;}catch{stage=null;}return stage;
+ }
+ const timeNow=()=>Number(root.RayVideoEditor?.time)||0;
+ function frame(image,time=timeNow()){
+  if(!wanted||!root.RayLensBlurGL||!root.RayPersonQuick)return Promise.resolve(null);
+  if(asking)return asking.then(()=>shown?.time===time&&shown.image===currentSource()?shown.person:frame(image,time));
+  const photo=currentSource(),w=image.width,h=image.height;wanted=false;
+  tracker=tracker||root.RayLensBlurGL.follow((picture,box)=>root.RayPersonQuick.mask(picture,box));
+  if(!shown||shown.image!==photo||time<shown.time-.001||time>shown.time+.6){tracker.reset();if(shown?.image!==photo)shown=null;}
+  const before=shown;if(!before)say('Đang tìm người trong video…');
+  return asking=tracker.step(image,w/h).then(person=>{
+   // Somebody who turns away or is hidden for a moment keeps the last outline; once really gone, all of the scene is backdrop.
+   const last=person?time:before?.last,held=!person&&before?.held&&Math.abs(time-last)<.4?before.held:null;
+   shown={image:photo,time,last,held:person||held||(before?.held&&Number.isFinite(last)?{...before.held,data:new Uint8Array(before.held.data.length),feet:0}:null)};shown.person=shown.held;say(!shown.person?NOBODY_VIDEO:!person&&!held&&!root.RayVideoEditor?.playing?EMPTY_VIDEO:'');return shown.person;
+  }).catch(()=>{shown={image:photo,time,last:before?.last,held:before?.held||null,person:before?.person||null};say(shown.person?'':'Chưa tách được người trong video. Thử lại sau ít giây.');return shown.person;}).finally(()=>{asking=null;});
+ }
+ function applyVideo(ctx,W,H,p,photo){
+  const gl=gpu();if(!gl){say(NO_GL);return;}
+  let person=null;
+  if(Core.needsPerson(p)){
+   const time=timeNow(),mine=shown?.image===photo?shown:null;wanted=true;behind=!mine||mine.time!==time;
+   if(behind&&!root.RayVideoEditor?.exporting&&!root.RayVideoEditor?.playing&&!asking)frame(photo,time).then(()=>{if(photo===currentSource()&&filming()&&typeof queue==='function')queue();});
+   // An outline from another moment would sit beside the person: better sharp for an instant than blurred in the wrong place.
+   person=mine&&(!behind||Math.abs(mine.time-time)<.25)?mine.person:null;if(!person)return;
+  }
+  let out=null;try{out=gl.draw(ctx.canvas,W,H,p,person);}catch(error){root.console?.warn?.('RAY blur video',error);stage=null;}
+  if(!out)return;ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='copy';ctx.drawImage(out,0,0,W,H);ctx.restore();
+ }
  const previous=bodyWarp;bodyWarp=function(c,W,H){const result=previous(c,W,H);apply(c,W,H,P);return result;};
  // Saving waits for a search a blur on this photo is asking for, so the file is never written without its blur.
  async function ready(limit=60000){const job=waiting;if(!job||job.quiet)return false;await Promise.race([job.done,new Promise(done=>setTimeout(done,limit))]);return true;}
- root.RayLensBlur={apply,ready,clearCache(){looks.length=0;},get busy(){return!!waiting&&!waiting.quiet&&waiting.photo===currentSource();},get message(){return message;}};
+ root.RayLensBlur={apply,ready,frame,follows:()=>wanted,get behind(){return wanted&&behind;},get looking(){return!!asking;},clearCache(){looks.length=0;},get busy(){return!!waiting&&!waiting.quiet&&waiting.photo===currentSource();},get message(){return message;}};
 
  // ---- Where the sharp spot starts: on the face ----
  const auto=new WeakMap(),mark=()=>[P.rayBlurX,P.rayBlurY,P.rayBlurSize,P.rayBlurAngle].join('/'),START=['rayBlurX','rayBlurY','rayBlurSize','rayBlurAngle'].map(k=>Core.defaults[k]).join('/');
@@ -91,6 +145,11 @@
  }
  function faceFirst(style){
   const photo=currentSource();if(!photo||!free(photo))return;
+  if(filming()){
+   // In a video the figure of this frame tells where the face is: near the top of it.
+   wanted=true;frame(photo).then(person=>{wanted=false;const b=person?.box;if(!b||photo!==currentSource()||!free(photo)||Core.settings(P).style!==style||!Core.active(P))return;
+    const round=v=>Math.round(v*1000)/1000;P.rayBlurX=round(b.x+b.width/2);P.rayBlurY=round(b.y+Math.min(.5,b.height>.7?.3:.2)*b.height);auto.set(photo,mark());syncAll();if(typeof queue==='function')queue();});return;
+  }
   const hub=root.RayVision,known=hub?.peek?.(photo)?.faces;if(placeOn(photo,known,style)||!hub?.ensure||hub.has?.(photo,'face'))return;
   hub.ensure(photo,['face'],{light:light()}).then(out=>{if(photo!==currentSource()||!free(photo)||Core.settings(P).style!==style||!Core.active(P))return;if(placeOn(photo,out?.faces,style)){syncAll();if(typeof queue==='function')queue();}}).catch(()=>{});
  }
@@ -144,7 +203,7 @@
   for(const el of document.querySelectorAll('[data-blur-angle]'))el.textContent=style==='band'?'Nghiêng dải':'Hướng vệt';
   for(const el of document.querySelectorAll('[data-blur-hint]'))el.textContent=on?HINT[style]:'Chọn một kiểu để làm mờ. RAY tính ngay trên máy, ảnh không gửi đi đâu.';
   const photo=currentSource();
-  if(!on||!Core.needsPerson(P))say('');else if(waiting&&waiting.photo===photo)say(waiting.text);else say(photo&&found.get(photo)===null?NOBODY:'');
+  if(on&&filming()){if(stage===null)say(NO_GL);else if(!Core.needsPerson(P)&&!asking)say('');}else if(!on||!Core.needsPerson(P))say('');else if(waiting&&waiting.photo===photo)say(waiting.text);else say(photo&&found.get(photo)===null?NOBODY:'');
   syncGuide();
  }
 
@@ -191,7 +250,7 @@
   g.append(styles,status,more,hint);bindGuide();
   if(typeof syncControls==='function'){const original=syncControls;syncControls=function(...args){const result=original.apply(this,args);syncBlur();return result;};}
   // Opening the section starts looking for the person quietly, so the first tap on "Xóa phông" answers sooner.
-  const opened=()=>{const photo=currentSource();if(photo&&document.body.dataset.editorTool==='adjust'&&root.RayControls?.captureSelection?.().adjustName==='Blur')photoFind(photo,true);syncBlur();};
+  const opened=()=>{const photo=currentSource();if(photo&&document.body.dataset.editorTool==='adjust'&&root.RayControls?.captureSelection?.().adjustName==='Blur'&&!filming())photoFind(photo,true);syncBlur();};
   if(typeof MutationObserver==='function')new MutationObserver(opened).observe(document.body,{attributes:true,attributeFilter:['data-adjust-section','data-editor-tool']});
   syncBlur();
  }

@@ -79,22 +79,63 @@
   for(const pose of Array.isArray(poses)?poses:[]){const q=pose?.[0];if(out.length<most&&inside(q)&&out.every(p=>Math.hypot(p.x-q.x,p.y-q.y)>.03))out.push({x:q.x,y:q.y});}
   return out;
  }
+ // A close look at a figure that is small in the frame: the segmenter always sees 512 px, so a couple far away is outlined
+ // from a cut-out round them. In 0–1 frame units; null when the figure already fills most of the frame. ratio = width/height.
+ function closeup(person,ratio){
+  if(!person?.mask)return null;const w=person.width,h=person.height,m=person.mask;let l=w,r=-1;for(let y=person.top;y<=person.bottom;y++)for(let x=0;x<w;x++)if(m[y*w+x]>.5){if(x<l)l=x;if(x>r)r=x;}
+  if(r<0)return null;const tall=(person.bottom+1-person.top)/h,side=Math.max(.35*tall/ratio,.12*(r+1-l)/w),up=.16*tall,x=clamp(l/w-side),y=clamp(person.top/h-up),x1=clamp((r+1)/w+side),y1=clamp((person.bottom+1)/h+up),box={x,y,width:x1-x,height:y1-y};
+  return box.width*box.height>.62?null:box;
+ }
+ // Something held in a hand (flowers, a cup, a phone) shows where the fingers of the body pose reach past the figure. Two
+ // points per hand: at the fingertips and a little beyond; hands resting on the body itself are left out. The body map often
+ // stops at the elbow, so a hand counts when the shoulders of its pose lie in the figure.
+ function hands(person,poses,most=2){
+  if(!person?.mask)return[];const w=person.width,h=person.height,m=person.mask,out=[],at=q=>m[clamp(Math.floor(q.y*h),0,h-1)*w+clamp(Math.floor(q.x*w),0,w-1)],inside=q=>q.x>.005&&q.x<.995&&q.y>.005&&q.y<.995;
+  for(const pose of Array.isArray(poses)?poses:[]){if(![11,12,13,14].some(k=>pose?.[k]&&at(pose[k])>.3))continue;for(const [a,b]of [[15,19],[16,20]]){
+   const wrist=pose?.[a],tip=pose?.[b];if(out.length>=most||!wrist||!tip||!((wrist.visibility??1)>.5))continue;const go=k=>({x:tip.x+(tip.x-wrist.x)*k,y:tip.y+(tip.y-wrist.y)*k}),near={x:tip.x,y:tip.y},past=go(1.2);
+   if(!inside(near)||!inside(past)||at(near)>.6&&at(past)>.6)continue;out.push([near,past]);}}
+  return out;
+ }
  // The body map completed by what the segmenter outlined at those points. A piece is only believed when it holds its own
  // point, is not nearly the whole picture, and covers most of the figure the body map is sure about.
- function outline(maps,pieces,person){
+ // held: pairs of pieces, one pair per hand (see hands()). Only what both of them saw, right at the figure and small next to
+ // it, is taken for something in the hand; a wall or a bush behind the fingers is not.
+ const sound=p=>p?.width>1&&p.height>1&&p.data?.length===p.width*p.height&&!!p.point;
+ // A piece on the W×H map; piece.box (0–1 frame units) says which part of the frame it shows, the whole one without it.
+ function place(piece,W,H){
+  const {width:w,height:h,data,box}=piece;if(!box)return resample(Float32Array.from(data),w,h,W,H);
+  const out=new Float32Array(W*H),x0=Math.max(0,Math.floor(box.x*W)),x1=Math.min(W,Math.ceil((box.x+box.width)*W)),y0=Math.max(0,Math.floor(box.y*H)),y1=Math.min(H,Math.ceil((box.y+box.height)*H)),at=sampler(data,w,h,1,1);
+  for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const u=((x+.5)/W-box.x)/box.width,v=((y+.5)/H-box.y)/box.height;if(u>=0&&v>=0&&u<1&&v<1)out[y*W+x]=at(u-.5,v-.5);}
+  return out;
+ }
+ function inHand(foreground,held,W,H){
+  let figure=0;for(let i=0;i<foreground.length;i++)figure+=foreground[i]>127?1:0;if(!figure)return 0;let found=0;
+  for(const pair of Array.isArray(held)?held:[]){
+   if(!Array.isArray(pair)||pair.length<2||!pair.every(sound))continue;const [a,b]=pair.map(p=>place(p,W,H)),both=new Float32Array(W*H);for(let i=0;i<both.length;i++)both[i]=Math.min(a[i],b[i]);
+   // Grow from the hand through what is new; the figure itself only stops the growth.
+   const box=pair[0].box||{x:0,y:0,width:1,height:1},seen=new Uint8Array(W*H),stack=[],list=[],R=Math.max(3,Math.round(.06*Math.sqrt(figure)));
+   for(const p of pair){const cx=Math.floor(p.point.x*W),cy=Math.floor(p.point.y*H);for(let y=Math.max(0,cy-R);y<=Math.min(H-1,cy+R);y++)for(let x=Math.max(0,cx-R);x<=Math.min(W-1,cx+R);x++){const i=y*W+x;if(!seen[i]&&both[i]>.5&&foreground[i]<128){seen[i]=1;stack.push(i);}}}
+   let edge=false,joined=false;while(stack.length){const i=stack.pop(),x=i%W,y=(i-x)/W;list.push(i);if(x<=box.x*W||y<=box.y*H||x>=(box.x+box.width)*W-1||y>=(box.y+box.height)*H-1)edge=true;for(const j of [x?i-1:-1,x<W-1?i+1:-1,y?i-W:-1,y<H-1?i+W:-1])if(j>=0){if(foreground[j]>127)joined=true;else if(!seen[j]&&both[j]>.5){seen[j]=1;stack.push(j);}}}
+   if(list.length<6||edge||!joined||list.length>.3*figure)continue;found++;
+   for(const i of list)foreground[i]=Math.max(foreground[i],Math.round(255*smooth(.3,.7,both[i])));
+   for(let i=0;i<both.length;i++)if(!seen[i]&&both[i]>.3&&both[i]<=.5){const x=i%W;if(x&&seen[i-1]||x<W-1&&seen[i+1]||seen[i-W]||seen[i+W])foreground[i]=Math.max(foreground[i],Math.round(255*smooth(.3,.7,both[i])));}
+  }
+  return found;
+ }
+ function outline(maps,pieces,person,held){
   const W=maps?.width,H=maps?.height;if(!(W>1&&H>1)||maps.foreground?.length!==W*H||!person?.mask)return maps;
   const sure=resample(person.mask,person.width,person.height,W,H),add=new Float32Array(W*H);let known=0,used=0;for(let i=0;i<sure.length;i++)known+=sure[i]>.8?1:0;
   const good=[];
   for(const piece of Array.isArray(pieces)?pieces:[]){
-   const w=piece?.width,h=piece?.height,q=piece?.point;if(!(w>1&&h>1)||piece.data?.length!==w*h||!q)continue;
-   const own=piece.data[Math.min(h-1,Math.floor(q.y*h))*w+Math.min(w-1,Math.floor(q.x*w))];if(!(own>.5))continue;
-   const v=resample(Float32Array.from(piece.data),w,h,W,H);let area=0,hit=0;for(let i=0;i<v.length;i++)if(v[i]>.5){area++;if(sure[i]>.8)hit++;}
-   if(area>.85*W*H||hit<.6*area*Math.min(1,known/Math.max(1,area))||area>3.2*Math.max(known,.004*W*H))continue;good.push({v,hit});}
+   const w=piece?.width,h=piece?.height,q=piece?.point;if(!sound(piece))continue;
+   const b=piece.box,u=b?(q.x-b.x)/b.width:q.x,t=b?(q.y-b.y)/b.height:q.y,own=piece.data[clamp(Math.floor(t*h),0,h-1)*w+clamp(Math.floor(u*w),0,w-1)];if(!(own>.5))continue;
+   const v=place(piece,W,H);let area=0,hit=0;for(let i=0;i<v.length;i++)if(v[i]>.5){area++;if(sure[i]>.8)hit++;}
+   if(area>.85*W*H*(b?b.width*b.height:1)||hit<.6*area*Math.min(1,known/Math.max(1,area))||area>3.2*Math.max(known,.004*W*H))continue;good.push({v,hit});}
   // Together the pieces must explain the figure; one that only caught a hat or a sleeve adds nothing wrong either.
   for(const {v}of good){used++;for(let i=0;i<v.length;i++){const a=smooth(.3,.7,v[i]);if(a>add[i])add[i]=a;}}
-  if(!used)return maps;
+  if(!used&&!held?.length)return maps;
   const foreground=new Uint8Array(W*H);for(let i=0;i<foreground.length;i++)foreground[i]=Math.max(maps.foreground[i],Math.round(255*add[i]));
-  return{...maps,foreground,outlined:used};
+  const items=inHand(foreground,held,W,H);return used||items?{...maps,foreground,outlined:used,held:items}:maps;
  }
  // person: a RaySunShaftCore.base() result (main subject, ground line, feet); matte: a RayRimLightCore.base() result
  // (outline snapped to the photo, with the linear model that rebuilds it from pixels). Both on their own grids.
@@ -251,5 +292,5 @@
   }
   return changed;
  }
- return{VERSION,GRID,STYLES,STEPS,defaults,limits,settings,active,needsPerson,blur,disc,streak,guide,points,outline,subject,backdrop,border,seam,lamps,base,radii,spread,bankKey,field,render};
+ return{VERSION,GRID,STYLES,STEPS,defaults,limits,settings,active,needsPerson,blur,disc,streak,guide,points,closeup,hands,outline,subject,backdrop,border,seam,lamps,base,radii,spread,bankKey,field,render};
 });

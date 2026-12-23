@@ -133,7 +133,7 @@ test('adapter: off reads nothing; Vòng tròn works at once; Xóa phông asks on
  assert.equal(outlined,1,'the finer outline is tried');assert.equal(queued,1,'redrawn once, also when the finer outline failed');assert.equal(context.RayLensBlur.message,'');
  context.bodyWarp(ctx,s.W,s.H);assert.ok(!Buffer.from(frame).equals(Buffer.from(s.image.data)));const i=(300*s.W+160)*4;assert.equal(frame[i],s.image.data[i],'the person is the same');
  assert.equal(context.RayLensBlur.busy,false);assert.equal(await context.RayLensBlur.ready(),false,'nothing to wait for');
- const before=reads;context.document.body.classList={contains:c=>c==='ray-video-mode'};context.bodyWarp(ctx,s.W,s.H);assert.equal(reads,before,'video frames are left alone');context.document.body.classList=undefined;context.bodyWarp(ctx,s.W,s.W+40);assert.equal(reads,before,'a frame of another shape is left alone');
+ const before=reads;context.document.body.classList={contains:c=>c==='ray-video-mode'};context.bodyWarp(ctx,s.W,s.H);assert.equal(reads,before,'without WebGL2 a video frame is left alone');assert.match(context.RayLensBlur.message,/chưa vẽ được blur cho video/);context.document.body.classList=undefined;context.bodyWarp(ctx,s.W,s.W+40);assert.equal(reads,before,'a frame of another shape is left alone');
 });
 
 test('adapter: a photo without anybody is left as it is',async()=>{
@@ -161,9 +161,9 @@ test('wiring: keys, ranges, labels, defaults on restore, scripts, cache, section
  assert.match(read('dist/darkroom/ai-composer-core.js'),/rayBlur:\[0,1\]/);assert.match(read('dist/darkroom/ai-composer-core.js'),/OPTIONAL=\{[^}]*rayBlurStyle:\[0,4\][^}]*rayBlurLights:\[0,1\]/);
  for(const file of ['dist/darkroom/recipe-description.mjs','dist/darkroom/layer-parameters.mjs','dist/darkroom/ai-composer-ui.js'])for(const key of Object.keys(Core.defaults))assert.match(read(file),new RegExp("[\\[{,'\"]"+key+"['\"]?[:,]"),file+' '+key);
  for(const file of ['dist/darkroom/session.js','dist/darkroom/effect-layers.js'])assert.match(read(file),/window\.RayLensBlurCore\?\.defaults/);
- const html=read('dist/darkroom/index.html');assert.match(html,/<script src="sun-shaft\.js"><\/script>\s*<script src="lens-blur-core\.js"><\/script>\s*<script src="lens-blur\.js"><\/script>/,'after the lights, so lamps and sunbeams are blurred too');
+ const html=read('dist/darkroom/index.html');assert.match(html,/<script src="sun-shaft\.js"><\/script>\s*<script src="lens-blur-core\.js"><\/script>\s*<script src="lens-blur\.js"><\/script>\s*<script src="lens-blur-gl\.js"><\/script>\s*<script src="person-quick\.js"><\/script>/,'after the lights, so lamps and sunbeams are blurred too');
  assert.match(html,/<div class="grp" id="blurGroup">\s*<p class="lbl">Blur<\/p>/);
- assert.match(read('dist/darkroom/quality-editor.js'),/RayLensBlur\?\.busy\)\{[^}]*await window\.RayLensBlur\.ready\(\)/,'saving waits for the person');assert.match(read('dist/darkroom/video-editor.js'),/blurGroup\.classList\.add\('photo-only-export'\)/);
+ assert.match(read('dist/darkroom/quality-editor.js'),/RayLensBlur\?\.busy\)\{[^}]*await window\.RayLensBlur\.ready\(\)/,'saving waits for the person');assert.doesNotMatch(read('dist/darkroom/video-editor.js'),/blurGroup/,'Blur is offered for videos too');
  assert.match(read('dist/sw.js'),/FILES\.push\('darkroom\/lens-blur-core\.js','darkroom\/lens-blur\.js'\)/);
  const map=JSON.parse(read('source/module-map.json')),order=map.browserDeclarationOrder.map(m=>m.path);assert.equal(order.indexOf('dist/darkroom/lens-blur.js'),order.indexOf('dist/darkroom/sun-shaft.js')+2);assert.ok(map.modules.some(m=>m.id==='lens-blur'));
  assert.match(read('dist/darkroom/remove-ai.js'),/if\(Array\.isArray\(point\)\)return point\.map/);assert.equal(typeof require('../dist/darkroom/remove-ai.js').outlines,'function');

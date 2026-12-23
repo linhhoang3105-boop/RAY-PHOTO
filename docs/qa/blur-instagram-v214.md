@@ -36,6 +36,8 @@ Thanh kéo: Độ mờ, Cỡ vùng nét, Mềm viền, Nghiêng dải / Hướng
 
 ## Còn giới hạn
 
+Ba mục đầu đã xử lý ở [v215](blur-video-v215.md).
+
 - Lần đầu trên một ảnh phải tìm người, vài giây trên máy thử; các lần sau có ngay.
 - Vật nhỏ cầm tay khi người đứng rất xa (bó hoa trong ảnh cặp cưới) có thể bị mờ theo nền.
 - Chỉ dùng cho ảnh, chưa có cho video.
