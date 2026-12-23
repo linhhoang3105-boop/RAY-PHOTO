@@ -70,7 +70,7 @@
  // those along it sharp, so σ² over the edge's direction φ is fitted as a + b·cos 2φ + c·sin 2φ: the swing gives the
  // motion's length and direction, the low side the defocus. On the subject when one is found (a sharp subject over a
  // soft background is a portrait with bokeh, not a missed focus); otherwise on the sharper part of the frame.
- const FOCUS_SIGMAS=Array.from({length:40},(_,i)=>Math.exp(Math.log(.4)+Math.log(25)*i/39)),FOCUS_HALF=16,FOCUS_BASE=.5,FOCUS_DISC=.63,FOCUS_MOTION=.33;
+ const FOCUS_SIGMAS=Array.from({length:40},(_,i)=>Math.exp(Math.log(.4)+Math.log(25)*i/39)),FOCUS_HALF=16,FOCUS_BASE=.5,FOCUS_DISC=.63,FOCUS_MOTION=.33,LINE_MIN=60,LINE_SHARP=2.2,LINE_DISC=1.35,LINE_MOTION=1.15;
  const erf=x=>{const t=1/(1+.3275911*Math.abs(x)),y=1-((((1.061405429*t-1.453152027)*t+1.421413741)*t-.284496736)*t+.254829592)*t*Math.exp(-x*x);return x<0?-y:y;};
  let focusBases=null;
  function erfBases(){if(!focusBases)focusBases=FOCUS_SIGMAS.map(s=>{const e=new Float64Array(2*FOCUS_HALF+1);let ee=0;for(let j=0;j<e.length;j++){e[j]=erf((j-FOCUS_HALF)/(s*Math.SQRT2));ee+=e[j]*e[j];}return{s,e,ee};});return focusBases;}
@@ -92,6 +92,17 @@
    let best=-1,bs=0,bc=0;for(const basis of B){let c=0;const e=basis.e;for(let j=0;j<prof.length;j++)c+=e[j]*prof[j];const score=c*c/basis.ee;if(score>best){best=score;bs=basis.s;bc=c/basis.ee;}}
    if(best/tot>=.985&&bc>.02){sig.push(bs);let p=Math.atan2(uy,ux);if(p<0)p+=Math.PI;if(p>=Math.PI)p-=Math.PI;phi.push(p);wt.push(weight?clamp(weight((x+.5)/W,(y+.5)/H)):0);if(sig.length>=3000)break;}
   }
+  // v223: thin lines (a glasses rim, a lash line, hair, the gap between two teeth): the full width at half height of
+  // the bright or dark line beside each strong edge, with its direction. A step fit skips them, yet they are the surest
+  // witness: a blurred photo holds no line narrower than its own blur.
+  const lines=[];
+  for(const i of top){const x=i%W,y=(i-x)/W,ux=gx[i]/g[i],uy=gy[i]/g[i],w=weight?clamp(weight((x+.5)/W,(y+.5)/H)):0;let p=Math.atan2(uy,ux);if(p<0)p+=Math.PI;if(p>=Math.PI)p-=Math.PI;
+   for(let j=0;j<prof.length;j++){const t=j-FOCUS_HALF;prof[j]=at(x+ux*t,y+uy*t);}
+   for(const s of [1,-1]){const v=j=>s*prof[FOCUS_HALF+s*j];let c=0,l=0,r=0;while(c<10&&v(c+1)>v(c))c++;if(c>=10)continue;
+    while(l>-FOCUS_HALF&&v(l-1)<=v(l))l--;r=c;while(r<FOCUS_HALF&&v(r+1)<=v(r))r++;
+    const peak=v(c),h=peak-Math.max(v(l),v(r));if(h<.08||h<.5*(peak-Math.min(v(l),v(r))))continue;const half=peak-h/2;let L0=c,R0=c;while(v(L0)>half)L0--;while(v(R0)>half)R0++;
+    lines.push([R0-(half-v(R0))/(v(R0-1)-v(R0))-L0-(half-v(L0))/(v(L0+1)-v(L0)),p,w]);}
+  }
   const quantile=(list,q)=>{if(!list.length)return 0;const v=list.map(k=>sig[k]).sort((p,r)=>p-r);return v[Math.min(v.length-1,Math.floor(q*(v.length-1)+.5))];};
   const all=sig.map((_,k)=>k),subject=all.filter(k=>wt[k]>=.5),rest=all.filter(k=>wt[k]<.15),useSubject=subject.length>=24,set=useSubject?subject:all,q=useSubject?.5:.3;
   if(set.length<12)return{sigma:0,sigmaMin:0,sigmaMax:0,angle:0,edges:set.length,total:all.length,subject:0,background:0,probe:Math.max(W,H)};
@@ -103,17 +114,28 @@
    const det=m=>m[0][0]*(m[1][1]*m[2][2]-m[1][2]*m[2][1])-m[0][1]*(m[1][0]*m[2][2]-m[1][2]*m[2][0])+m[0][2]*(m[1][0]*m[2][1]-m[1][1]*m[2][0]),D=det(M);
    if(Math.abs(D)>1e-9){const sol=[0,1,2].map(c=>det(M.map((row,r)=>row.map((x,k)=>k===c?V[r]:x)))/D);[a,bb,cc]=sol;}}
   const A=Math.hypot(bb,cc),lo=Math.max(.0001,a-A),hi=Math.max(lo,a+A);let angle=Math.atan2(cc,bb)/2*180/Math.PI;if(angle<0)angle+=180;if(angle>=180)angle-=180;
-  return{sigma:Math.sqrt(Math.max(.0001,a)),sigmaMin:Math.sqrt(lo),sigmaMax:Math.sqrt(hi),angle,edges:set.length,total:all.length,subject:useSubject?quantile(subject,.5):0,background:rest.length>=24?quantile(rest,.5):0,probe:Math.max(W,H)};
+  // The narrow quarter of the lines: of the subject's own (a soft subject is not judged by its sharp background), and of
+  // those that run across the motion (there the rest of the photo may speak too: a shaken camera blurs all of it).
+  const own=useSubject?lines.filter(q=>q[2]>=.5):lines,narrow=(list,least)=>{if(list.length<least)return 0;const v=list.map(q=>q[0]).sort((p,r)=>p-r);return v[Math.floor(.25*(v.length-1)+.5)];};
+  const away=q=>{const d=Math.abs(q[1]*180/Math.PI-angle)%180;return Math.min(d,180-d)<=25;},line=narrow(own,LINE_MIN),lineAcross=narrow(own.filter(away),LINE_MIN/2)||narrow(lines.filter(away),LINE_MIN/2);
+  return{line,lineAcross,sigma:Math.sqrt(Math.max(.0001,a)),sigmaMin:Math.sqrt(lo),sigmaMax:Math.sqrt(hi),angle,edges:set.length,total:all.length,subject:useSubject?quantile(subject,.5):0,background:rest.length>=24?quantile(rest,.5):0,probe:Math.max(W,H)};
  }
  // From the probe's measure to the focus pass: the disc radius and the motion length (fractions of the long side), how
  // much the photo needs it (σ 0,95 px on the probe reads in focus on a phone screen; 1,7 px is plainly soft), how sure
  // the measure is, and whether only the people need it (the focus landed behind them).
  function focusPlan(m,hasPeople){
-  if(!m||!(m.probe>0))return null;const L=m.probe,swing=Math.max(0,m.sigmaMax**2-m.sigmaMin**2),shaken=m.sigmaMax>m.sigmaMin*1.5&&swing>.6,motion=shaken?Math.sqrt(swing)/FOCUS_MOTION:0;
+  if(!m||!(m.probe>0))return null;const L=m.probe,swing=Math.max(0,m.sigmaMax**2-m.sigmaMin**2);let shaken=m.sigmaMax>m.sigmaMin*1.5&&swing>.6,motion=shaken?Math.sqrt(swing)/FOCUS_MOTION:0,sigma=m.sigma;
+  // v223: soft shading (folds of a scarf, a cheek, a reflection on steel) reads as wide edges, so a sharp photo could
+  // pass for a shaken one and come out of the deconvolution with ripples and doubled lines. The thin lines set the
+  // limit: the motion is no longer than the lines across it are wide (a sharp line reads ≈ 2,2 px on the probe).
+  const spread=w=>Math.sqrt(Math.max(0,w*w-LINE_SHARP**2));
+  if(shaken&&m.lineAcross>0){const most=spread(m.lineAcross)*LINE_MOTION;if(most<motion){motion=most<1.5?0:most;shaken=motion>0;sigma=Math.min(sigma,Math.sqrt(m.sigmaMin**2+(FOCUS_MOTION*motion)**2/2));}}
   // Edges a little off the motion's normal still carry part of it (≈ 0,14 of the length): that part is not defocus.
-  const disc=Math.sqrt(Math.max(0,m.sigmaMin**2-FOCUS_BASE**2-(.14*motion)**2))/FOCUS_DISC,need=smooth(.95,1.7,m.sigma),confidence=smooth(24,240,m.edges)*(shaken?.85:1);
+  let disc=Math.sqrt(Math.max(0,m.sigmaMin**2-FOCUS_BASE**2-(.14*motion)**2))/FOCUS_DISC;
+  if(!shaken&&m.line>0){const most=spread(m.line)/LINE_DISC;if(most<disc){disc=most;sigma=Math.min(sigma,Math.sqrt(FOCUS_BASE**2+(FOCUS_DISC*disc)**2));}}
+  const need=smooth(.95,1.7,sigma),confidence=smooth(24,240,m.edges)*(shaken?.85:1);
   const people=hasPeople&&m.subject>1.15&&m.background>0&&m.background<.95&&m.background<m.subject*.75;
-  const out={radius:+clamp(disc/L,0,.03).toFixed(6),need:+need.toFixed(4),confidence:+confidence.toFixed(4),scope:people?'people':'scene',sigma:+clamp(m.sigma,0,12).toFixed(4),subject:+clamp(m.subject,0,12).toFixed(4),background:+clamp(m.background,0,12).toFixed(4),edges:Math.min(3000,m.edges)};
+  const out={radius:+clamp(disc/L,0,.03).toFixed(6),need:+need.toFixed(4),confidence:+confidence.toFixed(4),scope:people?'people':'scene',sigma:+clamp(sigma,0,12).toFixed(4),subject:+clamp(m.subject,0,12).toFixed(4),background:+clamp(m.background,0,12).toFixed(4),edges:Math.min(3000,m.edges)};
   if(motion>.5){out.motion=+clamp(motion/L,0,.06).toFixed(6);out.angle=+(m.angle%180).toFixed(2);}
   return out;
  }
@@ -327,6 +349,9 @@
   const subjectLevel=lr.measurements.length?Math.min(...lr.measurements.map(r=>linear(r.p50))):linear(m.p50),floorRatio=linear(m.blackPoint)/Math.max(.0005,subjectLevel);
   const floorK=smooth(.2,.3,m.blackPoint)*(1-smooth(.10,.25,m.localContrast))*(1-s.lowLightNoise)*(1-smooth(.5,.75,floorRatio)),floor=floorK>.05?+(.85*floorK).toFixed(4):0;
   if(!a.empty&&veilEvidence>.28&&s.lowLightNoise<.7)components.push(restoration('veil',clamp(veilEvidence*(style==='recovery-veil-v2'?.8:.55+.25*veilK),0,.65),floor?'scene':d.people.length?'people':'field',floor?{floor}:null));
+  // v223: strands that were just refocused are already as crisp as they can be; the lamp's hair shine on top would draw
+  // each of them as a bright line. The more a photo had to be refocused, the less of that shine it gets.
+  if(focusPower>0&&d.hairLight){const shine=+(d.hairLight*(1-focusPower)).toFixed(4);d.hairLight=shine>.02?shine:undefined;}
   if(!a.empty&&(d.sceneEV>.00001||d.people.some(p=>p.ev>.00001)||d.flashEV>.00001||d.fill>0))components.push(component('recovery-light',mode==='natural'?(fillOnly?'Đèn bù nắng gắt':'Ánh sáng tự nhiên'):mode==='hard'?'Flash máy ảnh':'Flash mềm','light',d,'Một trường sáng liên tục, quyền tác động từng người và ngân sách EV chung; giữ màu và vùng đen.'));
   const qualityNeed=Math.max(need,d.sceneEV,noiseEvidence,veilEvidence),detailStrength=(style==='recovery-detail-v2'?.72:.38+.34*detailK)*m.edgeConfidence*(1-noiseEvidence*.75)*(1-s.trueBlur*.85)*(1-s.clippingRisk*.5)*(1-.5*focusPower);
   if(!a.empty&&detailWanted&&(qualityNeed>.05||style==='recovery-detail-v2')&&detailStrength>.07&&s.trueBlur<.85)components.push(restoration('detail',detailStrength));
