@@ -4899,6 +4899,42 @@ function paintProtectedFeatures(m,face,W,H,amount=1){
  let g=null;try{g=featureGuard(face,W,H);}catch(e){g=null;}if(!g)return;
  m.save();m.globalCompositeOperation='destination-out';m.globalAlpha=clamp(amount,0,1);m.imageSmoothingEnabled=true;m.imageSmoothingQuality='high';m.drawImage(g.c,g.x,g.y,g.w,g.h);m.restore();
 }
+// V5.91 hairline guard. The segmenter works at 256 px and, on hazy or soft photos, calls the hairline and the baby hairs
+// skin, so foundation covered them. Inside a strip next to the hair the photo itself decides: each pixel is placed between
+// the hair colour and the skin colour measured nearby, and what looks like hair is taken out of the skin mask. The mask
+// also ends at the hair and fades inwards, over the skin only. One small tile per face, kept until the face or photo changes.
+const HAIRLINE_GUARD=new WeakMap();
+function hairlineGuard(face){
+ const seg=state.skinSeg;if(!state.img||!seg?.hairSoft||!seg.face)return null;
+ const key=finishFaceSignature(face)+'|'+prepObjId(state.img)+'|'+prepObjId(seg),hit=HAIRLINE_GUARD.get(face);if(hit&&hit.key===key)return hit.v;
+ let v=null;try{
+  const SW=state.width,SH=state.height,fw=faceSizePx(face,SW,SH).w,b=faceBounds(face.landmarks),x0=clamp(b.l*SW-fw*.3,0,SW),x1=clamp(b.r*SW+fw*.3,0,SW),y0=clamp(b.t*SH-fw*.5,0,SH),y1=clamp(b.b*SH+fw*.1,0,SH);
+  const k=Math.min(1,900/Math.max(x1-x0,y1-y0)),w=Math.round((x1-x0)*k),h=Math.round((y1-y0)*k),u=fw*k,N=w*h;if(w<24||h<24)throw 0;
+  const tile=(img,iw,ih,tw,th)=>{const c=newCanvas(tw,th),x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.drawImage(img,x0/SW*iw,y0/SH*ih,(x1-x0)/SW*iw,(y1-y0)/SH*ih,0,0,tw,th);return x.getImageData(0,0,tw,th).data;};
+  const ease=(a,z,t)=>{const q=clamp((t-a)/(z-a),0,1);return q*q*(3-2*q);};
+  const F=faceFrame(face,SW,SH),brow=Math.max(...['left','right'].flatMap(q=>points(face,BROWS[q].top,SW,SH).map(p=>toF(F,p).s)));
+  // hair and skin colour nearby, on a coarse grid (light: log luminance; colour: red over green)
+  const cw=Math.max(8,Math.round(w/4)),ch=Math.max(8,Math.round(h/4)),n=cw*ch,cu=u*cw/w,dc=tile(state.img,SW,SH,cw,ch),hc=tile(seg.hairSoft,seg.width,seg.height,cw,ch),fc=tile(seg.face,seg.width,seg.height,cw,ch);
+  const Hc=new Float32Array(n);let area=0;for(let i=0;i<n;i++){Hc[i]=hc[i*4+3]/255;area+=Hc[i];}if(area<n*.01)throw 0;
+  const blur=(a,r)=>v41AgeBoxBlur(v41AgeBoxBlur(a,cw,ch,Math.max(1,r)),cw,ch,Math.max(1,r)),core=blur(Hc,cu*.02),near=blur(Hc,cu*.07);
+  const light=(d,i)=>Math.log(d[i]*.2126+d[i+1]*.7152+d[i+2]*.0722+8),tint=(d,i)=>4*(d[i]-d[i+1])/(d[i]*.2126+d[i+1]*.7152+d[i+2]*.0722+8);
+  const ref=pick=>{const q=new Float32Array(n),A=new Float32Array(n),B=new Float32Array(n);for(let i=0;i<n;i++)if(pick(i)){q[i]=1;A[i]=light(dc,i*4);B[i]=tint(dc,i*4);}const r=cu*.11,Q=blur(q,r),X=blur(A,r),Y=blur(B,r);return i=>Q[i]>.004?[X[i]/Q[i],Y[i]/Q[i]]:null;};
+  const hairRef=ref(i=>core[i]>.97),skinRef=ref(i=>core[i]<.02&&fc[i*4+3]>200);
+  // per coarse cell: the hair colour and the way to the skin colour; no answer where the two are too close to tell apart
+  const P=[0,1,2,3,4].map(()=>new Float32Array(n)),fade=new Float32Array(n);
+  for(let i=0;i<n;i++){fade[i]=ease(.03,.5,core[i]);const a=hairRef(i),q=skinRef(i);if(!a||!q)continue;const d0=q[0]-a[0],d1=q[1]-a[1],l=d0*d0+d1*d1,use=ease(.05,.16,l)*ease(.02,.16,near[i]);if(!(use>0))continue;P[0][i]=a[0]*use;P[1][i]=a[1]*use;P[2][i]=d0/l*use;P[3][i]=d1/l*use;P[4][i]=use;}
+  const S=P.map(a=>v41AgeBoxBlur(a,cw,ch,1)),d=tile(state.img,SW,SH,w,h),G=new Float32Array(N);
+  const at=(a,x,y)=>{const fx=clamp((x+.5)*cw/w-.5,0,cw-1),fy=clamp((y+.5)*ch/h-.5,0,ch-1),ix=Math.floor(fx),iy=Math.floor(fy),jx=Math.min(cw-1,ix+1),jy=Math.min(ch-1,iy+1),tx=fx-ix,ty=fy-iy;return(a[iy*cw+ix]*(1-tx)+a[iy*cw+jx]*tx)*(1-ty)+(a[jy*cw+ix]*(1-tx)+a[jy*cw+jx]*tx)*ty;};
+  // colour is read a few pixels wide (JPEG keeps it in blocks); a baby hair is a thin line above the brows, darker than the skin round it
+  const Tc=new Float32Array(n);for(let i=0;i<n;i++)Tc[i]=tint(dc,i*4);const Ts=v41AgeBoxBlur(v41AgeBoxBlur(Tc,cw,ch,2),cw,ch,2),L=new Float32Array(N);for(let i=0;i<N;i++)L[i]=light(d,i*4);const L1=v41AgeBoxBlur(L,w,h,Math.max(1,u*.005)),L2=v41AgeBoxBlur(L,w,h,Math.max(2,u*.014)),strip=near.map(q=>ease(.01,.12,q)),line=new Float32Array(N),dark=new Float32Array(N),R=Math.max(3,Math.round(u*.018)),dirs=[0,1,2,3,4,5,6,7].map(j=>{const c=Math.cos(j*Math.PI/8),q=Math.sin(j*Math.PI/8);return[-4,-3,-2,-1,0,1,2,3,4].map(m=>Math.round(m*R/4*q)*w+Math.round(m*R/4*c));});
+  for(let i=0;i<N;i++)dark[i]=clamp(L2[i]-L[i],-.05,.15);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,band=at(strip,x,y);if(band<.01)continue;if(x>=R&&y>=R&&x<w-R&&y<h-R&&toF(F,{x:x0+x/k,y:y0+y/k}).s>brow){let best=0;for(const o of dirs){let q=0;for(const j of o)q+=dark[i+j];if(q>best)best=q;}line[i]=.6*band*ease(.012,.034,best/9);}const use=at(S[4],x,y);if(use<.01)continue;const t=((L1[i]-at(S[0],x,y)/use)*at(S[2],x,y)+(at(Ts,x,y)-at(S[1],x,y)/use)*at(S[3],x,y))/use;G[i]=(1-ease(.25,.8,t))*use;}
+  const Gs=v41AgeBoxBlur(v41AgeBoxBlur(G,w,h,Math.max(1,u*.012)),w,h,Math.max(1,u*.012)),Ls=v41AgeBoxBlur(line,w,h,1),out=newCanvas(w,h),ox=out.getContext('2d'),od=ox.createImageData(w,h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;od.data[i*4]=od.data[i*4+1]=od.data[i*4+2]=255;od.data[i*4+3]=Math.round(clamp(1-(1-Math.max(Gs[i],at(fade,x,y)))*(1-clamp(Math.max(line[i],1.3*Ls[i]),0,1)),0,1)*255);}ox.putImageData(od,0,0);
+  v={c:keepCanvas(out),x:x0/SW,y:y0/SH,w:(x1-x0)/SW,h:(y1-y0)/SH};
+ }catch(e){v=null;}
+ HAIRLINE_GUARD.set(face,{key,v});return v;
+}
 // The editable forehead/temple boundary is authoritative. AI only excludes
 // hair/accessories inside it; it cannot silently paint outside the visible guide.
 /* MỘT hàm mask duy nhất. m: ctx có gốc (0,0) ứng với điểm ảnh (ox,oy) của ảnh W×H.
@@ -4929,6 +4965,7 @@ function paintSkinMaskInto(m,face,W,H,ox,oy,scope,keep=1){
   const pts=faceRegionPoints(face,W,H),c=pts.reduce((a,p)=>({x:a.x+p.x/pts.length,y:a.y+p.y/pts.length}),{x:0,y:0});
   m.save();m.beginPath();pathSmoothClosed(m,pts.map(p=>({x:c.x+(p.x-c.x)*1.18,y:c.y+(p.y-c.y)*1.18})));m.clip();m.drawImage(seg.face,0,0,W,H);m.restore();
  }
+ if(scope!=='all'&&geometryOf(face).aiAssist!==false&&!hasRegionEdits(face)){const g=hairlineGuard(face);if(g){m.save();m.globalCompositeOperation='destination-out';m.imageSmoothingQuality='high';m.drawImage(g.c,g.x*W,g.y*H,g.w*W,g.h*H);m.restore();}}/* V5.91 no skin makeup on the hairline or the baby hairs */
  if(face.skinEdits?.length){
   const radiusBase=faceSizePx(face,W,H).w,cw=m.canvas.width,ch=m.canvas.height;
   for(const e of face.skinEdits){

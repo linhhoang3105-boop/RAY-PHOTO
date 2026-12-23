@@ -9,7 +9,10 @@
    apply(data,W,H,maps,people) edits RGBA data in place; people: [{g:{cx,cy,w,h} (0-1), owner, amount 0-1}]. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.RayHairVolume=api;})(typeof globalThis!=='undefined'?globalThis:this,()=>{
  'use strict';
- const R0=1.02,AMAX=.26,T0=1.0,T1=2.35,BINS=720,STEPS=256,DENSITY=.7,SHIFT=.035;
+ const R0=1.02,AMAX=.26,T0=1.0,T1=2.35,BINS=720,STEPS=256,DENSITY=.7,SHIFT=.035,
+  // (v222) how much the roots may be stretched: the stretch is spread over more of the hair's thickness to stay near
+  // SOFT, and where the hair is too thin for that it is lifted less, so it never passes MOST
+  SOFT=.4,MOST=1;
  const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
  const linear=new Float32Array(256);for(let i=0;i<256;i++){const x=i/255;linear[i]=x<=.04045?x/12.92:((x+.055)/1.055)**2.4;}
  function bilinear(m,w,h,u,v){u=clamp(u,0,w-1);v=clamp(v,0,h-1);const x0=Math.floor(u),y0=Math.floor(v),x1=Math.min(w-1,x0+1),y1=Math.min(h-1,y0+1),fx=u-x0,fy=v-y0;
@@ -83,7 +86,33 @@
   for(let k=0;k<GN;k++)carry[k]=clamp(Math.max(hair[k],carry[k]))*(1-front[k]);
   // image pixel -> analysis grid coordinate (cell centres at integers)
   const gx=x=>((x+.5)*MW/W-mx0)/step-.5,gy=y=>((y+.5)*MH/H-my0)/step-.5;
-  return{GW,GH,rim,front,ease,carry,gx,gy};
+  // 4) (v222) how thick the hair is (as in hair-style-core): a net of flying strands with the wall showing through would
+  //    be laid over itself and drag the wall along, so the thinner the hair, the less it is lifted. Each cell's mean
+  //    colour is read between the colour of the hair and that of the room behind, where the two clearly differ and the hair
+  //    looks like a net (dark strands and bright gaps side by side; a sheen on solid hair is smooth)
+  const thick=new Float32Array(GN).fill(1);let net=new Float32Array(GN);
+  {const mean=[0,1,2].map(()=>new Float32Array(GN)),mc=new Float32Array(GN),near1=Math.max(1,Math.round(ax/224)),at=i=>.299*src[i]+.587*src[i+1]+.114*src[i+2],every=Math.max(1,Math.floor(step*W/MW/6));
+   for(let y=0;y<BH;y+=every){const row=clamp(Math.round(gy(y+y0)),0,GH-1)*GW;for(let x=0;x<BW;x+=every){const k=row+clamp(Math.round(gx(x+x0)),0,GW-1),i=(y*BW+x)*4;mc[k]++;for(let c=0;c<3;c++)mean[c][k]+=src[i+c];
+     if(x>=near1&&y>=near1&&x<BW-near1&&y<BH-near1)net[k]+=Math.max(Math.abs(at(i+4*near1)-at(i-4*near1)),Math.abs(at(i+4*near1*BW)-at(i-4*near1*BW)));}}
+   const room=new Float32Array(GN),sure=new Float32Array(GN),deep=morph(hair,GW,GH,Math.max(1,Math.round(.08*cells)),false);let ns=0,nr=0;
+   for(let k=0;k<GN;k++){const n=mc[k];if(!n)continue;for(let c=0;c<3;c++)mean[c][k]/=n;net[k]/=n;room[k]=hair[k]<.05&&other[k]<.1&&front[k]<.1&&(!fg||fg[k]<.35)&&(!skin||skin[k]<.3)?1:0;nr+=room[k];}
+   // (the hair's own colour: from solid hair, and only where there is none of that from a net)
+   net=boxBlur(net,GW,GH,Math.max(1,Math.round(.04*cells)));for(const most of [20,1e9]){ns=0;for(let k=0;k<GN;k++){sure[k]=mc[k]&&deep[k]>.9&&front[k]<.1&&net[k]<most?1:0;ns+=sure[k];}if(ns>20)break;}
+   if(ns>20&&nr>20){
+    // the average colour of the cells marked in w round each cell, looking further out where there are none near
+    const near=(w,rs)=>{const o=[0,1,2].map(()=>new Float32Array(GN)),got=new Float32Array(GN);for(const r of rs){const q=boxBlur(boxBlur(w,GW,GH,r),GW,GH,r),a=mean.map(m=>{const t=new Float32Array(GN);for(let k=0;k<GN;k++)t[k]=m[k]*w[k];return boxBlur(boxBlur(t,GW,GH,r),GW,GH,r);});
+      for(let k=0;k<GN;k++)if(!got[k]&&q[k]>.02){got[k]=1;for(let c=0;c<3;c++)o[c][k]=a[c][k]/q[k];}}return{o,got};};
+    const c1=Math.max(1,Math.round(.12*cells)),R=near(room,[c1,3*c1,6*c1]),Hr=near(sure,[4*c1,10*c1]),dens=new Float32Array(GN).fill(1),dw=new Float32Array(GN);
+    for(let k=0;k<GN;k++){dw[k]=Math.max(.01,hair[k]*hair[k]);if(hair[k]<.05||!R.got[k]||!Hr.got[k])continue;let hb=0,xb=0,mm=0;for(let c=0;c<3;c++){const b=R.o[c][k],h=Hr.o[c][k],q=mean[c][k]-b;hb+=(h-b)**2;xb+=q*(h-b);mm+=q*q;}
+     const share=clamp(xb/Math.max(1,hb)/Math.max(.25,hair[k])),off=Math.sqrt(Math.max(0,mm-xb*xb/Math.max(1,hb))/Math.max(1,hb));dens[k]=1-(1-share)*smooth(60,120,Math.sqrt(hb))*(1-smooth(.18,.32,off))*smooth(10,20,net[k]);}
+    for(let k=0;k<GN;k++)dens[k]*=dw[k];const a=boxBlur(boxBlur(dens,GW,GH,c1),GW,GH,c1),b=boxBlur(boxBlur(dw,GW,GH,c1),GW,GH,c1);for(let k=0;k<GN;k++)thick[k]=smooth(.4,.8,a[k]/b[k]);}}
+  // the lift is radial, so it is read per angle (over the outer part of the hair, +-15 degrees, twice): it then changes
+  // only from one direction to the next and can never fold the picture
+  let full1=new Float32Array(BINS),sum=new Float32Array(BINS);
+  for(let k=0;k<GN;k++){const b=B[k],o=rim[b];if(!o||R[k]<=R0||R[k]>o+.1)continue;const w=hair[k]*smooth(R0+.3*(o-R0),R0+.7*(o-R0),R[k]);full1[b]+=thick[k]*w;sum[b]+=w;}
+  for(let pass=0;pass<2;pass++){const a=new Float32Array(BINS),c=new Float32Array(BINS);for(let b=0;b<BINS;b++)for(let j=-30;j<=30;j++){const q=(b+j+BINS)%BINS;a[b]+=full1[q];c[b]+=sum[q];}full1=a;sum=c;}
+  const dense=new Float32Array(BINS);for(let b=0;b<BINS;b++)dense[b]=sum[b]>1e-3?full1[b]/sum[b]:1;
+  return{GW,GH,rim,front,ease,carry,gx,gy,thick,dense};
  }
  function lift(d,W,H,m,person){
   const v=clamp(Number(person.amount)||0),g=person.g;if(v<.001||!g||!(g.w>0)||!(g.h>0))return false;
@@ -94,12 +123,12 @@
   const key=[mapId(m),hash(m.hair,1,4096),W,H,x0,y0,x1,y1,g.cx,g.cy,g.w,g.h,owner,hash(src,4,4096)].join();
   let found=cache.find(e=>e.key===key);
   if(!found){found={key,value:analyse(src,BW,BH,x0,y0,W,H,m,g,owner)};cache.unshift(found);cache.length=Math.min(cache.length,6);}
-  const an=found.value;if(!an)return false;const{GW,GH,rim,front,ease,carry,gx,gy}=an;
+  const an=found.value;if(!an)return false;const{GW,GH,rim,front,ease,carry,gx,gy,thick,dense}=an;
   // 4) per-angle inverse of rho' = rho + a*smooth(R0,R1,rho); beyond R1 the hair is simply shifted by a
   const table=new Float32Array(BINS*STEPS),hi=new Float32Array(BINS),amp=new Float32Array(BINS),r1=new Float32Array(BINS),fwd=new Float32Array(1025);
   for(let b=0;b<BINS;b++){
-   const th=Math.abs((b+.5)/BINS*2-1)*Math.PI,scale=Math.hypot(Math.sin(th)*ax,Math.cos(th)*ay)/ay,a=A*(1-smooth(T0,T1,th))/scale;if(a<1e-4||!rim[b])continue;
-   const rh=Math.max(R0+.12,rim[b]),R1=R0+Math.max(.1,(rh-R0)*.6),end=R1+a;amp[b]=a;r1[b]=R1;hi[b]=end;
+   const th=Math.abs((b+.5)/BINS*2-1)*Math.PI,scale=Math.hypot(Math.sin(th)*ax,Math.cos(th)*ay)/ay,full=A*dense[b]*(1-smooth(T0,T1,th))/scale;if(full<1e-4||!rim[b])continue;
+   const thick=Math.max(.12,rim[b]-R0),span=Math.max(.1,.6*thick,Math.min(.95*thick,1.5*full/SOFT)),a=Math.min(full,MOST*span/1.5),R1=R0+span,end=R1+a;amp[b]=a;r1[b]=R1;hi[b]=end;
    for(let i=0;i<=1024;i++){const r=R0+(R1-R0)*i/1024;fwd[i]=r+a*smooth(R0,R1,r);}
    let j=0;for(let s=0;s<STEPS;s++){const q=R0+(end-R0)*s/(STEPS-1);while(j<1024&&fwd[j+1]<q)j++;const t=fwd[j+1]>fwd[j]?clamp((q-fwd[j])/(fwd[j+1]-fwd[j])):0;table[b*STEPS+s]=R0+(R1-R0)*(j+t)/1024;}
   }
@@ -109,16 +138,21 @@
   const low=boxBlur(boxBlur(luma,BW,BH,DR,Uint8ClampedArray),BW,BH,DR,Uint8ClampedArray);
   const detail=(px,py)=>{const u=clamp(px-x0,0,BW-1),w=clamp(py-y0,0,BH-1),xa=Math.floor(u),ya=Math.floor(w),xb=Math.min(BW-1,xa+1),yb=Math.min(BH-1,ya+1),fx=u-xa,fy=w-ya,at=k=>luma[k]-low[k];
    return(at(ya*BW+xa)*(1-fx)+at(ya*BW+xb)*fx)*(1-fy)+(at(yb*BW+xa)*(1-fx)+at(yb*BW+xb)*fx)*fy;};
+  // only the faint part of it: a bright flyaway or the old outline of the hair would show twice. How much there is near a
+  // spot (busy) decides, so a strong strand is left out whole, not cut where it crosses zero
+  const busy=new Uint8Array(BW*BH);for(let k=0;k<BW*BH;k++)busy[k]=Math.min(255,8*Math.abs(luma[k]-low[k]));const near=boxBlur(busy,BW,BH,Math.max(1,Math.round(.02*ax)),Uint8ClampedArray);
+  const fine=(px,py)=>{const k=(clamp(Math.round(py)-y0,0,BH-1))*BW+clamp(Math.round(px)-x0,0,BW-1),t=1-smooth(16,32,near[k]);return t>0?detail(px,py)*t:0;};
   let changed=false;
   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
    const ex=(x+.5-cx)/ax,ey=(y+.5-cy)/ay,rq=Math.hypot(ex,ey);if(rq<=R0)continue;
    const fb=((Math.atan2(ex,-ey)/Math.PI+1)/2)*BINS-.5,b0=(Math.floor(fb)+BINS)%BINS,b1=(b0+1)%BINS,wb=fb-Math.floor(fb);
    let rs=inverse(b0,rq)*(1-wb)+inverse(b1,rq)*wb;if(rq-rs<1e-5)continue;
    const u=gx(x),w=gy(y);rs=rq-(rq-rs)*(1-clamp(bilinear(ease,GW,GH,u,w)*1.4));if((rq-rs)*Math.max(ax,ay)<.05)continue;
-   const s=rs/rq,sx=cx+ex*s*ax-.5,sy=cy+ey*s*ay-.5,su=gx(sx),sv=gy(sy),c=bilinear(carry,GW,GH,su,sv),alpha=c*(1-bilinear(front,GW,GH,u,w));if(alpha<.002)continue;
-   // more strands where the roots are stretched: detail from beside the source point, along the hairline
+   const s=rs/rq,sx=cx+ex*s*ax-.5,sy=cy+ey*s*ay-.5,su=gx(sx),sv=gy(sy),c=bilinear(carry,GW,GH,su,sv)*bilinear(thick,GW,GH,su,sv),alpha=c*(1-bilinear(front,GW,GH,u,w));if(alpha<.002)continue;
+   // more strands where the roots are stretched: detail from beside the spot itself, along the hairline. (v222) It is
+   // taken unstretched, and the photo's own faint grain, pulled out into stripes across the strands, gives way to it
    let add=0;const R1=r1[b0]||r1[b1]||R0+.3,zone=smooth(R0,R0+.08,rs)*(1-smooth(R1-.15,R1,rs))*v*DENSITY;
-   if(zone>.01){const tx=-ey*ay,ty=ex*ax,o=SHIFT*ax/(Math.hypot(tx,ty)||1);add=zone*.5*(detail(sx+tx*o,sy+ty*o)+detail(sx-tx*o,sy-ty*o))*c;}
+   if(zone>.01){const tx=-ey*ay,ty=ex*ax,o=SHIFT*ax/(Math.hypot(tx,ty)||1);add=zone*.5*(fine(x+tx*o,y+ty*o)+fine(x-tx*o,y-ty*o))*c*bilinear(carry,GW,GH,u,w)-.7*Math.min(1,zone/DENSITY)*fine(sx,sy);}
    const xx=clamp(sx-x0,0,BW-1),yy=clamp(sy-y0,0,BH-1),xa=Math.floor(xx),ya=Math.floor(yy),xb=Math.min(BW-1,xa+1),yb=Math.min(BH-1,ya+1),fx=xx-xa,fy=yy-ya,i=(y*W+x)*4,o=((y-y0)*BW+x-x0)*4;
    for(let ch=0;ch<3;ch++){const L=(src[(ya*BW+xa)*4+ch]*(1-fx)+src[(ya*BW+xb)*4+ch]*fx)*(1-fy)+(src[(yb*BW+xa)*4+ch]*(1-fx)+src[(yb*BW+xb)*4+ch]*fx)*fy+add;d[i+ch]=src[o+ch]+(L-src[o+ch])*alpha;}
    changed=true;
@@ -130,5 +164,5 @@
   for(const person of people)if(lift(data,W,H,maps,person))changed=true;
   return changed;
  }
- return{apply,AMAX};
+ return{apply,AMAX,_analyse:analyse};
 });

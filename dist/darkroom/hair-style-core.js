@@ -169,9 +169,37 @@
   for(let k=0;k<N;k++){const j=nb[k];if(j<0)continue;const u=k%AW,a=j%AW;mvx[k]=2*(a-u);mvy[k]=2*((j-a)/AW-(k-u)/AW);}
   {const a=nblur(mvx,carry,AW,AH,4).v,b=nblur(mvy,carry,AW,AH,4).v;for(let k=0;k<N;k++)if(carry[k]>0){mvx[k]=a[k];mvy[k]=b[k];}}
   const bgw=new Float32Array(N);for(let k=0;k<N;k++)bgw[k]=(1-carry[k])*(1-fr[k]);const col=mean.map(c=>nblur(c,bgw,AW,AH,6).v);
+  // 8) (v222) how thick the hair is: flying hair is a net of strands with the wall showing through, and all of it moved,
+  //    combed and shaded as if it were solid hair bends the wall. Where the hair clearly differs from the background next
+  //    to it, each cell's mean colour tells the share of hair in it; the thinner, the less is done there. Only near the
+  //    outline (a highlight well inside the hair is not a gap)
+  //    (and only where it looks like a net: dark strands and bright gaps side by side, a mean step of 10-20 levels over a
+  //    quarter of a cell. A sheen or a dyed streak on solid hair is a smooth mix of the same two colours)
+  const dens=new Float32Array(N).fill(1),net=new Float32Array(N);
+  {const q=Math.max(1,Math.round(.25/f)),s=new Float32Array(N),c=new Float32Array(N);for(let by=q;by<BH-q;by++){const row=Math.min(AH-1,Math.floor(by*f))*AW;for(let bx=q;bx<BW-q;bx++){const i=by*BW+bx,k=row+cu[bx];s[k]+=Math.max(Math.abs(lum[i+q]-lum[i-q]),Math.abs(lum[i+q*BW]-lum[i-q*BW]));c[k]++;}}
+   for(let k=0;k<N;k++)if(c[k])s[k]/=c[k];net.set(blur2(s,AW,AH,2));}
+  {const deep=morph(own,AW,AH,Math.max(1,Math.round(.08*CELLS)),false),sure=new Float32Array(N);let n=0;
+   // (the hair's own colour: from solid hair, and only where there is none of that from a net)
+   for(const most of [20,1e9]){n=0;for(let k=0;k<N;k++){sure[k]=deep[k]>.9&&fr[k]<.1&&conn[k]&&net[k]<most?1:0;n+=sure[k];}if(n>20)break;}
+   if(n>20){const wide=Math.max(4,Math.round(.3*fh)),reach=.45*fh,H0=mean.map(c=>{let a=0;for(let k=0;k<N;k++)a+=c[k]*sure[k];return a/n;}),Hc=mean.map(c=>nblur(c,sure,AW,AH,wide)),Bc=mean.map(c=>nblur(c,bgw,AW,AH,Math.max(2,Math.round(.05*fh))).v),Pf=blur2(fg,AW,AH,2);
+    for(let k=0;k<N;k++){if(own[k]<.05&&carry[k]<.05)continue;const j=nb[k];if(j<0)continue;const u=k%AW,a=j%AW,dist=Math.hypot(a-u,(j-a-k+u)/AW);if(dist>reach)continue;
+     // (the room behind, not the face, the neck or the clothes the hair lies on; and a mix of the two colours, not a third)
+     const room=(1-smooth(.3,.6,Pf[j]))*(1-smooth(.2,.5,skin[j]));if(room<.01)continue;
+     let hb=0,xb=0,mm=0;for(let c=0;c<3;c++){const w=smooth(0,.02,Hc[c].w[k]),h=Hc[c].v[k]*w+H0[c]*(1-w),b=Bc[c][j],q=mean[c][k]-b;hb+=(h-b)**2;xb+=q*(h-b);mm+=q*q;}
+     const off=Math.sqrt(Math.max(0,mm-xb*xb/Math.max(1,hb))/Math.max(1,hb));
+     // (against what the map says is there: a half covered cell on the edge of solid hair is not thin hair)
+     const share=clamp(xb/Math.max(1,hb)/Math.max(.25,own[k])),sureOf=room*smooth(60,120,Math.sqrt(hb))*(1-smooth(.18,.32,off))*(1-smooth(.6,1,dist/reach))*smooth(10,20,net[k]);dens[k]=1-(1-share)*sureOf;}}}
+  const dm=new Float32Array(N);for(let k=0;k<N;k++)dm[k]=Math.max(.01,own[k]*own[k]);const thick=nblur(dens,dm,AW,AH,Math.max(1,Math.round(.05*fh))).v;for(let k=0;k<N;k++)thick[k]=smooth(.4,.8,thick[k]);
+  // 9) (v222) where the background beside the hair has a pattern (stripes on a wall, a window, flyaways), the mirrored
+  //    fill of step 7 shows as broken stripes: how much pattern there is next to each cell, and the way out of the hair
+  const rough=new Float32Array(N),outx=new Float32Array(N),outy=new Float32Array(N);
+  {const l1=new Float32Array(N),l2=new Float32Array(N);for(let k=0;k<N;k++){const l=.299*mean[0][k]+.587*mean[1][k]+.114*mean[2][k];l1[k]=l;l2[k]=l*l;}
+   const R=Math.max(2,Math.round(.1*fh)),a=nblur(l1,bgw,AW,AH,R).v,b=nblur(l2,bgw,AW,AH,R).v,S=blur2(own,AW,AH,Math.max(1,Math.round(.03*fh))),t=new Float32Array(N);
+   for(let k=0;k<N;k++){const j=nb[k]<0?k:nb[k];t[k]=smooth(4,10,Math.sqrt(Math.max(0,b[j]-a[j]*a[j])));}rough.set(blur2(t,AW,AH,Math.max(1,Math.round(.03*fh))));
+   for(let v=0;v<AH;v++)for(let u=0;u<AW;u++){const k=v*AW+u,gx=S[v*AW+Math.max(0,u-1)]-S[v*AW+Math.min(AW-1,u+1)],gy=S[Math.max(0,v-1)*AW+u]-S[Math.min(AH-1,v+1)*AW+u],l=Math.hypot(gx,gy);if(l>1e-3){outx[k]=gx/l;outy[k]=gy/l;}}}
   if(solid)for(let k=0;k<N;k++)solid[k]=Math.max(solid[k],fr[k]);
   const easeS=solid?blur2(morph(solid,AW,AH,4,true),AW,AH,4):ease;if(solid)for(let k=0;k<N;k++)easeS[k]=Math.max(easeS[k],ease[k]);
-  return{f,AW,AH,N,fh,D:Dl,Dend,dx,dy,qx,qy,ox,oy,coh,mine,own,skin,rho,ex,ey,front:fr,solid:solid||fr,ease,easeS,carry,mvx,mvy,col,mean,cost};
+  return{f,AW,AH,N,fh,D:Dl,Dend,dx,dy,qx,qy,ox,oy,coh,mine,own,skin,rho,ex,ey,front:fr,solid:solid||fr,ease,easeS,carry,mvx,mvy,col,mean,cost,thick,dens,rough,outx,outy};
  }
  // the hair's own waviness: the slope of the strands across a smooth flow, integrated from the roots down, is each
  // strand's drift; the drift minus its slow trend (es - lo) is how far the strand waves off the smooth flow
@@ -205,10 +233,15 @@
  // RGB, the source elsewhere. KD: how much of the photo's own fine strands is put back (more where the bends are
  // tighter, as for the hippy waves: their resampling softens the strands more)
  function combed(src,BW,BH,an,wgt,curl,KD=1.2){
-  const{f,AW,AH,N,fh,D,qx,qy,coh,carry}=an,keep=an.front,{across}=acrossOf(an),BN=BW*BH,out=new Uint8ClampedArray(BN*3),Al=new Uint8Array(BN),Wl=new Float32Array(BN);
+  const{f,AW,AH,N,fh,D,dx,dy,qx,qy,ox,oy,coh,carry}=an,keep=an.front,{across}=acrossOf(an),BN=BW*BH,out=new Uint8ClampedArray(BN*3),Al=new Uint8Array(BN),Wl=new Float32Array(BN);
   // only where the strands run one way (soft, streaky hair): hair with crimps or curls of its own keeps them
-  if(!an.combW){const c=new Float32Array(N);for(let k=0;k<N;k++)c[k]=smooth(.35,.75,coh[k]);an.combW=blur2(c,AW,AH,Math.max(1,Math.round(.04*fh)));}
-  const amt=smooth(0,.35,curl),cw=an.combW;let any=false;
+  // (v222) combed along the strands themselves where they are clear: the broad flow cuts across them where the hair turns
+  // in, and the combing would smear them into stripes. Where the strands still lie across it, it is not combed
+  if(!an.combW){const c=new Float32Array(N),r=Math.max(1,Math.round(.035*fh)),fw=new Float32Array(N);let hx=new Float32Array(N),hy=new Float32Array(N);
+   for(let k=0;k<N;k++){const s=ox[k]*dx[k]+oy[k]*dy[k]<0?-1:1,t=smooth(.2,.5,coh[k]);hx[k]=qx[k]+(s*ox[k]-qx[k])*t;hy[k]=qy[k]+(s*oy[k]-qy[k])*t;fw[k]=Math.max(.02,an.mine[k]);}
+   hx=nblur(hx,fw,AW,AH,r).v;hy=nblur(hy,fw,AW,AH,r).v;for(let k=0;k<N;k++){const l=Math.hypot(hx[k],hy[k])||1;hx[k]/=l;hy[k]/=l;c[k]=smooth(.35,.75,coh[k])*smooth(.85,.97,Math.abs(ox[k]*hx[k]+oy[k]*hy[k]));}
+   an.combX=hx;an.combY=hy;an.combW=blur2(c,AW,AH,Math.max(1,Math.round(.04*fh)));}
+  const amt=smooth(0,.35,curl),cw=an.combW,hx=an.combX,hy=an.combY;let any=false;
   for(let by=0;by<BH;by++){const v=(by+.5)*f-.5;for(let bx=0;bx<BW;bx++){const bi=by*BW+bx,u=(bx+.5)*f-.5;for(let c=0;c<3;c++)out[bi*3+c]=src[bi*4+c];
    const w=bilinear(wgt,AW,AH,u,v)*bilinear(cw,AW,AH,u,v);if(w<.01)continue;Al[bi]=Math.round(255*bilinear(carry,AW,AH,u,v)*(1-bilinear(keep,AW,AH,u,v)));Wl[bi]=w*amt;any=true;}}
   if(!any)return out;
@@ -217,14 +250,18 @@
   const L0=new Float32Array(BN);for(let bi=0;bi<BN;bi++)L0[bi]=.299*src[bi*4]+.587*src[bi*4+1]+.114*src[bi*4+2];const lb=boxBlur(L0,BW,BH,Math.max(1,Math.round(.0025*fh/f)));
   const tmp=new Float32Array(BN*3),step=Math.max(.7,.0042*fh/f);
   const pass=(from,st,taps)=>{for(let by=0;by<BH;by++){const v=(by+.5)*f-.5;for(let bx=0;bx<BW;bx++){const bi=by*BW+bx;tmp[bi*3]=from[bi*3];tmp[bi*3+1]=from[bi*3+1];tmp[bi*3+2]=from[bi*3+2];if(Wl[bi]<.01||Al[bi]<3)continue;
-    const u=(bx+.5)*f-.5,Sx=bilinear(qx,AW,AH,u,v),Sy=bilinear(qy,AW,AH,u,v);let sw=0,r=0,g=0,b=0;
+    const u=(bx+.5)*f-.5,Sx=bilinear(hx,AW,AH,u,v),Sy=bilinear(hy,AW,AH,u,v);let sw=0,r=0,g=0,b=0;
     for(let j=-taps;j<=taps;j++){let x=bx+Sx*st*j,y=by+Sy*st*j;x=x<0?0:x>BW-1?BW-1:x;y=y<0?0:y>BH-1?BH-1:y;const xa=x|0,ya=y|0,xb=xa<BW-1?xa+1:xa,yb=ya<BH-1?ya+1:ya,fx=x-xa,fy=y-ya,tw=1-Math.abs(j)/(taps+1);
      for(const[q,w]of[[ya*BW+xa,(1-fx)*(1-fy)],[ya*BW+xb,fx*(1-fy)],[yb*BW+xa,(1-fx)*fy],[yb*BW+xb,fx*fy]]){const ww=w*tw*Al[q];if(ww<=0)continue;sw+=ww;r+=from[q*3]*ww;g+=from[q*3+1]*ww;b+=from[q*3+2]*ww;}}
     if(sw>1e-3){tmp[bi*3]=r/sw;tmp[bi*3+1]=g/sw;tmp[bi*3+2]=b/sw;}}}
    return Float32Array.from(tmp);};
   // strands fade where the across coordinate folds or tears (where carried locks meet)
   const c2=pass(pass(out,step,5),step*3,4),w0=Math.max(.5,.0035*fh/f),Dz=new Float32Array(D.length),sg=new Float32Array(D.length);for(let k=0;k<D.length;k++)Dz[k]=isFinite(D[k])?D[k]:0;
-  for(let v=0;v<AH;v++)for(let u=0;u<AW;u++){const k=v*AW+u,gx=(across[v*AW+Math.min(AW-1,u+1)]-across[v*AW+Math.max(0,u-1)])/2,gy=(across[Math.min(AH-1,v+1)*AW+u]-across[Math.max(0,v-1)*AW+u])/2,g=Math.hypot(gx,gy);sg[k]=smooth(.25,.6,g)*(1-smooth(1.8,3.5,g));}
+  for(let v=0;v<AH;v++)for(let u=0;u<AW;u++){const k=v*AW+u,gx=(across[v*AW+Math.min(AW-1,u+1)]-across[v*AW+Math.max(0,u-1)])/2,gy=(across[Math.min(AH-1,v+1)*AW+u]-across[Math.max(0,v-1)*AW+u])/2,g=Math.hypot(gx,gy);
+   // v222: and where that coordinate does not follow the hair (round the crown it is set by the angle round the face): the
+   // strands would be drawn as stripes across the real ones. It must run along the flow, and along the clear strands
+   const al=Math.abs(gx*qy[k]-gy*qx[k])/Math.max(1e-4,g),ao=Math.abs(gx*oy[k]-gy*ox[k])/Math.max(1e-4,g);
+   sg[k]=smooth(.25,.6,g)*(1-smooth(1.8,3.5,g))*smooth(.8,.96,al)*(1-smooth(.2,.5,coh[k])*(1-smooth(.95,.995,ao)));}
   const sgb=blur2(sg,AW,AH,1);
   for(let by=0;by<BH;by++){const v=(by+.5)*f-.5;for(let bx=0;bx<BW;bx++){const bi=by*BW+bx;if(Wl[bi]<.01||Al[bi]<3)continue;const u=(bx+.5)*f-.5,m=Math.min(1,Wl[bi])*.8*Al[bi]/255;
    const t=1+.32*Math.min(1,Wl[bi])*bilinear(sgb,AW,AH,u,v)*strands(bilinear(across,AW,AH,u,v)/f,bilinear(Dz,AW,AH,u,v)/f,w0);
@@ -314,11 +351,12 @@
  // the photo a swirl like an eye, mostly where the hair meets the clothes); there the shift is eased out (blurred over
  // the spot and a little around it) a few rounds, until the hair nowhere folds or squeezes below a fifth; the face's
  // skin (keep) gets none of it. Changes ddx and ddy in place and returns the spots still folded or squeezed.
- function unfold(ddx,ddy,AW,AH,fh,keep){
+ // (v222) Sóng and Lọn to go through it too, with a limit on the stretch as well (hair pulled out shows as stripes)
+ function unfold(ddx,ddy,AW,AH,fh,keep,lo=HFT,hi=Infinity){
   const N=AW*AH,r1=Math.max(1,Math.round(HFG*fh)),r2=Math.max(1,Math.round(HFS*fh)),m=new Float32Array(N);let bad=0;
   for(let it=0;it<=HFI;it++){bad=0;m.fill(0);
    for(let y=1;y<AH-1;y++)for(let x=1,k=y*AW+1;x<AW-1;x++,k++){const a=(ddx[k+1]-ddx[k-1])/2,b=(ddx[k+AW]-ddx[k-AW])/2,c=(ddy[k+1]-ddy[k-1])/2,e=(ddy[k+AW]-ddy[k-AW])/2;
-    if((1-a)*(1-e)-b*c<HFT){m[k]=1;bad++;}}
+    const q=(1-a)*(1-e)-b*c;if(q<lo||q>hi){m[k]=1;bad++;}}
    if(!bad||it===HFI)break;
    const mm=blur2(morph(m,AW,AH,r1,true),AW,AH,r1),bx=blur2(ddx,AW,AH,r2),by=blur2(ddy,AW,AH,r2);
    for(let k=0;k<N;k++){const t=Math.min(1,2*mm[k])*(keep?1-keep[k]:1);if(t>0){ddx[k]+=(bx[k]-ddx[k])*t;ddy[k]+=(by[k]-ddy[k])*t;}}}
@@ -334,7 +372,7 @@
   const fsk=new Float32Array(N);if(hip){const s0=new Float32Array(N);for(let k=0;k<N;k++)if(rho[k]<1.4)s0[k]=smooth(.4,.7,an.skin[k])*(1-smooth(.3,.6,an.own[k]));
    const r=Math.max(1,Math.round(.03*fh));fsk.set(blur2(morph(s0,AW,AH,r,true),AW,AH,r));}
   for(let k=0;k<N;k++){const t=hip?(isFinite(CL.Dc[k])?Math.min(1.2,CL.Dc[k]/CL.Dend):1.2):clamp(D[k]/Dend,0,1.2);tt[k]=t;
-   wgt[k]=(hip?(from<=.001?1:smooth(from-.04,from+.06,t))*(1-fsk[k])*smooth(HG0,HG1,rho[k]):smooth(from-.06,from+.1,t)*(curl<0?smooth(.98,1.15,rho[k]):smooth(1.05,1.45,rho[k])))*(1-smooth(to-.08,to+.06,t))*(1-clamp((curl<0?an.easeS:ease)[k]*1.3));}
+   wgt[k]=(hip?(from<=.001?1:smooth(from-.04,from+.06,t))*(1-fsk[k])*smooth(HG0,HG1,rho[k]):smooth(from-.06,from+.1,t)*(curl<0?smooth(.98,1.15,rho[k]):smooth(1.05,1.45,rho[k])))*(1-smooth(to-.08,to+.06,t))*(1-clamp((curl<0?an.easeS:ease)[k]*1.3))*an.thick[k];}
   let sleek=0;
   if(curl>0&&p.kind==='lon'){
    // lock curls ("Xoăn lọn"): the hair is parted into locks that follow its own flow (a coordinate across the flow
@@ -394,8 +432,12 @@
   // carry the shift just outside the hair so the outline follows it
   {const r=Math.max(1,Math.round(.16*lam*Math.abs(curl)+1)),wt=new Float32Array(N);for(let k=0;k<N;k++)wt[k]=Math.max(carry[k],1e-3);
    const a=nblur(ddx,wt,AW,AH,r),b=nblur(ddy,wt,AW,AH,r);for(let k=0;k<N;k++){const c=carry[k],o=(1-c)*clamp(a.w[k]*3)*(1-fsk[k]);ddx[k]=ddx[k]*c+a.v[k]*o;ddy[k]=ddy[k]*c+b.v[k]*o;}}
+  // (v222) beside a patterned background the outline only swings out over it: swinging in would uncover it, and what was
+  // behind the hair is not known. Deeper in the hair moves as before (eased over two and a half times the shift)
+  if(curl>0)for(let k=0;k<N;k++){const rg=an.rough[k];if(rg<.01)continue;const ox1=an.outx[k],oy1=an.outy[k],s=ddx[k]*ox1+ddy[k]*oy1;if(s>=0)continue;
+   const t=rg*(1-smooth(1,2.5,Math.hypot(mvx[k],mvy[k])/2/(1-s)));ddx[k]-=ox1*s*t;ddy[k]-=oy1*s*t;}
   // (for waves below Cỡ lọn 0 the easing is as much smaller as the waves)
-  if(hip)unfold(ddx,ddy,AW,AH,fh*Math.min(1,lam/(HL0*fh)),fsk);
+  if(hip)unfold(ddx,ddy,AW,AH,fh*Math.min(1,lam/(HL0*fh)),fsk);else if(curl>0)unfold(ddx,ddy,AW,AH,fh,null,.4,1.7);
   const sample=(x,y,c)=>{x=x<0?0:x>BW-1?BW-1:x;y=y<0?0:y>BH-1?BH-1:y;const xa=x|0,ya=y|0,xb=xa<BW-1?xa+1:xa,yb=ya<BH-1?ya+1:ya,fx=x-xa,fy=y-ya;
    return(src[(ya*BW+xa)*4+c]*(1-fx)+src[(ya*BW+xb)*4+c]*fx)*(1-fy)+(src[(yb*BW+xa)*4+c]*(1-fx)+src[(yb*BW+xb)*4+c]*fx)*fy;};
   const keep=sleek>0?an.solid:an.front;

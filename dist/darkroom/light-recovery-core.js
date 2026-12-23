@@ -34,7 +34,7 @@
   return out;
  }
  function validate(value){
-  keys(value,['version','stage','field','people','sceneEV','flashEV','maxEV','mode','warmth','brightnessEV','restoration','guidanceKey','material','ambientEV','skinTone','faceLight','restoreFirst','hairLight','pop','faceKey','retouch','keyWarmth','flash','edge','halo','hairTone','fill','deep']);
+  keys(value,['version','stage','field','people','sceneEV','flashEV','maxEV','mode','warmth','brightnessEV','restoration','guidanceKey','material','ambientEV','skinTone','faceLight','restoreFirst','hairLight','pop','faceKey','retouch','keyWarmth','flash','edge','halo','hairTone','skinEdge','fill','deep']);
   if(value.version!==2||!['light','noise','veil','detail','focus'].includes(value.stage)||!Array.isArray(value.people)||value.people.length>10)fail();
   keys(value.field,['cx','cy','rx','ry','angle','softness']);
   const f=value.field,field={cx:number(f.cx,0,1),cy:number(f.cy,0,1),rx:number(f.rx,.01,2),ry:number(f.ry,.01,2),angle:number(f.angle??0,-180,180),softness:number(f.softness??.75,0,1)},ids=new Set(),budget={points:0};
@@ -103,6 +103,9 @@
   // of it), so it turned flat grey; with hairTone, owned pixels that are not skin and sit well below the face's level
   // get less of it. Absent = v175 pixel for pixel.
   if(value.hairTone!==undefined){out.hairTone=number(value.hairTone,0,1);if(value.stage!=='light')fail();}
+  // v222 skinEdge: the flash's light, skin work and colour turn stop at the hairline and never turn skin past its target hue
+  // (0…1, light stage; absent = the engine before it pixel for pixel).
+  if(value.skinEdge!==undefined){out.skinEdge=number(value.skinEdge,0,1);if(value.stage!=='light')fail();}
   // v213 deep shadow (0…1): a face at the bottom of the tone scale leaves the per-pixel tests above nothing to hold on to
   // (skin and hair have the same few grey levels), so the lamp came out in patches with black specks. With deep, people
   // are lit by the "Cứu người tối" lamp of the film colours (RayPersonRescueCore): one light for the whole body, in
@@ -646,7 +649,7 @@
    Person.render(image,{...field,field:ev,tint,spill:field.spill.map(v=>v*DEEP_SPILL)},{amount,cloth:DEEP_CLOTH});
    if(area)for(let y=0,i=0;y<image.height;y++)for(let x=0;x<image.width;x++,i+=4){const a=clamp(Number(area(x,y))||0);if(a<1)for(let c=0;c<3;c++)d[i+c]=before[i+c]+(d[i+c]-before[i+c])*a;}
   }
-  const rest={...plan,people:plan.people.map(p=>({...p,ev:0})),flashEV:0};for(const key of ['deep','skinTone','faceLight','restoreFirst','hairLight','faceKey','retouch','keyWarmth','hairTone','fill'])delete rest[key];
+  const rest={...plan,people:plan.people.map(p=>({...p,ev:0})),flashEV:0};for(const key of ['deep','skinTone','faceLight','restoreFirst','hairLight','faceKey','retouch','keyWarmth','hairTone','skinEdge','fill'])delete rest[key];
   if(rest.sceneEV||rest.ambientEV||rest.flash||rest.pop||rest.halo||debug)apply(image,rest,{amount,brightness:0,area,debug,draft});
   if(debug){const maps=debugMaps(debug,image.width,image.height),Y=(p,i)=>.2126*LINEAR[p[i]]+.7152*LINEAR[p[i+1]]+.0722*LINEAR[p[i+2]];if(maps)for(let n=0,i=0;i<d.length;n++,i+=4){maps.effectiveEV[n]=Math.log2((Y(d,i)+1e-8)/(Y(before,i)+1e-8));maps.budgetEV[n]=Math.max(maps.budgetEV[n],maps.effectiveEV[n]);}}
   return image;
@@ -819,6 +822,16 @@
    const flat=.7,G=A;
    for(let k=0;k<n;k++){const base=B[k]>1e-3?A[k]/B[k]:faceLog,mix=smooth(1e-3,.05,B[k]),gain=fill?need+flat*mix*Math.max(0,faceLog-base):need-flat*mix*(base-faceLog);G[k]=We[k]*strength*clamp(gain,-.6,plan.maxEV);}
    for(let pass=0;pass<2;pass++)boxMean(G,w,h,Math.max(1,rb>>1),G,T);
+   // v222 hairline: the soft light above also spread over the hair at the forehead (hazy photos show it as a pink veil with
+   // the baby hairs smoothed away). Inside the blurred hair map the light and the skin work end at the hairline and fade
+   // inwards, over the forehead only; the smoothing also stays off the strip where the fine hairs lie.
+   const Hn=hairAt&&plan.skinEdge>0?new Float32Array(n):null,Hs=Hn?new Float32Array(n):null;
+   if(Hn){
+    for(let gy=0;gy<h;gy++)for(let gx=0;gx<w;gx++){const k=gy*w+gx;Hn[k]=clamp(hairAt(Math.min(x1-1,x0+gx*step+(step>>1)),Math.min(y1-1,y0+gy*step+(step>>1)))*1.4);}
+    Hs.set(Hn);const near=Math.max(1,Math.round(.14*Math.min(rx,ry)/step)),strip=Math.max(1,Math.round(.16*Math.min(rx,ry)/step));
+    for(let pass=0;pass<2;pass++){boxMean(Hn,w,h,near,Hn,T);boxMean(Hs,w,h,strip,Hs,T);}
+    for(let k=0;k<n;k++){const e=plan.skinEdge,skin=1-e*smooth(.02,.5,Hn[k]);G[k]*=skin;Sk[k]*=skin;Hs[k]=1-e*smooth(.01,.3,Hs[k]);}
+   }
    // Fine base for the skin ripples (log luminance at pore scale).
    const S=B;S.set(Lg);for(let pass=0;pass<2;pass++)boxMean(S,w,h,rs,S,T);
    const sample=(a,x,y)=>{
@@ -833,7 +846,7 @@
     const i=(y*W+x)*4;if(!d[i+3])continue;const allowed=area?clamp(Number(area(x,y))||0):1;if(!allowed)continue;
     const R0=LINEAR[d[i]],G0=LINEAR[d[i+1]],B0=LINEAR[d[i+2]],Y0=.2126*R0+.7152*G0+.0722*B0,l0=Math.log2(Y0+1e-4);
     // Skin ripples: small departures from the pore-scale base are flattened; edges (> ~.3 stop) are kept.
-    const detail=l0-sample(S,x,y),soften=fill?0:.65*strength*skin*sample(We,x,y)*(1-smooth(.08,.32,Math.abs(detail)));
+    const detail=l0-sample(S,x,y),soften=fill?0:.65*strength*skin*sample(We,x,y)*(Hs?sample(Hs,x,y):1)*(1-smooth(.08,.32,Math.abs(detail)));
     // Film shoulder: bright skin rolls toward a soft ceiling (L ≈ .92) instead of clipping; never darker than the source.
     const delta=g-soften*detail,raw=Y0*2**delta;let Y1=raw>knee?knee+room*(-Math.expm1(-(raw-knee)/room)):raw;Y1=Math.max(Y1,Math.min(Y0,raw));
     const scale=Y0>1e-6?Y1/Y0:1;let r=R0*scale,gg=G0*scale,b=B0*scale;
@@ -843,7 +856,10 @@
     // A channel past white: skin turns toward warm white (less colour), a colourful pixel is dimmed instead.
     if(top>cap&&top>Y1){const t=(cap-Y1)/(top-Y1),f=cap/top;r=(Y1+(r-Y1)*t)*(1-vivid)+r*f*vivid;gg=(Y1+(gg-Y1)*t)*(1-vivid)+gg*f*vivid;b=(Y1+(b-Y1)*t)*(1-vivid)+b*f*vivid;}
     if(wc>.002){
-     toLab(Math.max(0,r),Math.max(0,gg),Math.max(0,b),lab);const L=lab[0],wk=wc*(1-vivid),turn=dh*.7*wk,cs=Math.cos(turn),sn=Math.sin(turn);
+     toLab(Math.max(0,r),Math.max(0,gg),Math.max(0,b),lab);const L=lab[0],wk=wc*(1-vivid);let turn=dh*.7*wk;
+     // (v222) skin that is already pinker than the film's (round the lips, flushed cheeks) is not turned on past it to purple
+     if(plan.skinEdge>0){let left=hueT-Math.atan2(lab[2],lab[1]);left=Math.atan2(Math.sin(left),Math.cos(left));const most=dh<0?Math.max(turn,Math.min(0,left)):Math.min(turn,Math.max(0,left));turn+=(most-turn)*plan.skinEdge;}
+     const cs=Math.cos(turn),sn=Math.sin(turn);
      const k=clamp(chromaRatio,.55,1.3)**(.65*wk)*(1-.3*wk*smooth(.8,.95,L)),a2=(lab[1]*cs-lab[2]*sn)*k,b2=(lab[1]*sn+lab[2]*cs)*k;
      fromLab(L,a2,b2,rgb);r=rgb[0];gg=rgb[1];b=rgb[2];
     }
