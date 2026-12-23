@@ -21,7 +21,7 @@ test('preview-size detail uses the coarse mid-band grid with output within 2/255
  let changed=0;for(let i=0;i<src.data.length;i+=4)if(fast.data[i]!==src.data[i])changed++;
  assert.ok(changed>src.data.length/4*.05,'detail still visibly acts at preview size');
  // Cùng thông số nhưng ép lưới đầy đủ: chạy lõi với unit < 0,38 rồi so sánh bằng bản sao engine đặt ngưỡng cũ.
- const old=new Function('module','require',read('clarity-core.js').replace('const s=u>=.38?','const s=u>=9?')+';return module.exports;')({exports:{}},require);
+ const old=new Function('module','require',read('clarity-core.js').replace('const s=u>=.38?','const s=u>=9?')+';return module.exports;')({exports:{}},require('node:module').createRequire(require.resolve('../dist/darkroom/clarity-core.js')));
  const ref=copy(src);old.apply(ref,{detail:.3,unit:.44});
  let max=0,sum=0;for(let i=0;i<src.data.length;i+=4)for(let c=0;c<3;c++){const d=Math.abs(ref.data[i+c]-fast.data[i+c]);max=Math.max(max,d);sum+=d;}
  assert.ok(max<=3,'max difference '+max);assert.ok(sum/(src.data.length*.75)<.3,'mean difference '+(sum/(src.data.length*.75)).toFixed(3));

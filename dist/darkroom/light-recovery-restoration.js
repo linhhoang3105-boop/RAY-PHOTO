@@ -1,9 +1,9 @@
 /* Opt-in v2 restoration. Native Clarity supplies veil/detail estimates; only working RGBA is modified.
    Noise is reduced from an immutable seven-row RGB window, not from already filtered neighbours. */
 (function(root,factory){
- const api=factory(typeof module==='object'&&module.exports?require('./clarity-core.js'):root.RayClarity);
+ const node=typeof module==='object'&&module.exports,api=factory(node?require('./clarity-core.js'):root.RayClarity,()=>node?require('./pixel-kernels.js'):root.RayPixels);
  if(typeof module==='object'&&module.exports)module.exports=api;else root.RayLightRecoveryRestoration=api;
-})(typeof globalThis!=='undefined'?globalThis:this,Clarity=>{
+})(typeof globalThis!=='undefined'?globalThis:this,(Clarity,getPixels)=>{
  'use strict';
  const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
  const fail=()=>{throw new Error('Thông số phục hồi chi tiết v2 không hợp lệ.');};
@@ -50,23 +50,39 @@
   const sigmaY=Math.max(.006,luma*2.5),sigmaC=Math.max(.025,chroma*4),rangeY=new Float64Array(256),rangeC=new Float64Array(512),shadow=new Float64Array(256);
   for(let i=0;i<256;i++){rangeY[i]=Math.exp(-.5*(i/255/sigmaY)**2);shadow[i]=1-.80*smooth(.35,.85,i/255);}for(let i=0;i<512;i++)rangeC[i]=Math.exp(-.5*(i/255/sigmaC)**2);
   const power=o.strength*o.confidence*amount*(o.preserveGrain?.45:1),dx=[-1,1,0,0,-3,3,0,0],dy=[0,0,-1,1,0,0,-3,3],columns=new Int32Array(W*8),rows=new Int32Array(8);for(let q=0;q<8;q++)for(let x=0;x<W;x++)columns[q*W+x]=Math.max(0,Math.min(W-1,x+dx[q]));
-  function load(y){const slot=y%7,off=slot*W;ring.set(d.subarray(y*stride,(y+1)*stride),slot*stride);for(let x=0;x<W;x++){const i=slot*stride+x*4,r=ring[i],g=ring[i+1],b=ring[i+2];ringY[off+x]=Y(r,g,b);ringRG[off+x]=(r-g)/255;ringBG[off+x]=(b-g)/255;}}
+  // v219: same sums in the same order, written out: no index clamping inside the frame, no alpha test on opaque rows, and
+  // the output step in place. Every byte is as before.
+  const ringSolid=new Uint8Array(7),near45=new Float64Array(256);for(let i=0;i<256;i++)near45[i]=.45*rangeY[i];
+  function load(y){const slot=y%7,off=slot*W;ring.set(d.subarray(y*stride,(y+1)*stride),slot*stride);let solid=1;for(let x=0,i=slot*stride;x<W;x++,i+=4){const r=ring[i],g=ring[i+1],b=ring[i+2];if(!ring[i+3])solid=0;ringY[off+x]=Y(r,g,b);ringRG[off+x]=(r-g)/255;ringBG[off+x]=(b-g)/255;}ringSolid[slot]=solid;}
   for(let y=0;y<Math.min(3,H);y++)load(y);
   if(debug){debug.workingBytes=ring.byteLength+ringY.byteLength+ringRG.byteLength+ringBG.byteLength+columns.byteLength+rows.byteLength+rangeY.byteLength+rangeC.byteLength+shadow.byteLength;debug.ringRows=7;debug.kernelRadius=3;}
+  const sigma=Math.max(.001,luma),flatA=Math.max(.03,sigma*3),flatW=Math.max(.07,sigma*6)-flatA,sigma2=sigma*sigma,floorV=sigma2*.65,detailA=sigma*2.5,detailW=sigma*5-detailA,colour=chroma?1:0,WHITE=LIN[254];
+  if(!debug&&getPixels?.()?.noise(d,W,H,{power,flatA,flatW,sigma2,floorV,detailA,detailW,colour,luma},{rangeY,near45,rangeC,shadow,LIN,SRGB},area?(x,y)=>coverage(area,x,y):null))return;
   for(let y=0;y<H;y++){
    const future=Math.min(H-1,y+3);load(future);for(let q=0;q<8;q++)rows[q]=(Math.max(0,Math.min(H-1,y+dy[q]))%7)*W;
-   const row=(y%7)*stride,rowSample=(y%7)*W;
+   const row=(y%7)*stride,rowSample=(y%7)*W,solid=ringSolid[y%7]&&ringSolid[rows[2]/W]&&ringSolid[rows[3]/W]&&ringSolid[rows[6]/W]&&ringSolid[rows[7]/W];
    for(let x=0;x<W;x++){
-    const i=(y*W+x)*4,k=row+x*4;if(!ring[k+3])continue;const allowed=coverage(area,x,y);if(!allowed)continue;
-    const r=ring[k],g=ring[k+1],b=ring[k+2],y0=ringY[rowSample+x],rg0=ringRG[rowSample+x],bg0=ringBG[rowSample+x];let sumY=y0*2,sumY2=y0*y0*2,wy=2,sumRG=rg0*2,sumBG=bg0*2,wc=2,maxGradient=0;
-    let nearL=y0,nearR=y0,nearU=y0,nearD=y0;
-    for(let q=0;q<8;q++){const j=rows[q]+columns[q*W+x];
-     if(!ring[j*4+3])continue;const yn=ringY[j],rg=ringRG[j],bg=ringBG[j],w=(q<4?1:.45)*rangeY[Math.min(255,Math.round(Math.abs(yn-y0)*255))],c=w*rangeC[Math.min(511,Math.round(Math.max(Math.abs(rg-rg0),Math.abs(bg-bg0))*255))];
+    const i=(y*W+x)*4,k=row+x*4;if(!solid&&!ring[k+3])continue;const allowed=area?coverage(area,x,y):1;if(!allowed)continue;
+    const r=ring[k],g=ring[k+1],b=ring[k+2],here=rowSample+x,y0=ringY[here],rg0=ringRG[here],bg0=ringBG[here];let sumY=y0*2,sumY2=y0*y0*2,wy=2,sumRG=rg0*2,sumBG=bg0*2,wc=2;
+    let nearL=y0,nearR=y0,nearU=y0,nearD=y0;const inner=x>=3&&x<W-3;
+    for(let q=0;q<8;q++){const j=rows[q]+(inner?x+dx[q]:columns[q*W+x]);
+     if(!solid&&!ring[j*4+3])continue;const yn=ringY[j],rg=ringRG[j],bg=ringBG[j];let e=(yn-y0)*255;if(e<0)e=-e;let u=rg-rg0,v=bg-bg0;if(u<0)u=-u;if(v<0)v=-v;if(v>u)u=v;u*=255;
+     const w=(q<4?rangeY:near45)[e<.5?0:(e+.5)|0],c=w*rangeC[u<.5?0:(u+.5)|0];
      sumY+=yn*w;sumY2+=yn*yn*w;wy+=w;sumRG+=rg*c;sumBG+=bg*c;wc+=c;if(q===0)nearL=yn;else if(q===1)nearR=yn;else if(q===2)nearU=yn;else if(q===3)nearD=yn;
     }
-    maxGradient=Math.max(Math.abs(nearL-nearR),Math.abs(nearU-nearD));const meanY=sumY/wy,variance=Math.max(0,sumY2/wy-meanY*meanY),residual=Math.abs(y0-meanY),sigma=Math.max(.001,luma),flat=1-smooth(Math.max(.03,sigma*3),Math.max(.07,sigma*6),maxGradient),shrink=luma?clamp(sigma*sigma/Math.max(sigma*sigma*.65,variance)):0,realDetail=1-smooth(sigma*2.5,sigma*5,residual),basePower=power*shadow[Math.round(y0*255)];
-    const newY=y0+(meanY-y0)*basePower*.80*flat*shrink*realDetail,newRG=rg0+(sumRG/wc-rg0)*basePower*(chroma?1:0),newBG=bg0+(sumBG/wc-bg0)*basePower*(chroma?1:0),G=newY-.2126*newRG-.0722*newBG;
-    put(d,i,r,g,b,clamp(G+newRG),clamp(G),clamp(G+newBG),allowed,debug);
+    let ga=nearL-nearR,gb=nearU-nearD;if(ga<0)ga=-ga;if(gb<0)gb=-gb;if(gb>ga)ga=gb;
+    const meanY=sumY/wy;let variance=sumY2/wy-meanY*meanY,residual=y0-meanY;if(!(variance>0))variance=0;if(residual<0)residual=-residual;
+    let t=(ga-flatA)/flatW;t=t<0?0:t>1?1:t;const flat=1-t*t*(3-2*t);let shrink=0;if(luma){shrink=sigma2/(floorV>variance?floorV:variance);if(shrink>1)shrink=1;}
+    t=(residual-detailA)/detailW;t=t<0?0:t>1?1:t;const realDetail=1-t*t*(3-2*t),basePower=power*shadow[(y0*255+.5)|0];
+    const newY=y0+(meanY-y0)*basePower*.80*flat*shrink*realDetail,newRG=rg0+(sumRG/wc-rg0)*basePower*colour,newBG=bg0+(sumBG/wc-bg0)*basePower*colour,G=newY-.2126*newRG-.0722*newBG;
+    // put(): the linear delta, one shared scale against new clipping, then bytes.
+    let R1=G+newRG,G1=G,B1=G+newBG;R1=(R1<0?0:R1>1?1:R1)*255;G1=(G1<0?0:G1>1?1:G1)*255;B1=(B1<0?0:B1>1?1:B1)*255;
+    let m=R1|0;if(m>254)m=254;R1=LIN[m]+(LIN[m+1]-LIN[m])*(R1-m);m=G1|0;if(m>254)m=254;G1=LIN[m]+(LIN[m+1]-LIN[m])*(G1-m);m=B1|0;if(m>254)m=254;B1=LIN[m]+(LIN[m+1]-LIN[m])*(B1-m);
+    if(debug){putLinear(d,i,r,g,b,R1,G1,B1,allowed,debug);continue;}
+    const a0=LIN[r],c0=LIN[g],e0=LIN[b];let u=a0+(R1-a0)*allowed,v=c0+(G1-c0)*allowed,w=e0+(B1-e0)*allowed;
+    if(Math.abs(u-a0)+Math.abs(v-c0)+Math.abs(w-e0)<1e-12)continue;
+    if(u>WHITE||v>WHITE||w>WHITE){let knee=1;if(r<255&&u>WHITE)knee=Math.min(knee,WHITE/u);if(g<255&&v>WHITE)knee=Math.min(knee,WHITE/v);if(b<255&&w>WHITE)knee=Math.min(knee,WHITE/w);u*=knee;v*=knee;w*=knee;}
+    d[i]=SRGB[Math.round((u<0?0:u>1?1:u)*65535)];d[i+1]=SRGB[Math.round((v<0?0:v>1?1:v)*65535)];d[i+2]=SRGB[Math.round((w<0?0:w>1?1:w)*65535)];
    }
   }
  }

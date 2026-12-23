@@ -7,8 +7,8 @@
      (khác Hạt phim cũ: nhiễu trắng từng điểm, đậm ở vùng tối, nhìn như nhiễu ISO máy số).
    Một thanh "Chất phim" (P.filmTex 0…1) điều khiển cả hai; 0 không đổi điểm ảnh nào. Bản 90 màu không dùng khóa này. */
 (function(root,factory){
- const api=factory();
- if(typeof module==='object'&&module.exports)module.exports=api;
+ const node=typeof module==='object'&&module.exports,api=factory(()=>node?require('./pixel-kernels.js'):root.RayPixels);
+ if(node)module.exports=api;
  else{
   root.RayFilmTexture=api;P.filmTex=0;
   const mount=()=>{
@@ -20,13 +20,13 @@
   };
   if(typeof document!=='undefined'&&document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount);else mount();
  }
-})(typeof globalThis!=='undefined'?globalThis:this,()=>{
+})(typeof globalThis!=='undefined'?globalThis:this,getPixels=>{
  'use strict';
  const SLIDERS=[['filmTex','Chất phim (hạt mịn, quầng mép sáng)',0,1]];
  const clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v,smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
  const LIN=new Float32Array(256);for(let i=0;i<256;i++){const v=i/255;LIN[i]=v<=.04045?v/12.92:((v+.055)/1.055)**2.4;}
  const SRGB=new Uint8Array(4096);for(let i=0;i<4096;i++){const v=i/4095;SRGB[i]=Math.round((v<=.0031308?v*12.92:1.055*v**(1/2.4)-.055)*255);}
- function rng(seed){let s=(seed>>>0)||0x9e3779b9;return()=>{s^=s<<13;s>>>=0;s^=s>>>17;s^=s<<5;s>>>=0;return s/4294967296;};}
+ function rng(seed){let s=(seed>>>0)||0x9e3779b9;const next=()=>{s^=s<<13;s>>>=0;s^=s>>>17;s^=s<<5;s>>>=0;return s/4294967296;};next.state=()=>s;next.set=v=>{s=v>>>0;};return next;}
  function blur(src,dst,tmp,w,h,r){
   // Hai lượt hộp tách hàng/cột (gần Gauss), biên kẹp.
   for(let pass=0;pass<2;pass++){
@@ -40,7 +40,8 @@
  // Lưới nhiễu giá trị (≈ Gauss, trung bình 0) cỡ ô `cell` px, nội suy song tuyến lên từng điểm ảnh.
  function noiseGrid(W,H,cell,rnd){
   const gw=Math.ceil(W/cell)+2,gh=Math.ceil(H/cell)+2,g=new Float32Array(gw*gh);
-  for(let i=0;i<g.length;i++)g[i]=(rnd()+rnd()+rnd()-1.5)*2;
+  let s=rnd.state()|0,a=0;const n=g.length;for(let i=0;i<n;i++){s^=s<<13;s^=s>>>17;s^=s<<5;a=(s>>>0)/4294967296;s^=s<<13;s^=s>>>17;s^=s<<5;a+=(s>>>0)/4294967296;s^=s<<13;s^=s>>>17;s^=s<<5;a+=(s>>>0)/4294967296;g[i]=(a-1.5)*2;}
+  rnd.set(s);
   return{g,gw,gh,cell};
  }
  // v218: hạt chỉ tùy cỡ ảnh, đơn vị và mã hạt. Ảnh xem trước dựng lại liên tục (kéo thanh, kéo người ghép) nên hạt của hai cỡ
@@ -73,17 +74,33 @@
   // Điểm trong suốt không tung số ngẫu nhiên, nên ảnh có chỗ trong suốt phải tính thẳng.
   const grain=solid&&W*H<=KEEP?grainOf(W,H,unit,seed):null,{rnd,fine,clump,perPixel}=grain?{}:grids(W,H,unit,seed),amp=amount*11,hal=amount*.34;
   const AMP=new Float32Array(256);for(let k=0;k<256;k++){const l=k/255;AMP[k]=amp*(.22+.78*Math.pow(4*l*(1-l),.8))*(1-.5*smooth(.9,1,l));}
+  // v219: mỗi hàng của lưới (quầng, hạt mịn, hạt cụm) nội suy ngang một lần rồi dùng cho mọi hàng ảnh nằm giữa hai hàng lưới
+  // đó; từng điểm chỉ còn nội suy dọc. Cùng phép tính, cùng thứ tự số ngẫu nhiên như trước nên từng điểm ảnh y như cũ.
+  const rows=(g,gw,GX,GF)=>{let at=-1,top=new Float64Array(W),low=new Float64Array(W);const fill=(o,to)=>{for(let x=0;x<W;x++){const i=o+GX[x],f=GF[x];to[x]=g[i]*(1-f)+g[i+1]*f;}};
+   return y0=>{if(y0!==at){if(y0===at+1&&at>=0){const t=top;top=low;low=t;}else fill(y0*gw,top);fill((y0+1)*gw,low);at=y0;}return[top,low];};};
   const HX=new Int32Array(W),HF=new Float64Array(W);if(halo)for(let x=0;x<W;x++){const hu=clamp((x+.5)/cell-.5,0,gw-1);HX[x]=Math.min(gw-2,hu|0);HF[x]=hu-HX[x];}
+  if(solid&&!grain&&getPixels?.()?.grain(d,W,H,{halo,gw,gh,cell,hal,HX,HF,fine,clump,perPixel,AMP,LIN,SRGB,colour2:colour*2,state:rnd.state()}))return image;
+  const lattice=n=>{const X=new Int32Array(W),F=new Float64Array(W);for(let x=0;x<W;x++){const u=x/n.cell;X[x]=u|0;F[x]=u-X[x];}return rows(n.g,n.gw,X,F);};
+  const haloRows=halo?rows(halo,gw,HX,HF):null,clumpRows=grain?null:lattice(clump),fineRows=grain||perPixel?null:lattice(fine),C2=colour*2,kn=grain?.n,kt=grain?.tint;
+  let s=grain?0:rnd.state()|0;
   for(let y=0,p=0;y<H;y++){
-   const hv=halo?clamp((y+.5)/cell-.5,0,gh-1):0,hy0=Math.min(gh-2,hv|0),hfy=hv-hy0;
+   const hv=halo?clamp((y+.5)/cell-.5,0,gh-1):0,hy0=Math.min(gh-2,hv|0),hfy=hv-hy0,hgy=1-hfy,halos=haloRows?.(hy0),ht=halos?.[0],hb=halos?.[1];
+   let ct,cb,cf=0,cg=0,ft,fb,ff=0,fg=0;
+   if(clumpRows){const v=y/clump.cell,y0=v|0;[ct,cb]=clumpRows(y0);cf=v-y0;cg=1-cf;}
+   if(fineRows){const v=y/fine.cell,y0=v|0;[ft,fb]=fineRows(y0);ff=v-y0;fg=1-ff;}
    for(let x=0,i=y*W*4;x<W;x++,i+=4,p++){
-    if(!d[i+3])continue;let r=d[i],g=d[i+1],b=d[i+2];
-    if(halo){const k=hy0*gw+HX[x],a=halo[k],q=halo[k+1],c=halo[k+gw],e=halo[k+gw+1];if(a||q||c||e){const hfx=HF[x],h=((a*(1-hfx)+q*hfx)*(1-hfy)+(c*(1-hfx)+e*hfx)*hfy)*hal;
+    if(!solid&&!d[i+3])continue;let r=d[i],g=d[i+1],b=d[i+2];
+    if(ht){const a=ht[x],c=hb[x];if(a||c){const h=(a*hgy+c*hfy)*hal;
      if(h>.002){const R=LIN[r],G=LIN[g],Bb=LIN[b];r=SRGB[Math.min(4095,Math.round((1-(1-R)*(1-h))*4095))];g=SRGB[Math.min(4095,Math.round((1-(1-G)*(1-h*.30))*4095))];b=SRGB[Math.min(4095,Math.round((1-(1-Bb)*(1-h*.10))*4095))];}}}
     const l=(r*.2126+g*.7152+b*.0722+.5)|0,a=AMP[l>255?255:l];let n,c1,c2;
-    if(grain){n=grain.n[p];c1=grain.tint[p*2];c2=grain.tint[p*2+1];}
-    else{n=(perPixel?(rnd()+rnd()+rnd()-1.5)*2:sample(fine,x,y))*.66+sample(clump,x,y)*.42;c1=(rnd()-.5)*colour*2;c2=(rnd()-.5)*colour*2;}
-    d[i]=r+n*a*(1+c1);d[i+1]=g+n*a;d[i+2]=b+n*a*(1+c2);
+    if(kn){n=kn[p];c1=kt[p*2];c2=kt[p*2+1];}
+    else{
+     // rng() viết thẳng vào vòng: s là cùng một trạng thái 32 bit.
+     let f;if(perPixel){s^=s<<13;s^=s>>>17;s^=s<<5;f=(s>>>0)/4294967296;s^=s<<13;s^=s>>>17;s^=s<<5;f+=(s>>>0)/4294967296;s^=s<<13;s^=s>>>17;s^=s<<5;f+=(s>>>0)/4294967296;f=(f-1.5)*2;}else f=ft[x]*fg+fb[x]*ff;
+     n=f*.66+(ct[x]*cg+cb[x]*cf)*.42;
+     s^=s<<13;s^=s>>>17;s^=s<<5;c1=((s>>>0)/4294967296-.5)*C2;s^=s<<13;s^=s>>>17;s^=s<<5;c2=((s>>>0)/4294967296-.5)*C2;
+    }
+    const na=n*a;d[i]=r+na*(1+c1);d[i+1]=g+na;d[i+2]=b+na*(1+c2);
    }
   }
   return image;

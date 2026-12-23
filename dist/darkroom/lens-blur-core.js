@@ -33,8 +33,12 @@
  // ---- Blurs on the grid ----
  function boxPass(src,dst,w,h,r,horizontal){
   const span=2*r+1;
-  if(horizontal)for(let y=0;y<h;y++){const o=y*w;let s=0;for(let k=-r;k<=r;k++)s+=src[o+clamp(k,0,w-1)];for(let x=0;x<w;x++){dst[o+x]=s/span;s+=src[o+Math.min(w-1,x+r+1)]-src[o+Math.max(0,x-r)];}}
-  else for(let x=0;x<w;x++){let s=0;for(let k=-r;k<=r;k++)s+=src[clamp(k,0,h-1)*w+x];for(let y=0;y<h;y++){dst[y*w+x]=s/span;s+=src[Math.min(h-1,y+r+1)*w+x]-src[Math.max(0,y-r)*w+x];}}
+  if(horizontal)for(let y=0;y<h;y++){const o=y*w;let s=0;for(let k=-r;k<=r;k++)s+=src[o+clamp(k,0,w-1)];const m0=Math.min(w,r),m1=Math.max(m0,w-r-1);let x=0;for(;x<m0;x++){dst[o+x]=s/span;s+=src[o+Math.min(w-1,x+r+1)]-src[o];}for(;x<m1;x++){dst[o+x]=s/span;s+=src[o+x+r+1]-src[o+x-r];}for(;x<w;x++){dst[o+x]=s/span;s+=src[o+w-1]-src[o+Math.max(0,x-r)];}}
+  else{
+   // Down the columns, a whole row at a time (v219): the same running sums, read in memory order.
+   const sums=new Float64Array(w);for(let k=-r;k<=r;k++){const o=clamp(k,0,h-1)*w;for(let x=0;x<w;x++)sums[x]+=src[o+x];}
+   for(let y=0;y<h;y++){const o=y*w,a=Math.min(h-1,y+r+1)*w,b=Math.max(0,y-r)*w;for(let x=0;x<w;x++){const s=sums[x];dst[o+x]=s/span;sums[x]=s+(src[a+x]-src[b+x]);}}
+  }
  }
  function blur(plane,w,h,sigma){
   const r=Math.max(0,Math.round(Math.sqrt(sigma*sigma+.25)-.5));if(!r)return Float32Array.from(plane);
@@ -186,9 +190,10 @@
  }
  // Brightest / darkest value within r grid pixels (a square window, two passes).
  function extreme(src,w,h,r,top){
-  const pick=top?Math.max:Math.min,mid=new Float32Array(src.length),out=new Float32Array(src.length);
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){let v=src[y*w+x];for(let u=Math.max(0,x-r);u<=Math.min(w-1,x+r);u++)v=pick(v,src[y*w+u]);mid[y*w+x]=v;}
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){let v=mid[y*w+x];for(let u=Math.max(0,y-r);u<=Math.min(h-1,y+r);u++)v=pick(v,mid[u*w+x]);out[y*w+x]=v;}
+  // A queue of candidates per line (v219): each value enters and leaves once, whatever the radius. Same result.
+  const mid=new Float32Array(src.length),out=new Float32Array(src.length),queue=new Int32Array(Math.max(w,h)),sign=top?1:-1;
+  const line=(from,to,o,step,n)=>{let head=0,tail=0,next=0;for(let k=0;k<n;k++){const last=Math.min(n-1,k+r);while(next<=last){const v=sign*from[o+next*step];while(tail>head&&sign*from[o+queue[tail-1]*step]<=v)tail--;queue[tail++]=next++;}while(queue[head]<k-r)head++;to[o+k*step]=from[o+queue[head]*step];}};
+  for(let y=0;y<h;y++)line(src,mid,y*w,1,w);for(let x=0;x<w;x++)line(mid,out,x,w,h);
   return out;
  }
  // Light sources clip in a photo (a lamp and white paper are both 255). Small bright spots get their energy back, so

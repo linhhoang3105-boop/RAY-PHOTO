@@ -28,8 +28,12 @@
  // Three box passes ≈ a Gaussian of the given sigma; O(n) whatever the radius (phone-friendly).
  function boxPass(src,dst,w,h,r,horizontal){
   const span=2*r+1;
-  if(horizontal)for(let y=0;y<h;y++){const o=y*w;let s=0;for(let k=-r;k<=r;k++)s+=src[o+clamp(k,0,w-1)];for(let x=0;x<w;x++){dst[o+x]=s/span;s+=src[o+Math.min(w-1,x+r+1)]-src[o+Math.max(0,x-r)];}}
-  else for(let x=0;x<w;x++){let s=0;for(let k=-r;k<=r;k++)s+=src[clamp(k,0,h-1)*w+x];for(let y=0;y<h;y++){dst[y*w+x]=s/span;s+=src[Math.min(h-1,y+r+1)*w+x]-src[Math.max(0,y-r)*w+x];}}
+  if(horizontal)for(let y=0;y<h;y++){const o=y*w;let s=0;for(let k=-r;k<=r;k++)s+=src[o+clamp(k,0,w-1)];const m0=Math.min(w,r),m1=Math.max(m0,w-r-1);let x=0;for(;x<m0;x++){dst[o+x]=s/span;s+=src[o+Math.min(w-1,x+r+1)]-src[o];}for(;x<m1;x++){dst[o+x]=s/span;s+=src[o+x+r+1]-src[o+x-r];}for(;x<w;x++){dst[o+x]=s/span;s+=src[o+w-1]-src[o+Math.max(0,x-r)];}}
+  else{
+   // Down the columns, a whole row at a time (v219): the same running sums, read in memory order.
+   const sums=new Float64Array(w);for(let k=-r;k<=r;k++){const o=clamp(k,0,h-1)*w;for(let x=0;x<w;x++)sums[x]+=src[o+x];}
+   for(let y=0;y<h;y++){const o=y*w,a=Math.min(h-1,y+r+1)*w,b=Math.max(0,y-r)*w;for(let x=0;x<w;x++){const s=sums[x];dst[o+x]=s/span;sums[x]=s+(src[a+x]-src[b+x]);}}
+  }
  }
  function blur(plane,w,h,sigma){
   const r=Math.max(0,Math.round(Math.sqrt(sigma*sigma+.25)-.5));if(!r)return Float32Array.from(plane);

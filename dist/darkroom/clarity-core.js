@@ -5,7 +5,7 @@
    - detail 0..1: hai dải tần trên kênh sáng — dải mịn (nét) và dải trung (độ rõ khối),
      bán kính theo unit = W/1200 để bản xem trước và bản xuất cùng vẻ; bỏ nhiễu nhỏ, giới hạn mềm chống viền.
    Chỉ dùng JS thuần (Node, trình duyệt, worker). Alpha giữ nguyên; mức 0 không đụng điểm ảnh. */
-(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.RayClarity=api;})(typeof globalThis!=='undefined'?globalThis:this,()=>{
+(function(root,factory){const node=typeof module==='object'&&module.exports,api=factory(()=>node?require('./pixel-kernels.js'):root.RayPixels);if(node)module.exports=api;else root.RayClarity=api;})(typeof globalThis!=='undefined'?globalThis:this,getPixels=>{
  'use strict';
  const clamp=(v,a,b)=>v<a?a:v>b?b:v,smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
  // Nén mềm phần sáng tăng thêm, cùng một hệ số cho RGB để giữ hue. Chừa một mức
@@ -182,15 +182,18 @@
   const u=Math.max(.25,unit||W/1200),r1=Math.max(1,Math.round(.9*u)),m=3*r1+2,lumAt=i=>(data[i]*.2126+data[i+1]*.7152+data[i+2]*.0722)/255;
   // Dải trung (độ rõ khối, σ ≈ 5,2·unit) trên lưới thu nhỏ theo khối: nhẹ bộ nhớ, nội suy lại khi áp.
   // Ô lưới ≥2 điểm ảnh từ unit 0,38 (cỡ xem trước trên điện thoại): σ dải trung vẫn ≥1 ô, sai khác ≤2/255 so với lưới đầy đủ, nhẹ hơn ~4 lần.
-  const s=u>=.38?Math.max(2,Math.floor(2*u)):1,qw=Math.max(2,Math.ceil(W/s)),qh=Math.max(2,Math.ceil(H/s)),q=new Float32Array(qw*qh),qn=new Float32Array(qw*qh);
+  const s=u>=.38?Math.max(2,Math.floor(2*u)):1,qw=Math.max(2,Math.ceil(W/s)),qh=Math.max(2,Math.ceil(H/s));
   // Bảng cột tính một lần (ô lưới, chỉ số và phần lẻ nội suy) thay vì tính lại cho từng điểm ảnh.
   const cellX=new Int32Array(W),QX=new Int32Array(W),QF=new Float64Array(W);for(let x=0;x<W;x++){cellX[x]=Math.min(qw-1,(x/s)|0);const uu=clamp((x+.5)/s-.5,0,qw-1),qx=Math.min(qw-2,Math.floor(uu));QX[x]=qx;QF[x]=uu-qx;}
+  // Nhiễu nền: trung vị phần dư Laplace trên mẫu thưa → ngưỡng bỏ nhiễu theo chính ảnh.
+  const noiseFloor=()=>{const sample=[],stride=Math.max(1,Math.floor(W*H/40000));for(let k=W+1;k<W*H-W-1;k+=stride){const i=k*4;sample.push(Math.abs(lumAt(i)-(lumAt(i-4)+lumAt(i+4)+lumAt(i-W*4)+lumAt(i+W*4))/4));}
+   sample.sort((a,b)=>a-b);return clamp((sample[sample.length>>1]||0)*.9,.0015,.012);},rq=Math.max(1,Math.round(5.2*u/s));
+  // v219: bản WebAssembly của chính các vòng dưới đây (cùng từng byte); máy không có thì chạy vòng JavaScript.
+  if(getPixels?.()?.detail(data,W,H,{s,qw,qh,cellX,QX,QF,r1,m,k1:amount*1.15,k2:amount*.85,up:TONE_UP,down:TONE_W,toneN:TONE_N,blur:q=>{const mid=new Float32Array(qw*qh);gauss(q,mid,qw,qh,rq);return mid;},core:noiseFloor}))return;
+  const q=new Float32Array(qw*qh),qn=new Float32Array(qw*qh);
   for(let y=0;y<H;y++){const row=Math.min(qh-1,(y/s)|0)*qw;let i=y*W*4;for(let x=0;x<W;x++,i+=4){const k=row+cellX[x];q[k]+=(data[i]*.2126+data[i+1]*.7152+data[i+2]*.0722)/255;qn[k]++;}}
   for(let k=0;k<q.length;k++)q[k]/=qn[k]||1;
-  const mid=new Float32Array(qw*qh);gauss(q,mid,qw,qh,Math.max(1,Math.round(5.2*u/s)));
-  // Nhiễu nền: trung vị phần dư Laplace trên mẫu thưa → ngưỡng bỏ nhiễu theo chính ảnh.
-  const sample=[],stride=Math.max(1,Math.floor(W*H/40000));for(let k=W+1;k<W*H-W-1;k+=stride){const i=k*4;sample.push(Math.abs(lumAt(i)-(lumAt(i-4)+lumAt(i+4)+lumAt(i-W*4)+lumAt(i+W*4))/4));}
-  sample.sort((a,b)=>a-b);const core=clamp((sample[sample.length>>1]||0)*.9,.0015,.012);
+  const mid=new Float32Array(qw*qh);gauss(q,mid,qw,qh,rq);const core=noiseFloor();
   const k1=amount*1.15,k2=amount*.85,lim1=.06,lim2=.10,S=128,cap=W*(S+2*m),Ls=new Float32Array(cap),fs=new Float32Array(cap),ta=new Float32Array(cap),tb=new Float32Array(cap);
   let carry=null,carryStart=0;
   for(let y0=0;y0<H;y0+=S){

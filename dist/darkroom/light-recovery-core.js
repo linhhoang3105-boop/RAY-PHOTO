@@ -368,7 +368,8 @@
   };
   // Restoration owns the linear delta composite, just as the light pass does.
   // Passing one effective permission avoids a second alpha blend by this engine.
-  return helper.apply(image,plan.restoration,{amount,area:coverage,debug,reference});
+  // A whole-scene step without a chosen region covers every pixel fully (v219): no question per pixel.
+  return helper.apply(image,plan.restoration,{amount,area:kind==='scene'&&!area?null:coverage,debug,reference});
  }
  // ---- v167: làm sạch & nét trước khi chiếu đèn ----------------------------------------------------------------------
  // A backlit face holds a handful of 8-bit levels, JPEG 8×8 blocks and violet/green colour speckle, and the camera's toe
@@ -385,8 +386,10 @@
  function boxMean(src,w,h,r,out,tmp){
   for(let y=0;y<h;y++){const o=y*w;let s=0;for(let x=0;x<=Math.min(w-1,r);x++)s+=src[o+x];
    for(let x=0;x<w;x++){const lo=x-r,hi=x+r;tmp[o+x]=s/(Math.min(w-1,hi)-Math.max(0,lo)+1);if(hi+1<w)s+=src[o+hi+1];if(lo>=0)s-=src[o+lo];}}
-  for(let x=0;x<w;x++){let s=0;for(let y=0;y<=Math.min(h-1,r);y++)s+=tmp[y*w+x];
-   for(let y=0;y<h;y++){const lo=y-r,hi=y+r;out[y*w+x]=s/(Math.min(h-1,hi)-Math.max(0,lo)+1);if(hi+1<h)s+=tmp[(hi+1)*w+x];if(lo>=0)s-=tmp[lo*w+x];}}
+  // Down the columns, a whole row at a time (v219): the same running sum per column, read in memory order.
+  const sums=new Float64Array(w);for(let y=0;y<=Math.min(h-1,r);y++){const o=y*w;for(let x=0;x<w;x++)sums[x]+=tmp[o+x];}
+  for(let y=0;y<h;y++){const o=y*w,lo=y-r,hi=y+r,n=Math.min(h-1,hi)-Math.max(0,lo)+1,add=hi+1<h?(hi+1)*w:-1,drop=lo>=0?lo*w:-1;
+   for(let x=0;x<w;x++){let s=sums[x];out[o+x]=s/n;if(add>=0)s+=tmp[add+x];if(drop>=0)s-=tmp[drop+x];sums[x]=s;}}
   return out;
  }
  // Self-guided filter of v into out (He et al.): flat noise is averaged, structure above eps is kept.
@@ -545,10 +548,13 @@
    if(Wp){Wp[k]=popAmount*subject*(1-skinny);if(Wp[k]>.01)any=true;}
   }
   if(debug)debug.clean={x0:box.x0,y0:box.y0,w,h,step,weight:Wt,sigma,radii:[r1,rc,r2],native,grid:native?grid:-1,pop:Wp,body:Body};
+  // Up to eight maps are read at the same pixel: where to read is worked out once per pixel (v219).
+  let sx=NaN,sy=NaN,ia=0,ib=0,ic=0,ie=0,fx=0,fy=0,gx=1,gy=1;
   const sample=(a,x,y)=>{
    if(step===1)return a[(y-box.y0)*w+x-box.x0];
-   const u=clamp((x-box.x0+.5)/step-.5,0,w-1),v=clamp((y-box.y0+.5)/step-.5,0,h-1),x0=Math.floor(u),y0=Math.floor(v),x1=Math.min(w-1,x0+1),y1=Math.min(h-1,y0+1),fx=u-x0,fy=v-y0;
-   return(a[y0*w+x0]*(1-fx)+a[y0*w+x1]*fx)*(1-fy)+(a[y1*w+x0]*(1-fx)+a[y1*w+x1]*fx)*fy;
+   if(y!==sy){sy=y;sx=NaN;}
+   if(x!==sx){sx=x;const u=clamp((x-box.x0+.5)/step-.5,0,w-1),v=clamp((y-box.y0+.5)/step-.5,0,h-1),x0=Math.floor(u),y0=Math.floor(v),x1=Math.min(w-1,x0+1),y1=Math.min(h-1,y0+1)*w,o=y0*w;fx=u-x0;fy=v-y0;gx=1-fx;gy=1-fy;ia=o+x0;ib=o+x1;ic=y1+x0;ie=y1+x1;}
+   return(a[ia]*gx+a[ib]*fx)*gy+(a[ic]*gx+a[ie]*fx)*fy;
   };
   const inside=(x,y)=>x>=box.x0&&x<box.x1&&y>=box.y0&&y<box.y1;
   if(!any){
@@ -889,7 +895,8 @@
   const heads=people.map(p=>({hair:p.hairRegion?sampling(p.hairRegion,W,H):null,face:p.face?{cx:p.face.cx*W,cy:p.face.cy*H,rx:Math.max(1,p.face.rx*W),ry:Math.max(1,p.face.ry*H)}:null})).filter(h=>h.hair||h.face);
   const head=(x,y)=>{let v=0;for(const h of heads){if(h.hair)v=Math.max(v,clamp(h.hair(x,y)*1.4));if(h.face){const e=Math.hypot((x+.5-h.face.cx)/h.face.rx,(y+.5-h.face.cy)/h.face.ry);v=Math.max(v,1-smooth(1.6,2.2,e));}}return v;};
   const S=new Float32Array(n),Yw=new Float32Array(n),Wb=new Float32Array(n),cnt=new Float32Array(n);
-  for(let y=Y0;y<=Y1;y++){const gy=Math.floor(y/G)*gw;for(let x=X0;x<=X1;x++){const i=(y*W+x)*4;if(!d[i+3])continue;const o=own(x,y),k=gy+Math.floor(x/G);S[k]+=o;Yw[k]+=(LINEAR[d[i]]*.2126+LINEAR[d[i+1]]*.7152+LINEAR[d[i+2]]*.0722)*(1-o);Wb[k]+=1-o;cnt[k]++;}}
+  const cell=new Int32Array(W);for(let x=0;x<W;x++)cell[x]=Math.floor(x/G);
+  for(let y=Y0;y<=Y1;y++){const gy=Math.floor(y/G)*gw,row=people.some(p=>{const b=p.at.bounds;return !b||y>=b.y0&&y<=b.y1;});for(let x=X0;x<=X1;x++){const i=(y*W+x)*4;if(!d[i+3])continue;const o=row?own(x,y):0,k=gy+cell[x];S[k]+=o;Yw[k]+=(LINEAR[d[i]]*.2126+LINEAR[d[i+1]]*.7152+LINEAR[d[i+2]]*.0722)*(1-o);Wb[k]+=1-o;cnt[k]++;}}
   // Distance to the subject (chamfer), carrying the head weight of the nearest subject cell.
   const D=new Float32Array(n),Hn=new Float32Array(n),INF=1e9,r2=Math.SQRT2;
   for(let k=0;k<n;k++){if(cnt[k]&&S[k]/cnt[k]>=.5){D[k]=0;Hn[k]=heads.length?head((k%gw+.5)*G,(Math.floor(k/gw)+.5)*G):0;}else D[k]=INF;}
@@ -912,18 +919,21 @@
    const Wf=new Float32Array(n);for(let k=0;k<n;k++){Wf[k]=D[k]>0?1:0;A[k]=F[k]*Wf[k];}boxMean(A,gw,gh,1,B,tmp);boxMean(Wf,gw,gh,1,A,tmp);for(let k=0;k<n;k++)if(!(D[k]>0))F[k]=A[k]>.05?B[k]/A[k]:0;
    {const r=Math.max(1,Math.round(.3*Rg));boxMean(F,gw,gh,r,A,tmp);boxMean(A,gw,gh,r,F,tmp);}
   }
-  const at=(M,x,y)=>{const u=Math.max(0,Math.min(gw-1,(x+.5)/G-.5)),v=Math.max(0,Math.min(gh-1,(y+.5)/G-.5)),x0=Math.floor(u),y0=Math.floor(v),x1=Math.min(gw-1,x0+1),y1=Math.min(gh-1,y0+1),fx=u-x0,fy=v-y0;
-   return (M[y0*gw+x0]*(1-fx)+M[y0*gw+x1]*fx)*(1-fy)+(M[y1*gw+x0]*(1-fx)+M[y1*gw+x1]*fx)*fy;};
-  const row=new Float64Array(shapes.length);
+  // v219: the parts that repeat (powers per column, the column taps and the two grid rows of F) are worked out once, and a
+  // pixel neither the falloff nor the halo reaches is passed over at once. Same arithmetic, same pixels.
+  const pow4=shapes.map(q=>{const o=new Float64Array(W);for(let x=0;x<W;x++){const t=(x+.5-q.cx)/q.rx;o[x]=t*t*t*t;}return o;}),row=new Float64Array(shapes.length),K0=new Int32Array(W),K1=new Int32Array(W),KF=new Float64Array(W);
+  for(let x=0;x<W;x++){const u=Math.max(0,Math.min(gw-1,(x+.5)/G-.5)),x0=Math.floor(u);K0[x]=x0;K1[x]=Math.min(gw-1,x0+1);KF[x]=u-x0;}
   for(let y=0;y<H;y++){
    for(let j=0;j<shapes.length;j++){const q=shapes[j],t=(y+.5-q.cy)/q.ry;row[j]=t*t*t*t;}
-   const inY=y>=Y0&&y<=Y1;
+   const inY=y>=Y0&&y<=Y1,v=Math.max(0,Math.min(gh-1,(y+.5)/G-.5)),y0=Math.floor(v),fy=v-y0,A0=y0*gw,A1=Math.min(gh-1,y0+1)*gw;
    for(let x=0;x<W;x++){
-    let best=Infinity;for(let j=0;j<shapes.length;j++){const q=shapes[j],t=(x+.5-q.cx)/q.rx,v=t*t*t*t+row[j];if(v<best)best=v;}
-    const inside=inY&&x>=X0&&x<=X1,reach=best<=1?0:smooth(1,1.9,Math.sqrt(Math.sqrt(best))),ratio=inside?at(F,x,y):0;
+    let best=pow4[0][x]+row[0];for(let j=1;j<shapes.length;j++){const q=pow4[j][x]+row[j];if(q<best)best=q;}
+    let ratio=0;if(inY&&x>=X0&&x<=X1){const a=F[A0+K0[x]],c=F[A0+K1[x]],e=F[A1+K0[x]],g=F[A1+K1[x]];if(a||c||e||g){const fx=KF[x];ratio=(a*(1-fx)+c*fx)*(1-fy)+(e*(1-fx)+g*fx)*fy;}}
+    if(best<=1&&halo*ratio<.004)continue;
+    const reach=best<=1?0:smooth(1,1.9,Math.sqrt(Math.sqrt(best)));
     if(reach<.004&&halo*ratio<.004)continue;const i=(y*W+x)*4;if(!d[i+3])continue;
     const allowed=area?clamp(Number(area(x,y))||0):1;if(!allowed)continue;const free=ratio>0?1-smooth(.4,.98,own(x,y)):1;
-    const r=LINEAR[d[i]],g=LINEAR[d[i+1]],b=LINEAR[d[i+2]],peak=Math.max(r,g,b),e=(most*reach*(1-.6*smooth(.5,.97,peak))+halo*ratio*free*(1-.5*smooth(.7,.97,peak)))*allowed,f=2**-e;if(!(e>0))continue;
+    const r=LINEAR[d[i]],g=LINEAR[d[i+1]],b=LINEAR[d[i+2]],peak=r>g?(r>b?r:b):(g>b?g:b),e=(most*reach*(1-.6*(peak>.5?smooth(.5,.97,peak):0))+halo*ratio*free*(1-.5*(peak>.7?smooth(.7,.97,peak):0)))*allowed,f=2**-e;if(!(e>0))continue;
     d[i]=ENCODE[Math.round(clamp(r*f)*65535)];d[i+1]=ENCODE[Math.round(clamp(g*f)*65535)];d[i+2]=ENCODE[Math.round(clamp(b*f)*65535)];
    }
   }

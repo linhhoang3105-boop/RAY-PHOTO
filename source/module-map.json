@@ -89,6 +89,14 @@
       "type": "classic"
     },
     {
+      "path": "dist/darkroom/pixel-kernels.js",
+      "type": "classic"
+    },
+    {
+      "path": "dist/darkroom/pixel-hold.js",
+      "type": "classic"
+    },
+    {
       "path": "dist/darkroom/clarity-core.js",
       "type": "classic"
     },
@@ -581,6 +589,8 @@
         "dist/darkroom/ray-film-looks.js",
         "dist/darkroom/color-match-core.js",
         "dist/darkroom/film-looks-adapter.js",
+        "dist/darkroom/pixel-kernels.js",
+        "dist/darkroom/pixel-hold.js",
         "dist/darkroom/clarity-core.js",
         "dist/darkroom/clarity-adapter.js",
         "dist/darkroom/person-rescue-core.js",

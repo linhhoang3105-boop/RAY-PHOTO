@@ -38,7 +38,7 @@
  function scrollGesture(target){return !!target?.closest?.('.panel .scroll')&&!target.closest('input[type="range"],input[type="color"],textarea,select,.editor-tools-resize');}
  const api={copy,screenSize,present,refinementPlan,finalPreview,thumbnailSource,thumbnail,scrollGesture,draftGesture,isDraft:()=>drafting>0};
  api.init=()=>{
-  const make=()=>document.createElement('canvas'),previousDraw=draw,pointers=new Set(),dragging=new Set(),now=()=>window.performance?.now?.()??Date.now();let timer=0,idle=0,version=0,paused=0,lastInput=-Infinity,prepared=null,draftShown=false;
+  const make=()=>document.createElement('canvas'),previousDraw=draw,pointers=new Set(),dragging=new Set(),now=()=>window.performance?.now?.()??Date.now();let timer=0,idle=0,version=0,paused=0,lastInput=-Infinity,prepared=null,draftShown=false,still=0,missed=false;
   function releaseInput(){if(prepared&&prepared.canvas!==prepared.source)prepared.canvas.width=prepared.canvas.height=0;prepared=null;}
   function previewPass(paint){const reference=Quality.plan(source.width,source.height,exportLong);return window.RayPreviewTexture?.withReference?RayPreviewTexture.withReference(reference,paint):paint();}
   api.paint=(target,input)=>previewPass(()=>window.RayLayers?.preview?RayLayers.preview(()=>render(target,input)):render(target,input));
@@ -46,7 +46,7 @@
   function cancel(){version++;clearTimeout(timer);if(idle&&window.cancelIdleCallback)cancelIdleCallback(idle);timer=idle=0;}
   function screen(){const box=window.RayWorkspace?.photoBox?.()||view.getBoundingClientRect();return{width:box.width,height:box.height,dpr:window.devicePixelRatio||1,light:document.body.dataset.lightPreview==='true'};}
   function ready(result){LASTG=result.geometry;view.dataset.previewQuality=result.renderWidth===source?.width&&result.renderHeight===source?.height?'full':'screen';view.dataset.renderWidth=String(result.renderWidth);view.dataset.renderHeight=String(result.renderHeight);window.RayWorkspace?.fitPhoto?.();syncOval();syncLeakHandle();syncNangHandle();syncBody();}
-  api.showExport=(canvas,W,H)=>{cancel();ready(present({canvas,target:view,renderWidth:W,renderHeight:H,screen:screen(),make}));};
+  api.showExport=(canvas,W,H)=>{cancel();ready(present({canvas,target:view,renderWidth:W,renderHeight:H,screen:screen(),make}));missed=false;};
   function schedule(){
    const expected=version,photo=source;if(!photo)return;view.dataset.previewQuality='quick';if(paused||pointers.size)return;
    const light=document.body.dataset.lightPreview==='true';
@@ -68,7 +68,10 @@
   api.pause=({refineOnResume=true,keepInput=false}={})=>{paused++;cancel();if(!keepInput)releaseInput();let released=false;return()=>{if(released)return;released=true;paused--;if(!paused&&source&&refineOnResume)schedule();};};
   // Pause before draft saving/model loading as well as during inference. Resume after AI releases its resources.
   for(const id of ['beautyScan','bodyAiScan']){const button=document.getElementById(id),handler=button.onclick;button.onclick=async function(...args){const resume=api.pause();try{return await handler.apply(this,args);}finally{resume();}};}
+  // v219: the save closes the current step first; the picture stays the same and the finished save is shown right after, so no redraw.
+  api.still=async work=>{still++;try{return await work();}finally{still--;}};api.catchUp=()=>{if(missed)draw();};
   draw=function(){
+   if(still){missed=true;return;}missed=false;
    cancel();if(prepared&&prepared.source!==source)releaseInput();
    if(source){const drag=dragging.size>0;if(drag)drafting++;try{previewPass(previousDraw);}finally{if(drag)drafting--;}draftShown=drag;}else{draftShown=false;previousDraw();}
    schedule();

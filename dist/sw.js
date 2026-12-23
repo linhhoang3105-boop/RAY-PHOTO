@@ -4,7 +4,7 @@ const FILES=['intro.css','intro.js','video-range.js','assets/intro-portrait.mp4'
 FILES.push('vendor/mediapipe/blaze_face_short_range.tflite','darkroom/makeup-lab-core.js','darkroom/makeup-lab-editor.js','darkroom/makeup-lab-editor.css','darkroom/makeup-lab/index.html','darkroom/makeup-lab/lab.css','darkroom/makeup-lab/startup.js','darkroom/makeup-lab/app.mjs');
 FILES.push('darkroom/ray-preset-thu-nhat.js','darkroom/thu-nhat-adapter.js');
 FILES.push('darkroom/filter-set.js','darkroom/preset-curated.js','presets-gon-mau.json');
-FILES.push('darkroom/clarity-core.js','darkroom/clarity-adapter.js','darkroom/ray-film-looks.js','darkroom/film-looks-adapter.js');
+FILES.push('darkroom/pixel-kernels.js','darkroom/pixel-hold.js','darkroom/clarity-core.js','darkroom/clarity-adapter.js','darkroom/ray-film-looks.js','darkroom/film-looks-adapter.js');
 FILES.push('darkroom/color-match-core.js','darkroom/color-match.js');
 FILES.push('darkroom/people-harmony.js','darkroom/people-live.js');
 FILES.push('darkroom/region-shape-core.js','darkroom/region-shape-ui.js');
