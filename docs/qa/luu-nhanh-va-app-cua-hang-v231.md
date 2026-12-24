@@ -31,4 +31,6 @@ Từ lúc bấm Lưu ảnh tới lúc hiện ảnh: màu phim 18,0 → 12,3 giâ
 
 Xem `STORE-RELEASE.md`. Đã thử `build/store` trong Chromium giả lập Pixel 7 với cầu nối Capacitor thật và phần máy giả: mở ảnh, 25 màu, AI cứu sáng, tóc, makeup, blur, photobooth, tiếng Anh; lưu một ảnh 3024×4032 vào thư viện theo 5 phần; nút quay lại đóng bảng trên cùng, về trang chính, rồi thu nhỏ app.
 
+Khi điện thoại hết bộ nhớ, Android tắt tiến trình của trang web; mặc định cả app đóng theo. Nay `MainActivity` tự mở lại app một lần và báo một câu; mất lần nữa trong vòng một phút thì để Android ghi nhận lỗi. Đã thử trên máy Android 14 ảo bằng một trang nhỏ: mất lần một, app mở lại; mất lần hai, app đóng.
+
 **Chưa thử trên điện thoại thật.** Dự án iOS mới sửa cấu hình, chưa dựng được vì cần máy Mac.

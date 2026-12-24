@@ -50,6 +50,12 @@ test('on Android the system bars are kept clear by the app itself; iPhone keeps 
  for(const [agent,cover]of [['Mozilla/5.0 (Linux; Android 15; Pixel 7) Chrome/140 Mobile',false],['Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)',true]]){const meta={content:'width=device-width,initial-scale=1,viewport-fit=cover'};vm.runInNewContext(code,{navigator:{userAgent:agent},document:{querySelector:()=>meta}});assert.equal(meta.content.includes('viewport-fit=cover'),cover,agent);}
 });
 
+test('losing the web page\'s process reopens the app once instead of closing it; a second loss right after is left to Android',()=>{
+ const code=read('android/app/src/main/java/com/linhlinh/rayphoto/MainActivity.java');
+ assert.match(code,/onRenderProcessGone\(WebView view, RenderProcessGoneDetail detail\)[\s\S]*?if \(now - reopenedAt < AGAIN_MS\) return false;[\s\S]*?recreate\(\);\s*return true;/);
+ for(const f of ['values','values-en'])assert.match(read('android/app/src/main/res/'+f+'/strings.xml'),/<string name="reopened">[^<]+<\/string>/);
+});
+
 test('Android project: one package name, dark start, photos stay out of cloud backup, signing keys stay out of the repository',()=>{
  const config=JSON.parse(read('capacitor.config.json')),gradle=read('android/app/build.gradle'),manifest=read('android/app/src/main/AndroidManifest.xml'),styles=read('android/app/src/main/res/values/styles.xml');
  assert.equal(config.webDir,'build/store');assert.equal(config.server.errorPath,'khong-mo-duoc.html');

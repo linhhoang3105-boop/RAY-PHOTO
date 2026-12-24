@@ -4,4 +4,5 @@
     <string name="title_activity_main">RAY PHOTO</string>
     <string name="package_name">com.linhlinh.rayphoto</string>
     <string name="custom_url_scheme">com.linhlinh.rayphoto</string>
+    <string name="reopened">Điện thoại thiếu bộ nhớ nên RAY PHOTO vừa mở lại.</string>
 </resources>
