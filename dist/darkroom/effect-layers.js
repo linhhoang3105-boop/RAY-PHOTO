@@ -21,7 +21,8 @@
  }
  const active=p=>!!p.rayRecovery&&p.rayRecovery.version===2&&Number(p.rayRecoveryAmount??1)>0||!!p.rayFaceAI&&Number(p.rayFaceAIAmount??1)>0||!!p.rayFrameAI&&Number(p.rayFrameAIAmount??1)>0||keys.some(key=>!((p.toneLocalEnabled===false||Number(p.toneLocalOpacity??1)<=.00001)&&key.startsWith('toneLocal'))&&Math.abs(Number(p[key])||0)>.001)||Math.abs(Number(p.brushEV)||0)>.001&&Array.isArray(p.brushStrokes)&&p.brushStrokes.some(s=>s&&s.mode!=='erase'&&s.points?.length);
  // v225: "Cứu nét cả ảnh" is put on the photo itself before any layer (frame-ai.js), so its layer has no pass of its own.
- const painted=layers=>layers.some(s=>s.p?.rayFrameAI)?layers.filter(s=>!s.p?.rayFrameAI):layers;
+ // v227: the same for "Chống cháy sáng" (exposure-guard.js), which softens the photo's highlights before any layer.
+ const early=s=>!!(s.p?.rayFrameAI||s.p?.rayGuard),painted=layers=>layers.some(early)?layers.filter(s=>!early(s)):layers;
  function renderApplied(src,layers,pass,makeCanvas){
   layers=painted(layers);
   let current=src,owned=null;
@@ -46,7 +47,7 @@
   function setState(state){Object.assign(P,{rayNangPho:0,rayMatch:0,rayMatchLook:null,dehaze:0,detail:0,fill:0,rescueLight:0,rescueSharp:0,filmTex:0},window.RayTone?.defaults,window.RayAdjustScope?.defaults,window.RayLightRecovery?.defaults,window.RayFaceAICore?.defaults,window.RayFrameAICore?.defaults,window.RayRimLightCore?.defaults,window.RaySunShaftCore?.defaults,window.RaySunRaysCore?.defaults,window.RayLensBlurCore?.defaults,window.RaySkinTone?.defaults,state.p);Object.assign(F,state.focus);Object.assign(NK,state.sun);Object.assign(LK,state.leak);}
   function pass(target,src,state,retouch,decorate){
    const saved=capture(),beautyPeek=BEAUTY.peek,bodyPeek=BODY.peek;
-   try{setState(state);if(!decorate){P.frame='none';P.stamp=false;}if(!retouch)BEAUTY.peek=BODY.peek=true;return originalRender(target,src);}
+   try{setState(state);window.RayGuard?.ease?.(P);if(!decorate){P.frame='none';P.stamp=false;}if(!retouch)BEAUTY.peek=BODY.peek=true;return originalRender(target,src);}
    finally{setState(saved);BEAUTY.peek=beautyPeek;BODY.peek=bodyPeek;}
   }
   // Read-only insertion-point render: deliberately bypass later composition/UI wrappers.

@@ -34,6 +34,8 @@ Riêng công thức AI, danh sách lựa chọn, bù sáng người và tương 
 | AI Composer | `dist/darkroom/ai-composer-*.js`, `ai-composer.css` |
 | Nhận diện da/tóc, nhuộm tóc, chân mày | `dist/darkroom/beauty-runtime.js`, `hair-core.js`, `hair-editor.js`, `brow-core.js`, `brows.js` và phần Makeup trong `source/editor/` |
 | Điều chỉnh sáng, ánh sáng màu, nắng | `dist/darkroom/tone-*.js`, `light-core.js`, `photo-controls.js`, `brush-*.js` |
+| Cứu cháy sáng (ảnh gốc cháy sẵn) | `dist/darkroom/highlight-core.js`, `highlight-worker.js`, `highlight-rescue.js` |
+| Cảnh báo cháy sáng, lớp Chống cháy sáng | `source/exposure-guard/` rồi chạy `npm run guard:build` |
 | Mặt nạ và vùng điều chỉnh | `dist/darkroom/adjust-scope-*.js`, `region-paint-*.js`, `region-shape-*.js` |
 | Chỉnh dáng, nhận diện cơ thể | `dist/darkroom/body-ai/` và các phần body trong `source/editor/` |
 | Thay nền, ghép người, phối cảnh | `dist/darkroom/background-*.js`, `compose-*.js`, `people-editor.js` |

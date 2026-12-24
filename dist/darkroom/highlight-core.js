@@ -86,6 +86,13 @@
   }
   return{mark,found};
  }
+ // Đèn, mặt trời, đốm phản chiếu của một ảnh bất kỳ (Cảnh báo cháy sáng dùng để không báo nhầm). → Uint8Array 0/1, hoặc null khi không có.
+ function lamps({data,width:w,height:h,maps=null}){
+  const n=w*h,v=new Float32Array(n),core=new Uint8Array(n),full=new Uint8Array(n);let any=false;
+  for(let i=0,j=0;i<n;i++,j+=4){const r=data[j],g=data[j+1],b=data[j+2],c=(r>=CLIP)+(g>=CLIP)+(b>=CLIP);v[i]=display(.2126*LIN[r]+.7152*LIN[g]+.0722*LIN[b]);full[i]=c===3?1:0;core[i]=c>1||v[i]>.955?1:0;if(core[i])any=true;}
+  if(!any)return null;const at=p=>{if(!maps||p?.length!==maps.width*maps.height)return null;const f=resize(p,maps.width,maps.height,w,h);for(let i=0;i<n;i++)f[i]/=255;return f;};
+  const out=lights(core,v,full,at(maps?.skin),at(maps?.foreground),w,h);return out.found.length?out.mark:null;
+ }
  const EYES=[[33,7,163,144,145,153,154,155,133,173,157,158,159,160,161,246],[263,249,390,373,374,380,381,382,362,398,384,385,386,387,388,466]];
  /* input: {data (RGBA), width, height} at most 960 px, maps {width,height,skin,hair,foreground} 0–255 or null, faces [[{x,y}…]] 0..1.
     → plan: bản đồ nhỏ + số đo + mức tự tính. */
@@ -235,5 +242,5 @@
    const {width,height,options}=message,before=message.count?count(raw):null;render({data:raw,width,height},plan,options);return{pixels:raw,before,after:before?count(raw):null};
   };
  }
- return{engine,VERSION,SIDE,MAP_SIDE,CLIP,NEAR,size,shrink,analyse,render,paint,count,roll,curveFor};
+ return{engine,VERSION,SIDE,MAP_SIDE,CLIP,NEAR,size,shrink,analyse,lamps,render,paint,count,roll,curveFor};
 });

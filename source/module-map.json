@@ -249,6 +249,14 @@
       "type": "classic"
     },
     {
+      "path": "dist/darkroom/exposure-guard-core.js",
+      "type": "classic"
+    },
+    {
+      "path": "dist/darkroom/exposure-guard.js",
+      "type": "classic"
+    },
+    {
       "path": "dist/darkroom/layer-inspector.js",
       "type": "classic"
     },
@@ -1299,6 +1307,25 @@
       "dependencies": [
         "composer",
         "layers"
+      ]
+    },
+    {
+      "id": "exposure-guard",
+      "name": "Cảnh báo cháy sáng",
+      "description": "Đo chỗ mới cháy sau khi chỉnh (riêng từng khuôn mặt), nhắc bằng thanh nhỏ dưới khung công cụ, và lớp Chống cháy sáng: làm mềm vùng sáng của ảnh trước các bước màu, tính lại theo từng ảnh.",
+      "sourceFiles": [
+        "source/exposure-guard/core.js",
+        "source/exposure-guard/guard.js",
+        "source/exposure-guard/guard.css"
+      ],
+      "generatedOutputs": [
+        "dist/darkroom/exposure-guard-core.js",
+        "dist/darkroom/exposure-guard.js",
+        "dist/darkroom/exposure-guard.css"
+      ],
+      "dependencies": [
+        "layers",
+        "highlight"
       ]
     },
     {

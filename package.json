@@ -13,6 +13,7 @@
     "source:build": "node scripts/assemble-source.mjs",
     "source:check": "node scripts/assemble-source.mjs --check && node scripts/build-pixel-kernels.mjs --check && node scripts/build-i18n.mjs --check",
     "kernels:build": "node scripts/build-pixel-kernels.mjs",
+    "guard:build": "node scripts/build-exposure-guard.mjs",
     "i18n:build": "node scripts/build-i18n.mjs",
     "source:zip": "node scripts/package-source.mjs",
     "dev:local": "node scripts/serve-local.mjs",

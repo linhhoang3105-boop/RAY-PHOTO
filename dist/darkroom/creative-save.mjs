@@ -14,7 +14,7 @@ export async function saveCreativeSnapshot({store,session,preview=()=>null}){
  samePhoto();
  // Advanced edits stay in a separate full photo draft even as the current photo changes.
  const photoDraftId=photoHasLocalEdits?await session.forkDraft(state,name,{variant:'creative',advancedDraft:true}):documentKey;
- const now=Date.now(),record={id:crypto.randomUUID?.()||[...crypto.getRandomValues(new Uint8Array(16))].map(n=>n.toString(16).padStart(2,'0')).join(''),name,recipe,creativeNumber:next,created:now,updated:now,draft:false,requiresPremium:false,parentId:null,code:null,photoDraftId,photoHasLocalEdits,thumbnail:await picture};
+ const now=Date.now(),record={id:crypto.randomUUID?.()||[...crypto.getRandomValues(new Uint8Array(16))].map(n=>n.toString(16).padStart(2,'0')).join(''),name,recipe,creativeNumber:next,created:now,updated:now,draft:false,requiresPremium:false,parentId:null,code:null,photoDraftId,photoHasLocalEdits,thumbnail:await picture,...(Rules.guarded(snapshot)?{guard:true}:{})};
  await store.put(record);
  return record;
 }
