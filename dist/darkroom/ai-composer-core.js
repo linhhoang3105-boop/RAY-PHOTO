@@ -653,6 +653,11 @@
    // chiếu mặt như flash máy phim — mặt sáng đều, da mịn, hồng trong, nền lùi tối. Flash là ánh trắng: sắc đèn đặt sẵn
    // gần trắng (tối đa 0,3), người dùng vẫn kéo "Sắc đèn" sang ấm được.
    if(d.people.some(p=>p.face)){d.flash=.85;d.keyWarmth=+clamp(d.keyWarmth*.4,0,.3).toFixed(3);}
+   // v235: a face deep in the dark gets the whole-body lamp of "AI tự cứu sáng" (v213), a body half in a stage light its
+   // even one: the per-pixel light above has only a few grey levels to go by there and comes out in patches. Such a face has
+   // little real data, or its own lit and dark side: the flash and the separation stay low.
+   const dim=d.people.filter(p=>p.face).map(p=>(lr.measurements||[]).find(r=>r.id===p.id)).filter(m=>m?.deep===1);
+   if(dim.length&&d.material==='region'){d.deep=1;if(dim.some(m=>m.grazed===1))d.even=1;const calm=d.even?.15:.45;d.flash=+(d.flash*calm).toFixed(3);d.pop=+(d.pop*calm).toFixed(3);}
   }catch{return null;}
   const lamp=makeComponent(LAMP_ID,'Đèn chiếu người & mặt','light',{},{source:'ai',focus:{cx:d.field.cx,cy:d.field.cy,rx:d.field.rx,ry:d.field.ry}},a.light,'Đèn kiểu hậu kỳ: làm sạch rồi chiếu, da tay chân không lốm đốm; đèn chính vào từng mặt theo đo sáng, đèn tóc cho sợi tóc bắt sáng (kẽ tóc, mũ, áo đen giữ đen), ánh đèn mang màu ánh sáng chính của cảnh nên da hiện màu da tiệp với cảnh (áo trắng trong bóng râm không hóa xanh), nền quanh tối dần để chủ thể bật lên. Có mặt người thì chiếu kiểu Flash phim: mặt sáng đều, da mịn hồng trong, trán sáng không cháy (thanh "Flash phim"). Bật sẵn 80 %, chỉnh hoặc tắt bằng thanh "Đèn chiếu người & mặt".');
   // v171: đèn bật sẵn 80 % cho mọi kiểu (người dùng yêu cầu); thanh đèn vẫn chỉnh hoặc tắt được.

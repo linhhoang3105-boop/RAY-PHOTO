@@ -29,6 +29,14 @@ tay loang cam và xám ("như bị bỏng"). v213 đã báo sửa lỗi này nh�
 - Ba kiểu flash giảm phần đánh gắt còn 15 % ở cảnh này, vì mặt đã có sẵn nửa sáng nửa tối.
 - Áp dụng cho mặt có mức tới 0,27 (v213 chỉ tới 0,17). Màu phim dùng cùng cách nhận ra và cùng đèn.
 
+## v235 – Đèn chiếu người & mặt trong các kiểu màu
+
+Thanh "Đèn chiếu người & mặt" (Độc bản AI, Tách chủ thể AI, Tự nhiên, Điện ảnh, Nắng ấm, Creative AI) còn dùng cách chiếu
+từng điểm ảnh, nên trên ảnh khán phòng vẫn cháy trắng mặt và loang tay. Nay mặt chìm trong tối dùng cùng đèn cả người với
+"AI tự cứu sáng": khóa `deep`, thêm `even` khi bị đèn quét; flash và tách nền giảm còn 45 % hoặc 15 %. Mặt đủ sáng giữ như cũ.
+
+Đã thử dùng đèn mới cho cả người tối đều: tóc ám xanh, áo hiện mảng, nên loại ảnh đó giữ đèn v213.
+
 ## Giữ nguyên
 
 - Người tối đều, người đủ sáng, người ngồi nắng che mặt: đúng từng điểm ảnh như v233.
@@ -45,3 +53,4 @@ tay loang cam và xám ("như bị bỏng"). v213 đã báo sửa lỗi này nh�
 - Ảnh thử là bản cắt từ ảnh chụp màn hình, mặt chỉ rộng khoảng 110 điểm ảnh nên mềm; ảnh gốc từ máy sẽ nét hơn.
 - Vùng quá tối chỉ còn vài mức xám trong tệp ảnh. Đèn không dựng lại chi tiết đã mất; muốn rõ mắt môi thì bấm
   "Tái tạo nét mặt".
+- Ảnh gần như đen, nhận diện có thể coi một phần tay áo là da; phần đó sáng lên thành mảng mờ (có từ v213, chưa sửa).

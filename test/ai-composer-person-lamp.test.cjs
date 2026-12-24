@@ -81,3 +81,13 @@ test('the runtime measures light for colour styles too',()=>{
  const calls=read('dist/darkroom/ai-composer-runtime.js').split('core.analyze(pixels.data').slice(1).map(c=>c.slice(0,c.indexOf(';')));
  assert.ok(calls.length>=3);for(const call of calls)assert.match(call,/lightRecovery:true\}\)/);
 });
+
+test('v235 mặt chìm trong tối: đèn người & mặt của kiểu màu dùng đèn cả người như AI tự cứu sáng, flash nhẹ lại',()=>{
+ const lampOf=mark=>{const a=JSON.parse(JSON.stringify(portrait()));for(const m of a.lightRecovery.measurements)Object.assign(m,mark);return Core.generate(a,{style:'signature',seed:1,count:1})[0].components.find(c=>c.id==='person-light').p.rayRecovery;};
+ const plain=lampOf({}),deep=lampOf({deep:1}),grazed=lampOf({deep:1,grazed:1});
+ assert.equal(plain.deep,undefined);assert.equal(plain.even,undefined);assert.equal(plain.flash,.85);assert.equal(plain.pop,.85);
+ assert.equal(deep.deep,1);assert.equal(deep.even,undefined);assert.ok(deep.flash<.5&&deep.pop<.5);
+ assert.equal(grazed.deep,1);assert.equal(grazed.even,1);assert.ok(grazed.flash<.2&&grazed.pop<.2,'mặt nửa sáng nửa tối: không đánh flash gắt');
+ const plan=(()=>{const a=JSON.parse(JSON.stringify(portrait()));for(const m of a.lightRecovery.measurements)Object.assign(m,{deep:1,grazed:1});return Core.generate(a,{style:'subject-pro',seed:1,count:1})[0];})(),saved=Recipes.decode(Recipes.encode(Recipes.create(plan))).components.find(c=>c.id==='person-light').p.rayRecovery;
+ assert.equal(saved.deep,1);assert.equal(saved.even,1,'công thức lưu giữ đúng đèn');
+});
