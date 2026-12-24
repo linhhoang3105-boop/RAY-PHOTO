@@ -24,7 +24,7 @@
  // ========================
 
  // Những thông số người dùng kéo làm ảnh sáng lên; dùng để tách "do bộ lọc" và "do tay kéo".
- const LIFTS=['toneExposure','toneBrightness','toneHighlights','toneWhites','toneShadows','filmExp','contrast','glow','halation','flash','lift','fill','gloss','toneLocalEV','toneLocalBrightness','brushEV','rescueLight'];
+ const LIFTS=['toneExposure','toneBrightness','toneHighlights','toneWhites','toneShadows','filmExp','contrast','glow','halation','flash','lift','fill','gloss','toneLocalEV','toneLocalBrightness','brushEV','rescueLight','rescueFace'];
  // Vùng sáng do hiệu ứng nắng: không tính, trừ khi đè lên mặt.
  const SUN=['nang','rayTia','rayShaft','rayRim','leak','spark'];
  // Hạt, bụi, độ nét, xóa phông: không đổi độ sáng chung, bỏ đi để đo cho nhanh và ổn định.

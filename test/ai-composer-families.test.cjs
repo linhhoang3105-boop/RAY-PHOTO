@@ -99,7 +99,7 @@ test('Nâng cao is shown for colour styles and edits the person lamp (flash, sof
 
 test('kéo mượt: the first drag step renders at once, further steps in the same frame coalesce to the latest value',async()=>{
  const {h,c}=await composeWithLamp();let calls=0;const set=c.setComponent;c.setComponent=(...args)=>{calls++;return set(...args);};
- const lamp=h.input('Đèn chiếu người và mặt');for(const v of ['70','60','50','40'])(lamp.value=v,lamp.oninput());
+ const lamp=h.input('Sáng cả người');for(const v of ['70','60','50','40'])(lamp.value=v,lamp.oninput());
  assert.equal(calls,1,'one render for four input events inside one frame');assert.equal(lampOf(c).p.rayRecoveryAmount,.7);
  lamp.onchange();assert.equal(calls,2);assert.equal(lampOf(c).p.rayRecoveryAmount,.4,'release renders the last value');
  await h.flush();assert.equal(calls,2,'nothing left queued');

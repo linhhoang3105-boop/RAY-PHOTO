@@ -525,6 +525,14 @@
       "type": "classic"
     },
     {
+      "path": "dist/darkroom/rosy-skin-core.js",
+      "type": "classic"
+    },
+    {
+      "path": "dist/darkroom/rosy-skin.js",
+      "type": "classic"
+    },
+    {
       "path": "dist/darkroom/sun-shaft-core.js",
       "type": "classic"
     },
@@ -570,6 +578,10 @@
     },
     {
       "path": "dist/darkroom/workspace-dock.js",
+      "type": "classic"
+    },
+    {
+      "path": "dist/darkroom/face-light-ui.js",
       "type": "classic"
     }
   ],
@@ -1450,6 +1462,21 @@
       ],
       "generatedOutputs": [],
       "dependencies": [
+        "layers"
+      ]
+    },
+    {
+      "id": "rosy-skin",
+      "name": "Da hồng hào và Sáng mặt & người",
+      "description": "Trả sắc hồng tự nhiên cho da bệch, xám hoặc loang cam sau khi cứu sáng: chỉ đổi màu theo mảng lớn và làm trong phần da xỉn, nét mặt giữ nguyên; nút và thanh trong AI Cứu sáng, hàng Mặt & da cạnh dãy màu phim và Điều chỉnh; hàng này còn có thanh thêm flash hoặc bớt đèn cho mặt và người.",
+      "sourceFiles": [
+        "dist/darkroom/rosy-skin-core.js",
+        "dist/darkroom/rosy-skin.js",
+        "dist/darkroom/face-light-ui.js"
+      ],
+      "generatedOutputs": [],
+      "dependencies": [
+        "skin-light",
         "layers"
       ]
     }

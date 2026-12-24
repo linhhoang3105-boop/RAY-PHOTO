@@ -160,7 +160,7 @@ test('wiring: keys, ranges, labels, defaults on restore, scripts, cache and the 
  assert.match(read('dist/darkroom/ai-composer-core.js'),/rayShaft:\[0,1\]/);assert.match(read('dist/darkroom/ai-composer-core.js'),/OPTIONAL=\{[^}]*rayShaftAngle:\[-180,180\][^}]*rayShaftShift:\[-1,1\]/);
  for(const file of ['dist/darkroom/recipe-description.mjs','dist/darkroom/layer-parameters.mjs','dist/darkroom/ai-composer-ui.js'])for(const key of Object.keys(Core.defaults))assert.match(read(file),new RegExp("[\\[{,'\"]"+key+"['\"]?[:,]"),file+' '+key);
  for(const file of ['dist/darkroom/session.js','dist/darkroom/effect-layers.js'])assert.match(read(file),/window\.RaySunShaftCore\?\.defaults/);
- const html=read('dist/darkroom/index.html');assert.match(html,/<script src="skin-tone\.js"><\/script>\s*<script src="sun-shaft-core\.js"><\/script>\s*<script src="sun-shaft\.js"><\/script>/);
+ const html=read('dist/darkroom/index.html');assert.match(html,/<script src="skin-tone\.js"><\/script>[\s\S]*?<script src="sun-shaft-core\.js"><\/script>\s*<script src="sun-shaft\.js"><\/script>/);
  assert.match(html,/<div class="grp" id="shaftGroup" data-tool-only="sun">\s*<p class="lbl">Nắng chiếu người<\/p>/);
  assert.match(read('dist/darkroom/photo-controls.js'),/\['Nắng chiếu người','Nắng chiếu người'\]/);
  // v220: opening the tab or a kind of light changes nothing; a quick save waits for the person.

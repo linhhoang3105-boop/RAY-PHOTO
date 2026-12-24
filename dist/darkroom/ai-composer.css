@@ -52,3 +52,14 @@ body.ray-composer-open .preset-dock>:not(.aic-panel){display:none!important}
 .aic-line>:is(.aic-recovery-styles,.aic-actions){flex:1 1 0;min-width:0}
 .aic-line>.aic-actions{margin:4px 0}
 @media(max-width:760px){.aic-line{gap:8px}.aic-line .aic-button{padding-inline:11px}}
+/* v236: light on the people and rosy skin, one row of buttons with the chosen slider under it. */
+.aic-lights{margin:0 0 4px;padding:5px 0 0;border-top:1px solid #3a372f}
+.aic-light-chips{display:flex;gap:5px;min-width:0}
+.aic-panel .aic-chip{box-sizing:border-box;flex:1 1 auto;min-width:0;min-height:40px;padding:3px 4px;border:1px solid #57503f;border-radius:8px;background:#232426;color:#e6dcc3;font:500 12px/1.25 var(--sans);text-align:center;white-space:nowrap;cursor:pointer}.aic-panel .aic-chip:disabled{opacity:.5;cursor:default}
+.aic-chip small{display:block;font-size:11px;font-weight:400;color:#c3b48c;font-variant-numeric:tabular-nums}
+.aic-panel .aic-chip[aria-pressed=true]{background:#393224;border-color:#dcc078;color:#f5d78f}
+.aic-panel .aic-chip[data-light=rosy]{border-color:#8c5f58;color:#ffd0c6}.aic-panel .aic-chip[data-light=rosy][aria-pressed=true]{background:#43302b;border-color:#f3b3a6}
+.aic-panel .aic-lights>.aic-range{display:block;margin:0}.aic-panel .aic-lights>.aic-range[hidden]{display:none}.aic-lights>.aic-range>span,.aic-lights>.aic-range>output{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.aic-panel .aic-lights>.aic-range input[type=range]{display:block;width:100%;height:30px;margin:0}.aic-panel .aic-rosy input[type=range]{accent-color:#f3b3a6}
+.aic-lights>.aic-reason{margin:0 0 4px}.aic-lights>.aic-quiet{display:none}
+@media(min-width:850px){.aic-light-chips{max-width:640px}}
+@media(max-width:369px){.aic-light-chips{gap:4px}.aic-panel .aic-chip{flex:1 1 0;padding:2px;font-size:11px;line-height:1.2;white-space:normal}.aic-panel .aic-chip[data-light=rosy]{flex-grow:1.2}}

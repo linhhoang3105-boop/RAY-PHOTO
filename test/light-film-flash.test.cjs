@@ -112,5 +112,5 @@ test('Flash phim slider: 0 removes the field (the v172 lamp), 50 → .5; it foll
  assert.ok(input,'the slider exists');assert.equal(Number(input.value),85);
  input.value='50';input.oninput();input.onchange();await h.flush();assert.equal(lampOf().p.rayRecovery.flash,.5);
  input.value='0';input.oninput();input.onchange();await h.flush();assert.equal('flash' in lampOf().p.rayRecovery,false);
- const lamp=h.input('Đèn chiếu người và mặt');lamp.value='0';lamp.oninput();lamp.onchange();await h.flush();assert.equal(input.disabled,true,'off with the lamp');
+ const lamp=h.input('Sáng cả người');lamp.value='0';lamp.oninput();lamp.onchange();await h.flush();assert.equal(input.disabled,true,'off with the lamp');
 });

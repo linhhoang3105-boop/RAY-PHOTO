@@ -100,8 +100,8 @@ test('applying a saved look to another photo keeps the lamp switch and level but
  const same=Core.adapt(recipe,portrait(),{seed:recipe.seed});for(const c of recipe.components.filter(c=>c.id!=='person-light'))assert.deepEqual(same.components.find(n=>n.id===c.id).p,c.p,c.id);
 });
 
-test('the panel has its own "Đèn chiếu người & mặt" slider and does not render the lamp while it is off',()=>{
+test('the panel has its own "Sáng cả người" slider and does not render the lamp while it is off',()=>{
  const ui=read('dist/darkroom/ai-composer-ui.js');
- assert.match(ui,/Đèn chiếu người & mặt/);assert.match(ui,/aic-lamp/);assert.match(ui,/setComponent\('person-light',\{enabled:v>0/);
+ assert.match(ui,/chip\('lamp','Sáng cả người'\)/);assert.match(ui,/aic-lamp/);assert.match(ui,/setComponent\('person-light',\{enabled:v>0/);
  assert.match(ui,/c\.id==='person-light'&&c\.enabled===false/);
 });

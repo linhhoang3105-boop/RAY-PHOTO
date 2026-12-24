@@ -9,13 +9,15 @@
      Composer v179) nên ảnh xem trước và ảnh lưu cỡ đầy đủ cùng một kế hoạch; chỉ khi ảnh mờ thật (σ ≥ 0,95 px, đủ
      cạnh tin cậy) mới giải chập (RayLightRecoveryRestoration, tầng focus: Wiener + TV chống gợn). Ảnh nét: bỏ qua.
    Kết quả được nhớ theo dấu vân điểm ảnh đầu vào + thông số (đổi màu, đổi thanh trượt sau bước này không tính lại);
-   ảnh nhỏ preset và khung nháp lúc kéo thanh chưa có sẵn kết quả thì chỉ cứu sáng (giải chập để lần dựng đầy đủ). */
+   ảnh nhỏ preset và khung nháp lúc kéo thanh chưa có sẵn kết quả thì chỉ cứu sáng (giải chập để lần dựng đầy đủ).
+   - Sáng mặt & người (v236, khóa rescueFace −1…1): 0 = đúng mức RAY tự đặt như trước. Kéo sang trái: bớt phần đèn RAY tự
+     chiếu vào người. Kéo sang phải: thêm flash vào mặt và người, ảnh đủ sáng cũng dùng được (RayPersonRescueCore.flash). */
 (function(root,factory){
  const node=typeof module==='object'&&module.exports;
  const api=factory(root,node?{clarity:()=>require('./clarity-core.js'),focus:()=>require('./ai-light-recovery.js'),restore:()=>require('./light-recovery-restoration.js'),person:()=>require('./person-rescue-core.js')}:{clarity:()=>root.RayClarity,focus:()=>root.RayAILightRecovery,restore:()=>root.RayLightRecoveryRestoration,person:()=>root.RayPersonRescueCore});
  if(node)module.exports=api;
  else{
-  root.RayFilmRescue=api;P.rescueLight=0;P.rescueSharp=0;
+  root.RayFilmRescue=api;P.rescueLight=0;P.rescueSharp=0;P.rescueFace=0;
   const previous=bodyWarp;bodyWarp=function(c,W,H){const result=previous(c,W,H);api.applyToContext(c,W,H,P);return result;};
   // Thanh trượt chỉ trong bản Gọn màu (bản 90 màu giữ nguyên giao diện); đặt ngay trên "Độ nét".
   const mount=()=>{
@@ -172,10 +174,11 @@
  // person (v208): kế hoạch đèn bù cho người đứng trong bóng (RayPersonRescueCore). Đèn người và đường cong cả khung chia
  // nhau việc: người chỉ được mở tới mức mà sau đường cong da mặt vừa đủ sáng (không cộng dồn thành sương xám); nền trời
  // sáng thì đường cong nhẹ đi (người đã có đèn riêng, hoàng hôn vẫn là hoàng hôn), đèn bù mảng tối chỉ còn một phần.
- function apply(image,{light=0,sharp=0,skipSharp=false,unit,person=null}={},known=null){
+ // keep (v236): phần đèn người còn giữ khi kéo Sáng mặt & người sang trái (1 = như RAY tự đặt); nền vẫn sáng như cũ.
+ function apply(image,{light=0,sharp=0,skipSharp=false,unit,person=null,keep=1}={},known=null){
   light=clamp(Number(light)||0);sharp=clamp(Number(sharp)||0);if(!(light>.001||sharp>.001))return{changed:false};
   let p=known||plan(image,{light:light>.001,sharp:sharp>.001&&!skipSharp}),lit=false;
-  if(person&&light>.001&&p.light){const shared=share(p,person,image);lit=openPerson(image,person,light,shared.part);if(lit)p={...p,light:shared.light};}let changed=lit;
+  if(person&&light>.001&&p.light){const shared=share(p,person,image);lit=openPerson(image,person,light,shared.part*keep);if(lit||keep<1)p={...p,light:shared.light};}let changed=lit;
   if(sharp>.001&&!skipSharp&&p.focus)changed=sharpen(image,p.focus,sharp,p.meter.clip)||changed;
   if(light>.001&&p.light){
    if(p.light.g<.995){lift(image,p.light.g,light);changed=true;}
@@ -211,21 +214,24 @@
  }
  function applyToContext(ctx,W,H,p){
   // v225: ảnh đã được "Cứu nét cả ảnh" (frame-ai.js) thì không giải chập thêm lần nữa.
-  const light=clamp(Number(p?.rescueLight)||0),sharp=root?.RayFrameAI?.covers?.()?0:clamp(Number(p?.rescueSharp)||0);if(!(light>.001||sharp>.001))return;
+  const light=clamp(Number(p?.rescueLight)||0),sharp=root?.RayFrameAI?.covers?.()?0:clamp(Number(p?.rescueSharp)||0),face=clamp(Number(p?.rescueFace)||0,-1,1);
+  if(!(light>.001||sharp>.001)){if(face>.001){const image=ctx.getImageData(0,0,W,H);const n=W*H;if(flash(image,face,n<=ENTRY_PIXELS&&image.data.byteOffset%4===0?W+'x'+H+':'+fingerprint(image.data,n):''))ctx.putImageData(image,0,0);}return;}
   const image=ctx.getImageData(0,0,W,H),n=W*H,draft=root?.RayPreview?.isDraft?.()===true||Math.max(W,H)<MIN_SHARP;
   const print=n<=ENTRY_PIXELS&&image.data.byteOffset%4===0?W+'x'+H+':'+fingerprint(image.data,n):'';
   let known=print?plans.find(e=>e.key===print)?.plan:null;
   if(!known){known=plan(image,{light:true,sharp:false});known.focus=undefined;if(print){plans.unshift({key:print,plan:known});plans.length=Math.min(plans.length,6);}}
   // Người trong bóng: kế hoạch có sẵn thì dùng ngay; đang tìm thì vẽ như trước, tìm xong ảnh tự vẽ lại.
   const person=light>.001&&root?.RayPersonRescue?.planFor?.(W,H,known.meter)||null;
-  const key=print?print+(person?'|'+person.id:'')+'|'+light.toFixed(3)+'|'+sharp.toFixed(3):'';
-  if(key){const hit=results.findIndex(e=>e.key===key);if(hit>=0){const [e]=results.splice(hit,1);results.unshift(e);image.data.set(e.data);ctx.putImageData(image,0,0);return;}}
+  const keep=face<0?1+face:1,key=print?print+(person?'|'+person.id+(keep<1?'-'+keep.toFixed(2):''):'')+'|'+light.toFixed(3)+'|'+sharp.toFixed(3):'';
+  if(key){const hit=results.findIndex(e=>e.key===key);if(hit>=0){const [e]=results.splice(hit,1);results.unshift(e);image.data.set(e.data);if(face>.001)flash(image,face,key);ctx.putImageData(image,0,0);return;}}
   const wantSharp=sharp>.001&&!draft;
   if(wantSharp&&known.focus===undefined)known.focus=sourceFocus(image);
-  const out=apply(image,{light,sharp,skipSharp:!wantSharp,unit:W/1200,person:person?.field||null},known);
-  if(!out.changed)return;ctx.putImageData(image,0,0);
+  const out=apply(image,{light,sharp,skipSharp:!wantSharp,unit:W/1200,person:person?.field||null,keep},known),lit=out.changed;
   // Bản nháp chưa giải chập thì không lưu (lần dựng đầy đủ sẽ tính bản có nét).
-  if(key&&(wantSharp||!(sharp>.001)||known.focus===null))keepResult({key,data:new Uint8ClampedArray(image.data)});
+  if(lit&&key&&(wantSharp||!(sharp>.001)||known.focus===null))keepResult({key,data:new Uint8ClampedArray(image.data)});
+  // Flash kéo tay phủ sau cùng, ngoài bộ nhớ: kéo thanh chỉ vẽ lại phần flash.
+  if(face>.001&&flash(image,face,lit?key:print)||lit)ctx.putImageData(image,0,0);
  }
- return{VERSION:1,SLIDERS,curve,meter,lightPlan,share,focusPlan,sourceFocus,focusOf:photo=>sourcePlans?.get(photo),plan,apply,applyToContext,clearCache(){plans.length=0;results.length=0;}};
+ function flash(image,amount,key){const R=root?.RayPersonRescue,f=R?.flashFor?.(image,key);return!!f&&engines.person?.()?.flash?.(image,f,{amount})>0;}
+ return{VERSION:1,defaults:{rescueFace:0},SLIDERS,curve,meter,lightPlan,share,focusPlan,sourceFocus,focusOf:photo=>sourcePlans?.get(photo),plan,apply,applyToContext,clearCache(){plans.length=0;results.length=0;}};
 });

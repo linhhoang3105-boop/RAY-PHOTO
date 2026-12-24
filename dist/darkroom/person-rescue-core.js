@@ -265,6 +265,39 @@
   const all={I,cr,cb,cI,cR,cB,cD,cE:calmColour(I,I,cW,W,H,re,ee),ring},out={};
   return{row(y){for(const k in all)out[k]=all[k].subarray(y*W,(y+1)*W);return out;}};
  }
+ // v236 "Sáng mặt & người" pulled up by hand: a plain exposure of the people, not the fill lamp above. Every tone of the face
+ // is multiplied by the same number and only rolls off near white, so eyes, brows, lips and the shape of the face keep
+ // their strength (the fill lamp opens the dark tones more and would flatten a face that is already lit).
+ const FLASH_EV=1.25;
+ // guide: small copy of the picture as it is now; maps, faces, poses: the shared recognition; matte: RayRimLightCore.base.
+ function flashPlan(guide,maps,faces,matte,poses){
+  const W=maps?.width,H=maps?.height,gw=guide?.width,gh=guide?.height,d=guide?.data;if(!(W>1&&H>1&&gw>1&&gh>1)||maps.foreground?.length!==W*H||!d)return null;
+  const k=Math.min(1,GRID/Math.max(W,H)),w=Math.max(2,Math.round(W*k)),h=Math.max(2,Math.round(H*k)),n=w*h,D=Math.max(w,h),raw=plane(maps.foreground,W,H,w,h),mask=raw.map(v=>smooth(.55,.86,v)),oval=ovals(faces);people0(mask,w,h,oval,poses,raw);
+  let area=0;for(let i=0;i<n;i++)area+=mask[i];if(area<n*.0015)return null;
+  const skin=maps.skin?.length===W*H?plane(maps.skin,W,H,w,h):new Float32Array(n),hair=maps.hair?.length===W*H?plane(maps.hair,W,H,w,h):new Float32Array(n),v=[];
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const j=y*w+x;if(mask[j]<.6||skin[j]<.5)continue;const i=(Math.min(gh-1,Math.floor((y+.5)*gh/h))*gw+Math.min(gw-1,Math.floor((x+.5)*gw/w)))*4;v.push(.2126*LIN[d[i]]+.7152*LIN[d[i+1]]+.0722*LIN[d[i+2]]);}
+  const level=v.length>5?quantile(v,.6):.2,keep=blur(mask,w,h,1.6).map(q=>smooth(.08,.3,q)),near=blur(skin,w,h,.012*D).map(q=>smooth(.05,.6,q)),dark=blur(hair,w,h,.01*D);
+  // How much of the light each part takes: skin all of it, clothes less, hair least (it stays black and keeps its shine).
+  const take=new Float32Array(n);for(let j=0;j<n;j++)take[j]=near[j]+(1-near[j])*(.55-.3*smooth(.3,.8,dark[j]));
+  return{version:VERSION,width:w,height:h,mask,keep,take:blur(take,w,h,1.2),level:+level.toFixed(5),matte:matte?.coef&&matte.width>1?{width:matte.width,height:matte.height,coef:matte.coef}:null};
+ }
+ function flash(image,f,{amount=1}={}){
+  amount=clamp(Number(amount)||0);const W=image?.width,H=image?.height,d=image?.data;if(!f||!(amount>.001)||!(W>1&&H>1)||!d)return 0;
+  // A face that is bright already takes less, so skin never burns out.
+  const ev=FLASH_EV*amount*(1-.6*smooth(.4,.8,f.level)),m=f.matte,q={},reads=[];let changed=0;
+  for(const [key,p]of [['mask',f.mask],['keep',f.keep],['take',f.take]]){q[key]=new Float32Array(W);reads.push([q[key],rowSampler(p,f.width,f.height,W,H)]);}
+  if(m)for(let c=0;c<4;c++){q['m'+c]=new Float32Array(W);reads.push([q['m'+c],rowSampler(m.coef[c],m.width,m.height,W,H)]);}
+  for(let y=0;y<H;y++){
+   for(const [out,read]of reads)read(y,out);
+   for(let x=0;x<W;x++){
+    const i=(y*W+x)*4;if(q.keep[x]<.01||!d[i+3])continue;let a=q.mask[x];if(m)a=smooth(.08,.92,(q.m0[x]*d[i]+q.m1[x]*d[i+1]+q.m2[x]*d[i+2])/255+q.m3[x])*q.keep[x];
+    const g=2**(ev*a*q.take[x]);if(g<1.004)continue;let R=LIN[d[i]],G=LIN[d[i+1]],B=LIN[d[i+2]];const y0=.2126*R+.7152*G+.0722*B,z=g/(1+(g-1)*y0);R*=z;G*=z;B*=z;
+    const top=Math.max(R,G,B);if(top>1){const y1=y0*z,t=(1-y1)/(top-y1);R=y1+(R-y1)*t;G=y1+(G-y1)*t;B=y1+(B-y1)*t;}
+    const dn=((52.9829189*((.06711056*x+.00583715*y)%1))%1);d[i]=encode(R)+dn|0;d[i+1]=encode(G)+dn|0;d[i+2]=encode(B)+dn|0;changed++;
+   }
+  }
+  return changed;
+ }
  // image: whole frame {data,width,height}; changes in place. amount 0–1.
  function render(image,f,{amount=1,cloth=1,even=f?.even||0,warm=f?.warm||0}={}){
   amount=clamp(Number(amount)||0);const W=image?.width,H=image?.height,d=image?.data;if(!f||!(amount>.001)||!(W>1&&H>1)||!d)return 0;
@@ -353,5 +386,5 @@
   for(;y<H;y++){for(const [k,tap]of taps)tap(y,q[k]);const s=smoothed.row(y);for(let x=0;x<W;x++)changed+=paint(x,s,q);}
   return changed;
  }
- return{VERSION,GRID,DEEP,DIM,MAX_EV,faceLevel,lighting,evenly,join,flesh,tidy,measure,render,blur};
+ return{VERSION,GRID,DEEP,DIM,MAX_EV,faceLevel,lighting,evenly,join,flesh,tidy,measure,render,flashPlan,flash,FLASH_EV,blur};
 });

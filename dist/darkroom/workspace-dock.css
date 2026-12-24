@@ -91,3 +91,18 @@ body.ray-composer-open .ray-fixed-workspace .ray-dock-content>.panel{display:non
 .session-more .preview-lite[aria-pressed=true]{color:#e7c778}
 .ray-fixed-workspace .my-save-entry{width:74px}
 @media(min-width:861px){.ray-fixed-workspace .editor-tabs .aic-trigger{flex-direction:row;gap:6px}.ray-fixed-workspace .editor-tabs .aic-trigger::before{width:18px;height:18px;flex:none}}
+/* v236 "Mặt & da": two sliders for the people in the photo, laid over the colour groups so the colours stay in reach. */
+.ray-preset-tools>.ray-face-open{position:relative;flex:0 0 auto;min-height:36px;padding:4px 10px;border:1px solid #bca369;border-radius:7px;background:#2c281f;color:#f4d48a;font:500 12px/1.25 var(--sans);cursor:pointer}
+.ray-preset-tools>.ray-face-open[aria-expanded=true]{background:#e9c977;color:#1e1b15;border-color:#e9c977}
+.ray-preset-tools>.ray-face-open.is-used:not([aria-expanded=true])::after{content:'';position:absolute;top:-3px;right:-3px;width:8px;height:8px;border-radius:50%;background:#f3a59a}
+.ray-face-row{display:grid;flex:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px;box-sizing:border-box;padding:1px 12px 0;color:#e6d4aa;font-size:12px}
+.ray-face-row[hidden],.ray-preset-finder.is-covered{display:none!important}
+.ray-face-cell{min-width:0}.ray-face-head{display:flex;align-items:center;justify-content:space-between;gap:6px;height:22px;white-space:nowrap}
+.ray-face-head output{color:#eed08a;font-variant-numeric:tabular-nums}
+.ray-face-cell input[type=range]{display:block;width:100%;min-height:24px;height:24px;margin:0;accent-color:#e7c778}.ray-face-cell input:disabled{opacity:.4}
+.ray-rosy{position:relative;height:22px;padding:0 9px;border:1px solid #8c5f58;border-radius:11px;background:#2f2321;color:#ffd0c6;font:500 12px/1 var(--sans);cursor:pointer}
+.ray-rosy::before{content:'';position:absolute;inset:-9px -6px}
+.ray-rosy[aria-pressed=true]{background:#f3b3a6;color:#2b1512;border-color:#f3b3a6}.ray-rosy:disabled{opacity:.45;cursor:default}
+.ray-face-cell input[data-face-light=rosySkin]{accent-color:#f3b3a6}
+.ray-face-note{grid-column:1/-1;margin:0 0 2px;font-size:11.5px;line-height:1.35;color:#d7c9aa}.ray-face-note[hidden],.ray-face-note.is-done{display:none}
+@media(max-width:760px){.ray-preset-tools>.ray-face-open{width:min-content;min-width:44px;padding:2px 6px;font-size:11.5px;white-space:normal}.ray-preset-tools:has(>.ray-face-open)>.filter-strength{flex-basis:140px;min-width:140px}}
