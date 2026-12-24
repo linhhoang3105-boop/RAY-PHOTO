@@ -600,6 +600,57 @@ const RENDER_TEMP={depth:0,list:[]},KEEP_CANVAS=new WeakSet();
 function newCanvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;if(RENDER_TEMP.depth)RENDER_TEMP.list.push(c);return c;}
 function keepCanvas(c){if(c&&typeof c==='object')KEEP_CANVAS.add(c);return c;}
 function releaseRenderCanvases(){const list=RENDER_TEMP.list;RENDER_TEMP.list=[];for(const c of list)if(!KEEP_CANVAS.has(c)){c.width=0;c.height=0;}}
+// V5.91 THE PHOTO MUST NEVER BE READ AS BLACK. On an iPhone a sample of the photo can come back with no pixels at all
+// (fully transparent, which reads as 0,0,0). The AI makeup then measured "black skin" and mixed black lipstick, olive
+// lids and grey blush, and the caches kept that for the whole photo. Every sample goes through drawPhoto: it is drawn as
+// before and checked; an empty one is drawn again through a canvas at the photo's own size, then pixel by pixel from
+// that canvas or from the copy kept when the faces were found. A sample that still has no pixels is counted in
+// photoEmptyReads: the readers below then fall back to an average skin and cache nothing.
+// After a complete failure the other ways are not tried again for a moment (they cost memory, which is what the phone
+// is short of).
+const photoKeep=new WeakMap();let photoEmptyReads=0,photoFailed={img:null,until:0};
+const photoRetryAt=()=>performance.now()+600;
+function keepPhotoPixels(img,from){
+ if(!img||typeof img!=='object'||photoKeep.has(img)||!(from?.width>0&&from?.height>0))return;
+ const c=document.createElement('canvas');c.width=from.width;c.height=from.height;
+ try{const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(from,0,0);const d=x.getImageData(0,0,c.width,c.height).data;if(pixelsPresent(d))photoKeep.set(img,{w:c.width,h:c.height,d});}catch(e){}finally{c.width=c.height=0;}
+}
+function pixelsPresent(d){for(let k=3;k<d.length;k+=4)if(d[k])return true;return false;}
+function regionPresent(cx,x,y,w,h){
+ for(const [u,v]of [[.5,.5],[.2,.2],[.8,.8],[.8,.2],[.2,.8]])if(cx.getImageData(x+Math.min(w-1,Math.floor(w*u)),y+Math.min(h-1,Math.floor(h*v)),1,1).data[3])return true;
+ return pixelsPresent(cx.getImageData(x,y,w,h).data);
+}
+// average of the source pixels under each target pixel; S = the part of src that fills the target rectangle D
+function resamplePixels(src,S,D,x0,y0,w,h){
+ const out=new Uint8ClampedArray(w*h*4),kx=S.w/D.w,ky=S.h/D.h;
+ for(let y=0;y<h;y++){const v0=clamp(Math.floor(S.y+(y0+y-D.y)*ky),0,src.h-1),v1=clamp(Math.ceil(S.y+(y0+y+1-D.y)*ky),v0+1,src.h),vs=Math.max(1,Math.floor((v1-v0)/8));
+  for(let x=0;x<w;x++){const u0=clamp(Math.floor(S.x+(x0+x-D.x)*kx),0,src.w-1),u1=clamp(Math.ceil(S.x+(x0+x+1-D.x)*kx),u0+1,src.w),us=Math.max(1,Math.floor((u1-u0)/8));let r=0,g=0,b=0,a=0,n=0;
+   for(let v=v0;v<v1;v+=vs)for(let u=u0;u<u1;u+=us){const k=(v*src.w+u)*4,q=src.d[k+3];r+=src.d[k]*q;g+=src.d[k+1]*q;b+=src.d[k+2]*q;a+=q;n++;}
+   const o=(y*w+x)*4;if(a){out[o]=r/a;out[o+1]=g/a;out[o+2]=b/a;out[o+3]=a/n;}}}
+ return out;
+}
+function drawPhoto(cx,img,...a){
+ cx.drawImage(img,...a);
+ try{
+  const iw=img?.naturalWidth||img?.width,ih=img?.naturalHeight||img?.height;if(!(iw>0&&ih>0)||typeof cx.getImageData!=='function')return;
+  let [sx,sy,sw,sh,dx,dy,dw,dh]=a.length===8?a:a.length===4?[0,0,iw,ih,...a]:[0,0,iw,ih,a[0],a[1],iw,ih];if(!(sw>0&&sh>0&&dw>0&&dh>0))return;
+  // the part of the target that the photo covers
+  const X0=Math.max(sx,0),Y0=Math.max(sy,0),X1=Math.min(sx+sw,iw),Y1=Math.min(sy+sh,ih);
+  const x0=Math.max(0,Math.ceil(dx+(X0-sx)/sw*dw)),y0=Math.max(0,Math.ceil(dy+(Y0-sy)/sh*dh)),w=Math.min(cx.canvas.width,Math.floor(dx+(X1-sx)/sw*dw))-x0,h=Math.min(cx.canvas.height,Math.floor(dy+(Y1-sy)/sh*dh))-y0;
+  if(!(w>0&&h>0)||regionPresent(cx,x0,y0,w,h))return;
+  if(photoFailed.img===img&&performance.now()<photoFailed.until){photoEmptyReads++;return;}
+  // only the source under that part, so a tile of a large photo stays small
+  const S={x:sx+(x0-dx)/dw*sw,y:sy+(y0-dy)/dh*sh,w:w/dw*sw,h:h/dh*sh},D={x:x0,y:y0,w,h},k=Math.min(1,2048/Math.max(S.w,S.h)),mid=newCanvas(Math.max(1,Math.round(S.w*k)),Math.max(1,Math.round(S.h*k)));
+  try{
+   const mc=mid.getContext('2d');mc.drawImage(img,S.x,S.y,S.w,S.h,0,0,mid.width,mid.height);cx.drawImage(mid,0,0,mid.width,mid.height,x0,y0,w,h);if(regionPresent(cx,x0,y0,w,h))return;
+   const md=mc.getImageData(0,0,mid.width,mid.height).data,kept=photoKeep.get(img);let px=null;
+   if(pixelsPresent(md))px=resamplePixels({w:mid.width,h:mid.height,d:md},{x:0,y:0,w:mid.width,h:mid.height},D,x0,y0,w,h);
+   else if(kept)px=resamplePixels(kept,{x:S.x/iw*kept.w,y:S.y/ih*kept.h,w:S.w/iw*kept.w,h:S.h/ih*kept.h},D,x0,y0,w,h);
+   if(px&&pixelsPresent(px)){cx.putImageData(new ImageData(px,w,h),x0,y0);return;}
+  }finally{mid.width=mid.height=0;}
+  photoEmptyReads++;photoFailed={img,until:photoRetryAt()};
+ }catch(e){}
+}
 function pxy(landmark,W,H){return {x:landmark.x*W,y:landmark.y*H};}
 function points(face,ids,W,H){return ids.map(id=>pxy(face.landmarks[id],W,H));}
 function faceBounds(landmarks){const ps=OVAL.map(i=>landmarks[i]);return {l:Math.min(...ps.map(p=>p.x)),r:Math.max(...ps.map(p=>p.x)),t:Math.min(...ps.map(p=>p.y)),b:Math.max(...ps.map(p=>p.y))};}
@@ -946,6 +997,7 @@ async function detectFaces(){
   const analysisSize=rayAnalysisSize(state.previewW,state.previewH),analysis=newCanvas(analysisSize[0],analysisSize[1]);analysis.getContext('2d').drawImage(original,0,0,analysis.width,analysis.height);
   const mock=location.hostname==='localhost'&&new URLSearchParams(location.search).get('test')==='1'&&window.__RAY_MAKEUP_TEST__;
   const valid=await collectFaceLandmarks(original,analysis,mock,generation,scan);if(!recognitionCurrent(original,generation,scan))return;
+  if(valid.length)keepPhotoPixels(original,analysis);
   const old=state.faces,used=new Set(),ordered=valid.sort((a,b)=>{const A=faceBounds(a.lm),B=faceBounds(b.lm);return A.l-B.l||A.t-B.t;}),next=[];
   for(const item of ordered){
    const bb=faceBounds(item.lm);let prev=null,best=.33;
@@ -1170,16 +1222,16 @@ async function refreshSkinSegmentation(analysis,source,generation=imageLoadGener
 function analyzeFace(face){
  const W=state.previewW||photo.width,H=state.previewH||photo.height,tone=photoTone(face),lm=face.raw||face.landmarks,fs=faceSizePx(face,W,H);
  // skin colour on the cheeks of the original photo
- const S=96,cv=newCanvas(S,S),cx=cv.getContext('2d',{willReadFrequently:true}),b=faceBounds(lm);cx.drawImage(state.img,b.l*state.width,b.t*state.height,(b.r-b.l)*state.width,(b.b-b.t)*state.height,0,0,S,S);
+ const S=96,cv=newCanvas(S,S),cx=cv.getContext('2d',{willReadFrequently:true}),b=faceBounds(lm);drawPhoto(cx,state.img,b.l*state.width,b.t*state.height,(b.r-b.l)*state.width,(b.b-b.t)*state.height,0,0,S,S);
  const d=cx.getImageData(0,0,S,S).data;let R=0,G=0,B=0,n=0;
  for(const [u0,u1]of [[.14,.34],[.66,.86]])for(let j=Math.floor(S*.52);j<S*.68;j++)for(let i=Math.floor(S*u0);i<S*u1;i++){const k=(j*S+i)*4,Y=d[k]*.2126+d[k+1]*.7152+d[k+2]*.0722;if(Y<tone.faceY*.6)continue;R+=d[k];G+=d[k+1];B+=d[k+2];n++;}
- if(n){R/=n;G/=n;B/=n;}else{R=G=B=tone.faceY;}
+ if(!pixelsPresent(d)){R=200;G=160;B=140;}/* V5.91 no pixels: an average skin, not a black one */else if(n){R/=n;G/=n;B/=n;}else{R=G=B=tone.faceY;}
  // undertone: how much yellow there is relative to red (every skin is redder than green, so red alone says little)
  const Y=R*.2126+G*.7152+B*.0722;let yr=(G-B)/Math.max(8,R-G);
  // V4.81 undertone is read on three areas – cheeks (often flushed / red), forehead and chin – and the middle value wins,
  // so natural cheek redness no longer turns a neutral skin "cool" (rose lips and grey brows on a coral-lip face)
  try{const lmS=lm,cvS=newCanvas(8,8).getContext('2d',{willReadFrequently:true}),fwS=Math.hypot((lmS[234].x-lmS[454].x)*state.width,(lmS[234].y-lmS[454].y)*state.height),rS=Math.max(2,fwS*.035);
-  const area=ids=>{let a=0,b2=0,c2=0,n2=0;for(const i of ids){const x=lmS[i].x*state.width,y=lmS[i].y*state.height;cvS.clearRect(0,0,8,8);cvS.drawImage(state.img,x-rS,y-rS,2*rS,2*rS,0,0,8,8);const dd=cvS.getImageData(0,0,8,8).data;for(let k=0;k<dd.length;k+=4){a+=dd[k];b2+=dd[k+1];c2+=dd[k+2];n2++;}}a/=n2;b2/=n2;c2/=n2;const yy=a*.2126+b2*.7152+c2*.0722;return yy>Y*.72&&yy<252?(b2-c2)/Math.max(8,a-b2):null;};
+  const area=ids=>{let a=0,b2=0,c2=0,n2=0;for(const i of ids){const x=lmS[i].x*state.width,y=lmS[i].y*state.height;cvS.clearRect(0,0,8,8);drawPhoto(cvS,state.img,x-rS,y-rS,2*rS,2*rS,0,0,8,8);const dd=cvS.getImageData(0,0,8,8).data;for(let k=0;k<dd.length;k+=4){a+=dd[k];b2+=dd[k+1];c2+=dd[k+2];n2+=dd[k+3]?1:0;}}if(!n2)return null;a/=n2;b2/=n2;c2/=n2;const yy=a*.2126+b2*.7152+c2*.0722;return yy>Y*.72&&yy<252?(b2-c2)/Math.max(8,a-b2):null;};
   const ys2=[yr,area([151,9,108,337]),area([199,175])].filter(v=>Number.isFinite(v));if(ys2.length===3){ys2.sort((a,b2)=>a-b2);yr=ys2[1];}}catch(e){}
  const depth=Y>172?'light':Y<112?'deep':'medium',under=yr>.48?'warm':yr<.20?'cool':'neutral';
  const eyes=['left','right'].map(side=>{const G2=eyeGeometry(face,side,W,H);if(!G2)return null;const B2=eyeBalance(face,side,W,H,G2);return {ratio:B2.ratio,open:eyeOpening(face,side,W,H,G2)/G2.width,widthPx:G2.width*(state.previewW||W)/W};}).filter(Boolean);
@@ -1239,7 +1291,7 @@ function analyzeSkinBlemishes(face,fine=false){
   const SW=state.width,SH=state.height,b=faceBounds(lm),fwFull=faceSizePx(face,SW,SH).w,sc=Math.min(1,(fine?440:380)/Math.max(1,fwFull)),W=SW*sc,H=SH*sc;
   const x0=Math.max(0,Math.floor(b.l*W)),y0=Math.max(0,Math.floor(b.t*H)),w=Math.min(Math.ceil(b.r*W),Math.round(W))-x0,h=Math.min(Math.ceil(b.b*H),Math.round(H))-y0;
   if(w>40&&h>40){
-   const cv=newCanvas(w,h),cx=cv.getContext('2d',{willReadFrequently:true});cx.drawImage(state.img,x0/sc,y0/sc,w/sc,h/sc,0,0,w,h);const d=cx.getImageData(0,0,w,h).data;
+   const cv=newCanvas(w,h),cx=cv.getContext('2d',{willReadFrequently:true});drawPhoto(cx,state.img,x0/sc,y0/sc,w/sc,h/sc,0,0,w,h);const d=cx.getImageData(0,0,w,h).data;if(!pixelsPresent(d))return null;
    // face skin only: no eyes, brows, lips, nostrils, and a margin from the face outline (hairline / jaw shadows)
    const mk=newCanvas(w,h),mc=mk.getContext('2d',{willReadFrequently:true});paintSkinMaskInto(mc,face,W,H,x0,y0,'face');
    mc.save();mc.translate(-x0,-y0);mc.globalCompositeOperation='destination-out';mc.fillStyle='#fff';mc.strokeStyle='#fff';mc.lineJoin='round';const fw=fwFull*sc;
@@ -1308,7 +1360,7 @@ function difficultZoneDabs(face,redOnly=false){
  const out=[];if(!state.img||!face)return out;
  try{const lm=face.raw||face.landmarks,SW=state.width,SH=state.height,fw=faceSizePx(face,SW,SH).w,P=i=>pxy(lm[i],SW,SH),mid=(a,b,t=.5)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
   const sc=Math.min(1,260/Math.max(1,fw)),cv=newCanvas(Math.max(1,Math.round(SW*sc)),Math.max(1,Math.round(SH*sc))),cx=cv.getContext('2d',{willReadFrequently:true});
-  const stat=(c,r)=>{const x0=Math.max(0,Math.floor((c.x-r)*sc)),y0=Math.max(0,Math.floor((c.y-r)*sc)),w=Math.max(1,Math.ceil(2*r*sc)),h=w;cx.clearRect(0,0,w,h);cx.drawImage(state.img,x0/sc,y0/sc,w/sc,h/sc,0,0,w,h);const d=cx.getImageData(0,0,w,h).data;let Y=0,R=0,n=0;const rr=(w/2)*(w/2);for(let y=0;y<h;y++)for(let x=0;x<w;x++){if((x-w/2)**2+(y-h/2)**2>rr)continue;const k=(y*w+x)*4,yy=d[k]*.2126+d[k+1]*.7152+d[k+2]*.0722;if(yy<25||yy>245)continue;Y+=yy;R+=d[k]-d[k+1];n++;}return n?{Y:Y/n,R:R/n}:null;};
+  const stat=(c,r)=>{const x0=Math.max(0,Math.floor((c.x-r)*sc)),y0=Math.max(0,Math.floor((c.y-r)*sc)),w=Math.max(1,Math.ceil(2*r*sc)),h=w;cx.clearRect(0,0,w,h);drawPhoto(cx,state.img,x0/sc,y0/sc,w/sc,h/sc,0,0,w,h);const d=cx.getImageData(0,0,w,h).data;let Y=0,R=0,n=0;const rr=(w/2)*(w/2);for(let y=0;y<h;y++)for(let x=0;x<w;x++){if((x-w/2)**2+(y-h/2)**2>rr)continue;const k=(y*w+x)*4,yy=d[k]*.2126+d[k+1]*.7152+d[k+2]*.0722;if(yy<25||yy>245)continue;Y+=yy;R+=d[k]-d[k+1];n++;}return n?{Y:Y/n,R:R/n}:null;};
   const cheeks=[stat(mid(P(50),P(123),.4),fw*.05),stat(mid(P(280),P(352),.4),fw*.05)].filter(Boolean);if(!cheeks.length)return out;
   const ref={Y:cheeks.reduce((a,c)=>a+c.Y,0)/cheeks.length,R:cheeks.reduce((a,c)=>a+c.R,0)/cheeks.length};
   const out2=(p,dir,k)=>({x:p.x+dir.x*k,y:p.y+dir.y*k}),mc=mid(P(61),P(291)),toOut=q=>{const dx=q.x-mc.x,dy=q.y-mc.y,L=Math.hypot(dx,dy)||1;return {x:dx/L,y:dy/L};};
@@ -1355,7 +1407,7 @@ function applyBlemishPrep(s,B,col=1){
 }
 function faceSkinMetrics(face){
  const lm=face.raw||face.landmarks,b=faceBounds(lm),S=128,cv=newCanvas(S,S),cx=cv.getContext('2d',{willReadFrequently:true});
- cx.drawImage(state.img,b.l*state.width,b.t*state.height,(b.r-b.l)*state.width,(b.b-b.t)*state.height,0,0,S,S);const d=cx.getImageData(0,0,S,S).data;
+ drawPhoto(cx,state.img,b.l*state.width,b.t*state.height,(b.r-b.l)*state.width,(b.b-b.t)*state.height,0,0,S,S);const d=cx.getImageData(0,0,S,S).data;if(!pixelsPresent(d))throw new Error('photo sample is empty');
  const P=i=>lm[i],mix=(a,c,t)=>({x:a.x+(c.x-a.x)*t,y:a.y+(c.y-a.y)*t});
  const patch=(p,rad=5)=>{const x0=Math.round((p.x-b.l)/(b.r-b.l)*S),y0=Math.round((p.y-b.t)/(b.b-b.t)*S);let R=0,G=0,B=0,n=0;const ys=[];
   for(let y=y0-rad;y<=y0+rad;y++)for(let x=x0-rad;x<=x0+rad;x++){if(x<0||y<0||x>=S||y>=S)continue;const k=(y*S+x)*4;R+=d[k];G+=d[k+1];B+=d[k+2];ys.push(d[k]*.2126+d[k+1]*.7152+d[k+2]*.0722);n++;}
@@ -1378,22 +1430,22 @@ function proHairSample(face){
  const seg=state.skinSeg,lm=face.raw||face.landmarks,b=faceBounds(lm),fw=b.r-b.l,fh=b.b-b.t;
  const x0=clamp(b.l-fw*.35,0,1),x1=clamp(b.r+fw*.35,0,1),y0=clamp(b.t-fh*.45,0,1),y1=clamp(b.b+fh*.05,0,1);if(x1-x0<.01||y1-y0<.01)return null;
  const cw=96,ch=Math.max(8,Math.min(160,Math.round(96*(y1-y0)*state.height/((x1-x0)*state.width)))),ic=newCanvas(cw,ch).getContext('2d',{willReadFrequently:true});
- ic.drawImage(state.img,x0*state.width,y0*state.height,(x1-x0)*state.width,(y1-y0)*state.height,0,0,cw,ch);const d=ic.getImageData(0,0,cw,ch).data;let m=null;
+ drawPhoto(ic,state.img,x0*state.width,y0*state.height,(x1-x0)*state.width,(y1-y0)*state.height,0,0,cw,ch);const d=ic.getImageData(0,0,cw,ch).data;let m=null;
  if(seg?.hair){const mx=newCanvas(cw,ch).getContext('2d',{willReadFrequently:true});mx.drawImage(seg.hair,x0*seg.hair.width,y0*seg.hair.height,(x1-x0)*seg.hair.width,(y1-y0)*seg.hair.height,0,0,cw,ch);m=mx.getImageData(0,0,cw,ch).data;}
- const px=[];for(let i=0;i<cw*ch;i++){const k=i*4;if(m?m[k+3]<150:Math.floor(i/cw)>ch*.18)continue;px.push([d[k],d[k+1],d[k+2],d[k]*.2126+d[k+1]*.7152+d[k+2]*.0722]);}
+ const px=[];for(let i=0;i<cw*ch;i++){const k=i*4;if(!d[k+3]||(m?m[k+3]<150:Math.floor(i/cw)>ch*.18))continue;px.push([d[k],d[k+1],d[k+2],d[k]*.2126+d[k+1]*.7152+d[k+2]*.0722]);}
  if(px.length<25)return null;px.sort((a,c)=>a[3]-c[3]);const use=px.slice(Math.floor(px.length*.08),Math.ceil(px.length*.75)),n=use.length;
  const rgb=[0,1,2].map(ch2=>use.reduce((a,v)=>a+v[ch2],0)/n);return {rgb,Y:rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722,fromMask:!!m};
 }
 function proIrisSample(face){
  const lm=face.landmarks;if(!lm||lm.length<478)return null;const W=state.width,H=state.height,out=[];
  for(const ids of [[468,469,470,471,472],[473,474,475,476,477]]){const c={x:lm[ids[0]].x*W,y:lm[ids[0]].y*H},r=ids.slice(1).reduce((a,i)=>a+Math.hypot(lm[i].x*W-c.x,lm[i].y*H-c.y),0)/4;if(!(r>2))continue;
-  const S=32,cx=newCanvas(S,S).getContext('2d',{willReadFrequently:true});cx.drawImage(state.img,c.x-r,c.y-r,2*r,2*r,0,0,S,S);const d=cx.getImageData(0,0,S,S).data;
-  for(let y=0;y<S;y++)for(let x=0;x<S;x++){const dx=(x+.5)/S*2-1,dy=(y+.5)/S*2-1,q=Math.hypot(dx,dy);if(q<.42||q>.85||dy<-.45)continue;const k=(y*S+x)*4,Y=d[k]*.2126+d[k+1]*.7152+d[k+2]*.0722;if(Y>200)continue;out.push([d[k],d[k+1],d[k+2],Y]);}}
+  const S=32,cx=newCanvas(S,S).getContext('2d',{willReadFrequently:true});drawPhoto(cx,state.img,c.x-r,c.y-r,2*r,2*r,0,0,S,S);const d=cx.getImageData(0,0,S,S).data;
+  for(let y=0;y<S;y++)for(let x=0;x<S;x++){const dx=(x+.5)/S*2-1,dy=(y+.5)/S*2-1,q=Math.hypot(dx,dy);if(q<.42||q>.85||dy<-.45)continue;const k=(y*S+x)*4,Y=d[k]*.2126+d[k+1]*.7152+d[k+2]*.0722;if(Y>200||!d[k+3])continue;out.push([d[k],d[k+1],d[k+2],Y]);}}
  if(out.length<12)return null;const n=out.length,rgb=[0,1,2].map(ch=>out.reduce((a,v)=>a+v[ch],0)/n),Y=rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722;
  const type=Y<58?'dark':Y>75&&(rgb[2]>rgb[0]*.95||rgb[1]>rgb[0]*1.02)?'light':'brown';return {rgb,Y,type};
 }
 function proFaceAnalysis(face){
- const key=finishFaceSignature(face)+'|'+(state.img?finishImageIds.get(state.img)||0:0)+'|'+(state.skinSeg?1:0)+'|'+(face.seasonChoice||'auto');let hit=proAnalysisCache.get(face);if(hit&&hit.key===key)return hit;
+ const key=finishFaceSignature(face)+'|'+(state.img?finishImageIds.get(state.img)||0:0)+'|'+(state.skinSeg?1:0)+'|'+(face.seasonChoice||'auto');let hit=proAnalysisCache.get(face);if(hit&&hit.key===key&&!(hit.until<performance.now()))return hit;const empty0=photoEmptyReads;
  const A=analyzeFace(face);let M;try{M=faceSkinMetrics(face);}catch(e){M={dark:.2,redness:.2,sallow:.2,shine:.1,uneven:.2,cheekY:150,front:1};}
  const lm=face.raw||face.landmarks,Wp=state.width,Hp=state.height,P=i=>({x:lm[i].x*Wp,y:lm[i].y*Hp}),dist=(i,j)=>{const a=P(i),c=P(j);return Math.hypot(a.x-c.x,a.y-c.y);};
  const fore=dist(54,284),cheek=dist(234,454),jaw=dist(172,397),len=dist(10,152),foreR=fore/cheek,jawR=jaw/cheek,lenR=len/cheek;
@@ -1422,7 +1474,7 @@ function proFaceAnalysis(face){
  const bigEyes=frontal&&A.eyeRatio>.235&&A.eyeOpen>.30,smallEyes=(frontal&&A.eyeRatio<.19)||hooded;
  const focus=A.lips==='full'&&!smallEyes?'lips':smallEyes||A.lips==='thin'?'eyes':bigEyes?'lips':'balanced';
  hit={key,A,M,frontal,yaw,eyeW,autoSeason,shape6,ratios:{foreR,jawR,lenR},eyeSpacing,eyeTilt,tilt,spacing,hooded,lowBrow,browGap,noseWide,noseR,lipRatio,thinUpper,hair,iris,contrast,contrastLevel,season,focus};
- proAnalysisCache.set(face,hit);return hit;
+ if(photoEmptyReads!==empty0)hit.until=photoRetryAt();proAnalysisCache.set(face,hit);return hit;
 }
 // V4.79 FACE STRUCTURE: read the bone structure like a makeup artist, from the 3D face mesh (MediaPipe gives every
 // landmark a depth). Each score is 0..1 against the spread measured on real photos; depth-based scores fade out on a
@@ -1541,7 +1593,7 @@ function sampleLipColor(face){
  // small patches INSIDE the lips (upper / lower centre and the lower sides) – the bounding box also holds skin and teeth
  try{const lm=face.raw||face.landmarks,P=i=>lm[i],mid=(a,b,t=.5)=>({x:P(a).x+(P(b).x-P(a).x)*t,y:P(a).y+(P(b).y-P(a).y)*t}),spots=[mid(0,13),mid(14,17),mid(84,87),mid(314,317),mid(37,82),mid(267,312)];
   const fw=Math.abs(P(291).x-P(61).x)*state.width,r=Math.max(1.5,fw*.035),cx=newCanvas(8,8).getContext('2d',{willReadFrequently:true}),cols=[];
-  for(const q of spots){cx.clearRect(0,0,8,8);cx.drawImage(state.img,q.x*state.width-r,q.y*state.height-r,2*r,2*r,0,0,8,8);const d=cx.getImageData(0,0,8,8).data;let R=0,G=0,B=0,n=0;for(let k=0;k<d.length;k+=4){if(lumRGB([d[k],d[k+1],d[k+2]])>215)continue;R+=d[k];G+=d[k+1];B+=d[k+2];n++;}if(n>8)cols.push([R/n,G/n,B/n]);}
+  for(const q of spots){cx.clearRect(0,0,8,8);drawPhoto(cx,state.img,q.x*state.width-r,q.y*state.height-r,2*r,2*r,0,0,8,8);const d=cx.getImageData(0,0,8,8).data;let R=0,G=0,B=0,n=0;for(let k=0;k<d.length;k+=4){if(!d[k+3]||lumRGB([d[k],d[k+1],d[k+2]])>215)continue;R+=d[k];G+=d[k+1];B+=d[k+2];n++;}if(n>8)cols.push([R/n,G/n,B/n]);}
   if(cols.length<2)return null;cols.sort((a,b)=>(b[0]-b[1])-(a[0]-a[1]));const use=cols.slice(0,Math.max(2,cols.length-2)),c=[0,1,2].map(ch=>use.reduce((t,v)=>t+v[ch],0)/use.length);
   return {rgb:c,Y:lumRGB(c),red:c[0]-c[1]};}catch(e){return null;}
 }
@@ -1550,8 +1602,8 @@ function sampleLipColor(face){
 // or veiled. The AI makeup is then tuned to it.
 const lightEnvCache=new WeakMap();
 function lightEnvironment(face){
- const key=finishFaceSignature(face)+'|'+(state.img?finishImageIds.get(state.img)||0:0);const hit=lightEnvCache.get(face);if(hit&&hit.key===key)return hit.v;
- const tone=photoTone(face),S=72,sh=Math.max(8,Math.round(S*state.height/state.width)),g=newCanvas(S,sh).getContext('2d',{willReadFrequently:true});g.drawImage(state.img,0,0,S,sh);const d=g.getImageData(0,0,S,sh).data;
+ const key=finishFaceSignature(face)+'|'+(state.img?finishImageIds.get(state.img)||0:0);const hit=lightEnvCache.get(face);if(hit&&hit.key===key)return hit.v;const empty0=photoEmptyReads;
+ const tone=photoTone(face),S=72,sh=Math.max(8,Math.round(S*state.height/state.width)),g=newCanvas(S,sh).getContext('2d',{willReadFrequently:true});drawPhoto(g,state.img,0,0,S,sh);const d=g.getImageData(0,0,S,sh).data;
  const b=faceBounds(face.raw||face.landmarks),fx0=b.l*S,fx1=b.r*S,fy0=b.t*sh,fy1=b.b*sh;let sky=0,top=0,nR=0,nG=0,nB=0,nn=0,green=0,all=0,sumY=0;
  for(let y=0;y<sh;y++)for(let x=0;x<S;x++){const k=(y*S+x)*4,r=d[k],gg=d[k+1],bb=d[k+2],Y=r*.2126+gg*.7152+bb*.0722,mx=Math.max(r,gg,bb),mn=Math.min(r,gg,bb);all++;sumY+=Y;
   if(x>fx0-2&&x<fx1+2&&y>fy0-2&&y<fy1+4)continue;
@@ -1559,7 +1611,7 @@ function lightEnvironment(face){
   if(gg>r+10&&gg>bb+18&&Y>30&&Y<175)green++;// foliage (a smooth mint wall is light and nearly as blue as green)
   if(mx-mn<38&&Y>70&&Y<245){nR+=r;nG+=gg;nB+=bb;nn++;}}
  // face light: spread of light on the face skin (hard light = deep shadows next to bright highlights) and side-to-side balance
- const S2=64,fc=newCanvas(S2,S2).getContext('2d',{willReadFrequently:true});fc.drawImage(state.img,b.l*state.width,b.t*state.height,(b.r-b.l)*state.width,(b.b-b.t)*state.height,0,0,S2,S2);const fd=fc.getImageData(0,0,S2,S2).data,ys=[];let L=0,R=0,ln=0,rn=0;
+ const S2=64,fc=newCanvas(S2,S2).getContext('2d',{willReadFrequently:true});drawPhoto(fc,state.img,b.l*state.width,b.t*state.height,(b.r-b.l)*state.width,(b.b-b.t)*state.height,0,0,S2,S2);const fd=fc.getImageData(0,0,S2,S2).data,ys=[];let L=0,R=0,ln=0,rn=0;
  for(let y=Math.floor(S2*.35);y<S2*.8;y++)for(let x=Math.floor(S2*.15);x<S2*.85;x++){const k=(y*S2+x)*4,Y=fd[k]*.2126+fd[k+1]*.7152+fd[k+2]*.0722;ys.push(Y);if(x<S2*.42){L+=Y;ln++;}else if(x>S2*.58){R+=Y;rn++;}}
  ys.sort((a,c)=>a-c);const q=f=>ys[Math.floor((ys.length-1)*f)]||0,p10=q(.1),p50=q(.5),p95=q(.95),side=Math.abs(L/Math.max(1,ln)-R/Math.max(1,rn))/Math.max(40,p50);
  const skyF=sky/Math.max(1,top),greenF=green/Math.max(1,all),meanY=sumY/all,cast=nn>20?((nR-nB)/nn)/Math.max(40,(nR+nG+nB)/(3*nn)):0;
@@ -1567,6 +1619,7 @@ function lightEnvironment(face){
  const where=skyF>.22||greenF>.12?'outdoor':skyF>.04||tone.bgY>175?'window':'indoor';
  const level=tone.faceY<92||meanY<70?'dim':tone.faceY>192?'bright':'normal';
  const temp=cast>.16?'warm':cast<-.02?'cool':'neutral';
+ if(photoEmptyReads!==empty0)return null;/* no pixels: no guess about the light */
  const v={where,level,temp,cast,harsh,directional,backlit:tone.backlit,haze:clamp(tone.veil/40,0,1),faceY:tone.faceY,skyF,greenF};
  lightEnvCache.set(face,{key,v});return v;
 }
@@ -2131,7 +2184,7 @@ function cosmeticSourceLight(W,H,x,y,w,h,mask,mode){
  if(!state.img||!['lip','blush','shadow','tint'].includes(mode))return {gain:1,bright:0};
  let cache=cosmeticSourceLightCache.get(state.img);if(!cache){cache=new Map();cosmeticSourceLightCache.set(state.img,cache);}
  let maskKey=2166136261;for(let j=0;j<8;j++)for(let i=0;i<8;i++){const px=clamp(Math.floor((i+.5)*w/8),0,w-1),py=clamp(Math.floor((j+.5)*h/8),0,h-1);maskKey=Math.imul(maskKey^mask[(py*w+px)*4+3],16777619);}const key=[W,H,x,y,w,h,mode,maskKey].join(':');if(cache.has(key))return cache.get(key);
- const S=24,tile=newCanvas(S,S),c=tile.getContext('2d',{willReadFrequently:true});c.drawImage(state.img,x/W*state.width,y/H*state.height,w/W*state.width,h/H*state.height,0,0,S,S);
+ const S=24,tile=newCanvas(S,S),c=tile.getContext('2d',{willReadFrequently:true});drawPhoto(c,state.img,x/W*state.width,y/H*state.height,w/W*state.width,h/H*state.height,0,0,S,S);
  const d=c.getImageData(0,0,S,S).data,values=[];
  for(let j=0;j<S;j++)for(let i=0;i<S;i++){const px=clamp(Math.floor((i+.5)*w/S),0,w-1),py=clamp(Math.floor((j+.5)*h/S),0,h-1),k=(j*S+i)*4;if(mask[(py*w+px)*4+3]>20&&d[k+3]>64)values.push(d[k]*.2126+d[k+1]*.7152+d[k+2]*.0722);}
  values.sort((a,b)=>a-b);const median=values[Math.floor(values.length*.5)]||0,high=values[Math.floor(values.length*.9)]||0,bright=clamp((median-165)/75,0,1),highKey=clamp((high-215)/40,0,1)*clamp((median-140)/65,0,1);
@@ -2175,7 +2228,7 @@ function cosmeticBlurTile(source,x,y,w,h,radius,alphaOnly=false){
 const photoSoftnessCache=new WeakMap();
 function photoSoftness(face,W){
  if(!state.img||!face?.landmarks||!state.width)return 0;
- let hit=photoSoftnessCache.get(face);
+ let hit=photoSoftnessCache.get(face);const empty0=photoEmptyReads;
  if(!hit||hit.img!==state.img){
   let sigma=.8;
   try{
@@ -2184,7 +2237,7 @@ function photoSoftness(face,W){
    const padX=(x1-x0)*.06,padY=(y1-y0)*.55,sx=Math.max(0,x0-padX),sy=Math.max(0,y0-padY),sw=Math.min(state.width-sx,x1-x0+padX*2),sh=Math.min(state.height-sy,y1-y0+padY*2);
    if(sw>=12&&sh>=6){
     const f=Math.max(1,sw/700),w=Math.max(8,Math.round(sw/f)),h=Math.max(6,Math.round(sh/f)),cv=newCanvas(w,h),cx=cv.getContext('2d',{willReadFrequently:true});
-    cx.drawImage(state.img,sx,sy,sw,sh,0,0,w,h);const d=cx.getImageData(0,0,w,h).data,Y=new Float32Array(w*h);
+    drawPhoto(cx,state.img,sx,sy,sw,sh,0,0,w,h);const d=cx.getImageData(0,0,w,h).data,Y=new Float32Array(w*h);
     for(let i=0;i<Y.length;i++)Y[i]=d[i*4]*.2126+d[i*4+1]*.7152+d[i*4+2]*.0722;
     const grads=[],lum=[];
     for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x,gx=(Y[i+1]-Y[i-1])*.5,gy=(Y[i+w]-Y[i-w])*.5;grads.push(Math.hypot(gx,gy));if(((x+y)&3)===0)lum.push(Y[i]);}
@@ -2194,7 +2247,7 @@ function photoSoftness(face,W){
     if(top>.5&&contrast>12)sigma=clamp(contrast/(top*2.5066)*f,.35,Math.max(1,(x1-x0)*.02));
    }
   }catch(e){sigma=.8;}
-  hit={img:state.img,sigma};photoSoftnessCache.set(face,hit);
+  hit={img:state.img,sigma};if(photoEmptyReads===empty0)photoSoftnessCache.set(face,hit);
  }
  return hit.sigma*W/state.width;
 }
@@ -2208,14 +2261,15 @@ function photoMatchBlur(face,W,gain=1){const sigma=photoSoftness(face,W)*gain;re
 const photoToneCache=new WeakMap();
 function photoTone(face){
  if(!face||!state.img)return {veil:0,chromaK:1,black:12,backlit:0,faceY:140,bgY:140};
- let t=photoToneCache.get(face);if(t&&t.img===state.img)return t;
+ let t=photoToneCache.get(face);if(t&&t.img===state.img&&!(t.until<performance.now())){if(t.until)photoEmptyReads++;return t;}const empty0=photoEmptyReads;
  const b=faceBounds(face.raw||face.landmarks),SW=state.width,SH=state.height,x0=b.l*SW,y0=b.t*SH,fw=(b.r-b.l)*SW,fh=(b.b-b.t)*SH,S=160;
- const cv=newCanvas(S,S),cx=cv.getContext('2d',{willReadFrequently:true});cx.drawImage(state.img,x0,y0,fw,fh,0,0,S,S);const d=cx.getImageData(0,0,S,S).data,ys=[],ch=[];
+ const cv=newCanvas(S,S),cx=cv.getContext('2d',{willReadFrequently:true});drawPhoto(cx,state.img,x0,y0,fw,fh,0,0,S,S);const d=cx.getImageData(0,0,S,S).data,ys=[],ch=[];
  for(let j=0;j<S;j++)for(let i=0;i<S;i++){const k=(j*S+i)*4,Y=d[k]*.2126+d[k+1]*.7152+d[k+2]*.0722;ys.push(Y);if(j>S*.48&&j<S*.72&&i>S*.18&&i<S*.82)ch.push([Math.max(d[k],d[k+1],d[k+2])-Math.min(d[k],d[k+1],d[k+2]),Y]);}
+ if(photoEmptyReads!==empty0){t={img:state.img,veil:0,chromaK:1,black:12,backlit:0,faceY:140,bgY:140,until:photoRetryAt()};photoToneCache.set(face,t);return t;}/* measured again shortly */
  ys.sort((a,c)=>a-c);const black=ys[Math.floor(ys.length*.02)],faceY=ys[Math.floor(ys.length*.5)];
  const sk=ch.filter(v=>v[1]>faceY*.75).map(v=>v[0]).sort((a,c)=>a-c),chroma=sk.length?sk[sk.length>>1]:45;
  // background around the face (a ring 1.6× the face box) for backlight
- const bg=newCanvas(64,64),bc=bg.getContext('2d',{willReadFrequently:true});bc.drawImage(state.img,x0-fw*.8,y0-fh*.8,fw*2.6,fh*2.6,0,0,64,64);const bd=bc.getImageData(0,0,64,64).data,bys=[];
+ const bg=newCanvas(64,64),bc=bg.getContext('2d',{willReadFrequently:true});drawPhoto(bc,state.img,x0-fw*.8,y0-fh*.8,fw*2.6,fh*2.6,0,0,64,64);const bd=bc.getImageData(0,0,64,64).data,bys=[];
  for(let j=0;j<64;j++)for(let i=0;i<64;i++){if(i>16&&i<48&&j>16&&j<48)continue;const k=(j*64+i)*4;bys.push(bd[k]*.2126+bd[k+1]*.7152+bd[k+2]*.0722);}
  bys.sort((a,c)=>a-c);const bgY=bys[bys.length>>1]||faceY;
  t={img:state.img,black,veil:clamp((black-16)*.92,0,95),chromaK:clamp(chroma/44,.55,1),faceY,bgY,backlit:clamp((bgY-faceY-25)/60,0,1),chroma};photoToneCache.set(face,t);return t;
@@ -2481,7 +2535,7 @@ function nativeBrowExtent(face,side){
   const SW=state.width,SH=state.height,Fr=browFrame(face,side,SW,SH);
   if(Fr){const G=Fr.G,U0=-.45,U1=1.12,V0=-2.0,V1=2.6,corners=[];for(const u of [U0,0,.5,1,U1])for(const v of [V0,V1])corners.push(Fr.point(u,v));
    const bx=boundsPx(corners,SW,SH,2);if(bx){const sc=Math.min(1,170/Math.max(1,G.width)),w=Math.max(8,Math.round((bx.x1-bx.x0)*sc)),h=Math.max(8,Math.round((bx.y1-bx.y0)*sc));
-    const cv=newCanvas(w,h),cx=cv.getContext('2d',{willReadFrequently:true});cx.drawImage(state.img,bx.x0,bx.y0,bx.x1-bx.x0,bx.y1-bx.y0,0,0,w,h);const d=cx.getImageData(0,0,w,h).data,N=w*h,Y=new Float32Array(N);
+    const cv=newCanvas(w,h),cx=cv.getContext('2d',{willReadFrequently:true});drawPhoto(cx,state.img,bx.x0,bx.y0,bx.x1-bx.x0,bx.y1-bx.y0,0,0,w,h);const d=cx.getImageData(0,0,w,h).data,N=w*h,Y=new Float32Array(N);
     for(let i=0;i<N;i++){const k=i*4;Y[i]=d[k]*.2126+d[k+1]*.7152+d[k+2]*.0722;}
     const hAvg=Fr.at(.5).h*sc,Ls=skinFinishBlur(Y,w,h,Math.max(1,hAvg*.18)),Lb=skinFinishBlur(Y,w,h,Math.max(3,hAvg*2.6));
     const hair=state.skinSeg?.hairSoft?(()=>{const t=newCanvas(w,h),tc=t.getContext('2d',{willReadFrequently:true});tc.drawImage(state.skinSeg.hairSoft,(-bx.x0)*sc,(-bx.y0)*sc,SW*sc,SH*sc);return tc.getImageData(0,0,w,h).data;})():null;
@@ -2558,7 +2612,7 @@ function renderNativeBrow(c,W,H,face,side,setting){
  const G=nativeBrowGeometry(face,side,W,H);if(!G)return;
  const box=boundsPx(G.polygon,W,H,G.width*.16);if(!box)return;
  const bw=box.x1-box.x0,bh=box.y1-box.y0;if(bw<1||bh<1)return;
- const src=newCanvas(bw,bh),sc=src.getContext('2d',{willReadFrequently:true});sc.drawImage(state.img,-box.x0,-box.y0,W,H);
+ const src=newCanvas(bw,bh),sc=src.getContext('2d',{willReadFrequently:true});drawPhoto(sc,state.img,-box.x0,-box.y0,W,H);
  const original=sc.getImageData(0,0,bw,bh).data,work=c.getImageData(box.x0,box.y0,bw,bh),pixels=work.data;
  const mask=nativeBrowMask(face,side,W,H,box,G).getContext('2d').getImageData(0,0,bw,bh).data;
  const smooth=cosmeticBlurTile(src,0,0,bw,bh,Math.max(.65,G.width*.014));
@@ -2599,7 +2653,7 @@ function renderNativeBrow(c,W,H,face,side,setting){
 // grey-taupe (red < 1.45× blue, mid-dark) is "cool": the AI warms it with a light brown and adds hairs.
 function nativeBrowTone(face){
  try{const W=state.width,H=state.height,px=[];for(const side of ['left','right']){const G=nativeBrowGeometry(face,side,W,H);if(!G)continue;const box=boundsPx(G.polygon,W,H,2);if(!box)continue;const w=Math.max(2,Math.round(box.x1-box.x0)),h=Math.max(2,Math.round(box.y1-box.y0));
-   const cv=newCanvas(w,h),cx=cv.getContext('2d',{willReadFrequently:true});cx.drawImage(state.img,box.x0,box.y0,w,h,0,0,w,h);cx.globalCompositeOperation='destination-in';cx.translate(-box.x0,-box.y0);cx.fillStyle='#fff';cx.beginPath();pathPoly(cx,G.polygon);cx.closePath();cx.fill();
+   const cv=newCanvas(w,h),cx=cv.getContext('2d',{willReadFrequently:true});drawPhoto(cx,state.img,box.x0,box.y0,w,h,0,0,w,h);cx.globalCompositeOperation='destination-in';cx.translate(-box.x0,-box.y0);cx.fillStyle='#fff';cx.beginPath();pathPoly(cx,G.polygon);cx.closePath();cx.fill();
    const d=cx.getImageData(0,0,w,h).data;for(let k=0;k<d.length;k+=4)if(d[k+3]>200)px.push([d[k],d[k+1],d[k+2]]);}
   if(px.length<20)return null;const L=p=>p[0]*.2126+p[1]*.7152+p[2]*.0722;px.sort((a,b)=>L(a)-L(b));const n=Math.max(5,Math.floor(px.length*.35)),m=[0,0,0];for(let i=0;i<n;i++)for(let j=0;j<3;j++)m[j]+=px[i][j]/n;
   const Y=L(m);return {rgb:m,Y,cool:Y>55&&m[0]/Math.max(1,m[2])<1.45};/* a natural brown hair is clearly warmer (red ≥1.5× blue); a faded tattoo is a mid-dark grey-taupe – a black brow is darker */}catch(e){return null;}
@@ -2608,8 +2662,8 @@ function browLightingResponse(face,side,W,H){
  const G=nativeBrowGeometry(face,side,W,H);if(!G)return {gain:1,skinLuma:150,nativeContrast:.5,brightness:0};
  const box=boundsPx(G.polygon,W,H,G.width*.26);if(!box)return {gain:1,skinLuma:150,nativeContrast:.5,brightness:0};
  const sw=96,sh=48,sample=newCanvas(sw,sh),sc=sample.getContext('2d',{willReadFrequently:true});
- sc.drawImage(state.img,box.x0/W*state.width,box.y0/H*state.height,(box.x1-box.x0)/W*state.width,(box.y1-box.y0)/H*state.height,0,0,sw,sh);
- const data=sc.getImageData(0,0,sw,sh).data,skin=[],brow=[],hairRGB=[];
+ drawPhoto(sc,state.img,box.x0/W*state.width,box.y0/H*state.height,(box.x1-box.x0)/W*state.width,(box.y1-box.y0)/H*state.height,0,0,sw,sh);
+ const data=sc.getImageData(0,0,sw,sh).data;if(!pixelsPresent(data))return {gain:1,skinLuma:150,nativeContrast:.5,brightness:0};const skin=[],brow=[],hairRGB=[];
  const atRGB=p=>{const x=clamp(Math.floor((p.x-box.x0)/(box.x1-box.x0)*sw),0,sw-1),y=clamp(Math.floor((p.y-box.y0)/(box.y1-box.y0)*sh),0,sh-1),k=(y*sw+x)*4;return [data[k],data[k+1],data[k+2]];};
  const at=p=>{const x=clamp(Math.floor((p.x-box.x0)/(box.x1-box.x0)*sw),0,sw-1),y=clamp(Math.floor((p.y-box.y0)/(box.y1-box.y0)*sh),0,sh-1),k=(y*sw+x)*4;return data[k]*.2126+data[k+1]*.7152+data[k+2]*.0722;};
  for(let j=1;j<16;j++){
@@ -2624,7 +2678,7 @@ function browLightingResponse(face,side,W,H){
  const mean=[0,1,2].map(ch=>dark.reduce((t,v)=>t+v[ch],0)/dark.length),mY=lum(mean),hairCast=mean.map(v=>clamp(v-mY,-40,40));
  // V4.68: the darkest tone the photo itself has around this eye (lash line, pupil). On hazy / backlit photos it is
  // a grey, not black – a brow darker than that reads as painted on ("bệt"), so the pigment never goes below it.
- let eyeDark=0;try{const E=eyeGeometry(face,side,W,H);if(E){const eb=boundsPx(points(face,side==='left'?EYE_LEFT:EYE_RIGHT,W,H),W,H,E.width*.12);if(eb){const es=48,ec=newCanvas(es,es).getContext('2d',{willReadFrequently:true});ec.drawImage(state.img,eb.x0/W*state.width,eb.y0/H*state.height,(eb.x1-eb.x0)/W*state.width,(eb.y1-eb.y0)/H*state.height,0,0,es,es);const ed=ec.getImageData(0,0,es,es).data,ys=[];for(let k=0;k<ed.length;k+=4)ys.push(ed[k]*.2126+ed[k+1]*.7152+ed[k+2]*.0722);ys.sort((a,b)=>a-b);eyeDark=ys[Math.floor(ys.length*.04)]||0;}}}catch(e){}
+ let eyeDark=0;try{const E=eyeGeometry(face,side,W,H);if(E){const eb=boundsPx(points(face,side==='left'?EYE_LEFT:EYE_RIGHT,W,H),W,H,E.width*.12);if(eb){const es=48,ec=newCanvas(es,es).getContext('2d',{willReadFrequently:true});drawPhoto(ec,state.img,eb.x0/W*state.width,eb.y0/H*state.height,(eb.x1-eb.x0)/W*state.width,(eb.y1-eb.y0)/H*state.height,0,0,es,es);const ed=ec.getImageData(0,0,es,es).data,ys=[];for(let k=0;k<ed.length;k+=4)ys.push(ed[k]*.2126+ed[k+1]*.7152+ed[k+2]*.0722);ys.sort((a,b)=>a-b);eyeDark=ys[Math.floor(ys.length*.04)]||0;}}}catch(e){}
  return {gain:clamp(1+brightness*.24+washed*(.12+.10*brightness),1,1.40),skinLuma,nativeContrast,brightness,hairCast,eyeDark};
 }
 function browPigmentPatch(c,W,H,face,box,painter,setting,profile,strength,feather,body=false,photoBlur=0,hairMode='soft'){
@@ -2767,7 +2821,7 @@ function nativeBrowHairMap(face,side,W,H){
  const G=nativeBrowGeometry(face,side,W,H);let out=null;
  if(G){const lifted=G.polygon.map(p=>({x:p.x+G.up.x*G.width*.05,y:p.y+G.up.y*G.width*.05})),box=boundsPx([...G.polygon,...lifted],W,H,G.width*.20);
   if(box){const bw=box.x1-box.x0,bh=box.y1-box.y0;if(bw>=6&&bh>=4){
-   const src=newCanvas(bw,bh),sc=src.getContext('2d',{willReadFrequently:true});sc.drawImage(state.img,box.x0/W*state.width,box.y0/H*state.height,bw/W*state.width,bh/H*state.height,0,0,bw,bh);
+   const src=newCanvas(bw,bh),sc=src.getContext('2d',{willReadFrequently:true});drawPhoto(sc,state.img,box.x0/W*state.width,box.y0/H*state.height,bw/W*state.width,bh/H*state.height,0,0,bw,bh);
    const mk=nativeBrowMask(face,side,W,H,box,G),mc=mk.getContext('2d');mc.save();mc.translate(-box.x0,-box.y0);mc.strokeStyle='#fff';mc.lineJoin='round';mc.lineWidth=G.width*.13;mc.beginPath();pathSmoothClosed(mc,G.polygon);mc.stroke();mc.fillStyle='#fff';mc.beginPath();pathSmoothClosed(mc,lifted);mc.fill();mc.stroke();mc.restore();
    if(state.skinSeg?.hairSoft){mc.globalCompositeOperation='destination-out';mc.drawImage(state.skinSeg.hairSoft,-box.x0,-box.y0,W,H);mc.globalCompositeOperation='source-over';}
    const fill=browMembraneFill(src,mk,bw,bh,G);
@@ -3013,7 +3067,7 @@ function lipEdgeRefine(face,W,H,L){
  if(hit&&hit.key===key&&hit.img===img){for(const [i,sv] of hit.s)q.get(i).s=sv;return;}
  const P=LIP_OUT.map(i=>pxy(lm[i],W,H)),pad=halfW*.7;let bx=Math.min(...P.map(p=>p.x))-pad,by=Math.min(...P.map(p=>p.y))-pad,bw=Math.max(...P.map(p=>p.x))+pad-bx,bh=Math.max(...P.map(p=>p.y))+pad-by;
  const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height,sc=clamp(170/(2*halfW),.4,6),cw=Math.max(8,Math.round(bw*sc)),ch=Math.max(8,Math.round(bh*sc));
- const cv=newCanvas(cw,ch),cx=cv.getContext('2d',{willReadFrequently:true});cx.drawImage(img,bx*iw/W,by*ih/H,bw*iw/W,bh*ih/H,0,0,cw,ch);const d=cx.getImageData(0,0,cw,ch).data;
+ const cv=newCanvas(cw,ch),cx=cv.getContext('2d',{willReadFrequently:true});drawPhoto(cx,img,bx*iw/W,by*ih/H,bw*iw/W,bh*ih/H,0,0,cw,ch);const d=cx.getImageData(0,0,cw,ch).data;
  const red=(x,y)=>{x=clamp(x,0,cw-1.001);y=clamp(y,0,ch-1.001);const ix=Math.floor(x),iy=Math.floor(y),fx=x-ix,fy=y-iy,v=k=>d[k]-d[k+1]*.85-d[k+2]*.15,a=(iy*cw+ix)*4;return (v(a)*(1-fx)+v(a+4)*fx)*(1-fy)+(v(a+cw*4)*(1-fx)+v(a+cw*4+4)*fx)*fy;};
  const at=(sv,tv)=>{const p=fromF(F,sv,tv);return red((p.x-bx)*sc,(p.y-by)*sc);},out=[];
  for(const i of LIP_OUT){const upper=LIP_UPPER_OUT.has(i);if(!upper&&!LIP_LOWER_OUT.has(i))continue;const p=q.get(i),rel=(p.t-tm)/halfW,th=(upper?up:lo)*Math.sqrt(clamp(1-rel*rel*.85,.12,1)),dir=upper?1:-1,N=28,vals=[];
@@ -4050,7 +4104,7 @@ function measureLashLine(face,side){
   const SW=state.width,SH=state.height,G=eyeGeometry(face,side,SW,SH);
   if(G&&G.width>12){const Wd=G.width,lower=points(face,ids.slice(0,9),SW,SH),corners=[];for(const u of [-.05,.5,1.05])for(const v of [-.30,.34])corners.push(G.at(u,v*Wd));
    const bx=boundsPx(corners,SW,SH,2);if(bx){const sc=Math.min(1,220/Wd),w=Math.max(8,Math.round((bx.x1-bx.x0)*sc)),h=Math.max(8,Math.round((bx.y1-bx.y0)*sc));
-    const cv=newCanvas(w,h),cx=cv.getContext('2d',{willReadFrequently:true});cx.drawImage(state.img,bx.x0,bx.y0,bx.x1-bx.x0,bx.y1-bx.y0,0,0,w,h);const d=cx.getImageData(0,0,w,h).data;
+    const cv=newCanvas(w,h),cx=cv.getContext('2d',{willReadFrequently:true});drawPhoto(cx,state.img,bx.x0,bx.y0,bx.x1-bx.x0,bx.y1-bx.y0,0,0,w,h);const d=cx.getImageData(0,0,w,h).data;
     const Y=(x,y)=>{const i=clamp(Math.round((x-bx.x0)*sc),0,w-1),j=clamp(Math.round((y-bx.y0)*sc),0,h-1),k=(j*w+i)*4;return d[k]*.2126+d[k+1]*.7152+d[k+2]*.0722;};
     // vertical luminance profile at u (averaged across a small window along the eye), v in fractions of the eye width
     const prof=(u,v0,v1,curve)=>{const out=[],n=Math.round((v1-v0)/.004);for(let s=0;s<=n;s++){const v=v0+s*.004;let t=0,c=0;for(const du of [-.02,-.01,0,.01,.02]){const uu=u+du,base=v47SmoothEyeCurve(G,curve,clamp(uu,0,1)),p=G.at(uu,base+v*Wd);t+=Y(p.x,p.y);c++;}out.push({v,y:t/c});}return out;};
@@ -4222,8 +4276,8 @@ function v45LashLight(c,W,H,G){
  const box=boundsPx(positions,W,H,G.width*.012);if(!box)return {luma:140,gain:1,bright:0};
  const w=box.x1-box.x0,h=box.y1-box.y0;if(w<1||h<1)return {luma:140,gain:1,bright:0};
  const tile=newCanvas(w,h),t=tile.getContext('2d',{willReadFrequently:true});
- if(state.img)t.drawImage(state.img,-box.x0,-box.y0,W,H);else t.drawImage(c.canvas,-box.x0,-box.y0);
- const d=t.getImageData(0,0,w,h).data,values=[];
+ if(state.img)drawPhoto(t,state.img,-box.x0,-box.y0,W,H);else t.drawImage(c.canvas,-box.x0,-box.y0);
+ const d=t.getImageData(0,0,w,h).data;if(!pixelsPresent(d))return {luma:140,gain:1,bright:0};const values=[];
  for(const p of positions){const x=clamp(Math.floor(p.x-box.x0),0,w-1),y=clamp(Math.floor(p.y-box.y0),0,h-1),k=(y*w+x)*4;values.push(d[k]*.2126+d[k+1]*.7152+d[k+2]*.0722);}
  values.sort((a,b)=>a-b);const luma=values[Math.floor(values.length*.72)],bright=clamp((luma-133)/100,0,1),spread=values.at(-3)-values[2],flat=clamp((24-spread)/24,0,1);
  return {luma,bright,gain:clamp(1+bright*.20+bright*flat*.02,1,1.22)};
@@ -4231,7 +4285,7 @@ function v45LashLight(c,W,H,G){
 function v45NativeLashDefinition(c,W,H,face,side,setting,R,light,ink){
  const box=R.bb,w=box.x1-box.x0,h=box.y1-box.y0;if(w<1||h<1)return;
  const source=newCanvas(w,h),sc=source.getContext('2d',{willReadFrequently:true});
- if(state.img)sc.drawImage(state.img,-box.x0,-box.y0,W,H);else sc.drawImage(c.canvas,-box.x0,-box.y0);
+ if(state.img)drawPhoto(sc,state.img,-box.x0,-box.y0,W,H);else sc.drawImage(c.canvas,-box.x0,-box.y0);
  const src=sc.getImageData(0,0,w,h).data,work=c.getImageData(box.x0,box.y0,w,h),pixels=work.data;
  const mask=newCanvas(w,h),m=mask.getContext('2d');m.save();m.translate(-box.x0,-box.y0);clipOval(m,face,W,H);m.beginPath();pathPoly(m,R.nativePolygon);m.fillStyle='#fff';m.fill();m.restore();
  m.save();m.translate(-box.x0,-box.y0);v4ProtectEyeFeatures(m,face,side,W,H);m.restore();
@@ -4315,7 +4369,7 @@ function renderLens(c,W,H,face){
   const mk=newCanvas(w,h),m=mk.getContext('2d',{willReadFrequently:true});m.translate(-x,-y);m.beginPath();pathPoly(m,I.ring);m.fillStyle='#fff';m.fill();m.setTransform(1,0,0,1,0,0);
   if(state.skinSeg?.protection){m.globalCompositeOperation='destination-out';m.drawImage(state.skinSeg.hair||state.skinSeg.protection,-x,-y,W,H);m.globalCompositeOperation='source-over';}
   const open=cosmeticBlurTile(mk,0,0,w,h,Math.max(.5,photoMatchBlur(face,W,.8)),true);
-  const raw=c.getImageData(x,y,w,h),d=raw.data,src=newCanvas(w,h),sc=src.getContext('2d',{willReadFrequently:true});sc.drawImage(state.img,x/W*state.width,y/H*state.height,w/W*state.width,h/H*state.height,0,0,w,h);const o=sc.getImageData(0,0,w,h).data;
+  const raw=c.getImageData(x,y,w,h),d=raw.data,src=newCanvas(w,h),sc=src.getContext('2d',{willReadFrequently:true});drawPhoto(sc,state.img,x/W*state.width,y/H*state.height,w/W*state.width,h/H*state.height,0,0,w,h);const o=sc.getImageData(0,0,w,h).data;
   // reference brightness of the photographed iris (to keep its light, shadow and texture)
   const ys=[];for(let j=0;j<h;j++)for(let i=0;i<w;i++){const k=(j*w+i)*4,px=x+i+.5,py=y+j+.5,dd=Math.hypot(px-I.c.x,py-I.c.y);if(dd>r*.45&&dd<r*.92&&open[k+3]>200)ys.push(o[k]*.2126+o[k+1]*.7152+o[k+2]*.0722);}
   ys.sort((a,b)=>a-b);const irisY=ys.length?ys[Math.floor(ys.length*.5)]:60,hiY=ys.length?ys[Math.floor(ys.length*.92)]:irisY+40;
@@ -4404,7 +4458,7 @@ function eyeWrinkleLevel(face){
  try{const W=state.width,H=state.height,fw=faceSizePx(face,W,H).w,sc=Math.min(1,320/Math.max(1,fw));let tot=0,n=0;
   for(const side of ['left','right']){const G=eyeGeometry(face,side,W,H);if(!G)continue;const ew=G.width,lower=points(face,(side==='left'?EYE_LEFT:EYE_RIGHT).slice(0,9),W,H),low=u=>v47SmoothEyeCurve(G,lower,clamp(u,0,1));
    const pts=[];for(let u=-.35;u<=1.0;u+=.05)for(let d=.06;d<=.45;d+=.04)pts.push(G.at(u,low(u)-ew*d));const bb=boundsPx(pts,W,H,ew*.2);if(!bb)continue;
-   const w=Math.max(8,Math.round((bb.x1-bb.x0)*sc)),h=Math.max(8,Math.round((bb.y1-bb.y0)*sc)),t=newCanvas(w,h),tc=t.getContext('2d',{willReadFrequently:true});tc.drawImage(state.img,bb.x0,bb.y0,bb.x1-bb.x0,bb.y1-bb.y0,0,0,w,h);const d0=tc.getImageData(0,0,w,h).data,Y=new Float32Array(w*h);for(let i=0;i<Y.length;i++)Y[i]=d0[i*4]*.2126+d0[i*4+1]*.7152+d0[i*4+2]*.0722;
+   const w=Math.max(8,Math.round((bb.x1-bb.x0)*sc)),h=Math.max(8,Math.round((bb.y1-bb.y0)*sc)),t=newCanvas(w,h),tc=t.getContext('2d',{willReadFrequently:true});drawPhoto(tc,state.img,bb.x0,bb.y0,bb.x1-bb.x0,bb.y1-bb.y0,0,0,w,h);const d0=tc.getImageData(0,0,w,h).data,Y=new Float32Array(w*h);for(let i=0;i<Y.length;i++)Y[i]=d0[i*4]*.2126+d0[i*4+1]*.7152+d0[i*4+2]*.0722;
    const fws=fw*sc,fine=v41AgeBoxBlur(Y,w,h,Math.max(.6,fws*.0035)),broad=v41AgeBoxBlur(Y,w,h,Math.max(1.5,fws*.018));
    for(const p of pts){const x=clamp(Math.round((p.x-bb.x0)*sc),0,w-1),y=clamp(Math.round((p.y-bb.y0)*sc),0,h-1),i=y*w+x;tot+=clamp(broad[i]-fine[i]-.25,0,17)/Math.max(30,broad[i])*100;n++;}}
   v=n?clamp((tot/n-1.6)/.65,0,1):0;}catch(e){v=0;}
@@ -4607,7 +4661,7 @@ function faceWearsGlasses(face){
 function restoreFrontOccluders(c,W,H,face,side,R){
  const bb=R?.bb;if(!bb||!state.img||!faceWearsGlasses(face))return;const G=R.G,ew=G.width;
  const x=clamp(Math.floor(bb.x0),0,W),y=clamp(Math.floor(bb.y0),0,H),w=clamp(Math.ceil(bb.x1),0,W)-x,h=clamp(Math.ceil(bb.y1),0,H)-y;if(w<6||h<6)return;
- const oc=newCanvas(w,h).getContext('2d',{willReadFrequently:true});oc.drawImage(state.img,x/W*state.width,y/H*state.height,w/W*state.width,h/H*state.height,0,0,w,h);
+ const oc=newCanvas(w,h).getContext('2d',{willReadFrequently:true});drawPhoto(oc,state.img,x/W*state.width,y/H*state.height,w/W*state.width,h/H*state.height,0,0,w,h);
  const o=oc.getImageData(0,0,w,h).data,n=w*h,Y=new Float32Array(n);for(let i=0;i<n;i++){const k=i*4;Y[i]=o[k]*.2126+o[k+1]*.7152+o[k+2]*.0722;}
  const r=Math.max(2,Math.round(ew*.045)),M=skinFinishBlur(Y,w,h,r),hp=new Float32Array(n);for(let i=0;i<n;i++)hp[i]=Y[i]-M[i];
  // exclude the eye opening (catch-lights, sclera) and require a LINE: a bright pixel only counts if bright pixels continue on both sides
@@ -4648,7 +4702,7 @@ function nativeLashHairMap(face,side){
    const corners=[];for(const u of [-.08,.5,1.06])for(const v of [-.03,top])corners.push(G.at(u,v47SmoothEyeCurve(G,G.upper,clamp(u,0,1))+v*Wd));
    const box=boundsPx(corners,SW,SH,Wd*.04);if(box){const bw=Math.round(box.x1-box.x0),bh=Math.round(box.y1-box.y0);
     if(bw>8&&bh>8&&bw*bh<4e6){
-     const cv=newCanvas(bw,bh),cx=cv.getContext('2d',{willReadFrequently:true});cx.drawImage(state.img,-box.x0,-box.y0);const d=cx.getImageData(0,0,bw,bh).data,N=bw*bh,Y=new Float32Array(N);
+     const cv=newCanvas(bw,bh),cx=cv.getContext('2d',{willReadFrequently:true});drawPhoto(cx,state.img,-box.x0,-box.y0);const d=cx.getImageData(0,0,bw,bh).data,N=bw*bh,Y=new Float32Array(N);
      for(let i=0;i<N;i++){const k=i*4;Y[i]=d[k]*.2126+d[k+1]*.7152+d[k+2]*.0722;}
      // band above the lash line only (not the eye opening, not the brow, not hair)
      const mk=newCanvas(bw,bh),mc=mk.getContext('2d',{willReadFrequently:true});mc.translate(-box.x0,-box.y0);mc.beginPath();
@@ -4910,7 +4964,7 @@ function hairlineGuard(face){
  let v=null;try{
   const SW=state.width,SH=state.height,fw=faceSizePx(face,SW,SH).w,b=faceBounds(face.landmarks),x0=clamp(b.l*SW-fw*.3,0,SW),x1=clamp(b.r*SW+fw*.3,0,SW),y0=clamp(b.t*SH-fw*.5,0,SH),y1=clamp(b.b*SH+fw*.1,0,SH);
   const k=Math.min(1,900/Math.max(x1-x0,y1-y0)),w=Math.round((x1-x0)*k),h=Math.round((y1-y0)*k),u=fw*k,N=w*h;if(w<24||h<24)throw 0;
-  const tile=(img,iw,ih,tw,th)=>{const c=newCanvas(tw,th),x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.drawImage(img,x0/SW*iw,y0/SH*ih,(x1-x0)/SW*iw,(y1-y0)/SH*ih,0,0,tw,th);return x.getImageData(0,0,tw,th).data;};
+  const tile=(img,iw,ih,tw,th)=>{const c=newCanvas(tw,th),x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';if(img===state.img)drawPhoto(x,img,x0/SW*iw,y0/SH*ih,(x1-x0)/SW*iw,(y1-y0)/SH*ih,0,0,tw,th);else x.drawImage(img,x0/SW*iw,y0/SH*ih,(x1-x0)/SW*iw,(y1-y0)/SH*ih,0,0,tw,th);return x.getImageData(0,0,tw,th).data;};
   const ease=(a,z,t)=>{const q=clamp((t-a)/(z-a),0,1);return q*q*(3-2*q);};
   const F=faceFrame(face,SW,SH),brow=Math.max(...['left','right'].flatMap(q=>points(face,BROWS[q].top,SW,SH).map(p=>toF(F,p).s)));
   // hair and skin colour nearby, on a coarse grid (light: log luminance; colour: red over green)
@@ -5104,7 +5158,7 @@ function nativeBrowGuard(face,W,H){
   const hmax=Math.max(...zones.map(z=>z.h)),bb=boundsPx(all,W,H,hmax*1.6);if(!bb)throw 0;const x=bb.x0,y=bb.y0,w=bb.x1-x,h=bb.y1-y;if(w<6||h<4||w*h>6e6)throw 0;
   const zc=newCanvas(w,h),zx=zc.getContext('2d',{willReadFrequently:true});zx.translate(-x,-y);zx.fillStyle='#fff';zx.strokeStyle='#fff';zx.lineJoin='round';zx.lineCap='round';
   for(const z of zones){zx.lineWidth=z.h*1.8;zx.beginPath();pathPoly(zx,z.poly);zx.closePath();zx.fill();zx.stroke();}
-  const Z=zx.getImageData(0,0,w,h).data,pc=newCanvas(w,h),px=pc.getContext('2d',{willReadFrequently:true});px.drawImage(state.img,x*state.width/W,y*state.height/H,w*state.width/W,h*state.height/H,0,0,w,h);const d=px.getImageData(0,0,w,h).data,N=w*h;
+  const Z=zx.getImageData(0,0,w,h).data,pc=newCanvas(w,h),px=pc.getContext('2d',{willReadFrequently:true});drawPhoto(px,state.img,x*state.width/W,y*state.height/H,w*state.width/W,h*state.height/H,0,0,w,h);const d=px.getImageData(0,0,w,h).data,N=w*h;
   const Yk=new Float32Array(N),K=new Float32Array(N);for(let i=0;i<N;i++){const q=i*4,Y=d[q]*.2126+d[q+1]*.7152+d[q+2]*.0722;Yk[i]=Y;K[i]=1;}
   // local skin light: a wide blur of the brighter pixels (the brow itself is left out of its own reference)
   const sorted=Array.from(Yk).sort((a,b)=>a-b),mid=sorted[Math.floor(N*.6)],Sk=new Float32Array(N),Sw=new Float32Array(N);for(let i=0;i<N;i++){const ok=Yk[i]>mid*.86?1:0;Sk[i]=Yk[i]*ok;Sw[i]=ok;}
@@ -5701,7 +5755,7 @@ function finishSourceCache(face,W,H,box,sw,sh,working){
  const key=[imgId,segId,W,H,box.x0,box.y0,box.x1,box.y1,sw,sh,finishFaceSignature(face)].join(':');
  let hit=finishSourceStore.get(face);if(hit&&hit.key===key)return hit;
  const original=newCanvas(sw,sh),oc=original.getContext('2d',{willReadFrequently:true}),bw=box.x1-box.x0,bh=box.y1-box.y0,n=sw*sh;
- if(img)oc.drawImage(img,box.x0/W*state.width,box.y0/H*state.height,bw/W*state.width,bh/H*state.height,0,0,sw,sh);else oc.drawImage(working,0,0);
+ if(img)drawPhoto(oc,img,box.x0/W*state.width,box.y0/H*state.height,bw/W*state.width,bh/H*state.height,0,0,sw,sh);else oc.drawImage(working,0,0);
  const orgb=oc.getImageData(0,0,sw,sh).data,sampleMask=newCanvas(sw,sh),sm=sampleMask.getContext('2d',{willReadFrequently:true});sm.scale(sw/bw,sh/bh);paintFinishMaskInto(sm,face,W,H,box.x0,box.y0);
  const skinAlpha=sm.getImageData(0,0,sw,sh).data,sourceY=new Float32Array(n),valid=new Float32Array(n);
  for(let i=0;i<n;i++){const k=i*4;sourceY[i]=orgb[k]*.2126+orgb[k+1]*.7152+orgb[k+2]*.0722;valid[i]=skinAlpha[k+3]/255;}
@@ -5995,7 +6049,7 @@ function renderSkinLight(c,W,H,face){
  const mask=v42LightSampleMask(face,W,H,box,sw,sh,scope),selection=v42LightSelection(face,W,H,box,sw,sh,cfg,zones);
  if(!selection.some(v=>v>.005))return;
  const source=newCanvas(sw,sh),sc=source.getContext('2d',{willReadFrequently:true});
- if(state.img){const iw=state.width||state.img.naturalWidth,ih=state.height||state.img.naturalHeight;sc.drawImage(state.img,box.x0/W*iw,box.y0/H*ih,bw/W*iw,bh/H*ih,0,0,sw,sh);}
+ if(state.img){const iw=state.width||state.img.naturalWidth,ih=state.height||state.img.naturalHeight;drawPhoto(sc,state.img,box.x0/W*iw,box.y0/H*ih,bw/W*iw,bh/H*ih,0,0,sw,sh);}
  else sc.drawImage(c.canvas,box.x0,box.y0,bw,bh,0,0,sw,sh);
  const original=sc.getImageData(0,0,sw,sh).data,Y=new Float32Array(sw*sh);for(let i=0;i<Y.length;i++)Y[i]=original[i*4]*.2126+original[i*4+1]*.7152+original[i*4+2]*.0722;
  const faceW=fw*sw/bw,low=v41AgeBoxBlur(Y,sw,sh,Math.max(1,faceW*.035)),skinField=new Float32Array(sw*sh);for(let i=0;i<skinField.length;i++)skinField[i]=mask[i*4+3]/255;
@@ -6141,7 +6195,7 @@ function v44BaseAnalysis(c,W,H,face,needChroma=false){
  const scale=Math.min(1,900/Math.max(bw,bh)),sw=Math.max(2,Math.round(bw*scale)),sh=Math.max(2,Math.round(bh*scale)),n=sw*sh;
  const work=newCanvas(sw,sh),wc=work.getContext('2d',{willReadFrequently:true});wc.drawImage(c.canvas,box.x0,box.y0,bw,bh,0,0,sw,sh);
  const source=newCanvas(sw,sh),sc=source.getContext('2d',{willReadFrequently:true});
- if(state.img)sc.drawImage(state.img,box.x0/W*state.width,box.y0/H*state.height,bw/W*state.width,bh/H*state.height,0,0,sw,sh);else sc.drawImage(work,0,0);
+ if(state.img)drawPhoto(sc,state.img,box.x0/W*state.width,box.y0/H*state.height,bw/W*state.width,bh/H*state.height,0,0,sw,sh);else sc.drawImage(work,0,0);
  const rgba=wc.getImageData(0,0,sw,sh).data,original=sc.getImageData(0,0,sw,sh).data,Y=new Float32Array(n),sourceY=new Float32Array(n),R=needChroma?new Float32Array(n):null,G=needChroma?new Float32Array(n):null,B=needChroma?new Float32Array(n):null;
  for(let i=0;i<n;i++){const k=i*4;if(needChroma){R[i]=rgba[k];G[i]=rgba[k+1];B[i]=rgba[k+2];}Y[i]=rgba[k]*.2126+rgba[k+1]*.7152+rgba[k+2]*.0722;sourceY[i]=original[k]*.2126+original[k+1]*.7152+original[k+2]*.0722;}
  const zones=skinZones(face,W,H),fw=zones.width*sw/bw,fine=skinFinishBlur(Y,sw,sh,Math.max(1,fw*.0035)),mid=skinFinishBlur(Y,sw,sh,fw*.012),wide=skinFinishBlur(Y,sw,sh,fw*.052),sourceMid=skinFinishBlur(sourceY,sw,sh,fw*.016),sourceWide=skinFinishBlur(sourceY,sw,sh,fw*.065);
@@ -6264,7 +6318,7 @@ function v45AutoPercentile(hist,fraction){let total=0;for(const count of hist)to
 function v45AutoScene(){
  if(v45AutoSceneCache?.image===state.img)return v45AutoSceneCache;
  const scale=Math.min(1,256/Math.max(state.width,state.height)),w=Math.max(1,Math.round(state.width*scale)),h=Math.max(1,Math.round(state.height*scale)),c=newCanvas(w,h),x=c.getContext('2d',{willReadFrequently:true});
- x.drawImage(state.img,0,0,w,h);const data=x.getImageData(0,0,w,h).data,hist=new Float32Array(256),neutral=[0,0,0];let neutralWeight=0;
+ drawPhoto(x,state.img,0,0,w,h);const data=x.getImageData(0,0,w,h).data;if(!pixelsPresent(data))return {image:state.img,p10:20,median:128,p95:235,gains:[1,1,1]};const hist=new Float32Array(256),neutral=[0,0,0];let neutralWeight=0;
  for(let k=0;k<data.length;k+=4){const r=data[k],g=data[k+1],b=data[k+2],Y=r*.2126+g*.7152+b*.0722;hist[Math.round(Y)]++;const spread=Math.max(r,g,b)-Math.min(r,g,b);if(Y>70&&Y<235&&spread<Y*.18){const q=1-spread/(Y*.18);neutral[0]+=r*q;neutral[1]+=g*q;neutral[2]+=b*q;neutralWeight+=q;}}
  const gains=[1,1,1];if(neutralWeight>16){const mean=neutral.map(value=>value/neutralWeight),gray=(mean[0]+mean[1]+mean[2])/3;for(let ch=0;ch<3;ch++)gains[ch]=clamp(gray/Math.max(1,mean[ch]),.965,1.035);}
  return v45AutoSceneCache={image:state.img,p10:v45AutoPercentile(hist,.1),median:v45AutoPercentile(hist,.5),p95:v45AutoPercentile(hist,.95),gains};
@@ -6325,7 +6379,7 @@ function paintAutoLightMaskInto(m,face,W,H,ox=0,oy=0,includeNeck=false){
 function v45AutoAnalysis(face){
  const key=JSON.stringify([state.img?.src,state.skinSeg?.width,state.skinSeg?.height,face.raw||face.landmarks,face.landmarks,face.geometry,face.skinEdits,face.regionEdits]),old=v45AutoFaceCache.get(face);if(old?.key===key&&old.seg===state.skinSeg)return old;
  const W=state.width,H=state.height,box=v45AutoBounds(face,W,H,true);if(!box)return null;
- const bw=box.x1-box.x0,bh=box.y1-box.y0,scale=Math.min(1,640/Math.max(bw,bh)),sw=Math.max(2,Math.round(bw*scale)),sh=Math.max(2,Math.round(bh*scale)),sample=newCanvas(sw,sh),x=sample.getContext('2d',{willReadFrequently:true});x.drawImage(state.img,box.x0,box.y0,bw,bh,0,0,sw,sh);const rgba=x.getImageData(0,0,sw,sh).data,Y=new Float32Array(sw*sh);
+ const bw=box.x1-box.x0,bh=box.y1-box.y0,scale=Math.min(1,640/Math.max(bw,bh)),sw=Math.max(2,Math.round(bw*scale)),sh=Math.max(2,Math.round(bh*scale)),sample=newCanvas(sw,sh),x=sample.getContext('2d',{willReadFrequently:true});drawPhoto(x,state.img,box.x0,box.y0,bw,bh,0,0,sw,sh);const rgba=x.getImageData(0,0,sw,sh).data;if(!pixelsPresent(rgba))return null;const Y=new Float32Array(sw*sh);
  const mask=newCanvas(sw,sh),m=mask.getContext('2d',{willReadFrequently:true});m.scale(sw/bw,sh/bh);paintSkinMaskInto(m,face,W,H,box.x0,box.y0,'face');const faceAlpha=m.getImageData(0,0,sw,sh).data,hist=new Float32Array(256);let count=0,sum=0;
  for(let i=0;i<Y.length;i++){const k=i*4;Y[i]=rgba[k]*.2126+rgba[k+1]*.7152+rgba[k+2]*.0722;if(faceAlpha[k+3]>190){hist[Math.round(Y[i])]++;sum+=Y[i];count++;}}
  if(count<4)return null;const fw=faceSizePx(face,W,H).w*sw/bw,wide=skinFinishBlur(Y,sw,sh,Math.max(1,fw*.055)),mid=skinFinishBlur(Y,sw,sh,Math.max(1,fw*.016));
@@ -6667,7 +6721,7 @@ function faceCacheKey(f,W,H,tabs,region,done){
  return [faceCacheObjId(state.img),faceCacheObjId(state.skinSeg),W,H,region.x,region.y,region.w,region.h,tabs.join(','),JSON.stringify([f.settings,f.landmarks.length,f.geometry||null,f.regionEdits||null,f.skinEdits||null]),finishFaceSignature(f),over.join('|')].join('#');
 }
 // V5.51 the original photo at this canvas size (tile)
-function originalTile(W,H,x,y,w,h){const t=newCanvas(w,h),tc=t.getContext('2d',{willReadFrequently:true});tc.drawImage(state.img,x*state.width/W,y*state.height/H,w*state.width/W,h*state.height/H,0,0,w,h);return tc.getImageData(0,0,w,h).data;}
+function originalTile(W,H,x,y,w,h){const t=newCanvas(w,h),tc=t.getContext('2d',{willReadFrequently:true});drawPhoto(tc,state.img,x*state.width/W,y*state.height/H,w*state.width/W,h*state.height/H,0,0,w,h);return tc.getImageData(0,0,w,h).data;}
 function hashNoise(x,y){const a=Math.sin(x*12.9898+y*78.233)*43758.5453,b=Math.sin(x*39.3468+y*11.135)*24634.6345;return ((a-Math.floor(a))+(b-Math.floor(b))-1)*2.45;}
 // LENS GLARE: the bright / cyan-green reflections on spectacle lenses are light on the glass, not skin – the original
 // pixels are put back there, so no foundation, blush or concealer tints a reflection
@@ -6689,7 +6743,7 @@ function restoreLensGlare(c,W,H,face){
 function restoreGlassesFrame(c,W,H,face){
  if(!state.img||!faceWearsGlasses(face))return;const fw=faceSizePx(face,W,H).w,ps=[...EYE_LEFT,...EYE_RIGHT].map(i=>pxy(face.landmarks[i],W,H)).filter(hasNum);if(!(fw>80)||!ps.length)return;
  const ew=(eyeGeometry(face,'left',W,H)?.width+eyeGeometry(face,'right',W,H)?.width)/2;if(!(ew>10))return;const x=clamp(Math.floor(Math.min(...ps.map(p=>p.x))-ew*.95),0,W),y=clamp(Math.floor(Math.min(...ps.map(p=>p.y))-ew*.9),0,H),w=clamp(Math.ceil(Math.max(...ps.map(p=>p.x))+ew*.95),0,W)-x,h=clamp(Math.ceil(Math.max(...ps.map(p=>p.y))+ew*1.35),0,H)-y;if(w<24||h<24||w*h>9e6)return;
- const k=Math.min(1,520/w),sw=Math.max(8,Math.round(w*k)),sh=Math.max(8,Math.round(h*k)),t=newCanvas(sw,sh),tc=t.getContext('2d',{willReadFrequently:true});tc.imageSmoothingQuality='high';tc.drawImage(state.img,x*state.width/W,y*state.height/H,w*state.width/W,h*state.height/H,0,0,sw,sh);
+ const k=Math.min(1,520/w),sw=Math.max(8,Math.round(w*k)),sh=Math.max(8,Math.round(h*k)),t=newCanvas(sw,sh),tc=t.getContext('2d',{willReadFrequently:true});tc.imageSmoothingQuality='high';drawPhoto(tc,state.img,x*state.width/W,y*state.height/H,w*state.width/W,h*state.height/H,0,0,sw,sh);
  const S=tc.getImageData(0,0,sw,sh).data,n=sw*sh,Yo=new Float32Array(n),Bo=new Float32Array(n);for(let i=0;i<n;i++){const q=i*4;Yo[i]=.2126*S[q]+.7152*S[q+1]+.0722*S[q+2];Bo[i]=S[q+2]-S[q+1];}
  // a gold rim can be as light as the cheek behind it: its yellow (blue against green) is read as well as its light
  const e=ew*k,planes=[Yo,Bo].map(a=>v41AgeBoxBlur(a,sw,sh,Math.max(1,e*.012))),side=Math.max(2,Math.round(e*.075)),along=Math.max(3,Math.round(e*.13)),hit=new Float32Array(n),at=(near,xx,yy)=>near[clamp(Math.round(yy),0,sh-1)*sw+clamp(Math.round(xx),0,sw-1)];
@@ -6741,9 +6795,9 @@ function matchPhotoGrain(c,W,H,face){
 }
 // optional photo fixes (off by default – they change the whole picture, not only the makeup)
 const photoStatCache=new WeakMap();
-function photoStats(){let t=photoStatCache.get(state.img);if(t)return t;const S=96,cv=newCanvas(S,S),cx=cv.getContext('2d',{willReadFrequently:true});cx.drawImage(state.img,0,0,S,S);const d=cx.getImageData(0,0,S,S).data;let r=0,g=0,b=0,n=0,cY=0,cn=0,eY=0,en=0;
+function photoStats(){let t=photoStatCache.get(state.img);if(t)return t;const empty0=photoEmptyReads,S=96,cv=newCanvas(S,S),cx=cv.getContext('2d',{willReadFrequently:true});drawPhoto(cx,state.img,0,0,S,S);const d=cx.getImageData(0,0,S,S).data;let r=0,g=0,b=0,n=0,cY=0,cn=0,eY=0,en=0;
  for(let j=0;j<S;j++)for(let i=0;i<S;i++){const k=(j*S+i)*4,Y=.2126*d[k]+.7152*d[k+1]+.0722*d[k+2];if(Y>25&&Y<235){r+=d[k];g+=d[k+1];b+=d[k+2];n++;}const rr=Math.hypot(i/S-.5,j/S-.5);if(rr<.18){cY+=Y;cn++;}else if(rr>.58){eY+=Y;en++;}}
- t={r:r/Math.max(1,n),g:g/Math.max(1,n),b:b/Math.max(1,n),center:cY/Math.max(1,cn),edge:eY/Math.max(1,en)};photoStatCache.set(state.img,t);return t;}
+ t={r:r/Math.max(1,n),g:g/Math.max(1,n),b:b/Math.max(1,n),center:cY/Math.max(1,cn),edge:eY/Math.max(1,en)};if(photoEmptyReads!==empty0)return {r:128,g:128,b:128,center:128,edge:128};photoStatCache.set(state.img,t);return t;}
 function photoWarmVignetteFix(c,W,H){
  const on=k=>state.faces.some(f=>f.settings?.autolight?.[k]===true);const warm=on('warmFix'),vig=on('vignetteFix');if(!(warm||vig)||!state.img)return;
  const st=photoStats(),gm=(st.r+st.g+st.b)/3,gain=warm?[st.r,st.g,st.b].map(v=>clamp(1+(gm/Math.max(1,v)-1)*.32,.90,1.10)):[1,1,1],vk=vig?clamp((st.center/Math.max(1,st.edge)-1)*.45,0,.35):0;
