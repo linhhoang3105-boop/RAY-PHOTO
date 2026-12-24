@@ -33,4 +33,8 @@ Xem `STORE-RELEASE.md`. Đã thử `build/store` trong Chromium giả lập Pixe
 
 Khi điện thoại hết bộ nhớ, Android tắt tiến trình của trang web; mặc định cả app đóng theo. Nay `MainActivity` tự mở lại app một lần và báo một câu; mất lần nữa trong vòng một phút thì để Android ghi nhận lỗi. Đã thử trên máy Android 14 ảo bằng một trang nhỏ: mất lần một, app mở lại; mất lần hai, app đóng.
 
+Máy ảo cũng cho thấy: đổi chủ đề hay hình nền (`CONFIG_ASSETS_PATHS`) làm Android dựng lại màn hình app, trang web tải lại từ đầu. `configChanges` nay kê đủ các thay đổi mà app tự chịu được (chủ đề, SIM, cỡ chữ, ngôn ngữ, xoay). Thử lại trên máy ảo: đổi cỡ chữ, chế độ tối và chủ đề khi app đang mở, không lần nào dựng lại.
+
+Máy ảo ở đây chạy CPU bằng phần mềm; WebView 113 của nó tự dừng khoảng nửa phút sau khi mở, với cả một trang trống có vài dòng mã. Vì vậy chưa xem được giao diện app trong máy ảo.
+
 **Chưa thử trên điện thoại thật.** Dự án iOS mới sửa cấu hình, chưa dựng được vì cần máy Mac.

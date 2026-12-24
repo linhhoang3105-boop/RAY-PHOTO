@@ -53,6 +53,8 @@ test('on Android the system bars are kept clear by the app itself; iPhone keeps 
 test('losing the web page\'s process reopens the app once instead of closing it; a second loss right after is left to Android',()=>{
  const code=read('android/app/src/main/java/com/linhlinh/rayphoto/MainActivity.java');
  assert.match(code,/onRenderProcessGone\(WebView view, RenderProcessGoneDetail detail\)[\s\S]*?if \(now - reopenedAt < AGAIN_MS\) return false;[\s\S]*?recreate\(\);\s*return true;/);
+ // Đổi hình nền, đổi SIM hay cỡ chữ không được dựng lại màn hình: ảnh đang chỉnh nằm trong trang web.
+ const kept=read('android/app/src/main/AndroidManifest.xml').match(/configChanges="([^"]+)"/)[1].split('|');for(const c of ['assetsPaths','mcc','mnc','fontScale','fontWeightAdjustment','uiMode','density','locale','screenSize','orientation'])assert.ok(kept.includes(c),c);
  for(const f of ['values','values-en'])assert.match(read('android/app/src/main/res/'+f+'/strings.xml'),/<string name="reopened">[^<]+<\/string>/);
 });
 
