@@ -99,10 +99,11 @@
   if(!canLookDeep())return null;const Person=window.RayPersonRescueCore,hub=window.RayVision,look=window.RayPersonRescue.look;
   try{
    if(!seen?.faces?.length){const fg=seen?.maps?.foreground;let n=0;for(let i=0;i<(fg?.length||0);i+=7)if(fg[i]>140)n++;if(!fg||n*7<fg.length*.004)return null;}
-   if(Person.faceLevel(imageData(image,320),seen.faces)>=Person.DEEP)return null;
-   const out=await look(image,notify);if(!out?.deep||!out.faces.length||source!==image)return null;
-   const maps=Person.tidy(out.maps,out.faces,out.poses);if(!Person.evenly(maps,out.faces,imageData(image,320)))return null;
-   return{source:image,maps:{...hub.resampleMaps(maps,512),personGuided:true,deep:true},faces:out.faces};
+   // v234: up to DIM the whole-body lamp is for a person part of whose skin a light grazes; below DEEP for anyone in the dark.
+   const small=imageData(image,320),level=Person.faceLevel(small,seen.faces);if(level>=Person.DIM||level>=Person.DEEP&&Person.lighting(seen.maps,seen.faces,small)!=='grazed')return null;
+   const out=await look(image,notify);if(!out||!out.deep&&level<Person.DEEP||!out.faces.length||source!==image)return null;
+   const maps=Person.tidy(out.maps,out.faces,out.poses);const kind=Person.lighting(maps,out.faces,small),grazed=kind==='grazed'||kind==='dressed';if(!kind||kind==='shaded'||!grazed&&level>=Person.DEEP)return null;
+   return{source:image,maps:{...hub.resampleMaps(maps,512),personGuided:true,deep:true,...(grazed?{grazed:true}:{})},faces:out.faces};
   }catch{return null;}
  }
  async function recognize(image,notify){

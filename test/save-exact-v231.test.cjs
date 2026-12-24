@@ -32,6 +32,10 @@ test('the lamp for people: WebAssembly, plain JavaScript and v230 give the same 
  }
 });
 
+test('v234 even lamp: the rows of WebAssembly and plain JavaScript give the same photo',()=>{
+ for(const [W,H]of [[240,320],[331,217]])for(const m of [null,matte]){const {image}=backlit(W,H),f=m?{...field,matte:m}:field,run=on=>{const im=copy(image);Pixels.enabled=on;try{im.changed=Lamp.render(im,f,{amount:1,even:1,warm:.3});}finally{Pixels.enabled=true;}return im;},a=run(true),b=run(false);
+  assert.ok(a.changed>W*H*.02);let worst=0;for(let i=0;i<a.data.length;i++)worst=Math.max(worst,Math.abs(a.data[i]-b.data[i]));assert.ok(worst<=1,W+'×'+H+' '+worst);assert.notDeepEqual(a.data,image.data);}
+});
 test('the fast lamp is really used, and transparent pixels keep to the old path',()=>{
  const own=Pixels.lamp,answers=[];Pixels.lamp=(...a)=>{const out=own(...a);answers.push(!!out);return out;};
  try{Lamp.render(copy(backlit(240,320).image),field,{amount:1});assert.deepEqual(answers,[true]);const holes=backlit(240,320,{holes:true}).image,a=copy(holes),b=copy(holes);Lamp.render(a,field,{amount:1});OldLamp.render(b,field,{amount:1});same(a.data,b.data,'transparent');}

@@ -46,7 +46,9 @@
    if(out){
     const Rim=root.RayRimLightCore,c=copy(photo,Rim?.GRID||640),guide=c.getContext('2d',{willReadFrequently:true}).getImageData(0,0,c.width,c.height);c.width=c.height=0;
     let matte=null;try{matte=Rim?.base?.(out.maps,guide)||null;}catch{matte=null;}
-    const field=Core.measure(guide,out.maps,out.faces||[],matte,{poses:out.poses});if(field)plan={id:'n'+(++seq),field};
+    // v234: a dark person part of whose skin a stage or street lamp grazes gets the even lamp (person-rescue-core 'open').
+    const grazed=['grazed','dressed'].includes(out.faces?.length&&Core.faceLevel(guide,out.faces)<Core.DIM?Core.lighting(Core.tidy(out.maps,out.faces,out.poses),out.faces,guide):'');
+    const field=Core.measure(guide,out.maps,out.faces||[],matte,{poses:out.poses,...(grazed?{goal:.43}:{})});if(field)plan={id:'n'+(++seq),field:grazed?{...field,even:1,warm:.2}:field};
    }
   }catch{plan=null;}
   plans.set(photo,plan);return plan;

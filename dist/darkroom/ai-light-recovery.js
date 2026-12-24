@@ -163,7 +163,7 @@
    const confidence=clamp(.78+.17*fg.at(f.cx,f.cy)),signal=smooth(.008,.055,m.p10),noiseScore=smooth(.008,.045,m.lumaNoise+m.chromaNoise),target=clamp(m.p90*.72+scene.robustMean*.15,.26,scene.robustMean<.14?.32:.43),maxEV=(.35+2.05*confidence)*signal*(1-.65*noiseScore),ev=clamp(Math.log2(Math.max(.0005,linear(target))/Math.max(.0005,linear(m.p50))),0,maxEV),id='person-'+index;
    const record={id,permission:region,ev,confidence,noise:clamp(m.lumaNoise+m.chromaNoise)},skinRegion=vector(skinValues,w,h,.32),hairRegion=vector(hairValues,w,h,.25);if(skinRegion)record.skinRegion=skinRegion;if(hairRegion)record.hairRegion=hairRegion;people.push(record);
    const shade=faceShade(data,W,H,f,fg,skin);
-   measurements.push({id,focus:copy(f),mean:m.mean,p10:m.p10,p50:m.p50,p90:m.p90,p95:m.p95,channelP95:m.channelP95,noise:m.lumaNoise,chromaNoise:m.chromaNoise,confidence,warmCast:m.warmCast,tintCast:m.tintCast,...(shade!==null?{shade}:{}),...(maps?.deep===true&&m.p50<DEEP_FACE&&confidence>.6?{deep:1}:{})});
+   measurements.push({id,focus:copy(f),mean:m.mean,p10:m.p10,p50:m.p50,p90:m.p90,p95:m.p95,channelP95:m.channelP95,noise:m.lumaNoise,chromaNoise:m.chromaNoise,confidence,warmCast:m.warmCast,tintCast:m.tintCast,...(shade!==null?{shade}:{}),...(maps?.deep===true&&confidence>.6&&(m.p50<DEEP_FACE||maps.grazed===true&&m.p50<DIM_FACE)?{deep:1,...(maps.grazed===true?{grazed:1}:{})}:{})});
   }
   let groupBounds=null;
   if(!people.length&&hasPerson&&foregroundCount>w*h*.04&&semanticSupport>w*h*.001){
@@ -219,8 +219,8 @@
  const FILL_SHADE=[.8,1.6],FILL_MAX=.6,FILL_EV=.45;
  // v213: a face metered this dark (display level) has next to no colour left to tell skin from hair by; the light stage
  // then uses the whole-body lamp (light-recovery-core 'deep').
- const DEEP_FACE=.17;
- const LIGHT_ONLY=['skinTone','faceLight','restoreFirst','hairLight','pop','faceKey','retouch','keyWarmth','flash','edge','halo','hairTone','skinEdge','fill','guidanceKey','deep'];
+ const DEEP_FACE=.17,DIM_FACE=.27;
+ const LIGHT_ONLY=['skinTone','faceLight','restoreFirst','hairLight','pop','faceKey','retouch','keyWarmth','flash','edge','halo','hairTone','skinEdge','fill','guidanceKey','deep','even'];
  // v225: once "Cứu nét cả ảnh" has redrawn the photo (frame-ai.js) this pass would sharpen the same edges twice.
  const redrawn=()=>typeof globalThis!=='undefined'&&!!globalThis.RayFrameAI?.covers?.();
  function focusComponent(lr,people=[]){
@@ -270,7 +270,9 @@
     // A face metered deep in shade or against the light has little real data: a full film flash lifts it into a bright,
     // smooth pink mask with the hair round it still dark. The darker the darkest metered face, the gentler the flash.
     const dark=Math.max(...faced.map(p=>{const m=lr.measurements.find(r=>r.id===p.id);return Number.isFinite(m?.p50)?1-smooth(.10,.34,m.p50):0;}));
-    d.faceLight=1;d.restoreFirst=1;d.edge=1;d.halo=1;d.faceKey=1;d.retouch=1;d.hairLight=LOOK.hair;d.hairTone=1;d.skinEdge=1;if(faced.some(p=>lr.measurements.find(r=>r.id===p.id)?.deep===1))d.deep=1;if(LOOK.pop)d.pop=+(LOOK.pop*(1-.35*dark)).toFixed(3);if(LOOK.flash)d.flash=+(LOOK.flash*(1-.6*dark)).toFixed(3);
+    d.faceLight=1;d.restoreFirst=1;d.edge=1;d.halo=1;d.faceKey=1;d.retouch=1;d.hairLight=LOOK.hair;d.hairTone=1;d.skinEdge=1;const dim=faced.map(p=>lr.measurements.find(r=>r.id===p.id)).filter(r=>r?.deep===1);if(dim.length)d.deep=1;if(dim.some(r=>r.grazed===1))d.even=1;
+    // Half in a stage light the face has its own lit and dark side: a hard flash on top would only drive them apart.
+    const calm=d.even?.15:1;if(LOOK.pop)d.pop=+(LOOK.pop*(1-.35*dark)*calm).toFixed(3);if(LOOK.flash)d.flash=+(LOOK.flash*(1-.6*dark)*calm).toFixed(3);
     // Key colour: the scene's own key, held back so a grey shadowed face turns warm skin, not olive (auto ≤ 0,35; sunset 0,5–0,65).
     // v177 Flash máy ảnh: a camera flash is white whatever the scene. Against the light most of the face's level comes
     // from the flash, and with the white balance set by the warm backlit scene a white flash reads slightly cool on skin
@@ -337,7 +339,7 @@
    return{id:'recovery-film',title:'Tông phim tối ấm',role:'grade',enabled:true,p,focus,sun,leak,reason:'Lớp màu riêng: ấm, tương phản nhẹ như phim máy compact. Tắt lớp này thì ảnh giữ màu gốc.',targetIntent:{role:'grade',adaptive:true,regionSource:'all',baseline:{p:copy(p),focus:copy(focus),sun:copy(sun),leak:copy(leak)}}};
   }
   function restoration(stage,strength,scope='scene',extra=null){
-   const desc={...copy(d),stage,skinTone:undefined,faceLight:undefined,restoreFirst:undefined,hairLight:undefined,pop:undefined,faceKey:undefined,retouch:undefined,keyWarmth:undefined,flash:undefined,edge:undefined,halo:undefined,hairTone:undefined,skinEdge:undefined,fill:undefined,deep:undefined,ambientEV:0,sceneEV:0,flashEV:0,warmth:0,brightnessEV:0,people:scope==='people'?copy(d.people).map(p=>({...p,ev:0})):[],restoration:{version:2,stage,strength:clamp(strength),lumaNoise:m.lumaNoise,chromaNoise:m.chromaNoise,confidence:stage==='noise'?m.noiseConfidence:stage==='veil'?veilEvidence:m.edgeConfidence,preserveGrain:false,blur:s.trueBlur,clippingRisk:s.clippingRisk,scope,...(extra||{})}};
+   const desc={...copy(d),stage,skinTone:undefined,faceLight:undefined,restoreFirst:undefined,hairLight:undefined,pop:undefined,faceKey:undefined,retouch:undefined,keyWarmth:undefined,flash:undefined,edge:undefined,halo:undefined,hairTone:undefined,skinEdge:undefined,fill:undefined,deep:undefined,even:undefined,ambientEV:0,sceneEV:0,flashEV:0,warmth:0,brightnessEV:0,people:scope==='people'?copy(d.people).map(p=>({...p,ev:0})):[],restoration:{version:2,stage,strength:clamp(strength),lumaNoise:m.lumaNoise,chromaNoise:m.chromaNoise,confidence:stage==='noise'?m.noiseConfidence:stage==='veil'?veilEvidence:m.edgeConfidence,preserveGrain:false,blur:s.trueBlur,clippingRisk:s.clippingRisk,scope,...(extra||{})}};
    return component('recovery-'+stage,stage==='noise'?'Giảm nhiễu vùng tối':stage==='veil'?'Giảm màn sáng mù':'Chi tiết còn có',stage==='veil'?'light':'texture',desc,stage==='noise'?'Giảm nhiễu màu và nhiễu sáng theo vùng phẳng, giữ biên và màu nguồn.':stage==='veil'?'Ước lượng bằng bộ khử mờ RAY; correction tuyến tính có giới hạn, không cân trắng hoặc tối nền ngoài vùng.':'Dùng Chi tiết RAY ở mức theo tín hiệu, bảo vệ cực trị cục bộ; không dựng lại dữ liệu đã mất.');
   }
   if(!a.empty&&noiseEvidence>.08)components.push(restoration('noise',clamp((.25+noiseEvidence*.65)*(style==='recovery-detail-v2'?1.15:1+.15*detailK),0,.85)));

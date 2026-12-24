@@ -34,7 +34,7 @@
   return out;
  }
  function validate(value){
-  keys(value,['version','stage','field','people','sceneEV','flashEV','maxEV','mode','warmth','brightnessEV','restoration','guidanceKey','material','ambientEV','skinTone','faceLight','restoreFirst','hairLight','pop','faceKey','retouch','keyWarmth','flash','edge','halo','hairTone','skinEdge','fill','deep']);
+  keys(value,['version','stage','field','people','sceneEV','flashEV','maxEV','mode','warmth','brightnessEV','restoration','guidanceKey','material','ambientEV','skinTone','faceLight','restoreFirst','hairLight','pop','faceKey','retouch','keyWarmth','flash','edge','halo','hairTone','skinEdge','fill','deep','even']);
   if(value.version!==2||!['light','noise','veil','detail','focus'].includes(value.stage)||!Array.isArray(value.people)||value.people.length>10)fail();
   keys(value.field,['cx','cy','rx','ry','angle','softness']);
   const f=value.field,field={cx:number(f.cx,0,1),cy:number(f.cy,0,1),rx:number(f.rx,.01,2),ry:number(f.ry,.01,2),angle:number(f.angle??0,-180,180),softness:number(f.softness??.75,0,1)},ids=new Set(),budget={points:0};
@@ -112,6 +112,9 @@
   // proportion to its materials, on a denoised signal. Scene exposure, film flash and surround stay as they are.
   // Absent = as before, so a saved recipe renders exactly as it did.
   if(value.deep!==undefined){out.deep=number(value.deep,0,1);if(value.stage!=='light')fail();}
+  // v234 even (0/1, with deep): for a body half grazed by a stage light the lamp opens the photo's own light and dark along
+  // one smooth curve and gives the dark skin its natural colour back. Absent = as before.
+  if(value.even!==undefined){out.even=number(value.even,0,1);if(value.stage!=='light')fail();}
   if(value.stage==='light'){if(value.restoration!==undefined)fail();}
   else{const helper=getRestoration();if(typeof helper?.validate!=='function')throw new Error('Chưa tải công cụ phục hồi ảnh.');out.restoration=helper.validate(value.restoration);if(out.restoration.stage!==value.stage)fail();}
   return out;
@@ -656,14 +659,14 @@
  function deepField(plan,image){
   const Person=getPerson?.();if(typeof Person?.measure!=='function'||!plan.people.length)return null;
   const guide=deepGuide(image);let hash=0x811c9dc5|0;for(let i=0;i<guide.data.length;i++)hash=Math.imul(hash^guide.data[i],16777619);
-  const key=image.width+'x'+image.height+':'+hash+':'+!!plan.flash+JSON.stringify(plan.people.map(p=>[p.permission,p.skinRegion,p.hairRegion,p.face])),known=deepPlans.findIndex(e=>e.key===key);
+  const key=image.width+'x'+image.height+':'+hash+':'+!!plan.flash+!!plan.even+JSON.stringify(plan.people.map(p=>[p.permission,p.skinRegion,p.hairRegion,p.face])),known=deepPlans.findIndex(e=>e.key===key);
   if(known>=0){const [entry]=deepPlans.splice(known,1);deepPlans.unshift(entry);return entry.field;}
   const k=Math.min(1,DEEP_GRID/Math.max(image.width,image.height)),w=Math.max(2,Math.round(image.width*k)),h=Math.max(2,Math.round(image.height*k)),n=w*h,maps={width:w,height:h,foreground:new Uint8Array(n),skin:new Uint8Array(n),hair:new Uint8Array(n)};
   for(const p of plan.people)for(const [name,region]of [['foreground',p.permission],['skin',p.skinRegion],['hair',p.hairRegion]]){if(!region)continue;const at=sampling(region,w,h),o=maps[name];
    for(let y=0;y<h;y++)for(let x=0;x<w;x++){const v=Math.round(255*clamp(at(x,y)*1.25)),j=y*w+x;if(v>o[j])o[j]=v;}}
   const faces=plan.people.filter(p=>p.face).map(({face:f})=>Array.from({length:24},(_,i)=>({x:f.cx+f.rx*Math.cos(i*Math.PI/12),y:f.cy+f.ry*Math.sin(i*Math.PI/12)})));let matte=null;
   try{matte=getRim?.()?.base?.(maps,guide)||null;}catch{matte=null;}
-  const field=Person.measure(guide,maps,faces,matte,{trusted:true,goal:plan.flash?.44:.40});deepPlans.unshift({key,field});deepPlans.length=Math.min(deepPlans.length,3);return field;
+  const field=Person.measure(guide,maps,faces,matte,{trusted:true,goal:plan.even?plan.flash?.46:.43:plan.flash?.44:.40});deepPlans.unshift({key,field});deepPlans.length=Math.min(deepPlans.length,3);return field;
  }
  // Lights the people, then runs the rest of the plan (scene exposure, flash, surround) with every person lamp at zero.
  function applyDeep(image,plan,{amount,brightness,area,debug,draft}){
@@ -674,10 +677,10 @@
    const shift=brightness*plan.brightnessEV-(plan.ambientEV||0)-Math.max(0,plan.sceneEV||0),t=plan.keyWarmth||0,tint=[field.tint[0]*(1+.3*t),field.tint[1]*(1+.05*t),field.tint[2]*(1-.3*t)],ev=field.field.map(v=>v>.02?clamp(v*plan.deep+shift,0,Person.MAX_EV+1):0);
    // A lamp for the person: the dark things round them join in half as much as with the film colours, and
    // cloth that is all but black opens half as far (at full strength its few grey levels turn to mist).
-   Person.render(image,{...field,field:ev,tint,spill:field.spill.map(v=>v*DEEP_SPILL)},{amount,cloth:DEEP_CLOTH});
+   Person.render(image,{...field,field:ev,tint,spill:field.spill.map(v=>v*DEEP_SPILL)},{amount,cloth:DEEP_CLOTH,even:plan.even||0,warm:t});
    if(area)for(let y=0,i=0;y<image.height;y++)for(let x=0;x<image.width;x++,i+=4){const a=clamp(Number(area(x,y))||0);if(a<1)for(let c=0;c<3;c++)d[i+c]=before[i+c]+(d[i+c]-before[i+c])*a;}
   }
-  const rest={...plan,people:plan.people.map(p=>({...p,ev:0})),flashEV:0};for(const key of ['deep','skinTone','faceLight','restoreFirst','hairLight','faceKey','retouch','keyWarmth','hairTone','skinEdge','fill'])delete rest[key];
+  const rest={...plan,people:plan.people.map(p=>({...p,ev:0})),flashEV:0};for(const key of ['deep','even','skinTone','faceLight','restoreFirst','hairLight','faceKey','retouch','keyWarmth','hairTone','skinEdge','fill'])delete rest[key];
   if(rest.sceneEV||rest.ambientEV||rest.flash||rest.pop||rest.halo||debug)apply(image,rest,{amount,brightness:0,area,debug,draft});
   if(debug){const maps=debugMaps(debug,image.width,image.height),Y=(p,i)=>.2126*LINEAR[p[i]]+.7152*LINEAR[p[i+1]]+.0722*LINEAR[p[i+2]];if(maps)for(let n=0,i=0;i<d.length;n++,i+=4){maps.effectiveEV[n]=Math.log2((Y(d,i)+1e-8)/(Y(before,i)+1e-8));maps.budgetEV[n]=Math.max(maps.budgetEV[n],maps.effectiveEV[n]);}}
   return image;

@@ -96,6 +96,11 @@ test('v213 deep: một đèn cho cả người, mặt sáng đều, áo vẫn t�
  assert.ok(Math.abs(luma(out,.45,.36)-luma(out,.55,.45))<14,'hai bên mặt đều');assert.ok(luma(out,.5,.7)<face*.45,'áo '+luma(out,.5,.7).toFixed(0));assert.ok(Math.abs(luma(out,.05,.05)-luma(before,.05,.05))<3);
  const outside=dusk();Engine.apply(outside,desc,{area:()=>0});assert.deepEqual(outside.data,before.data,'vùng chọn 0 thì không đổi');
 });
+test("v234 even: đèn cộng chỉ chạy khi công thức có khóa; công thức 'deep' đã lưu không đổi điểm ảnh nào",()=>{
+ const old=dark(1).components[0].p.rayRecovery,a=dusk(),b=dusk(),c=dusk();assert.ok(!('even'in Engine.validate(old)));for(const bad of [-1,2,'1',null])assert.throws(()=>Engine.validate({...old,even:bad}));
+ Engine.apply(a,old);Engine.apply(b,{...old,even:0});assert.deepEqual(a.data,b.data);Engine.apply(c,{...old,even:1});assert.notDeepEqual(c.data,a.data);
+ const face=luma(c,.5,.4);assert.ok(face>60&&face<140,'mặt '+face.toFixed(0));assert.ok(luma(c,.5,.7)<face*.45,'áo vẫn tối');assert.ok(Math.abs(luma(c,.05,.05)-luma(dusk(),.05,.05))<3);
+});
 test('v213 deep: bước tự kiểm không tắt đèn vì ánh lan nhẹ quanh người, nhưng vẫn bắt quầng sáng thật',()=>{
  const before=dusk(),after=dusk(),plan=dark(1);Engine.apply(after,plan.components[0].p.rayRecovery);const ok=Review.check(plan,before,after,{preLight:before,lightOnly:after});assert.ok(!ok.metrics.flags.includes('boundary'),ok.metrics.flags.join());assert.ok(!ok.metrics.flags.includes('color'));
  const ring={...after,data:new Uint8ClampedArray(after.data)};for(let y=0;y<256;y++)for(let x=0;x<192;x++){const r=Math.sqrt(((x/192-.5)/.25)**2+((y/256-.5)/.35)**2);if(r>1&&r<1.25)ring.data.set([254,254,254,255],(y*192+x)*4);}

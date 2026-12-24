@@ -107,3 +107,48 @@ test('v213 hạt JPEG cạnh trời sáng không bị thổi thành đốm trắ
  const o=clone(s.image);C.render(o,f,{amount:1});let worst=0;for(let y=64;y<140;y++)for(let x=74;x<166;x++){const i=y*W+x;if(!s.maps.hair[i])continue;let inside=true;for(const [a,b]of [[-3,0],[3,0],[0,-3],[0,3]])if(!s.maps.foreground[(y+b)*W+x+a])inside=false;if(!inside)continue;const v=[-2,-1,0,1,2].map(k=>o.data[(i+k)*4]).sort((a,b)=>a-b);worst=Math.max(worst,o.data[i*4]-v[2]);}
  assert.ok(worst<52,'đốm cao nhất '+worst);
 });
+
+// v234: người đứng trong tối nhưng có đèn sân khấu quét qua vai, trán ("như bị bỏng").
+function grazed(){
+ const s=scene({skin:[41,33,33],hair:[24,27,31],coat:[22,27,31],sky:[150,140,140]}),d=s.image.data,m=s.maps;
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x,arm=x>124&&x<164&&y>196&&y<312;
+  if(arm){m.skin[i]=255;d.set([41,33,33],i*4);}
+  // Ánh đèn: vai và mép tay sáng, trán sáng vừa; cả hai ngả đỏ cam.
+  const g=arm?Math.max(0,1-Math.hypot((x-124)/34,(y-196)/80)):m.skin[i]?.3*Math.max(0,1-(y-82)/34):0;if(g>0)for(let c=0;c<3;c++)d[i*4+c]+=([215,140,95][c]-d[i*4+c])*g;}
+ return s;
+}
+const hue=c=>{const t=c[0]+c[1]+c[2];return[c[0]/t,c[2]/t];};
+test('v234 xem ánh sáng trên người: tối đều, bị đèn quét một phần, hay chỉ mặt bị che',()=>{
+ const s=grazed(),a=scene();assert.equal(C.lighting(a.maps,a.faces,a.image),'even');assert.equal(C.lighting(s.maps,s.faces,s.image),'grazed');assert.equal(C.evenly(s.maps,s.faces,s.image),false);assert.equal(C.lighting(s.maps,[],s.image),'');
+ for(let i=0;i<W*H;i++)if(s.maps.skin[i]&&(i/W|0)>190)s.image.data.set([190,140,115],i*4);assert.equal(C.lighting(s.maps,s.faces,s.image),'shaded','cả cánh tay sáng, chỉ mặt tối');
+ assert.ok(C.DIM>C.DEEP);
+});
+test('v234 đèn mở vùng tối: chỗ đã sáng không cháy cam, chỗ khuất không ra xám, áo và nền giữ nguyên',()=>{
+ const s=grazed(),f=C.measure(s.image,s.maps,s.faces,null,{goal:.43}),old=clone(s.image),o=clone(s.image);C.render(old,f,{amount:1});C.render(o,f,{amount:1,even:1,warm:.2});
+ const lit=at(o,130,204),shade=at(o,150,296),was=at(s.image,150,296),burnt=at(old,130,204);assert.ok(Y(shade)>1.6*Y(was),'chỗ khuất được mở '+Y(shade).toFixed(0));
+ assert.ok(Y(lit)<205&&Y(lit)>=Y(at(s.image,130,204))-2,'vai không cháy, không tối đi '+Y(lit).toFixed(0));assert.ok(Y(at(o,120,96))<Y(at(old,120,96))-20&&Y(lit)<=Y(burnt),'trán, vai không cháy như đèn cũ');
+ // Da khuất gần như xám (41,33,33) phải về màu da người: đo theo tỉ lệ đỏ và lam trong tổng, so với da thật (200,150,125).
+ const skin=hue([200,150,125]),off=c=>Math.hypot(hue(c)[0]-skin[0],hue(c)[1]-skin[1]);for(const [x,y]of [[150,296],[112,130],[120,96]])assert.ok(off(at(o,x,y))<.035,`màu da ở ${x},${y}: `+at(o,x,y).map(Math.round));
+ assert.ok(off(shade)<.6*off(was),'da khuất gần màu da hơn ảnh gốc');
+ for(let i=0;i<W*H;i++)if(s.maps.skin[i])assert.ok(o.data[i*4+1]>=s.image.data[i*4+1]-2,'không có hạt đen trên da');
+ assert.ok(Y(at(o,100,290))<62,'áo đen vẫn đen '+Y(at(o,100,290)).toFixed(0));assert.ok(Math.abs(Y(at(o,16,20))-Y(at(s.image,16,20)))<2,'nền sáng giữ nguyên');
+ const half=clone(s.image);C.render(half,f,{amount:.5,even:1});assert.ok(Y(at(half,150,296))<Y(shade)&&Y(at(half,150,296))>Y(was),'kéo cường độ được');
+ const same=clone(s.image);C.render(same,{...f,even:1,warm:.2},{amount:1});assert.deepEqual(same.data,o.data,'màu phim đọc khóa trong kế hoạch');
+});
+test('v234 giữ nét mặt: mắt, mũi, môi còn nguyên thứ tự đậm nhạt; má tối dần vào tóc, không có viền khuôn nhận diện',()=>{
+ const s=grazed(),d=s.image.data,m=s.maps;
+ // Mắt, chân mày, môi tối hơn da; má bên phải chìm dần vào tóc đen, còn vùng nhận diện da thì cắt cứng ở mép mặt.
+ for(let y=80;y<162;y++)for(let x=88;x<153;x++){const i=y*W+x;if(!m.skin[i])continue;const eye=Math.max(...[[108,112],[132,112],[120,140]].map(([a,b])=>1-Math.hypot((x-a)/7,(y-b)/3.5))),side=1-Math.max(0,Math.min(1,(x-126)/24)),k=side*(eye>0?.35:1);for(let c=0;c<3;c++)d[i*4+c]=[24,27,31][c]+(d[i*4+c]*1.35-[24,27,31][c])*k;}
+ const f=C.measure(s.image,m,s.faces,null,{goal:.43}),o=clone(s.image);C.render(o,f,{amount:1,even:1});
+ const spot=(im,x,y)=>{let t=0;for(let b=-1;b<2;b++)for(let a=-1;a<2;a++){const i=((y+b)*W+x+a)*4;t+=.2126*im.data[i]+.7152*im.data[i+1]+.0722*im.data[i+2];}return t/9;};
+ for(const [a,b,c,e]of [[108,112,108,122],[132,112,129,122],[120,140,112,130]]){const before=spot(s.image,c,e)-spot(s.image,a,b),after=spot(o,c,e)-spot(o,a,b);assert.ok(after>1.5*before,`nét ở ${a},${b}: ${before.toFixed(0)} → ${after.toFixed(0)}`);}
+ let step=0,most=0;for(let x=132;x<158;x++){const j=Math.abs(spot(o,x+1,122)-spot(o,x,122));if(j>step)step=j;most=Math.max(most,spot(o,x,122));}assert.ok(step<.22*most,`má vào tóc mượt: bước lớn nhất ${step.toFixed(1)} trên ${most.toFixed(0)}`);
+});
+test('v234 chỗ ảnh không còn gì trên nền đen thì không bịa ra ánh sáng',()=>{
+ const s=grazed();for(let y=230;y<290;y++)for(let x=60;x<100;x++){const i=y*W+x;s.image.data.set([6,6,6,255],i*4);s.maps.foreground[i]=255;}
+ const f=C.measure(s.image,s.maps,s.faces,null,{goal:.43}),o=clone(s.image);C.render(o,f,{amount:1,even:1});assert.ok(Y(at(o,82,262))<30,'áo đen đặc '+Y(at(o,82,262)).toFixed(0));
+});
+test('v234 nối dây: AI cứu sáng và màu phim cùng nhận ra cảnh đèn quét; người tối đều giữ đèn v213',()=>{
+ const ui=read('dist/darkroom/ai-composer-ui.js'),film=read('dist/darkroom/person-rescue.js'),plan=read('dist/darkroom/ai-light-recovery.js');
+ assert.match(ui,/Person\.lighting\(maps,out\.faces,small\)/);assert.match(ui,/grazed\?\{grazed:true\}/);assert.match(film,/even:1/);assert.match(plan,/if\(dim\.some\(r=>r\.grazed===1\)\)d\.even=1/);
+});

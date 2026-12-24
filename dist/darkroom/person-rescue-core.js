@@ -12,11 +12,12 @@
    Không dùng DOM; chạy được trong trang, worker và Node. */
 (function(root,factory){const node=typeof module==='object'&&module.exports,api=factory(()=>node?require('./pixel-kernels.js'):root.RayPixels);if(node)module.exports=api;else root.RayPersonRescueCore=api;})(typeof globalThis!=='undefined'?globalThis:this,getPixels=>{
  'use strict';
- const VERSION=1,GRID=384,MAX_EV=4.4;
+ const VERSION=1,GRID=384,MAX_EV=4.4,CURVE=.66,FOOT=.02,CHROMA=.86,LEAN=.72,CRISP=.4,SKIN=[1.62,.86,.52];
  const clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v,smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
  const LIN=new Float32Array(256);for(let i=0;i<256;i++){const s=i/255;LIN[i]=s<=.04045?s/12.92:((s+.055)/1.055)**2.4;}
  const lin=s=>s<=.04045?s/12.92:((s+.055)/1.055)**2.4,srgb=v=>v<=.0031308?v*12.92:1.055*v**(1/2.4)-.055;
  const STEPS=8192,SRGB=new Float32Array(STEPS+2);for(let i=0;i<=STEPS+1;i++)SRGB[i]=255*srgb(Math.min(1,i/STEPS));
+ const FAST=new Float32Array(4098);for(let i=0;i<4098;i++)FAST[i]=lin(i/4096);const fast=s=>{const u=s*4096,k=u|0;return FAST[k]+(FAST[k+1]-FAST[k])*(u-k);};// sRGB 0–1 to linear, by table
  // Gamma tables are too coarse near black: interpolate, and dither with a fixed pattern so lifted shadows do not band.
  const encode=v=>{if(v<=0)return 0;if(v>=1)return 255;const u=v*STEPS,k=u|0;return SRGB[k]+(SRGB[k+1]-SRGB[k])*(u-k);};
  function boxPass(src,dst,w,h,r,horizontal){
@@ -45,7 +46,7 @@
   return out;
  }
  // Median display level of the darkest detected face, 0 when no face is found (nothing to go by: look closer).
- const DEEP=.17;
+ const DEEP=.17,DIM=.27;
  function faceLevel(image,faces){
   const {data:d,width:W,height:H}=image||{};let low=9;
   for(const f of ovals(faces)){const v=[];for(let y=Math.max(0,Math.floor((f.cy-f.ry)*H));y<Math.min(H,Math.ceil((f.cy+f.ry)*H));y++)for(let x=Math.max(0,Math.floor((f.cx-f.rx)*W));x<Math.min(W,Math.ceil((f.cx+f.rx)*W));x++){const u=((x+.5)/W-f.cx)/(f.rx*.8),t=((y+.5)/H-f.cy)/(f.ry*.8);if(u*u+t*t>1)continue;const i=(y*W+x)*4;v.push((.2126*d[i]+.7152*d[i+1]+.0722*d[i+2])/255);}
@@ -54,11 +55,19 @@
  }
  // Is the whole person as dark as the face? A face shaded by a hand or a hat while arms, legs or shirt are in better light is
  // not a job for one lamp on the whole body: it would wash out what is already lit.
- function evenly(maps,faces,image){
-  const {width:W,height:H}=maps,{data:d,width:w,height:h}=image,oval=ovals(faces),face=[],arm=[],body=[];if(!oval.length)return false;
+ // 'even' = the whole person is dark; 'grazed' (v234) = most of the person is as dark as the face, but a light grazes part of
+ // the skin (a stage or street lamp on a shoulder or a raised hand); 'dressed' = the same with only clothes catching light;
+ // 'shaded' = only the face is dark; '' = no face to go by.
+ function lighting(maps,faces,image){
+  const {width:W,height:H}=maps,{data:d,width:w,height:h}=image,oval=ovals(faces),face=[],arm=[],body=[];if(!oval.length)return'';
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){const u=(x+.5)/w,t=(y+.5)/h,j=Math.min(H-1,Math.floor(t*H))*W+Math.min(W-1,Math.floor(u*W));if(maps.foreground[j]<170)continue;const i=(y*w+x)*4,l=(.2126*d[i]+.7152*d[i+1]+.0722*d[i+2])/255,q=Math.min(...oval.map(f=>Math.hypot((u-f.cx)/f.rx,(t-f.cy)/f.ry)));if(q<.85)face.push(l);else if(q>1.2){body.push(l);if(maps.skin?.[j]>150)arm.push(l);}}
-  if(!face.length)return false;const top=quantile(face,.9);return!(arm.length>Math.max(8,.12*face.length)&&quantile(arm,.9)>1.5*top+.04||body.length>face.length&&quantile(body,.9)>2.2*top+.05);
+  if(!face.length)return'';const top=quantile(face,.9),bare=arm.length>Math.max(8,.12*face.length),dressed=body.length>face.length,skin=1.5*top+.04,cloth=2.2*top+.05;
+  if(bare&&quantile(arm,.6)>skin||dressed&&quantile(body,.6)>cloth)return'shaded';
+  // Measured on real photos: arms of an evenly dark person reach .7–1.0 of the face's own highlights, grazed ones 1.8–2.0.
+  // In between the lamp for all of the body stays: it keeps more contrast.
+  return bare&&quantile(arm,.9)>1.5*top+.04?'grazed':dressed&&quantile(body,.9)>cloth?'dressed':'even';
  }
+ const evenly=(maps,faces,image)=>lighting(maps,faces,image)==='even';
  // Two looks at one photo, as it is and brightened. A body part either of them sees counts; hair and skin come from the
  // brightened look first, because in near black the plain look mixes them up. Faces and poses of the brightened look win.
  function join(plain,bright){
@@ -257,7 +266,7 @@
   return{row(y){for(const k in all)out[k]=all[k].subarray(y*W,(y+1)*W);return out;}};
  }
  // image: whole frame {data,width,height}; changes in place. amount 0–1.
- function render(image,f,{amount=1,cloth=1}={}){
+ function render(image,f,{amount=1,cloth=1,even=f?.even||0,warm=f?.warm||0}={}){
   amount=clamp(Number(amount)||0);const W=image?.width,H=image?.height,d=image?.data;if(!f||!(amount>.001)||!(W>1&&H>1)||!d)return 0;
   const w=f.width,h=f.height,unit=Math.max(W,H)/1200,top=1.5*srgb(Math.min(.2,Math.max(...f.people.map(p=>p.level))))+.05,o={top,r1:Math.max(2,Math.round(2*unit)),r2:Math.max(6,Math.round(9*unit)),r3:Math.max(4,Math.round(7*unit)),re:Math.max(8,Math.round(5*unit)),e1:(1.8/255)**2,e2:(4/255)**2,e3:(2.4/255)**2,ee:(13/255)**2};
   const m=f.matte,grids={A:f.A,O:f.O,keep:f.keep,rim:f.rim,mask:f.mask,spill:f.spill,field:f.field,level:f.level,fg:f.fg,bg:f.bg,beside:f.beside||f.fg,skin:f.skin,soft:f.soft,hair:f.hair,near:f.near||f.skin,fr:f.fr,fg0:f.fg0,fb:f.fb};
@@ -303,13 +312,46 @@
     const dn=((52.9829189*((.06711056*x+.00583715*y)%1))%1)-.5;
     d[i]=encode(R)+dn+.5|0;d[i+1]=encode(G)+dn+.5|0;d[i+2]=encode(Bl)+dn+.5|0;return 1;
   }
+  // v234 even light, for a person who is partly lit (a stage or street lamp grazes the forehead, shoulder and arm, the rest is
+  // in the dark). The lamp above multiplies all of it by the same number: the lit parts burnt out into orange patches and the
+  // capped saturation left the rest grey. Here every tone above the photo's black goes through ONE smooth curve, as when the
+  // shadows are opened in the darkroom: the darker, the more it opens (exponent CURVE), lit skin only a little. The features,
+  // the shape of the face and its falloff into the hair stay those of the photo: no outline from the recognition, no
+  // painted-on skin.
+  const above=(v,e)=>v>e?v:v<-e?0:(v+e)*(v+e)/(4*e);
+  function open(x,{I,cr,cb,cI,cR,cB,cD,cE,ring},q){
+   const i=(y*W+x)*4,ev=q.field[x]*amount;if(ev<.02||!d[i+3])return 0;
+   const s0=(.2126*d[i]+.7152*d[i+1]+.0722*d[i+2])/255+(cE[x]-I[x])*ring[x],shown=clamp(q.A[x]*s0+q.O[x],.002,1);
+   let a=q.mask[x];if(m){const t=(q.m0[x]*d[i]+q.m1[x]*d[i+1]+q.m2[x]*d[i+2])/255+q.m3[x];a=smooth(.08,.92,t)*q.keep[x];}
+   const yl=ring[x]>.02?fast(clamp(s0)):.2126*LIN[d[i]]+.7152*LIN[d[i+1]]+.0722*LIN[d[i+2]],F=q.fg[x],Bk=q.bg[x],ratio=Bk/Math.max(1e-5,F);
+   if(q.keep[x]>.02&&ratio>2){const u=clamp((Bk-yl)/(Bk-F))*smooth(2,5,ratio)*q.keep[x]*smooth(.04,.35,q.mask[x]);if(u>a)a=u;}
+   {const dd=(1-smooth(.006,.02,F))*(1-smooth(2,5,yl/Math.max(1e-5,F)));if(dd>0)a+=(q.soft[x]-a)*dd;}
+   if(a===0&&shown>.3815)return 0;const base=fast(shown),lv=q.level[x],near=q.near[x],body=Math.max(near,q.hair[x]),z=1-near*(.1+.28*smooth(.3,.9,q.skin[x])),fR=q.fr[x]*z,fG=q.fg0[x]*z,fB=q.fb[x]*z,fy=.2126*fR+.7152*fG+.0722*fB,e=.1*fy+1e-5,gap=Math.max(lv*.35,lv-fy);
+   let fgY=a>.97?base:base*a+F*(1-a);if(ratio>3&&a>.02)fgY=Math.min(fgY,1.6*Math.max(yl,F));const bgY=a<.03?base:base*(1-a)+Bk*a,sf=above(fgY-fy,e),sb=above(bgY-fy,e);
+   // On skin the black point sits lower (z): eyes, brows and lips are close to it and must not drown.
+   // Cloth on the photo's own black holds nothing to show: it stays black. Skin and hair follow the curve; black hair opens half as far.
+   const known=body+(1-body)*(.12+.88*smooth(.1,1.1,(fgY-fy)/Math.max(1e-5,fy))),hr=smooth(.25,.8,q.hair[x])*(1-smooth(.9,2,yl/lv)),kf=gain(sf,ev,gap)*(1-.5*hr)*(cloth<1?cloth+(1-cloth)*body:1)*known,kb=bgY<.12?gain(sb,ev*q.spill[x],gap)*(1-smooth(.02,.12,bgY)):0;
+   const lf=a*sf,lb=(1-a)*sb,k=(lf*kf+lb*kb)/(lf+lb+1e-6);if(k<.004)return 0;
+   const t=smooth(.15,2.2,k),own=lf/(lf+lb+1e-6),low=.3*t*(1-smooth(.05,.13,cI[x]))-CRISP*near*t,yn=cI[x]+(cE[x]-cI[x])*ring[x],yc=yn+(cD[x]-yn)*low*(1-ring[x]),yy=I[x]+(yc-I[x])*t*Math.max(.7,ring[x]),rr=cr[x]+(cR[x]-cr[x])*t,bb=cb[x]+(cB[x]-cb[x])*t;
+   let r=fast(clamp(yy+rr)),b=fast(clamp(yy+bb)),g=fast(clamp(yy-(.299*rr+.114*bb)/.587));const r1=above(r-fR,e),g1=above(g-fG,e),b1=above(b-fB,e),y1=.2126*r1+.7152*g1+.0722*b1;
+   // The light that comes back has the surface's own colour, less of it where hardly any is left. Skin in the dark holds
+   // the colour of the seats and lamps around it, or none: it leans well towards skin, fuller in its darker parts.
+   // Only the colour leans; light and dark stay the photo's, so no outline of the recognition shows.
+   const hue=v=>clamp(v/Math.max(1e-6,y1),.1,3)-1,sat=CHROMA*(.35+.65*smooth(.1,.7,y1/gap)),lean=LEAN*clamp(1.8*near)*own,full=1+.28*(1-smooth(.15,1,y1/gap)),add=k*y1,tone=(v,n)=>{const o=1+hue(v)*sat;return o+(1+(n-1)*full-o)*lean;};
+   r+=add*tone(r1,skinHue[0]);g+=add*tone(g1,skinHue[1]);b+=add*tone(b1,skinHue[2]);
+   const pk=Math.max(r,g,b),was=Math.max(LIN[d[i]],LIN[d[i+1]],LIN[d[i+2]]);if(pk>.6&&pk>was){const kn=Math.max(.6,was*.98),room=Math.max(.02,.97-kn),o=pk-kn;if(o>0){const v=(kn+room*o/(room+o))/pk;r*=v;g*=v;b*=v;}}
+   const dn=((52.9829189*((.06711056*x+.00583715*y)%1))%1)-.5;d[i]=encode(r)+dn+.5|0;d[i+1]=encode(g)+dn+.5|0;d[i+2]=encode(b)+dn+.5|0;return 1;
+  }
+  // How much light is added to a tone s above black, in multiples of s: 2^ev−1 at the level of the face.
+  const gain=(s,ev,gap)=>{const v=2**ev*((s+FOOT*gap)/(gap*(1+FOOT)))**(CURVE-1);return v>1?(v-1)*(1-smooth(.12,.7,s)):0;};
+  const paint=even>0?open:light,skinHue=(h=>{const y=.2126*h[0]+.7152*h[1]+.0722*h[2];return h.map(v=>v/y);})([SKIN[0]*(1+.35*warm),SKIN[1],SKIN[2]*(1-.35*warm)]);
   // v231: WebAssembly works row by row and keeps only the rows the filters reach across; without it the planes are made
   // whole (about twenty of them, 48 MB each on a 12 MP photo). The pixels are the same.
-  const row=getPixels?.()?.lamp?.(d,W,H,{...o,w,h,grids,matte:m,LIN,SRGB,set:[amount,cloth,...f.tint,0]});
-  if(row){for(;y<H;y++)changed+=row(y,light);return changed;}
+  const row=getPixels?.()?.lamp?.(d,W,H,{...o,w,h,grids,matte:m,LIN,SRGB,set:[amount,cloth,...f.tint,0],whole:even>0});
+  if(row){for(;y<H;y++)changed+=row(y,paint);return changed;}
   const smoothed=planes(d,W,H,o),taps=Object.entries(grids).map(([k,p])=>[k,rowSampler(p,w,h,W,H)]),q={};if(m)m.coef.forEach((c,k)=>taps.push(['m'+k,rowSampler(c,m.width,m.height,W,H)]));for(const [k]of taps)q[k]=new Float32Array(W);
-  for(;y<H;y++){for(const [k,tap]of taps)tap(y,q[k]);const s=smoothed.row(y);for(let x=0;x<W;x++)changed+=light(x,s,q);}
+  for(;y<H;y++){for(const [k,tap]of taps)tap(y,q[k]);const s=smoothed.row(y);for(let x=0;x<W;x++)changed+=paint(x,s,q);}
   return changed;
  }
- return{VERSION,GRID,DEEP,MAX_EV,faceLevel,evenly,join,flesh,tidy,measure,render,blur};
+ return{VERSION,GRID,DEEP,DIM,MAX_EV,faceLevel,lighting,evenly,join,flesh,tidy,measure,render,blur};
 });

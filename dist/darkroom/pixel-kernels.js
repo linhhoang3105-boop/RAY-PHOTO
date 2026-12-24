@@ -136,6 +136,7 @@
   // Lights row y of d. ask(x,smoothed rows,grid rows) is called for the few pixels that need the exact powers; it returns 1 or 0.
   return(y,exact)=>{
    while(t<=y+L-1)step();grids(y);SMOOTHED.forEach((n,i)=>{I32[(at[pn]>>2)+i]=line(n,y);});F64[(at[set]>>3)+5]=y;const to=y*W*4;U8.set(d.subarray(to,to+W*4),at[rowPx]);
+   if(o.whole){const s={},g={};let n=0;for(const p of SMOOTHED)s[p]=view(line(p,y));names.forEach((p,i)=>{g[p]=view(at[taps[i]]);});for(let x=0;x<W;x++)n+=exact(x,s,g);return n;}
    let n=k.lamp_row(W,at[rowPx],at[pg],at[pn],at[set],at[tl],at[te],at[tn],at[tb],at[ask]);d.set(U8.subarray(at[rowPx],at[rowPx]+W*4),to);
    const asked=I32[at[ask]>>2];if(asked){const s={},g={};for(const n of SMOOTHED)s[n]=view(line(n,y));names.forEach((n,i)=>{g[n]=view(at[taps[i]]);});for(let i=1;i<=asked;i++)n+=exact(I32[(at[ask]>>2)+i],s,g);}
    return n;

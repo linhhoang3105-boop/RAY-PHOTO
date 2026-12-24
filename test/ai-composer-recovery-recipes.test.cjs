@@ -43,6 +43,11 @@ test('real analysis and planning keep all six group members portable while the l
  const generated=Core.generate(analysis,{style:'recovery-auto-v2',seed:77}),saved=Recipes.create(generated[0],{intensity:75,brightness:-20}),decoded=Recipes.decode(Recipes.encode(saved));assert.equal(generated.length,1);assert.equal(decoded.analysis.lightRecovery.measurements.length,6);assert.equal(decoded.analysis.lightRecovery.descriptor.people.length,6);assert.equal(decoded.brightness,-20);
 });
 
+test("v234: dấu 'grazed' của phép đo và khóa 'even' của lớp đèn đi qua công thức lưu nguyên vẹn; giá trị lạ bị từ chối",()=>{
+ const input=plan();input.analysis.lightRecovery.measurements[0].deep=input.analysis.lightRecovery.measurements[0].grazed=1;for(const d of [input.components[0].p.rayRecovery,input.components[0].targetIntent.baseline.p.rayRecovery])if(d)d.deep=d.even=1;
+ const saved=Recipes.create(input),out=Recipes.decode(Recipes.encode(saved));assert.equal(out.analysis.lightRecovery.measurements[0].grazed,1);assert.equal(out.components[0].p.rayRecovery.even,1);assert.ok(!('grazed'in out.analysis.lightRecovery.measurements[1]));
+ const bad=copy(saved);bad.analysis.lightRecovery.measurements[0].grazed=2;assert.throws(()=>Recipes.validate(bad));const odd=copy(saved);odd.components[0].p.rayRecovery.even='1';assert.throws(()=>Recipes.validate(odd));
+});
 test("v213: dấu 'deep' của phép đo và của lớp đèn đi qua công thức lưu nguyên vẹn; giá trị lạ bị từ chối",()=>{
  const input=plan();input.analysis.lightRecovery.measurements[0].deep=1;for(const d of [input.components[0].p.rayRecovery,input.components[0].targetIntent.baseline.p.rayRecovery])if(d)d.deep=1;
  const saved=Recipes.create(input),out=Recipes.decode(Recipes.encode(saved));assert.equal(out.analysis.lightRecovery.measurements[0].deep,1);assert.equal(out.components[0].p.rayRecovery.deep,1);assert.ok(!('deep'in out.analysis.lightRecovery.measurements[1]));
