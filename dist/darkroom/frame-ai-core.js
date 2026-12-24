@@ -5,10 +5,12 @@
      Tỉ lệ này không được vượt khoảng sáng tối quanh mỗi điểm nên không có quầng sáng ở mép người.
    - Chỗ ảnh gốc đã nét bằng hoặc hơn bản AI thì giữ nguyên ảnh gốc.
    - Người và đồ cầm tay nét trọn, cảnh sau lưng nét một nửa như ống kính thật.
+   - v237: chỉ NGƯỜI bị nhòe (cử động lúc chụp đêm) còn cảnh sau lưng nét căng: chỉ cắt vùng có người đưa cho mô hình, và chỉ
+     người được làm nét; ngoài viền người bản đồ bằng 0 nên nền giữ nguyên từng điểm ảnh.
    - Lưu bằng khối 8 × 8, mỗi khối đúng số bit nó cần; mảng phẳng (trời, tường) gần như không tốn chỗ. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.RayFrameAICore=api;})(typeof globalThis!=='undefined'?globalThis:this,()=>{
  'use strict';
- const VERSION=1,MODEL='realesr-general-x4v3-v1',SCALE=4,PROBE=1280,MAP_SIDE=1600,WORK_PIXELS=120000,CORE=224,PAD=10,STEP=1/48,LIMIT=2,EPS=1/1024,NEED=.5,SIGMA_MIN=1.3;
+ const VERSION=1,MODEL='realesr-general-x4v3-v1',SCALE=4,PROBE=1280,MAP_SIDE=1600,WORK_PIXELS=120000,FIGURE_PIXELS=160000,FIGURE_SOFT=.5,CORE=224,PAD=10,STEP=1/48,LIMIT=2,EPS=1/1024,NEED=.5,SIGMA_MIN=1.3,SHAKE=3.5;
  const clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v,smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);},finite=v=>typeof v==='number'&&Number.isFinite(v);
  const linear=v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4,encode=v=>v<=.0031308?v*12.92:1.055*v**(1/2.4)-.055;
  const TO_LINEAR=new Float32Array(256);for(let i=0;i<256;i++)TO_LINEAR[i]=linear(i/255);
@@ -16,12 +18,23 @@
  const defaults={rayFrameAI:null,rayFrameAIAmount:1};
 
  // Only a frame that is truly out of focus or shaken; mild softness is left to the "Lấy nét" pass.
- function wanted(focus){return !!focus&&focus.scope!=='people'&&(Number(focus.need)||0)*(Number(focus.confidence)||0)>=NEED&&(Number(focus.sigma)||0)>=SIGMA_MIN;}
+ function wanted(focus){return !!focus&&focus.scope!=='people'&&(Number(focus.need)||0)*(Number(focus.confidence)||0)>=NEED&&((Number(focus.sigma)||0)>=SIGMA_MIN||(Number(focus.motion)||0)*PROBE>=SHAKE);}
+ // v237: the person alone is blurred (RayAILightRecovery.figureFocus) while the frame as a whole reads sharp.
+ function figure(focus){const f=focus?.figure;return f&&(Number(f.soft)||0)>=FIGURE_SOFT&&(Number(f.sigma)||0)>0?{scope:'figure',need:1,confidence:1,sigma:Number(f.sigma)}:null;}
+ // The matte's box in map pixels, with room for the blur; null when nobody is there.
+ function boxOf(matte,mw,mh,room){
+  if(!(matte?.width>1&&matte.height>1&&matte.data?.length===matte.width*matte.height))return null;const {width:w,height:h,data}=matte;let x0=w,y0=h,x1=-1,y1=-1;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(data[y*w+x]>40){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}
+  if(x1<0)return null;const a=Math.max(0,Math.floor(x0*mw/w-room)),b=Math.max(0,Math.floor(y0*mh/h-room)),c=Math.min(mw,Math.ceil((x1+1)*mw/w+room)),d=Math.min(mh,Math.ceil((y1+1)*mh/h+room));return c-a>=32&&d-b>=32?{x:a,y:b,width:c-a,height:d-b}:null;
+ }
  // Sizes: map = where the ratio is measured and kept (≤ 1600 px); work = what the model sees (blur σ ≈ 1 px, ≤ 0,12 MP).
- function plan(width,height,focus){
+ function plan(width,height,focus,matte=null){
   const long=Math.max(width,height),k=Math.min(1,MAP_SIDE/long),mw=Math.max(2,Math.round(width*k)),mh=Math.max(2,Math.round(height*k)),sigma=Math.max(.8,Number(focus.sigma)*Math.max(mw,mh)/Math.min(PROBE,long));
+  if(focus.scope==='figure'){const box=boxOf(matte,mw,mh,Math.ceil(6*sigma)+8);if(!box)return null;const f=Math.min(1,1/sigma,Math.sqrt(FIGURE_PIXELS/(box.width*box.height)));return{map:{width:mw,height:mh},box,work:{width:Math.max(16,Math.round(box.width*f)),height:Math.max(16,Math.round(box.height*f))},sigma,motion:null};}
+  // v237: only the shake's trail is undone, not the defocus beside it: both at once take away more blur than there is and leave
+  // a second line along every arm and finger. The model sharpens what is left.
   const f=Math.min(1,1/sigma,Math.sqrt(WORK_PIXELS/(mw*mh))),w=Math.max(16,Math.round(mw*f)),h=Math.max(16,Math.round(mh*f));
-  return{map:{width:mw,height:mh},work:{width:w,height:h},sigma,motion:focus.motion>0?{radius:Number(focus.radius)||0,motion:focus.motion,angle:Number(focus.angle)||0,confidence:clamp(Number(focus.confidence)||0),need:clamp(Number(focus.need)||0)}:null};
+  return{map:{width:mw,height:mh},work:{width:w,height:h},sigma,motion:focus.motion>0?{radius:0,motion:focus.motion,angle:Number(focus.angle)||0,confidence:clamp(Number(focus.confidence)||0),need:clamp(Number(focus.need)||0)}:null};
  }
  // Luminance as shown on screen (0..1).
  function luma(rgba,n){const out=new Float32Array(n);for(let i=0,j=0;i<n;i++,j+=4)out[i]=TO_DISPLAY[(STEPS*(.2126*TO_LINEAR[rgba[j]]+.7152*TO_LINEAR[rgba[j+1]]+.0722*TO_LINEAR[rgba[j+2]])+.5)|0];return out;}
@@ -85,14 +98,14 @@
   return out;
  }
  // Photo luminance y and sharp luminance a (same size) → log2 ratio, −2..2. faces: [{x,y,rx,ry}] in map pixels.
- function ratio(y,a,w,h,sigma,faces=[]){
+ function ratio(y,a,w,h,sigma,faces=[],inFace=.5){
   const n=w*h,diff=new Float32Array(n);for(let i=0;i<n;i++)diff[i]=a[i]-y[i];const drift=blur(diff,w,h,4*sigma),calm=blur(y,w,h,.35*sigma),r=Math.max(1,Math.round(2.2*sigma)),lo=blur(extreme(calm,w,h,r,-1),w,h,.6*sigma),hi=blur(extreme(calm,w,h,r,1),w,h,.6*sigma);
   const s=new Float32Array(n);for(let i=0;i<n;i++){const pad=.008+.015*(hi[i]-lo[i]);s[i]=clamp(clamp(a[i]-drift[i],lo[i]-pad,hi[i]+pad));}
   // Fine detail of both; where the photo already holds as much, it stays as it is.
   const energy=p=>{const b=blur(p,w,h,Math.max(1,.8*sigma)),e=new Float32Array(n);for(let i=0;i<n;i++)e[i]=(p[i]-b[i])**2;return blur(e,w,h,3*sigma);},ey=energy(calm),es=energy(s),out=new Float32Array(n);
   for(let i=0;i<n;i++){const keep=smooth(1.02,1.3,Math.sqrt((es[i]+1e-7)/(ey[i]+1e-7)));if(!keep)continue;const v=Math.log2((linear(s[i])+EPS)/(linear(calm[i])+EPS));out[i]=clamp(keep*Math.sign(v)*Math.max(0,Math.abs(v)-.015),-LIMIT,LIMIT);}
   // The small model draws mouths and eyes poorly: inside a face it only helps; "Nét mặt AI" does the face itself.
-  for(const f of faces){const x0=Math.max(0,Math.floor(f.x-1.2*f.rx)),x1=Math.min(w,Math.ceil(f.x+1.2*f.rx)),y0=Math.max(0,Math.floor(f.y-1.2*f.ry)),y1=Math.min(h,Math.ceil(f.y+1.2*f.ry));for(let v=y0;v<y1;v++)for(let u=x0;u<x1;u++){const d=Math.hypot((u+.5-f.x)/f.rx,(v+.5-f.y)/f.ry);if(d<1.05)out[v*w+u]*=1-.5*(1-smooth(.75,1.05,d));}}
+  for(const f of faces){const x0=Math.max(0,Math.floor(f.x-1.2*f.rx)),x1=Math.min(w,Math.ceil(f.x+1.2*f.rx)),y0=Math.max(0,Math.floor(f.y-1.2*f.ry)),y1=Math.min(h,Math.ceil(f.y+1.2*f.ry));for(let v=y0;v<y1;v++)for(let u=x0;u<x1;u++){const d=Math.hypot((u+.5-f.x)/f.rx,(v+.5-f.y)/f.ry);if(d<1.05)out[v*w+u]*=1-(1-inFace)*(1-smooth(.75,1.05,d));}}
   return out;
  }
  // As a lens would have it: the people and what they hold get all of the detail, the scene behind them half of it. Redrawn at full
@@ -103,6 +116,13 @@
   const near=new Float32Array(w*h);for(let y=0;y<h;y++){const o=Math.min(figure.height-1,Math.floor((y+.5)/h*figure.height))*figure.width;for(let x=0;x<w;x++)near[y*w+x]=figure.data[o+Math.min(figure.width-1,Math.floor((x+.5)/w*figure.width))]/255;}
   const soft=blur(near,w,h,Math.max(1.5,Math.max(w,h)/300));for(let i=0;i<r.length;i++)r[i]*=BEHIND+(1-BEHIND)*smooth(.03,.45,soft[i]);return r;
  }
+ // v237: the box's ratio on the whole map, the person only: full inside the matte, gone just outside it.
+ function place(r,box,mw,mh,matte){
+  const out=new Float32Array(mw*mh),{x:bx,y:by,width:w,height:h}=box,near=new Float32Array(w*h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++)near[y*w+x]=sample255(matte,(bx+x+.5)/mw*matte.width-.5,(by+y+.5)/mh*matte.height-.5);
+  const soft=blur(near,w,h,Math.max(1,Math.max(mw,mh)/800));for(let y=0;y<h;y++)for(let x=0;x<w;x++)out[(by+y)*mw+bx+x]=r[y*w+x]*smooth(.12,.5,soft[y*w+x]);return out;
+ }
+ function sample255(m,x,y){return sample(m.data,m.width,m.height,x,y)/255;}
  const B64='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
  function toBase64(u){const parts=[];let out='';for(let i=0;i<u.length;i+=3){const a=u[i],b=u[i+1],c=u[i+2],n=a<<16|(b||0)<<8|(c||0);out+=B64[n>>18&63]+B64[n>>12&63]+(i+1<u.length?B64[n>>6&63]:'=')+(i+2<u.length?B64[n&63]:'=');if(out.length>65536){parts.push(out);out='';}}return parts.join('')+out;}
  const LOOKUP=new Int16Array(128).fill(-1);for(let i=0;i<64;i++)LOOKUP[B64.charCodeAt(i)]=i;
@@ -152,5 +172,5 @@
  }
  let soft=null;
  function softer(d,map,sigma){const key=d.id+'|'+sigma.toFixed(2);if(soft?.key!==key||soft.map!==map)soft={key,map,data:blur(Float32Array.from(map),d.map.width,d.map.height,sigma)};return soft.data;}
- return{VERSION,MODEL,SCALE,PROBE,MAP_SIDE,WORK_PIXELS,CORE,PAD,STEP,defaults,wanted,plan,luma,shrink,tiles,tileInput,canvasFor,addTile,sharpened,ratio,depth,blur,pack,unpack,validate,carry,active,render};
+ return{VERSION,MODEL,SCALE,PROBE,MAP_SIDE,WORK_PIXELS,CORE,PAD,STEP,defaults,wanted,figure,plan,luma,shrink,tiles,tileInput,canvasFor,addTile,sharpened,ratio,depth,place,blur,pack,unpack,validate,carry,active,render};
 });

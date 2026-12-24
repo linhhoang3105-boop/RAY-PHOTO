@@ -1,6 +1,6 @@
 /* Opt-in Composer v2 decisions. Histograms use normalized sRGB; exposure uses linear RGB.
    Only bounded measurements, native vector permissions and lamp geometry leave analysis. */
-(function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./region-paint-core.js'):root.RayRegionPaint,()=>typeof module==='object'&&module.exports?require('./light-recovery-core.js'):root.RayLightRecovery,()=>typeof module==='object'&&module.exports?require('./ai-composer-core.js'):root.RayAIComposerCore);if(typeof module==='object'&&module.exports)module.exports=api;else root.RayAILightRecovery=api;})(typeof globalThis!=='undefined'?globalThis:this,(Paint,getEngine,getNativeCore)=>{
+(function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./region-paint-core.js'):root.RayRegionPaint,()=>typeof module==='object'&&module.exports?require('./light-recovery-core.js'):root.RayLightRecovery,()=>typeof module==='object'&&module.exports?require('./ai-composer-core.js'):root.RayAIComposerCore,()=>typeof module==='object'&&module.exports?require('./face-ai-core.js'):root.RayFaceAICore);if(typeof module==='object'&&module.exports)module.exports=api;else root.RayAILightRecovery=api;})(typeof globalThis!=='undefined'?globalThis:this,(Paint,getEngine,getNativeCore,getFace)=>{
  'use strict';
  const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,Number.isFinite(v)?v:a)),copy=v=>JSON.parse(JSON.stringify(v)),linear=v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4,lum=(r,g,b)=>(.2126*r+.7152*g+.0722*b)/255;
  const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
@@ -74,14 +74,14 @@
  const erf=x=>{const t=1/(1+.3275911*Math.abs(x)),y=1-((((1.061405429*t-1.453152027)*t+1.421413741)*t-.284496736)*t+.254829592)*t*Math.exp(-x*x);return x<0?-y:y;};
  let focusBases=null;
  function erfBases(){if(!focusBases)focusBases=FOCUS_SIGMAS.map(s=>{const e=new Float64Array(2*FOCUS_HALF+1);let ee=0;for(let j=0;j<e.length;j++){e[j]=erf((j-FOCUS_HALF)/(s*Math.SQRT2));ee+=e[j]*e[j];}return{s,e,ee};});return focusBases;}
- function focusMeasure(img,weight=null){
+ function focusMeasure(img,weight=null,only=false){
   const W=img?.width,H=img?.height,d=img?.data;if(!d||!Number.isInteger(W)||!Number.isInteger(H)||Math.min(W,H)<64||d.length!==W*H*4)return null;
   const N=W*H,Y=new Float32Array(N),gx=new Float32Array(N),gy=new Float32Array(N),g=new Float32Array(N),b=FOCUS_HALF+2;
   for(let n=0,i=0;n<N;n++,i+=4)Y[n]=lum(d[i],d[i+1],d[i+2]);
   for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x,u=(Y[i+1]-Y[i-1])/2,v=(Y[i+W]-Y[i-W])/2;gx[i]=u;gy[i]=v;g[i]=Math.hypot(u,v);}
   // Edge pixels (local maxima across the edge), then the strongest 12 000 by a histogram cut.
   const steps=[1,W+1,W,W-1],hist=new Uint32Array(1024),cand=[];
-  for(let y=b;y<H-b;y++)for(let x=b;x<W-b;x++){const i=y*W+x,m=g[i];if(m<.003)continue;const a=((Math.round(Math.atan2(gy[i],gx[i])/(Math.PI/4))%4)+4)%4,o=steps[a];if(m>=g[i-o]&&m>=g[i+o]){cand.push(i);hist[Math.min(1023,Math.floor(m*2048))]++;}}
+  for(let y=b;y<H-b;y++)for(let x=b;x<W-b;x++){const i=y*W+x,m=g[i];if(m<.003||only&&weight((x+.5)/W,(y+.5)/H)<.6)continue;const a=((Math.round(Math.atan2(gy[i],gx[i])/(Math.PI/4))%4)+4)%4,o=steps[a];if(m>=g[i-o]&&m>=g[i+o]){cand.push(i);hist[Math.min(1023,Math.floor(m*2048))]++;}}
   let cut=0;for(let k=1023,acc=0;k>=0;k--){acc+=hist[k];if(acc>=12000){cut=k/2048;break;}}
   const top=cand.filter(i=>g[i]>=cut).sort((p,q)=>g[q]-g[p]).slice(0,12000),B=erfBases(),prof=new Float64Array(2*FOCUS_HALF+1),sig=[],phi=[],wt=[];
   const at=(x,y)=>{const x0=Math.floor(x),y0=Math.floor(y),ax=x-x0,ay=y-y0,i=y0*W+x0;return(Y[i]*(1-ax)+Y[i+1]*ax)*(1-ay)+(Y[i+W]*(1-ax)+Y[i+W+1]*ax)*ay;};
@@ -118,26 +118,59 @@
   // those that run across the motion (there the rest of the photo may speak too: a shaken camera blurs all of it).
   const own=useSubject?lines.filter(q=>q[2]>=.5):lines,narrow=(list,least)=>{if(list.length<least)return 0;const v=list.map(q=>q[0]).sort((p,r)=>p-r);return v[Math.floor(.25*(v.length-1)+.5)];};
   const away=q=>{const d=Math.abs(q[1]*180/Math.PI-angle)%180;return Math.min(d,180-d)<=25;},line=narrow(own,LINE_MIN),lineAcross=narrow(own.filter(away),LINE_MIN/2)||narrow(lines.filter(away),LINE_MIN/2);
-  return{line,lineAcross,sigma:Math.sqrt(Math.max(.0001,a)),sigmaMin:Math.sqrt(lo),sigmaMax:Math.sqrt(hi),angle,edges:set.length,total:all.length,subject:useSubject?quantile(subject,.5):0,background:rest.length>=24?quantile(rest,.5):0,probe:Math.max(W,H)};
+  // v237: a shaken camera widens every thin line that lies across its trail and spares those along it, in the whole photo. The
+  // direction where the narrow quarter of the lines is widest against the one at right angles to it is the trail's. The step
+  // fit above needs clean, lone edges and misses a quarter of the shaken photos.
+  const facing=d=>q=>{const e=Math.abs(q[1]*180/Math.PI-d)%180;return Math.min(e,180-e)<=22.5;};let streak=null;const tries=[];
+  for(let d=0;d<180;d+=7.5){const across=narrow(lines.filter(facing(d)),LINE_MIN/2),along=narrow(lines.filter(facing((d+90)%180)),LINE_MIN/2);if(across&&along)tries.push([d,across-along,across,along]);}
+  if(tries.length){const best=tries.reduce((p,q)=>q[1]>p[1]?q:p);let turn=0,sum=0;for(const t of tries){const e=((t[0]-best[0])%180+270)%180-90;if(Math.abs(e)>30)continue;const w=Math.max(0,t[1]-.6*best[1]);turn+=w*e;sum+=w;}streak={angle:((best[0]+(sum>0?turn/sum:0))%180+180)%180,across:best[2],along:best[3]};}
+  return{streak,line,lineAcross,sigma:Math.sqrt(Math.max(.0001,a)),sigmaMin:Math.sqrt(lo),sigmaMax:Math.sqrt(hi),angle,edges:set.length,total:all.length,subject:useSubject?quantile(subject,.5):0,background:rest.length>=24?quantile(rest,.5):0,probe:Math.max(W,H)};
  }
  // From the probe's measure to the focus pass: the disc radius and the motion length (fractions of the long side), how
  // much the photo needs it (σ 0,95 px on the probe reads in focus on a phone screen; 1,7 px is plainly soft), how sure
  // the measure is, and whether only the people need it (the focus landed behind them).
- function focusPlan(m,hasPeople){
+ function focusPlan(m,hasPeople,trail=false){
   if(!m||!(m.probe>0))return null;const L=m.probe,swing=Math.max(0,m.sigmaMax**2-m.sigmaMin**2);let shaken=m.sigmaMax>m.sigmaMin*1.5&&swing>.6,motion=shaken?Math.sqrt(swing)/FOCUS_MOTION:0,sigma=m.sigma;
   // v223: soft shading (folds of a scarf, a cheek, a reflection on steel) reads as wide edges, so a sharp photo could
   // pass for a shaken one and come out of the deconvolution with ripples and doubled lines. The thin lines set the
   // limit: the motion is no longer than the lines across it are wide (a sharp line reads ≈ 2,2 px on the probe).
   const spread=w=>Math.sqrt(Math.max(0,w*w-LINE_SHARP**2));
   if(shaken&&m.lineAcross>0){const most=spread(m.lineAcross)*LINE_MOTION;if(most<motion){motion=most<1.5?0:most;shaken=motion>0;sigma=Math.min(sigma,Math.sqrt(m.sigmaMin**2+(FOCUS_MOTION*motion)**2/2));}}
+  // v237 (trail: only where nothing saved depends on it, see film-rescue.js): the thin lines name the shake by themselves. Stripes
+  // of one width (a shirt, a bench) look the same to them, but their edges are sharp.
+  const s=trail?m.streak:null;let angle=m.angle,seen=false;
+  if(s&&s.across>=3.8&&s.across>=1.4*s.along&&m.sigmaMax>=1.2){const off=Math.abs(s.angle-m.angle)%180,length=spread(s.across)*LINE_MOTION;seen=true;if(!shaken||Math.min(off,180-off)>25){shaken=true;motion=length;angle=s.angle;}else motion=Math.max(motion,.8*length);}
   // Edges a little off the motion's normal still carry part of it (≈ 0,14 of the length): that part is not defocus.
   let disc=Math.sqrt(Math.max(0,m.sigmaMin**2-FOCUS_BASE**2-(.14*motion)**2))/FOCUS_DISC;
   if(!shaken&&m.line>0){const most=spread(m.line)/LINE_DISC;if(most<disc){disc=most;sigma=Math.min(sigma,Math.sqrt(FOCUS_BASE**2+(FOCUS_DISC*disc)**2));}}
-  const need=smooth(.95,1.7,sigma),confidence=smooth(24,240,m.edges)*(shaken?.85:1);
+  if(seen){disc=Math.min(disc,Math.sqrt(Math.max(0,s.along**2-LINE_SHARP**2-(.25*motion)**2))/LINE_DISC);sigma=Math.max(sigma,Math.sqrt(FOCUS_BASE**2+(FOCUS_DISC*disc)**2+(FOCUS_MOTION*motion)**2/2));}
+  const need=Math.max(smooth(.95,1.7,sigma),seen?smooth(2.4,4.2,motion):0),confidence=smooth(24,240,m.edges)*(shaken?.85:1);
   const people=hasPeople&&m.subject>1.15&&m.background>0&&m.background<.95&&m.background<m.subject*.75;
   const out={radius:+clamp(disc/L,0,.03).toFixed(6),need:+need.toFixed(4),confidence:+confidence.toFixed(4),scope:people?'people':'scene',sigma:+clamp(sigma,0,12).toFixed(4),subject:+clamp(m.subject,0,12).toFixed(4),background:+clamp(m.background,0,12).toFixed(4),edges:Math.min(3000,m.edges)};
-  if(motion>.5){out.motion=+clamp(motion/L,0,.06).toFixed(6);out.angle=+(m.angle%180).toFixed(2);}
+  if(motion>.5){out.motion=+clamp(motion/L,0,.06).toFixed(6);out.angle=+(angle%180).toFixed(2);}
   return out;
+ }
+ // v237: a person who moved (night, slow shutter) is blurred while the buildings behind stay sharp. The frame's own measure
+ // then reads "in focus": the strongest edges are the background's. So each face is looked at by itself, on a 256 px crop:
+ // the ratio of fine to middle and of middle to coarse detail (RayFaceAICore.softness; 0 = sharp, 1 = clearly blurred),
+ // and the blur's width comes from the edges inside the face alone. boxes: {cx,cy,rx,ry} as fractions of the photo.
+ const FIGURE_FACE=58,FIGURE_SIGMA=[1.6,2.6];
+ function cropFace(img,b){
+  const S=256,W=img.width,H=img.height,s=2*Math.max(b.rx*W,b.ry*H),x0=b.cx*W-s/2,y0=b.cy*H-s/2,k=s/S,n=Math.max(1,Math.ceil(k)),out=new Uint8ClampedArray(S*S*4),d=img.data;
+  for(let y=0,o=0;y<S;y++)for(let x=0;x<S;x++,o+=4){const v=[0,0,0];
+   for(let j=0;j<n;j++)for(let i=0;i<n;i++){const u=Math.max(0,Math.min(W-1,x0+(x+(i+.5)/n)*k-.5)),w=Math.max(0,Math.min(H-1,y0+(y+(j+.5)/n)*k-.5)),a=Math.floor(u),b=Math.floor(w),c=Math.min(W-1,a+1),e=Math.min(H-1,b+1),f=u-a,g=w-b;
+    for(let q=0;q<3;q++){const t=d[(b*W+a)*4+q]*(1-f)+d[(b*W+c)*4+q]*f,m=d[(e*W+a)*4+q]*(1-f)+d[(e*W+c)*4+q]*f;v[q]+=t*(1-g)+m*g;}}
+   for(let q=0;q<3;q++)out[o+q]=v[q]/(n*n);out[o+3]=255;}
+  return{width:S,height:S,data:out};
+ }
+ function figureFocus(img,boxes){
+  const F=getFace?.();if(!img?.data||!F?.softness||!Array.isArray(boxes))return null;if(Array.isArray(boxes[0]))boxes=faceBoxes(boxes);const W=img.width,H=img.height;let best=null;
+  for(const b of boxes.slice().sort((p,q)=>q.rx*q.ry-p.rx*p.ry).slice(0,4)){if(2*Math.max(b.rx*W,b.ry*H)<FIGURE_FACE)continue;const soft=clamp(F.softness(cropFace(img,b)));if(!best||soft>best.soft)best={soft,b};}
+  if(!best)return null;if(!(best.soft>0))return{soft:0,sigma:0};
+  const b=best.b,m=focusMeasure(img,(u,v)=>((u-b.cx)/(b.rx*1.3))**2+((v-b.cy)/(b.ry*1.3))**2<=1?1:0,true);
+  // Too few clean edges to size the blur: the middle of what such photos measure.
+  const sigma=m&&m.edges>=60?1.15*(focusPlan(m,false)?.sigma||m.sigma):1.8;
+  return{soft:+best.soft.toFixed(3),sigma:+clamp(sigma,...FIGURE_SIGMA).toFixed(3)};
  }
  // v180: how hard the light on a face is — the median skin level of its two halves (left/right and top/bottom), the
  // larger gap in stops. Hair, eyes and brows are left to the skin map, so an evenly lit face reads a fraction of a stop
@@ -208,10 +241,11 @@
   // v179: the focus measure, on the probe when the host gave one (else on these pixels), weighted to the subject: the
   // faces found and the person mask.
   const focusWeight=boxes.length||hasPerson?(u,v)=>{for(const f of boxes)if(((u-f.cx)/(f.rx*1.6))**2+((v-f.cy)/(f.ry*1.8))**2<=1)return 1;return hasPerson?fg.at(u,v):0;}:null;
-  const sharpness=focusPlan(focusMeasure(probe?.data?probe:{data,width:W,height:H},focusWeight),people.length>0);
+  const sharpness=focusPlan(focusMeasure(probe?.data?probe:{data,width:W,height:H},focusWeight),people.length>0,true);
+  const figure=sharpness&&credibleFaces.length?figureFocus(probe?.data?probe:{data,width:W,height:H},credibleFaces):null;
   const warnings=[];if(!measurements.length)warnings.push('no-people');if(boxes.length&&!measurements.length||hasPerson&&!boxes.length||faces.length>10)warnings.push('weak-mask');if(scene.p10<=8/255)warnings.push('lost-shadows');if(Math.max(scene.clipR,scene.clipG,scene.clipB)>.005)warnings.push('clipped-source');if(scores.trueBlur>.35)warnings.push('uncertain-blur');
   const metricNames=['p05','p10','p50','p90','p95','p99','robustMean','shadowCoverage','highlightCoverage','clipR','clipG','clipB','lumaNoise','chromaNoise','noiseConfidence','edgeStrength','edgeConfidence','blackPoint','localContrast'];
-  return{version:2,metrics:Object.fromEntries(metricNames.map(k=>[k,scene[k]])),scores,descriptor:getEngine().validate(descriptor),measurements,warnings,...(sharpness?{focus:sharpness}:{})};
+  return{version:2,metrics:Object.fromEntries(metricNames.map(k=>[k,scene[k]])),scores,descriptor:getEngine().validate(descriptor),measurements,warnings,...(sharpness?{focus:{...sharpness,...(figure?.soft>0?{figure}:{})}}:{})};
  }
  // v179 Lấy nét: the focus pass. It runs after noise (deconvolution would sharpen the noise too) and before every light
  // and colour pass, only when the photo needs it (need) and the measure is sure of it (confidence). Strength follows
@@ -221,6 +255,7 @@
  // then uses the whole-body lamp (light-recovery-core 'deep').
  const DEEP_FACE=.17,DIM_FACE=.27;
  const LIGHT_ONLY=['skinTone','faceLight','restoreFirst','hairLight','pop','faceKey','retouch','keyWarmth','flash','edge','halo','hairTone','skinEdge','fill','guidanceKey','deep','even'];
+ const figureSoft=lr=>clamp(Number(lr?.focus?.figure?.soft)||0);
  // v225: once "Cứu nét cả ảnh" has redrawn the photo (frame-ai.js) this pass would sharpen the same edges twice.
  const redrawn=()=>typeof globalThis!=='undefined'&&!!globalThis.RayFrameAI?.covers?.();
  function focusComponent(lr,people=[]){
@@ -356,7 +391,8 @@
   if(!a.empty&&veilEvidence>.28&&s.lowLightNoise<.7)components.push(restoration('veil',clamp(veilEvidence*(style==='recovery-veil-v2'?.8:.55+.25*veilK),0,.65),floor?'scene':d.people.length?'people':'field',floor?{floor}:null));
   // v223: strands that were just refocused are already as crisp as they can be; the lamp's hair shine on top would draw
   // each of them as a bright line. The more a photo had to be refocused, the less of that shine it gets.
-  if(focusPower>0&&d.hairLight){const shine=+(d.hairLight*(1-focusPower)).toFixed(4);d.hairLight=shine>.02?shine:undefined;}
+  // v237: the same for a person who alone is blurred: there are no strands to light, only streaks to draw.
+  const strandless=Math.max(focusPower,figureSoft(lr));if(strandless>0&&d.hairLight){const shine=+(d.hairLight*(1-strandless)).toFixed(4);d.hairLight=shine>.02?shine:undefined;}
   if(!a.empty&&(d.sceneEV>.00001||d.people.some(p=>p.ev>.00001)||d.flashEV>.00001||d.fill>0))components.push(component('recovery-light',mode==='natural'?(fillOnly?'Đèn bù nắng gắt':'Ánh sáng tự nhiên'):mode==='hard'?'Flash máy ảnh':'Flash mềm','light',d,'Một trường sáng liên tục, quyền tác động từng người và ngân sách EV chung; giữ màu và vùng đen.'));
   const qualityNeed=Math.max(need,d.sceneEV,noiseEvidence,veilEvidence),detailStrength=(style==='recovery-detail-v2'?.72:.38+.34*detailK)*m.edgeConfidence*(1-noiseEvidence*.75)*(1-s.trueBlur*.85)*(1-s.clippingRisk*.5)*(1-.5*focusPower);
   if(!a.empty&&detailWanted&&(qualityNeed>.05||style==='recovery-detail-v2')&&detailStrength>.07&&s.trueBlur<.85)components.push(restoration('detail',detailStrength));
@@ -391,5 +427,5 @@
   const list=ordered?next.components.map(c=>saved.has(c.id)?transfer(saved.get(c.id),c):oldProposal&&!oldProposal.has(c.id)?copy(c):null).filter(Boolean):recipe.components.flatMap(old=>fresh.has(old.id)?[transfer(old,fresh.get(old.id))]:old.targetIntent?.adaptive===false||!known.includes(old.id)?[copy(old)]:[]);
   if(ordered)for(const old of recipe.components)if(!fresh.has(old.id)&&(old.targetIntent?.adaptive===false||!known.includes(old.id)))list.push(copy(old));next.components=list;return next;
  }
- return{VERSION:2,styles:styles.map(s=>({...s})),visibleStyles,isStyle,metrics,focusMeasure,focusPlan,focusComponent,analyze,generate,scale,adapt};
+ return{VERSION:2,styles:styles.map(s=>({...s})),visibleStyles,isStyle,metrics,focusMeasure,focusPlan,figureFocus,focusComponent,analyze,generate,scale,adapt};
 });

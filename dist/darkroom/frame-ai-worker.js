@@ -11,7 +11,9 @@ async function load(root){
  return data;
 }
 self.onmessage=async({data:{rgba,plan,faces,figure,assets}})=>{
- const C=RayFrameAICore,say=status=>postMessage({status}),{width:W,height:H}=plan.map,{width:w,height:h}=plan.work;let session=null;
+ // v237: only the person is blurred: everything below works on the person's box of the photo.
+ const box=plan.box||null;if(box){const part=new Uint8ClampedArray(box.width*box.height*4);for(let y=0;y<box.height;y++)part.set(rgba.subarray(4*((box.y+y)*plan.map.width+box.x),4*((box.y+y)*plan.map.width+box.x+box.width)),4*y*box.width);rgba=part;faces=faces.map(f=>({...f,x:f.x-box.x,y:f.y-box.y}));}
+ const C=RayFrameAICore,say=status=>postMessage({status}),{width:W,height:H}=box||plan.map,{width:w,height:h}=plan.work;let session=null;
  try{
   say('Đang chuẩn bị AI cứu nét…');const model=await load(assets.root),light=C.luma(rgba,W*H);
   // A shaken photo first has its blur trail undone; the model alone would redraw the trail as a real edge.
@@ -23,13 +25,13 @@ self.onmessage=async({data:{rgba,plan,faces,figure,assets}})=>{
   if(session.inputNames.length!==1||session.outputNames.length!==1)throw Error('Mô hình AI cứu nét chưa đúng định dạng.');
   for(const t of list){
    if(!t.busy){C.addTile(sheet,t,null);continue;}
-   say('AI đang cứu nét cả ảnh… '+Math.round(100*done/busy)+'%');const input=new ort.Tensor('float32',C.tileInput(small,w,h,t),[1,3,t.height,t.width]),result=await session.run({[session.inputNames[0]]:input}),out=result[session.outputNames[0]];
+   say((box?'AI đang làm nét người… ':'AI đang cứu nét cả ảnh… ')+Math.round(100*done/busy)+'%');const input=new ort.Tensor('float32',C.tileInput(small,w,h,t),[1,3,t.height,t.width]),result=await session.run({[session.inputNames[0]]:input}),out=result[session.outputNames[0]];
    if(out.dims.join()!==[1,3,t.height*C.SCALE,t.width*C.SCALE].join())throw Error('AI cứu nét trả kết quả chưa đúng cỡ.');for(let i=0;i<out.data.length;i+=97)if(!Number.isFinite(out.data[i]))throw Error('AI cứu nét trả kết quả lỗi số.');
    C.addTile(sheet,t,out.data);input.dispose?.();out.dispose?.();done++;
   }
   await session.release();session=null;say('Đang ghép nét vào ảnh…');
-  const r=C.depth(C.ratio(light,C.sharpened(sheet,W,H),W,H,plan.sigma,faces),W,H,figure);let strong=0;for(let i=0;i<r.length;i++)if(Math.abs(r[i])>.1)strong++;
-  postMessage({map:C.pack(r,W,H),share:strong/r.length});
+  const sharp=C.ratio(light,C.sharpened(sheet,W,H),W,H,plan.sigma,faces,box?.9:.5),r=box?C.place(sharp,box,plan.map.width,plan.map.height,figure):C.depth(sharp,W,H,figure);let strong=0;for(let i=0;i<r.length;i++)if(Math.abs(r[i])>.1)strong++;
+  postMessage({map:C.pack(r,plan.map.width,plan.map.height),share:strong/r.length});
  }catch(error){const message=String(error?.message||error);postMessage({error:/[À-ỹ]/.test(message)?message:/memory|alloc|out of bounds/i.test(message)?'Thiết bị chưa đủ bộ nhớ để cứu nét cả ảnh. Đóng bớt ứng dụng rồi thử lại.':'Chưa chạy được AI cứu nét cả ảnh. Kiểm tra mạng, tải lại RAY rồi thử lại.'});}
  finally{try{await session?.release();}catch{}self.close();}
 };

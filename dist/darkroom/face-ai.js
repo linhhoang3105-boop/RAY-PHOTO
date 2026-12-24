@@ -16,10 +16,24 @@
  // v179: also a face the focus measure reads out of focus (need × confidence ≥ 0,4), and then with every Composer style
  // (the style's own "Lấy nét" layer sharpens the frame; the face AI rebuilds the face detail the blur took).
  function focusSoft(lr){const f=lr?.focus;return !!f&&(Number(f.need)||0)*(Number(f.confidence)||0)>=SOFT;}
- function softFace(state){const lr=state?.analysis?.lightRecovery;return !!lr&&Array.isArray(lr.measurements)&&lr.measurements.length>0&&((Number(lr.scores?.trueBlur)||0)>=SOFT||focusSoft(lr));}
+ // v237: người cử động nên mặt nhòe, còn nền nét căng: đo cả khung thì tưởng ảnh nét nên trước đây không tự chạy. Nay đo ngay
+ // trên khuôn mặt (figure). blurs: số đo theo ảnh, dùng chung với "Làm nét người" (frame-ai.js).
+ const blurs=new WeakMap(),blurOf=image=>image&&blurs.get(image)||null,movedFace=lr=>(Number(lr?.focus?.figure?.soft)||0)>=.5;
+ async function measureBlur(image){
+  if(!image||blurs.has(image))return blurOf(image);const s=root.RayAIComposer?.controller?.state,known=s?.active?s.analysis?.lightRecovery:null;let out=known?.focus?.figure||null;
+  if(!out){
+   let c=null;try{
+    // Tìm người trước rồi mới tìm mặt: mặt nhỏ chỉ thấy khi phóng vào chỗ có người, và kết quả dò được dùng chung cả app.
+    const found=await root.RayVision?.ensure?.(image,['segment','face'],{light:document.body.dataset.lightPreview==='true',notify:()=>{}}),W=image.naturalWidth||image.width,H=image.naturalHeight||image.height,k=Math.min(1,1280/Math.max(W,H));
+    if(found?.faces?.length&&root.RayAILightRecovery?.figureFocus){c=document.createElement('canvas');c.width=Math.round(W*k);c.height=Math.round(H*k);const x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.drawImage(image,0,0,c.width,c.height);out=root.RayAILightRecovery.figureFocus(x.getImageData(0,0,c.width,c.height),found.faces);}
+   }catch{return null;}finally{if(c)c.width=c.height=0;}
+  }
+  blurs.set(image,out||{soft:0,sigma:0});return blurOf(image);
+ }
+ function softFace(state){const lr=state?.analysis?.lightRecovery;return !!lr&&Array.isArray(lr.measurements)&&lr.measurements.length>0&&((Number(lr.scores?.trueBlur)||0)>=SOFT||focusSoft(lr)||movedFace(lr));}
  async function autoSharpen(){
   const c=root.RayAIComposer?.controller,s=c?.state,image=typeof source!=='undefined'?source:null;
-  if(!autoOn()||busy||waiting||!image||!s?.active||s.busy||!(/^recovery-/.test(String(s.style||''))||focusSoft(s.analysis?.lightRecovery))||autoDone===image)return;
+  if(!autoOn()||busy||waiting||!image||!s?.active||s.busy||!(/^recovery-/.test(String(s.style||''))||focusSoft(s.analysis?.lightRecovery)||movedFace(s.analysis?.lightRecovery))||autoDone===image)return;
   // v225: a photo blurred all over also gets "Cứu nét cả ảnh", with or without a face in it.
   const face=FACE&&!autoDeclined&&softFace(s)&&!current();if(!face&&!root.RayFrameAI?.wanted?.(image))return;
   autoDone=image;await run({auto:true,face});
@@ -48,6 +62,8 @@
    if(Core.render(image,desc,{amount:p.rayFaceAIAmount??1,frameWidth:W,frameHeight:H,x0,y0}))ctx.putImageData(image,x0,y0);
   }catch{/* A damaged descriptor leaves the layer inert instead of breaking the photo. */}
  }
+ // Lớp mặt đang hiện, kiểu vẽ lại (phiên bản 4): "Làm nét người" chừa chỗ này ra để cùng một nét không bị làm sắc hai lần.
+ function redrawn(){const layer=current();if(!layer||layer.enabled===false||!Core.active(layer.p)||layer.p.rayFaceAI.version!==Core.REDRAW)return null;const desc=placed(layer.p.rayFaceAI);return desc?{desc,amount:Number(layer.p.rayFaceAIAmount??1)}:null;}
  function local(path){return new URL(path,location.href).href;}
  async function createFaceEngine(config){
   const assets=typeof BEAUTY_ASSETS!=='undefined'?BEAUTY_ASSETS:null,base=String(assets?.roots?.[0]||'').replace(/\/$/,'');if(!base||!assets.face)throw Error('Chưa có mô hình khuôn mặt.');
@@ -117,6 +133,12 @@
   try{root.RayAdjustScope?.invalidate?.();}catch{}
   await new Promise(resolve=>setTimeout(resolve,wait));
  }
+ // v237: viền người (cùng bản nhận diện với Blur) trong khung 512 của từng mặt: khuôn để dán nét mặt, tóc, cổ. Mặt quá tối thì
+ // không dùng (AI nhìn bản đã mở sáng, đèn người chưa chắc chiếu tới tóc như vậy): giữ cách cũ.
+ async function outlines(image,chosen,W,H){
+  let m=null;try{m=(await root.RayLensBlur?.figure?.(image))?.maps;}catch{}if(!(m?.foreground?.length===m?.width*m?.height&&m.width>1))return;const S=128,at=(x,y)=>{x=Math.max(0,Math.min(m.width-1,x));y=Math.max(0,Math.min(m.height-1,y));const a=Math.floor(x),b=Math.floor(y),c=Math.min(m.width-1,a+1),d=Math.min(m.height-1,b+1),f=x-a,g=y-b,F=m.foreground;return(F[b*m.width+a]*(1-f)+F[b*m.width+c]*f)*(1-g)+(F[d*m.width+a]*(1-f)+F[d*m.width+c]*f)*g;};
+  for(const face of chosen){if(Core.gain(crop(image,face,null),face.oval)>=3)continue;const matte=new Uint8Array(S*S);for(let v=0;v<S;v++)for(let u=0;u<S;u++){const [x,y]=Core.inverse(face.t,(u+.5)*Core.SIZE/S,(v+.5)*Core.SIZE/S);matte[v*S+u]=x<0||y<0||x>W||y>H?0:Math.round(at(x/W*m.width-.5,y/H*m.height-.5));}face.matte=matte;}
+ }
  const lowMemory=error=>/bộ nhớ|memory/i.test(String(error?.message||error));
  async function runWithRetry(image,chosen){
   const prepare=async()=>{const lit=await litCopy(image);try{for(const face of chosen){face.rgba=crop(image,face,lit);face.gain=Core.gain(face.rgba,face.oval);face.dark=lit?Core.gain(crop(image,face,null),face.oval):face.gain;}}finally{if(lit)lit.canvas.width=lit.canvas.height=0;}return chosen;};
@@ -134,7 +156,7 @@
    const worker=new Worker('face-ai-worker.js');let done=false;const finish=fn=>value=>{if(done)return;done=true;worker.terminate();fn(value);};
    worker.onmessage=({data})=>{if(data.status)return say(data.status);if(data.error)return finish(reject)(Error(data.error));finish(resolve)(data.results);};
    worker.onerror=event=>{event.preventDefault?.();finish(reject)(Error('Chưa chạy được AI làm nét mặt. Tải lại RAY rồi thử lại.'));};
-   worker.postMessage({faces:faces.map(f=>({rgba:f.rgba,gain:f.gain,oval:f.oval,n:f.n})),assets:{root:local('../vendor/face-ai/'),ortRoot:local('../vendor/inpaint/')}},faces.map(f=>f.rgba.buffer));
+   worker.postMessage({faces:faces.map(f=>({rgba:f.rgba,gain:f.gain,oval:f.oval,n:f.n,matte:f.matte||null})),assets:{root:local('../vendor/face-ai/'),ortRoot:local('../vendor/inpaint/')}},faces.map(f=>f.rgba.buffer));
   });
  }
  async function consent(){
@@ -165,29 +187,32 @@
  }
  async function run({auto=false,face=true}={}){
   if(busy||waiting)return;const image=typeof source!=='undefined'?source:null;if(!image){say('Mở ảnh trước khi làm nét mặt.');return;}
-  const frame=!!root.RayFrameAI?.wanted?.(image);if(!FACE){face=false;if(!frame){say(root.RayFrameAI?.current?.()?.id?'Ảnh này đã được cứu nét. Kéo "Độ nét cả ảnh" để tăng giảm.':'Ảnh này đã đủ nét nên RAY giữ nguyên.');return;}}
+  if(!blurs.has(image)){waiting=true;sync();say('Đang xem ảnh nhòe chỗ nào…');try{await measureBlur(image);}finally{waiting=false;sync();}}if(busy||image!==(typeof source!=='undefined'?source:null))return;
+  const alone=root.RayFrameAI?.kind?.(image)==='figure';
+  const frame=!!root.RayFrameAI?.wanted?.(image);if(!FACE){face=false;if(!frame){say(root.RayFrameAI?.current?.()?.id?'Ảnh này đã được cứu nét. Kéo "'+(root.RayFrameAI.current().p?.rayFrameAI?.figure?'Độ nét người':'Độ nét cả ảnh')+'" để tăng giảm.':'Ảnh này đã đủ nét nên RAY giữ nguyên.');return;}}
   if(face&&!await consent()){face=false;if(auto){autoDeclined=true;say('Bỏ qua làm nét mặt AI. Bấm nút bên dưới khi cần.');}else say('');if(!frame)return;}
   if(!await turn(image)||busy)return;const composer=root.RayAIComposer;
-  if(auto)say(frame?'Ảnh đang mờ: AI đang cứu nét cả ảnh…':'Mặt trong ảnh đang mờ: AI đang làm nét mặt (10–40 giây)…');
+  if(auto)say(frame?(alone?'Người trong ảnh bị nhòe: AI đang làm nét người, nền giữ nguyên…':'Ảnh đang mờ: AI đang cứu nét cả ảnh…'):'Mặt trong ảnh đang mờ: AI đang làm nét mặt (10–40 giây)…');
   busy=true;sync();let resume=null,framed=false;
   try{
    const c=composer?.controller,s=c?.state;if(s?.active&&!s.applied&&s.variants?.length)c.apply();
    // The whole photo first (hair, clothes, hands, scene), then the face on top: the face never looks pasted onto a blur.
    if(frame){try{framed=await root.RayFrameAI.run(image,say);}catch(error){if(!face||source!==image)throw error;console.warn('Chưa cứu nét được cả ảnh',error);}sync();}
-   if(!face){say(framed?'Đã cứu nét cả ảnh. Kéo "Độ nét cả ảnh" để giảm, hoặc ẩn lớp để so.':'');return;}
+   if(!face){say(framed?(alone?'Đã làm nét người, nền giữ nguyên. Kéo "Độ nét người" để giảm, hoặc ẩn lớp để so.':'Đã cứu nét cả ảnh. Kéo "Độ nét cả ảnh" để giảm, hoặc ẩn lớp để so.'):'');return;}
    const shape=geometry();say('Đang tìm khuôn mặt…');const W=image.naturalWidth||image.width,H=image.naturalHeight||image.height,points=await findFaces(image);
    const plans=[];for(const face of points){try{const plan=Core.plan(face,W,H);if(plan.weight>0&&plan.eye>=10&&plan.fit<120)plans.push(plan);}catch{}}
    plans.sort((a,b)=>b.eye-a.eye);const chosen=[];for(const plan of plans){const c=plan.t,center=Core.inverse(c,256,240);if(chosen.some(q=>{const o=Core.inverse(q.t,256,240);return Math.hypot(o[0]-center[0],o[1]-center[1])<.5*Math.max(q.eye,plan.eye);}))continue;chosen.push(plan);if(chosen.length>=Core.MAX_FACES)break;}
    if(!chosen.length)throw Error(points.length?'Khuôn mặt đã đủ lớn và rõ, hoặc quá nhỏ để AI làm nét.':'Chưa tìm thấy khuôn mặt trong ảnh.');
+   if(alone)await outlines(image,chosen,W,H);
    resume=root.RayPreview?.pause?.();const results=await runWithRetry(image,chosen);
-   const faces=[];results.forEach((r,i)=>{if(r&&r.corr>=.5){const f=chosen[i];faces.push({t:[f.t.a,f.t.b,f.t.tx,f.t.ty],n:r.n,q:r.q,weight:+f.weight.toFixed(4),boost:Core.boostFor(f.dark),oval:f.oval,map:Core.toBase64(new Int8Array(r.map.buffer||r.map))});}});
+   const faces=[];results.forEach((r,i)=>{if(r&&r.corr>=.5){const f=chosen[i];faces.push({t:[f.t.a,f.t.b,f.t.tx,f.t.ty],n:r.n,q:r.q,weight:+f.weight.toFixed(4),...(r.cover?{cover:Core.toBase64(r.cover)}:{boost:Core.boostFor(f.dark)}),oval:f.oval,map:Core.toBase64(new Int8Array(r.map.buffer||r.map))});}});
    if(!faces.length)throw Error('AI chưa nhận ra khuôn mặt rõ ràng nên không đổi ảnh.');
    if(source!==image||geometry()!==shape)throw Error('Ảnh đã đổi (mở ảnh khác, xoay hoặc cắt) trong lúc AI chạy. Bấm lại để làm nét mặt cho ảnh hiện tại.');
-   const desc={version:Core.VERSION,model:Core.MODEL,id:root.crypto?.randomUUID?.()||'face-'+Date.now().toString(36)+Math.random().toString(36).slice(2),source:{width:W,height:H},geometry:shape,faces};Core.validate(desc);
+   const desc={version:faces.some(f=>f.cover)?Core.REDRAW:Core.VERSION,model:Core.MODEL,id:root.crypto?.randomUUID?.()||'face-'+Date.now().toString(36)+Math.random().toString(36).slice(2),source:{width:W,height:H},geometry:shape,faces};Core.validate(desc);
    const p={...RayLayers.cleared({...P}),rayRecovery:null,rayRecoveryAmount:1,rayRecoveryBrightness:0,rgAtmos:'off',frame:'none',stamp:false,adjustRegionShow:false,toneLocalShow:false,rayFaceAI:desc,rayFaceAIAmount:1};
    insert({id:'face-ai-'+desc.id,title:TITLE,enabled:true,p,focus:{...F},sun:{...NK},leak:{...LK}});
-   say((framed?'Đã cứu nét cả ảnh. ':'')+'Đã thêm lớp "Nét mặt AI" cho '+faces.length+' khuôn mặt'+(results.length>faces.length?' (bỏ qua '+(results.length-faces.length)+' mặt AI không chắc)':'')+'. Kéo "Độ nét mặt AI" để giảm, hoặc ẩn lớp để so.');
-  }catch(error){say((framed?'Đã cứu nét cả ảnh. ':'')+String(error?.message||error));}
+   say((framed?alone?'Đã làm nét người, nền giữ nguyên. ':'Đã cứu nét cả ảnh. ':'')+'Đã thêm lớp "Nét mặt AI" cho '+faces.length+' khuôn mặt'+(results.length>faces.length?' (bỏ qua '+(results.length-faces.length)+' mặt AI không chắc)':'')+'. Kéo "Độ nét mặt AI" để giảm, hoặc ẩn lớp để so.');
+  }catch(error){say((framed?alone?'Đã làm nét người, nền giữ nguyên. ':'Đã cứu nét cả ảnh. ':'')+String(error?.message||error));}
   finally{busy=false;try{resume?.();}catch{}sync();}
  }
  /* v208 bản 25 màu: ảnh có mặt mất nét (người đứng trong bóng rất tối, hoặc ảnh mờ/lệch nét) thì hiện một dòng mời ở
@@ -203,19 +228,29 @@
    return Core.softness(x.getImageData(0,0,S,S))>0;
   }finally{c.width=c.height=0;}
  }
+ const peeked=new WeakSet();
+ async function peek(photo,left=20){
+  const open=()=>photo===(typeof source!=='undefined'?source:null);if(!open()||lost.get(photo))return;
+  if(busy||waiting||root.RayPersonRescue?.busy||root.RayVision?.busy){if(left>0)setTimeout(()=>peek(photo,left-1),900);return;}
+  const blur=await measureBlur(photo);if(blur?.soft>=.5&&open()&&!lost.get(photo)&&root.RayFrameAI?.wanted?.(photo)){lost.set(photo,'Người bị nhòe');syncHint();}
+ }
  async function lookForLostFace(photo){
   // v225: ảnh mờ cả khung thì mời ngay khi mở ảnh, không đợi chọn màu.
-  if(lost.has(photo))return;if(root.RayFrameAI?.wanted?.(photo)){lost.set(photo,'Ảnh đang mờ');syncHint();return;}if(!FACE){lost.set(photo,'');syncHint();return;}const R=root.RayPersonRescue,plan=R?.peek?.(photo),soft=root.RayFilmRescue?.focusOf?.(photo);if(plan===undefined&&soft===undefined||R?.busy){clearTimeout(again);if(tries++<60)again=setTimeout(()=>{if(photo===(typeof source!=='undefined'?source:null))lookForLostFace(photo).catch(()=>{});},900);return;}tries=0;
+  if(lost.has(photo))return;if(root.RayFrameAI?.wanted?.(photo)){lost.set(photo,root.RayFrameAI.kind(photo)==='figure'?'Người bị nhòe':'Ảnh bị mờ, rung');syncHint();return;}
+  // v237: người bị nhòe thì mời ngay khi mở ảnh, chưa cần chọn màu. Đợi ảnh hiện xong đã, và mỗi ảnh chỉ xem một lần.
+  if(!peeked.has(photo)&&document.body.dataset.editorTool==='film'&&!document.body.classList.contains('ray-video-mode')){peeked.add(photo);setTimeout(()=>peek(photo),1200);}
+  // Bản cửa hàng không có AI vẽ lại mặt: chỉ mời khi làm nét được cả người.
+  if(!FACE)return;const R=root.RayPersonRescue,plan=R?.peek?.(photo),soft=root.RayFilmRescue?.focusOf?.(photo);if(plan===undefined&&soft===undefined||R?.busy){clearTimeout(again);if(tries++<60)again=setTimeout(()=>{if(photo===(typeof source!=='undefined'?source:null))lookForLostFace(photo).catch(()=>{});},900);return;}tries=0;
   let why='';if(plan?.field?.people?.some(q=>q.ev>1.5))why='Nét mặt chìm trong tối';
-  else if(soft||plan!==undefined){lost.set(photo,'');try{const out=await root.RayVision?.ensure?.(photo,['face'],{light:document.body.dataset.lightPreview==='true',notify:()=>{}});if(out?.faces?.some(face=>blurredFace(photo,face)))why='Nét mặt đang mờ';}catch{}}
+  else if(soft||plan!==undefined){lost.set(photo,'');try{const out=await root.RayVision?.ensure?.(photo,['face'],{light:document.body.dataset.lightPreview==='true',notify:()=>{}});const blur=await measureBlur(photo);if(blur?.soft>=.5)why='Người bị nhòe';else if(out?.faces?.some(face=>blurredFace(photo,face)))why='Nét mặt đang mờ';}catch{}}
   lost.set(photo,why);if(photo===(typeof source!=='undefined'?source:null))syncHint();
  }
  function syncHint(){
   if(!hint)return;const photo=typeof source!=='undefined'?source:null,face=current(),frame=root.RayFrameAI?.current?.(),layer=face||(frame?.id?frame:null),why=photo?lost.get(photo)||'':'';
   if(hint.photo!==photo){hint.photo=photo;hint.asked=false;}
   hint.row.hidden=!photo||!(why||layer||busy||waiting)||document.body.dataset.editorTool!=='film'||document.body.classList.contains('ray-video-mode');if(hint.row.hidden)return;
-  hint.idle=face?'Độ nét mặt AI':layer?'Độ nét cả ảnh':why;if(!busy&&!waiting&&(!hint.asked||layer))hint.text.textContent=hint.idle;
-  hint.button.hidden=!!layer;hint.button.disabled=busy||waiting;hint.button.textContent=busy?'Đang vẽ…':waiting?'Đang đợi…':why==='Ảnh đang mờ'?'✦ Cứu nét cả ảnh':'✦ Tái tạo nét mặt';hint.input.hidden=!layer;
+  hint.idle=face?'Độ nét mặt AI':layer?(layer.p.rayFrameAI?.figure?'Độ nét người':'Độ nét cả ảnh'):why;if(!busy&&!waiting&&(!hint.asked||layer))hint.text.textContent=hint.idle;
+  hint.button.hidden=!!layer;hint.button.disabled=busy||waiting;hint.button.textContent=busy?'Đang vẽ…':waiting?'Đang đợi…':why==='Ảnh bị mờ, rung'?'✦ Chữa rung, làm nét':why==='Người bị nhòe'?'✦ Chữa rung, làm nét':'✦ Tái tạo nét mặt';hint.input.hidden=!layer;
   if(layer&&document.activeElement!==hint.input)hint.input.value=String(Math.round(100*Number((face?layer.p.rayFaceAIAmount:layer.p.rayFrameAIAmount)??1)));
  }
  function mountHint(){
@@ -225,32 +260,34 @@
   row.append(text,button,input);stage.append(row);hint={row,text,button,input,idle:'',photo:null,asked:false};
   if(typeof draw==='function'){const paint=draw;let timer=0;draw=function(...args){const out=paint.apply(this,args);clearTimeout(timer);timer=setTimeout(()=>{const photo=typeof source!=='undefined'?source:null;tries=0;if(photo)lookForLostFace(photo).catch(()=>{});syncHint();},350);return out;};}
  }
+ // v237: nút nói đúng việc sắp làm: người bị nhòe, cả ảnh bị rung mờ, hay chỉ làm nét mặt. Lớp đã có thì thôi.
+ const kind=()=>{const image=typeof source!=='undefined'?source:null;return image&&!root.RayFrameAI?.current?.()?root.RayFrameAI?.kind?.(image)||'':'';};
  function current(){return(root.RayLayers?.capture?.()||[]).find(isFaceLayer)||null;}
  function sync(){
-  syncHint();if(!ui)return;const layer=current();ui.button.disabled=busy||waiting;ui.button.textContent=waiting?'Đang đợi AI khác xong…':!FACE?(busy?'Đang cứu nét…':'✦ Cứu nét cả ảnh'):busy?'Đang làm nét mặt…':layer?'Làm nét mặt AI lại':'✦ Làm nét mặt AI';ui.range.hidden=!layer;
+  syncHint();if(!ui)return;const layer=current();ui.button.disabled=busy||waiting;ui.button.textContent=waiting?'Đang đợi AI khác xong…':busy?'Đang làm nét…':FACE&&layer?'Làm nét mặt AI lại':kind()==='figure'?'✦ Chữa rung, làm nét người':!FACE||kind()==='frame'?'✦ Chữa rung, cứu nét cả ảnh':'✦ Làm nét mặt AI';ui.range.hidden=!layer;
   if(layer&&document.activeElement!==ui.input){const v=Math.round(100*Number(layer.p.rayFaceAIAmount??1));ui.input.value=String(v);ui.value.textContent=v+'%';}
-  const frame=root.RayFrameAI?.current?.();ui.frameRange.hidden=!frame?.id;if(frame?.id&&document.activeElement!==ui.frameInput){const v=Math.round(100*Number(frame.p.rayFrameAIAmount??1));ui.frameInput.value=String(v);ui.frameValue.textContent=v+'%';}
+  const frame=root.RayFrameAI?.current?.();ui.frameRange.hidden=!frame?.id;ui.frameName.textContent=frame?.p?.rayFrameAI?.figure?'Độ nét người':'Độ nét cả ảnh';if(frame?.id&&document.activeElement!==ui.frameInput){const v=Math.round(100*Number(frame.p.rayFrameAIAmount??1));ui.frameInput.value=String(v);ui.frameValue.textContent=v+'%';}
  }
  function mount(){
   const panel=document.getElementById('rayAIComposerPanel');if(!panel||ui)return;
   const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
-  const group=make('div',undefined,'aic-face-ai'),label=make('p',FACE?'Khuôn mặt':'Ảnh mờ','aic-group-label'),row=make('div',undefined,'aic-actions'),button=make('button','✦ Làm nét mặt AI','aic-button');button.type='button';button.id='rayFaceAIButton';button.title=FACE?'AI vẽ lại chi tiết khuôn mặt nhỏ hoặc tối; giữ ánh sáng và màu của RAY. Thêm một lớp riêng.':'AI làm nét lại ảnh bị mờ cả khung. Thêm một lớp riêng.';button.onclick=()=>run();row.append(button);
+  const group=make('div',undefined,'aic-face-ai'),label=make('p','Chữa rung, làm nét','aic-group-label'),row=make('div',undefined,'aic-actions'),button=make('button','✦ Làm nét mặt AI','aic-button');button.type='button';button.id='rayFaceAIButton';button.title=FACE?'AI vẽ lại chi tiết khuôn mặt nhỏ hoặc tối; giữ ánh sáng và màu của RAY. Thêm một lớp riêng.':'AI làm nét lại ảnh bị mờ cả khung. Thêm một lớp riêng.';button.onclick=()=>run();row.append(button);
   const range=make('label',undefined,'aic-range'),value=make('output','100%'),input=make('input');input.type='range';input.min='0';input.max='100';input.step='1';input.value='100';input.setAttribute('aria-label','Độ nét mặt AI');range.append(make('span','Độ nét mặt AI'),value,input);range.hidden=true;
   input.oninput=()=>{value.textContent=input.value+'%';};input.onchange=()=>{const layer=current();if(layer)RayLayers.setValues(layer.id,{rayFaceAIAmount:Number(input.value)/100});sync();};
-  const frameRange=make('label',undefined,'aic-range'),frameValue=make('output','100%'),frameInput=make('input');frameInput.type='range';frameInput.id='rayFrameAIAmount';frameInput.min='0';frameInput.max='100';frameInput.step='1';frameInput.value='100';frameInput.setAttribute('aria-label','Độ nét cả ảnh');frameRange.append(make('span','Độ nét cả ảnh'),frameValue,frameInput);frameRange.hidden=true;
+  const frameRange=make('label',undefined,'aic-range'),frameValue=make('output','100%'),frameInput=make('input');frameInput.type='range';frameInput.id='rayFrameAIAmount';frameInput.min='0';frameInput.max='100';frameInput.step='1';frameInput.value='100';frameInput.setAttribute('aria-label','Độ nét cả ảnh');const frameName=make('span','Độ nét cả ảnh');frameRange.append(frameName,frameValue,frameInput);frameRange.hidden=true;
   frameInput.oninput=()=>{frameValue.textContent=frameInput.value+'%';};frameInput.onchange=()=>{root.RayFrameAI?.setAmount?.(Number(frameInput.value)/100);sync();};
   const status=make('p','','aic-reason');status.id='rayFaceAIStatus';status.setAttribute('role','status');status.setAttribute('aria-live','polite');status.hidden=true;
   const note=make('p',FACE?'Tải mô hình '+(Runtime?.model?.megabytes||86)+' MB một lần · chạy trên máy, không gửi ảnh · chi tiết do AI đoán.':'Chạy trên máy, không gửi ảnh. Chi tiết do AI đoán.','aic-reason');
   const autoLabel=make('label',undefined,'aic-check'),autoBox=make('input');autoBox.type='checkbox';autoBox.id='rayFaceAIAuto';autoBox.checked=autoOn();autoBox.onchange=()=>{try{localStorage.setItem(AUTO,autoBox.checked?'1':'0');}catch{}if(autoBox.checked)autoDeclined=false;};
-  autoLabel.append(autoBox,make('span',FACE?' Tự làm nét mặt mờ khi chọn kiểu Cứu sáng':' Tự cứu nét ảnh mờ khi chọn kiểu Cứu sáng'));
+  autoLabel.append(autoBox,make('span',FACE?' Tự chữa rung, làm nét mặt mờ khi chọn kiểu Cứu sáng':' Tự chữa rung, cứu nét ảnh mờ khi chọn kiểu Cứu sáng'));
   group.append(label,row,autoLabel,frameRange,range,status,note);const anchor=panel.querySelector('.aic-lights')||panel.querySelector('.aic-recovery-styles');if(anchor)(anchor.closest?.('.aic-line')||anchor).after(group);else panel.append(group);
-  ui={button,range,input,value,status,frameRange,frameInput,frameValue};sync();
+  ui={button,range,input,value,status,frameRange,frameInput,frameValue,frameName};sync();
   const strip=document.querySelector('.effect-layers');if(strip&&typeof MutationObserver!=='undefined')new MutationObserver(sync).observe(strip,{childList:true});
  }
  function init(){
   if(typeof bodyWarp==='function'&&typeof P!=='undefined'){Object.assign(P,Core.defaults);const previous=bodyWarp;bodyWarp=function(ctx,W,H){const result=previous(ctx,W,H);apply(ctx,W,H,P);return result;};}
   mount();mountHint();hook();if(typeof document!=='undefined'&&document.readyState==='loading')document.addEventListener('DOMContentLoaded',hook,{once:true});
  }
- root.RayFaceAI={apply,run,findFaces,geometry,autoSharpen,get busy(){return busy;}};
+ root.RayFaceAI={apply,run,findFaces,geometry,autoSharpen,blurOf,measureBlur,redrawn,get busy(){return busy;}};
  init();
 })(typeof globalThis!=='undefined'?globalThis:this);

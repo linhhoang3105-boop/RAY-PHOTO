@@ -70,10 +70,12 @@
  }
  // Kế hoạch cứu nét: đo trên ảnh thử cỡ cố định 1280 px (như AI Composer v179). Ảnh nhỏ hơn ~1100 px không đủ chi tiết
  // để phân biệt ảnh mờ với ảnh thu nhỏ (đo ở 800 px nhận nhầm ảnh nét là mờ), nên không đo và không giải chập.
- function focusPlan(img){
+ // seen (v237): thêm số đo có dò vệt rung, chỉ để MỜI chữa rung (frame-ai.js). Kế hoạch dựng ảnh vẫn như cũ nên ảnh đã lưu
+ // không đổi điểm ảnh nào.
+ function focusPlan(img,seen=null){
   const A=engines.focus();if(!A?.focusMeasure||!A?.focusPlan)return null;
   if(Math.max(img.width,img.height)<MEASURE)return null;
-  const m=A.focusMeasure(shrink(img,PROBE),null),p=m&&A.focusPlan(m,false);if(!p||!(p.need>.08)||!(p.confidence>=.35))return null;
+  const m=A.focusMeasure(shrink(img,PROBE),null),p=m&&A.focusPlan(m,false);if(seen&&m)seen.trail=A.focusPlan(m,false,true);if(!p||!(p.need>.08)||!(p.confidence>=.35))return null;
   // Rung máy chỉ tin khi đủ cạnh; nếu không, chỉ giải chập vùng tròn (an toàn hơn, không vệt sóng theo hướng).
   if(p.motion>0&&p.confidence<.5){delete p.motion;delete p.angle;}
   if(!(p.radius>0||p.motion>0))return null;
@@ -81,14 +83,14 @@
  }
  // Trong app: đo trên ảnh gốc giữ lại (biến `source` của trình chỉnh ảnh), vẽ xuống 1280 px với nội suy chất lượng cao,
  // nên ảnh xem trước (≈ 1170 px trên iPhone), bản tinh (≈ 1460 px) và ảnh lưu cỡ đầy đủ dùng đúng một kế hoạch.
- const sourcePlans=typeof WeakMap==='function'?new WeakMap():null;
+ const sourcePlans=typeof WeakMap==='function'?new WeakMap():null,shakes=typeof WeakMap==='function'?new WeakMap():null;
  function sourceFocus(image){
   let src=null;try{src=typeof source!=='undefined'?source:null;}catch{src=null;}
   const L=src&&Number(src.width)>0&&Number(src.height)>0?Math.max(src.width,src.height):0,doc=root?.document;
   if(L>=MEASURE&&sourcePlans&&typeof doc?.createElement==='function'){
    if(sourcePlans.has(src))return sourcePlans.get(src);
    let p=null;const c=doc.createElement('canvas'),k=Math.min(1,PROBE/L);
-   try{c.width=Math.max(1,Math.round(src.width*k));c.height=Math.max(1,Math.round(src.height*k));const x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.drawImage(src,0,0,c.width,c.height);const im=x.getImageData(0,0,c.width,c.height);p=focusPlan({data:im.data,width:c.width,height:c.height});}
+   try{c.width=Math.max(1,Math.round(src.width*k));c.height=Math.max(1,Math.round(src.height*k));const x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.drawImage(src,0,0,c.width,c.height);const im=x.getImageData(0,0,c.width,c.height);const seen={};p=focusPlan({data:im.data,width:c.width,height:c.height},seen);if(seen.trail)shakes.set(src,seen.trail);}
    catch{p=null;}finally{c.width=c.height=0;}
    sourcePlans.set(src,p);return p;
   }
@@ -233,5 +235,5 @@
   if(face>.001&&flash(image,face,lit?key:print)||lit)ctx.putImageData(image,0,0);
  }
  function flash(image,amount,key){const R=root?.RayPersonRescue,f=R?.flashFor?.(image,key);return!!f&&engines.person?.()?.flash?.(image,f,{amount})>0;}
- return{VERSION:1,defaults:{rescueFace:0},SLIDERS,curve,meter,lightPlan,share,focusPlan,sourceFocus,focusOf:photo=>sourcePlans?.get(photo),plan,apply,applyToContext,clearCache(){plans.length=0;results.length=0;}};
+ return{VERSION:1,defaults:{rescueFace:0},SLIDERS,curve,meter,lightPlan,share,focusPlan,sourceFocus,focusOf:photo=>sourcePlans?.get(photo),shakeOf:photo=>shakes?.get(photo),plan,apply,applyToContext,clearCache(){plans.length=0;results.length=0;}};
 });

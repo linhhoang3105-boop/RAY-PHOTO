@@ -65,7 +65,7 @@ test('base64 maps round-trip at every padding length and reject damage',()=>{
 });
 test('descriptor validation rejects wrong versions, sizes and corrupted faces',()=>{
  const {desc}=descriptor(1206,1608,transform(2.1,.1,-1100,-1240)),face=desc.faces[0];assert.equal(Core.validate(desc).faces.length,1);
- const bad=[{...desc,version:4},{...desc,version:0},{...desc,faces:[{...face,boost:undefined}]},{...desc,faces:[{...face,boost:3}]},{...desc,model:'other'},{...desc,id:''},{...desc,faces:[]},{...desc,faces:Array(5).fill(face)},{...desc,source:{width:0,height:5}},
+ const bad=[{...desc,version:5},{...desc,version:3,faces:[{...face,cover:Core.toBase64(new Uint8Array(Core.COVER**2))}]},{...desc,version:0},{...desc,version:4,faces:[{...face,boost:undefined}]},{...desc,faces:[{...face,boost:undefined}]},{...desc,faces:[{...face,boost:3}]},{...desc,model:'other'},{...desc,id:''},{...desc,faces:[]},{...desc,faces:Array(5).fill(face)},{...desc,source:{width:0,height:5}},
   {...desc,faces:[{...face,t:[NaN,0,0,0]}]},{...desc,faces:[{...face,n:95}]},{...desc,faces:[{...face,q:1}]},{...desc,faces:[{...face,weight:2}]},{...desc,faces:[{...face,map:face.map.slice(4)}]},{...desc,faces:[{...face,oval:face.oval.slice(1)}]},{...desc,geometry:42},{...desc,geometry:'x'.repeat(401)}];
  assert.equal(Core.validate({...desc,geometry:'1206,1608,1,0,0,1,0,0'}).faces.length,1);
  for(const value of bad)assert.throws(()=>Core.validate(value),JSON.stringify(Object.keys(value)));
@@ -73,7 +73,7 @@ test('descriptor validation rejects wrong versions, sizes and corrupted faces',(
 });
 const warmFrame=(W,H)=>{const f=flat(W,H);for(let i=0;i<f.data.length;i+=4){f.data[i]=150;f.data[i+1]=96;f.data[i+2]=60;}return f;};
 test('version 1 and 2 layers render byte-identical; new runs make version 3',()=>{
- assert.equal(Core.VERSION,3);assert.deepEqual(Core.SIGMAS,{1:24,2:48,3:48});
+ assert.equal(Core.VERSION,3);assert.deepEqual(Core.SIGMAS,{1:24,2:48,3:48,4:48});
  const W=1206,H=1608,t=transform(2.1,.1,-1100,-1240),{desc,d,plan}=descriptor(W,H,t,1),{input,output}=synthetic();
  assert.ok(Buffer.from(Old.detail(output,input,plan).map.buffer).equals(Buffer.from(d.map.buffer)),'v1 map unchanged');
  for(const amount of [1,.5]){const a=warmFrame(W,H),b=warmFrame(W,H);Core.render(a,desc,{amount});Old.render(b,desc,{amount});assert.ok(Buffer.from(a.data).equals(Buffer.from(b.data)),'v1 render unchanged at '+amount);}
@@ -182,10 +182,10 @@ test('v164: before the ~550 MB model the page frees shared recognition and cache
 test('v176 one tap: a rescue style on a measured soft face runs face AI once per photo, still behind the download consent, and can be switched off',()=>{
  const js=read('dist/darkroom/face-ai.js');
  // Only after a Cứu sáng style composed, only with a measured face whose blur score is at least .4.
- assert.match(js,/const AUTO='ray-face-ai-auto-v1',SOFT=\.4;/);assert.match(js,/lr\.measurements\.length>0&&\(\(Number\(lr\.scores\?\.trueBlur\)\|\|0\)>=SOFT\|\|focusSoft\(lr\)\)/);
+ assert.match(js,/const AUTO='ray-face-ai-auto-v1',SOFT=\.4;/);assert.match(js,/lr\.measurements\.length>0&&\(\(Number\(lr\.scores\?\.trueBlur\)\|\|0\)>=SOFT\|\|focusSoft\(lr\)\|\|movedFace\(lr\)\)/);
  // v179: a face the focus measure reads out of focus (need × confidence ≥ .4) also triggers it, with any Composer style.
  assert.match(js,/function focusSoft\(lr\)\{const f=lr\?\.focus;return !!f&&\(Number\(f\.need\)\|\|0\)\*\(Number\(f\.confidence\)\|\|0\)>=SOFT;\}/);
- assert.match(js,/!\(\/\^recovery-\/\.test\(String\(s\.style\|\|''\)\)\|\|focusSoft\(s\.analysis\?\.lightRecovery\)\)\|\|autoDone===image\)return;/);
+ assert.match(js,/!\(\/\^recovery-\/\.test\(String\(s\.style\|\|''\)\)\|\|focusSoft\(s\.analysis\?\.lightRecovery\)\|\|movedFace\(s\.analysis\?\.lightRecovery\)\)\|\|autoDone===image\)return;/);
  // v225: the face part needs a soft face, no face layer yet and no refusal; a photo blurred all over is sharpened even without a face.
  assert.match(js,/const face=FACE&&!autoDeclined&&softFace\(s\)&&!current\(\);if\(!face&&!root\.RayFrameAI\?\.wanted\?\.\(image\)\)return;\s*autoDone=image;await run\(\{auto:true,face\}\);/);
  // Hooked after a successful compose; the consent dialog is not skipped, and a refusal is remembered for the session.

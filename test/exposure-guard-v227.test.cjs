@@ -79,3 +79,23 @@ test('"auto-fix" is never dropped when a measurement is running, and no name is 
  const js=read('source/exposure-guard/guard.js');assert.match(js,/async function check\([^)]*\)\{\s*while\(fixing\)await fixing;/);assert.match(js,/async function runFix\(\)\{\s*while\(working\)await working;/);
  const names=[...js.matchAll(/^ (?:async )?function (\w+)/gm)].map(m=>m[1]);assert.equal(new Set(names).size,names.length);
 });
+
+// ---- v237
+test('v237: under a film colour the white no longer reaches 250; what the hand burnt is found below the film',()=>{
+ const keys=['toneExposure','rgAtmos','splitWarm','grain','rayTia','toneLocalEV'];
+ assert.equal(Core.tinted({toneExposure:40,grain:20,rayTia:5,toneLocalEV:1},keys),false,'light, texture and sun are no film colour');assert.equal(Core.tinted({splitWarm:.3},keys),true);assert.equal(Core.tinted({splitWarm:0},keys),false);
+ const bare={rayBasePreset:'x',splitWarm:0,toneExposure:0,contrast:0,glow:0,rgAtmos:'tron',toneLocalEV:0},hand=Core.handOnly({...bare,splitWarm:.4,toneExposure:60,contrast:10,glow:.2,toneLocalEV:1.5},{contrast:25,glow:.3,toneExposure:15},bare);
+ assert.equal(hand.splitWarm,0);assert.equal(hand.toneExposure,45,'only what the person added to the filter');assert.equal(hand.contrast,-15,'a slider pulled back counts too');assert.equal(hand.glow,0,'less glow than the filter is not negative glow');assert.equal(hand.toneLocalEV,1.5);assert.equal(hand.rgAtmos,'off');assert.equal(hand.rayBasePreset,'goc');
+ // pixels: turned yellow by the film (238), dark after the film, near white already in the photo, not burnt underneath
+ const data=new Uint8ClampedArray([238,226,190,255, 200,190,170,255, 240,238,236,255, 240,230,200,255]),before=new Uint8ClampedArray([180,170,150,255, 180,170,150,255, 240,236,231,255, 180,170,150,255]);
+ assert.deepEqual([...Core.pale(before)],[0,0,1,0]);assert.deepEqual([...Core.buried(new Uint8Array(4),[3,3,3,1],Core.pale(before),data)],[2,0,0,0]);
+});
+test('v237: a face burnt by its own lamp is eased by that lamp alone',()=>{
+ const p={rescueFace:.8,toneExposure:20,rayRecovery:{flash:.6,person:1},rayRecoveryAmount:1};assert.equal(Core.lit(p),true);assert.equal(Core.lit({rescueFace:0}),false);assert.equal(Core.lit({rayRecovery:{flash:.6},rayRecoveryAmount:0}),false);
+ const d=Core.dimmed(p,.5);assert.deepEqual(d,{rescueFace:.4,toneExposure:20,rayRecovery:{flash:.3,person:1},rayRecoveryAmount:1});assert.equal(p.rayRecovery.flash,.6,'the saved step itself is not edited');assert.equal(Core.dimmed(p,0),p);const plain={toneExposure:20};assert.equal(Core.dimmed(plain,.5),plain);
+ assert.equal(Core.faceOk({faceFull:.2,facePart:4,frameFull:9}),true,'the frame has its own cure');assert.equal(Core.faceOk({faceFull:.3,facePart:0}),false);assert.ok(Core.faceLoad({faceFull:4,facePart:30})>Core.faceLoad({faceFull:2,facePart:30}));
+});
+test('v237: a draft saved with the older guard is measured the older way; the bar also shows inside AI Cứu sáng',()=>{
+ const js=read('source/exposure-guard/guard.js');assert.match(js,/const RULE=2,rule=\(\)=>/);assert.match(js,/Number\(l\.p\.rayGuard\)\|\|1/);assert.match(js,/if\(by>=2&&!Core\.faceOk\(first\.report\)/);assert.match(js,/if\(by>=2&&list\.some\(l=>Core\.tinted/);
+ assert.match(read('dist/darkroom/ai-composer-ui.js'),/flash/);assert.match(read('source/exposure-guard/guard.css'),/ray-composer-open/);
+});

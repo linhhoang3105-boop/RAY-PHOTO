@@ -71,11 +71,11 @@
   api.setValues=(id,values)=>{const next=withValues(layers,id,values);return next===layers?false:edit(id,()=>next,'Sửa thông số lớp màu');};
   function retouchKey(){return JSON.stringify({body:BODY.parts,bodyProfiles:window.RayBodyPeople?.capture(),bodyContour:window.RayBodyContour?.capture(),bodyLines:window.RayBodyLines?.capture(),bodyPeek:BODY.peek,beautyPeek:BEAUTY.peek,values:BEAUTY.values,people:BEAUTY.people.map(p=>({id:p.id,values:p.values})),ready:BEAUTY.ready,brows:window.RayBrows?.capture(),makeupLab:window.RayMakeupLab?.signature?.()});}
   render=function(target,src){
-   const layers=painted(all());if(!layers.some(s=>s.enabled!==false))return originalRender(target,src);
+   const layers=painted(all()),eased=window.RayGuard?.easing||'';if(!layers.some(s=>s.enabled!==false))return eased?pass(target,src,capture(),true,true):originalRender(target,src);
    const state=capture();let base,temporary=false;
    if(target===view||previewing){
     // Only what a pass reads: titles and AI Composer recipe metadata never change pixels.
-    const key=JSON.stringify(layers.map(s=>s.enabled===false?0:[s.p.rayFaceAI?.version>=3?{...s.p,rayFaceAI:s.p.rayFaceAI.id}:s.p,s.focus,s.sun,s.leak]))+retouchKey()+(window.RayPreviewTexture?.referenceKey||'');
+    const key=JSON.stringify(layers.map(s=>s.enabled===false?0:[s.p.rayFaceAI?.version>=3?{...s.p,rayFaceAI:s.p.rayFaceAI.id}:s.p,s.focus,s.sun,s.leak]))+retouchKey()+(window.RayPreviewTexture?.referenceKey||'')+eased;
     const dependencies=[BEAUTY.maps,BEAUTY.faces];base=cache.get(src,key,dependencies);
     if(!base){base=renderApplied(src,layers,pass,makeCanvas);temporary=!cache.put(src,key,base,dependencies);}
    }else{base=renderApplied(src,layers,pass,makeCanvas);temporary=true;}

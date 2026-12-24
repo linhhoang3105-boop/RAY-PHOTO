@@ -17,7 +17,7 @@ test('what the cards promise is in the app',()=>{
  assert.equal(Number(/(\d+) look/.exec(beauty.text)[1]),looks.size,'the number of looks');
  const hair=read('dist/darkroom/hair-style.js');for(const word of ['Sóng','Lọn to','Xoăn hippy'])assert.ok(hair.includes("['"+word+"'"),word);
  assert.ok(read('dist/darkroom/hair-extend.js').includes("NAME='Nối tóc'"));assert.ok(read('dist/darkroom/hair-volume.js').includes("NAME='Tóc phồng'"));
- assert.match(read('dist/darkroom/highlight-rescue.js'),/✦ Cứu cháy sáng/);assert.match(read('dist/darkroom/face-ai.js')+read('dist/darkroom/frame-ai.js'),/✦ Cứu nét cả ảnh/);
+ assert.match(read('dist/darkroom/highlight-rescue.js'),/✦ Cứu cháy sáng/);assert.match(read('dist/darkroom/face-ai.js')+read('dist/darkroom/frame-ai.js'),/✦ Chữa rung, cứu nét cả ảnh/);
  const booth=read('dist/photobooth/index.html');for(const n of [2,6])assert.ok(booth.includes('>'+n+' ảnh<'));const themes=[...booth.matchAll(/data-theme="(\w+)"/g)].map(m=>m[1]).filter(t=>t!=='custom');assert.equal(new Set(themes).size,Number(/(\d+) khung/.exec(cards.find(c=>c.attr==='data-open-booth').text)[1]),'the number of paper frames');for(const theme of ['newspaper','ticket','airmail'])assert.ok(booth.includes('data-theme="'+theme+'"'),theme);
  assert.doesNotMatch(cards.map(c=>c.title+c.text+c.tags.join()).join(),/\bmái\b|cắt ngắn/i,'fringes and short cuts are not in the app');
 });

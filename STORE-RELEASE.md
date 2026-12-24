@@ -68,7 +68,7 @@ MÀU PHIM
 CỨU ẢNH
 • Cứu sáng ảnh ngược nắng, ảnh thiếu sáng
 • Cứu vùng cháy trắng, có nhắc khi chỉnh quá sáng
-• Cứu nét cả ảnh bị mờ
+• Chữa rung, cứu nét cả ảnh bị mờ; người nhòe thì chỉ làm nét người, nền giữ nguyên
 
 TRANG ĐIỂM VÀ TÓC
 • Trang điểm một chạm theo gương mặt, hoặc tự phối nền, má, mày, mắt, lens, son

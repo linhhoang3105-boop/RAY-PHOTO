@@ -639,6 +639,8 @@
    // tách chủ thể (nền quanh tối dần theo khoảng cách, áo/tóc có khối; da không bị làm sắc).
    // v169 retouch: vá lỗ thủng trên mặt nạ người và lọc đốm trên da tay/chân sắp được nâng sáng (mặt, tóc giữ nguyên nét).
    if(d.material==='region')d.faceLight=1;d.restoreFirst=1;d.edge=1;d.halo=1;d.faceKey=1;d.hairLight=1;d.hairTone=1;d.skinEdge=1;d.pop=.85;d.retouch=1;
+   // v237: người bị nhòe (cử động) thì tóc không còn sợi để bắt sáng; đánh bóng chỉ vẽ ra vệt trắng.
+   const soft=clamp(Number(lr.focus?.figure?.soft)||0,0,1);if(soft>0){const shine=+(1-soft).toFixed(4);if(shine>.02)d.hairLight=shine;else delete d.hairLight;}
    // v171 da tiệp cảnh: ánh đèn mang màu ánh sáng chính của cảnh. Bóng râm ngoài trời là ánh trời xanh, đèn nâng nó lên thì
    // áo trắng hóa xanh, mặt thành mảng hồng nhạt đắp lên; nắng (kể cả nắng trưa) ấm hơn bóng râm, nắng chiều ấm hơn nữa.
    // Ước lượng: một chút ấm cơ bản, cộng ám màu chung của ảnh (R−B); ảnh xanh lạnh (giờ xanh, đêm) cho đèn mát.

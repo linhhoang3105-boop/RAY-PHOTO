@@ -15,7 +15,7 @@ test('the plan keeps the picture\'s shape, stays small enough for a phone, and s
  for(const [w,h] of [[1206,811],[4032,3024],[3024,4032],[900,2400]]){const a=Core.plan(w,h,{sigma:1.5}),b=Core.plan(w,h,{sigma:6});
   assert.ok(Math.max(a.map.width,a.map.height)<=Core.MAP_SIDE);assert.ok(a.work.width*a.work.height<=Core.WORK_PIXELS*1.02);assert.ok(Math.abs(a.work.width/a.work.height-w/h)<.03*w/h);
   assert.ok(b.work.width<=a.work.width);}
- assert.equal(Core.plan(1000,800,{sigma:2}).motion,null);assert.equal(Core.plan(1000,800,{sigma:2,motion:.9,radius:5,angle:1,confidence:.8,need:1}).motion.radius,5);
+ assert.equal(Core.plan(1000,800,{sigma:2}).motion,null);const shake=Core.plan(1000,800,{sigma:2,motion:.9,radius:5,angle:1,confidence:.8,need:1}).motion;assert.equal(shake.motion,.9);assert.equal(shake.radius,0,'v237: only the trail is undone; trail and defocus together left a second line along arms and fingers');
 });
 test('tiles cover every pixel once and blend back to the picture itself, with no seam',()=>{
  const w=500,h=300,n=w*h,chw=new Float32Array(3*n);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const v=.5+.35*Math.sin(x/23)*Math.cos(y/31);chw[y*w+x]=chw[n+y*w+x]=chw[2*n+y*w+x]=v;}

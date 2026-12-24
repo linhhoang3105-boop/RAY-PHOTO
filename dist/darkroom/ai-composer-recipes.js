@@ -76,9 +76,10 @@
   const warnings=value.warnings.map(warning=>one(warning,['no-people','weak-mask','lost-shadows','clipped-source','uncertain-blur']));if(new Set(warnings).size!==warnings.length)throw error('cảnh báo cứu sáng bị trùng.');
   const out={version:2,metrics,scores,descriptor:recoveryDescriptor(value.descriptor),measurements,warnings};
   // v179: the focus measure (blur radius, camera motion and how much the photo needs a focus pass).
-  if(value.focus!==undefined){const f=value.focus;keys(f,['radius','need','confidence','scope','sigma','subject','background','edges','motion','angle']);
+  if(value.focus!==undefined){const f=value.focus;keys(f,['radius','need','confidence','scope','sigma','subject','background','edges','motion','angle','figure']);
    out.focus={radius:num(f.radius,0,.03),need:num(f.need,0,1),confidence:num(f.confidence,0,1),scope:one(f.scope,['scene','people']),sigma:num(f.sigma,0,12),subject:num(f.subject,0,12),background:num(f.background,0,12),edges:Math.round(num(f.edges,0,3000))};
-   if(f.motion!==undefined){out.focus.motion=num(f.motion,0,.06);out.focus.angle=num(f.angle,0,180);}else if(f.angle!==undefined)throw error('hướng rung máy cần độ dài rung.');}
+   if(f.motion!==undefined){out.focus.motion=num(f.motion,0,.06);out.focus.angle=num(f.angle,0,180);}else if(f.angle!==undefined)throw error('hướng rung máy cần độ dài rung.');
+   if(f.figure!==undefined){keys(f.figure,['soft','sigma']);out.focus.figure={soft:num(f.figure.soft,0,1),sigma:num(f.figure.sigma,0,12)};}}
   return out;
  }
  function extraSkin(value){

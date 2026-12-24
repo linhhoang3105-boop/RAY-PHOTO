@@ -17,6 +17,12 @@
  const TRIMS=[.05,.1,.15,.2];
  // Các thông số được phép giảm: phơi sáng, vùng sáng, tương phản, glow.
  const TRIMMED=['toneExposure','toneBrightness','filmExp','toneHighlights','toneWhites','contrast','glow','halation'];
+ // Màu phim nhuộm vùng trắng ngả vàng, ngả xanh nên trắng lóa của phim không chạm 250. Chỗ đã cháy trước khi lên màu và ra ảnh vẫn sáng từ mức này là cháy.
+ const FILM_WHITE=225;
+ // … và chỗ vốn gần trắng sẵn trong ảnh gốc (kênh thấp nhất từ mức này) thì phim che êm, không nhắc.
+ const PALE=230;
+ // Đèn mặt gây cháy thì bớt chính đèn đó, nhiều nhất từng này (0–1). Bớt hết cỡ mà đỡ dưới SHARE thì đèn không phải thủ phạm.
+ const DIM=.9,SHARE=.25;
  // Bộ lọc cố ý sáng, trong trẻo: chỉ nhắc khi cháy da mặt. Lấy từ phép đo thang xám của cả hai bộ (docs/qa/canh-bao-chay-sang-v227.md).
  const BRIGHT=['fujicam3','ngotngao','moao','tanhoc','anhrua2','trongveo','gon-trongveo','gon-fujiluc','gon-trungtinh','gon-thunhat'];
  // Ảnh thu nhỏ để đo, bản đồ để làm mềm, và trần thấp nhất được phép ép xuống (0–1 theo độ sáng màn hình).
@@ -82,6 +88,28 @@
  function filterOnly(p,preset={}){const out={...p};for(const k of LIFTS){const v=Number(out[k])||0,own=Number(preset?.[k])||0;if(v>own)out[k]=own;}if(Array.isArray(out.brushStrokes)&&!out.brushEV)out.brushStrokes=[];return out;}
  function eased(p,share){if(!(share>0))return p;const out={...p};for(const k of TRIMMED)if(Number(out[k])>0)out[k]=out[k]*(1-share);return out;}
 
+
+ /* v237: đo dưới lớp màu phim. Phơi sáng cháy trắng TRƯỚC khi phim nhuộm màu, nên đo ảnh chỉ còn phần tay kéo: bỏ màu, giữ
+    phần sáng người dùng thêm so với bộ lọc. Bộ lọc tự nó không bao giờ bị tính ở đây. */
+ const HAND=['toneExposure','toneBrightness','toneHighlights','toneShadows','toneWhites','toneBlacks','filmExp','contrast','glow','halation','flash','fill','gloss','rescueLight','rescueFace'];
+ const SIGNED=['toneExposure','toneBrightness','toneHighlights','toneShadows','toneWhites','toneBlacks','contrast','rescueFace'];
+ const local=k=>k.startsWith('toneLocal')||k.startsWith('brush')||k.startsWith('adjustRegion');
+ const on=v=>Math.abs(Number(v)||0)>.001;
+ const tinted=(p,keys)=>keys.some(k=>on(p?.[k])&&!HAND.includes(k)&&!SUN.includes(k)&&!TEXTURE.includes(k)&&!local(k));
+ // `bare`: cùng trạng thái đã xóa mọi hiệu ứng.
+ function handOnly(p,preset,bare){
+  const out={...bare,rayBasePreset:'goc',rgAtmos:'off'};for(const k of Object.keys(p))if(local(k))out[k]=p[k];
+  for(const k of HAND){if(!(k in p))continue;const net=(Number(p[k])||0)-(Number(preset?.[k])||0);out[k]=SIGNED.includes(k)?net:Math.max(0,net);}
+  return out;
+ }
+ function pale(data){const out=new Uint8Array(data.length>>2);for(let i=0,j=0;i<out.length;i++,j+=4)out[i]=data[j]>=PALE&&data[j+1]>=PALE&&data[j+2]>=PALE?1:0;return out;}
+ function buried(marks,under,white,data){for(let i=0,j=0;i<marks.length;i++,j+=4)if(under[i]===3&&!white[i]&&Math.max(data[j],data[j+1],data[j+2])>=FILM_WHITE)marks[i]=2;return marks;}
+
+ // ---- Đèn chiếu riêng vào mặt và người ("Sáng mặt & người", "Flash mặt" của AI Cứu sáng)
+ const lit=p=>Number(p?.rescueFace)>.001||Number(p?.rayRecovery?.flash)>.001&&Number(p.rayRecoveryAmount??1)>.001;
+ function dimmed(p,share){if(!(share>0)||!lit(p))return p;const out={...p};if(out.rescueFace>0)out.rescueFace*=1-share;if(out.rayRecovery?.flash>0)out.rayRecovery={...out.rayRecovery,flash:out.rayRecovery.flash*(1-share)};return out;}
+ const faceOk=(r,limits=AIM)=>r.faceFull<=limits.faceFull&&r.facePart<=limits.facePart,faceLoad=r=>r.faceFull/LIMITS.faceFull+r.facePart/LIMITS.facePart;
+
  // ---- Làm mềm vùng sáng
  function box(p,w,h,r){
   const a=new Float32Array(p.length),out=new Float32Array(p.length);
@@ -137,5 +165,5 @@
  // Lớp phủ "Xem chỗ cháy": đỏ là cháy hẳn, cam là cháy một phần.
  function paint(marks){const out=new Uint8ClampedArray(marks.length*4);for(let i=0,j=0;i<marks.length;i++,j+=4)if(marks[i]===2){out[j]=236;out[j+1]=34;out[j+2]=46;out[j+3]=222;}else if(marks[i]===1){out[j]=255;out[j+1]=150;out[j+2]=20;out[j+3]=222;}return out;}
 
- return{CLIP,LIMITS,AIM,WORSE,TRIMS,TRIMMED,BRIGHT,SIDE,MAP,LOWEST,LIFTS,SUN,TEXTURE,size,levels,fresh,faceMasks,report,verdict,worse,plain,sunny,sunless,filterOnly,eased,map,curve,kneeOf,soften,paint};
+ return{CLIP,LIMITS,AIM,WORSE,TRIMS,TRIMMED,FILM_WHITE,PALE,DIM,SHARE,HAND,BRIGHT,SIDE,MAP,LOWEST,LIFTS,SUN,TEXTURE,size,levels,fresh,faceMasks,report,verdict,worse,plain,sunny,sunless,filterOnly,eased,tinted,handOnly,pale,buried,lit,dimmed,faceOk,faceLoad,map,curve,kneeOf,soften,paint};
 });

@@ -18,7 +18,7 @@
 body[data-editor-tool=film]:not(.ray-composer-open) .has-guard .preset-dock>:is(.ray-preset-tools,.preset-groups),body:is([data-editor-tool=adjust],[data-editor-tool=sun]):not(.ray-composer-open) .has-guard :is(.preset-dock,.adjust-categories,.sun-categories){display:none!important}
 .ray-guard.is-new{pointer-events:none}
 .ray-guard[data-kind=done] button:not(.ray-guard-close){padding:5px 8px}
-/* AI Cứu sáng tự lo ánh sáng và có bảng riêng: thanh nhắc chờ tới khi đóng bảng đó. */
-body.ray-composer-open .ray-guard{display:none}
+/* Trong bảng AI Cứu sáng (v237): thay tạm dòng trạng thái và hàng kiểu cứu sáng; hàng nút đèn và thanh kéo đứng yên. */
+body.ray-composer-open .has-guard .aic-panel>:is(.aic-header,.aic-strength-notice,.aic-line:has(+.aic-lights)){display:none!important}
 .ray-guard.on-stage[data-kind=done] .ray-guard-actions{gap:5px}
 .ray-guard.on-stage[data-kind=done] button:not(.ray-guard-close){padding:5px 6px}
