@@ -16,9 +16,9 @@ test('Blur has its own tab, works on videos too, and leaves the chip row of Äiá
 test('home page: a Blur card in both colour sets, and the tool copy that goes with it',()=>{
  const html=read('dist/index.html'),js=read('dist/studio.js'),card=html.match(/<button class="tool-card blur-tool"[^>]*>/)[0];
  assert.match(card,/data-open-tool="blur"/);assert.doesNotMatch(card,/data-ray-set/,'shown in both apps');assert.match(html,/<symbol id="s-blur"/);
- assert.ok(html.indexOf('blur-tool')<html.indexOf('id="openBeauty"'),'in the first row on a phone');assert.match(js,/blur:\['Blur\.'/);
+ assert.ok(/<div class="tool-grid">\s*<button class="tool-card film-tool"[\s\S]*?<\/button>\s*<button class="tool-card blur-tool"/.test(html),'in the first row on a phone');assert.match(js,/blur:\['Blur\.'/);
  const tools=[...html.matchAll(/<button class="tool-card([^"]*)"[^>]*data-open-tool="(\w+)"/g)].map(m=>[m[2],m[1]]);
- for(const [drop,rest]of [['body',['film','blur','adjust','sun','beauty','hair']],['hair',['film','blur','adjust','sun','beauty','body']]]){const shown=tools.filter(t=>!t[1].includes(drop+'-tool')).map(t=>t[0]);assert.deepEqual(shown,[...rest,'background','remove','people','text'],'same order as the editor tabs without '+drop);}
+ assert.deepEqual(tools.map(t=>t[0]),['film','blur','adjust','sun','body','background','remove','people','text'],'same order as the editor tabs; Makeup and hair have large cards of their own');
 });
 
 test('the old sliders are gone from view; a work saved with them can still turn them down',()=>{

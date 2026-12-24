@@ -6,7 +6,7 @@ const home=read('dist/index.html'),studio=read('dist/studio.js'),presets=read('d
 
 test('the home page names all three, and each card opens something the studio knows',()=>{
  const card=/<button[^>]*data-open-tool="rescue"[\s\S]*?<\/button>/.exec(home)[0];assert.match(card,/AI Cứu sáng · Cứu cháy/);
- const region=/<button[^>]*data-open-tool="region"[\s\S]*?<\/button>/.exec(home)[0];assert.match(region,/Chỉnh trong \/ ngoài vùng/);
+ const region=/<button[^>]*data-open-tool="region"[\s\S]*?<\/button>/.exec(home)[0];assert.match(region,/theo vùng chọn[\s\S]*Trong vùng[\s\S]*Ngoài vùng/);
  assert.match(/<button[^>]*id="homeRecipes"[\s\S]*?<\/button>/.exec(home)[0],/Lưu công thức/);
  const known=/const toolCopy=\{([\s\S]*?)\]\};/.exec(studio)[1];for(const [,tool]of home.matchAll(/data-open-tool="([^"]+)"/g))assert.ok(new RegExp('(^|,)'+tool+':\\[').test(known)||studio.includes('toolCopy.'+tool+'='),tool);
  assert.match(studio,/\$\('homeRecipes'\)\.onclick=/);
@@ -18,7 +18,7 @@ test('Lưu công thức on the save sheet shows only for a photo that just came 
  assert.equal([...studio.matchAll(/openResult\([^)]*\{edited:true\}/g)].length,1);
 });
 test('the region card opens Điều chỉnh and puts an area on the photo, but keeps an area that is already there',()=>{
- const source=/showTools\(tool\)\{[\s\S]*?window\.RayAIComposer\?\.open\(\);\}/.exec(read('dist/darkroom/app-bridge.js'))[0],run=(photo,has,tool='region')=>{const calls=[];const api=vm.runInNewContext('({'+source+'})',{source:photo,P:{},setTools:t=>calls.push(t),requestAnimationFrame(){},document:{},window:{RayAdjustScope:{regional:()=>has},RayAdjustScopeUI:{choose:m=>calls.push('chọn '+m)},RayAIComposer:{open:()=>calls.push('AI')}}});api.showTools(tool);return calls;};
+ const source=/showTools\(tool\)\{[\s\S]*?window\.RayAIComposer\?\.open\(\);\}/.exec(read('dist/darkroom/app-bridge.js'))[0],run=(photo,has,tool='region')=>{const calls=[];const api=vm.runInNewContext('({'+source+'})',{curatedTools:true,source:photo,P:{},setTools:t=>calls.push(t),requestAnimationFrame(){},document:{},window:{RayAdjustScope:{regional:()=>has},RayAdjustScopeUI:{choose:m=>calls.push('chọn '+m)},RayAIComposer:{open:()=>calls.push('AI')}}});api.showTools(tool);return calls;};
  assert.deepEqual(run({},false),['adjust','chọn in']);assert.deepEqual(run({},true),['adjust']);assert.deepEqual(run(null,false),['adjust']);assert.deepEqual(run({},false,'rescue'),['film','AI']);assert.deepEqual(run({},false,'blur'),['blur']);
 });
 test('a recipe is laid on a photo once: over the look of the previous photo, and over the very look it was saved from',()=>{
