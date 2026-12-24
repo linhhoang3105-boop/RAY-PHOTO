@@ -21,3 +21,8 @@ Yêu cầu: "phần giới thiệu tính năng, ghi rõ 1 chút, chỉnh sáng t
 ## Mở đúng chỗ
 
 Bản 90 màu để tóc trong Makeup: thẻ Tóc mở Makeup ở mục Nhuộm tóc, thẻ Makeup mở mục gương mặt. Đã chạm từng thẻ ở cả hai bản, có ảnh và chưa có ảnh.
+
+## v230 · Thẻ Photobooth lớn
+
+Người dùng báo "thiếu mất photobooth rồi": thẻ Photobooth nhỏ nằm gần cuối trang nên không ai thấy. Nay là thẻ lớn thứ năm, chiếm cả hàng ngang, và không còn thẻ nhỏ.
+Hình `assets/features/photobooth.webp` ghép từ năm tấm in thật do Photobooth của app dựng, với ảnh có sẵn `golden-hour.webp`.

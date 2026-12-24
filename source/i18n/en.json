@@ -5643,7 +5643,13 @@
  "AI tìm người trong ảnh. Chạm người muốn xóa, RAY vá lại nền phía sau.": "AI finds the people in the photo. Tap who to remove and RAY fills in the background.",
  "Thêm người vắng mặt vào ảnh chung, hòa màu và ánh sáng theo cảnh.": "Add someone who was missing, with color and light blended into the scene.",
  "Viết chữ tiếng Việt lên ảnh, đổi kiểu, kéo đến chỗ bạn thích.": "Write on the photo, change the style and drag it where you like.",
- "Chụp hoặc ghép 2–6 ảnh, video vào khung báo, vé phim, bưu thiếp, dải ảnh.": "Shoot or combine 2–6 photos and videos in newspaper, movie ticket, postcard and photo strip frames.",
  "Chỉnh đẹp một lần, lưu lại. Ảnh sau chạm một cái là lên đúng màu đó.": "Get a look right once and save it. One tap gives the next photo the same color.",
- "Cứu sáng, cứu cháy, cứu nét; màu phim và sáng tối theo vùng chọn; makeup một chạm hoặc tự phối; nhuộm, uốn, duỗi, nối tóc; nắng, blur, thay nền, xóa người, ghép ảnh. Photobooth Linh Linh - Phố Cảng giữ những câu chuyện trong khung giấy.": "Light, highlight and sharpness rescue; film color and light area by area; makeup in one tap or mixed by you; hair dye, curls, straightening and extensions; sunlight, blur, new backgrounds, removing and adding people. The Linh Linh - Phố Cảng photobooth keeps your stories in paper frames."
+ "Cứu sáng, cứu cháy, cứu nét; màu phim và sáng tối theo vùng chọn; makeup một chạm hoặc tự phối; nhuộm, uốn, duỗi, nối tóc; nắng, blur, thay nền, xóa người, ghép ảnh. Photobooth Linh Linh - Phố Cảng giữ những câu chuyện trong khung giấy.": "Light, highlight and sharpness rescue; film color and light area by area; makeup in one tap or mixed by you; hair dye, curls, straightening and extensions; sunlight, blur, new backgrounds, removing and adding people. The Linh Linh - Phố Cảng photobooth keeps your stories in paper frames.",
+ "Chụp ngay hoặc đưa 2–6 ảnh, video có sẵn vào 10 khung giấy in: lên trang báo, lên vé phim, gửi thành bưu thiếp.": "Shoot now or put 2–6 of your photos and videos into 10 printed paper frames: on a front page, on a movie ticket, as a postcard.",
+ "Chụp tại chỗ": "Shoot now",
+ "Trang báo": "Newspaper",
+ "Vé phim": "Movie ticket",
+ "Dải ảnh dọc": "Photo strip",
+ "Dùng phông riêng": "Your own backdrop",
+ "Xuất ảnh & video": "Photo & video export"
 }
