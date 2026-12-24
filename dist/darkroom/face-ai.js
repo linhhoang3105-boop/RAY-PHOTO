@@ -240,7 +240,7 @@
   const note=make('p','Tải mô hình '+(Runtime?.model?.megabytes||86)+' MB một lần · chạy trên máy, không gửi ảnh · chi tiết do AI đoán.','aic-reason');
   const autoLabel=make('label',undefined,'aic-check'),autoBox=make('input');autoBox.type='checkbox';autoBox.id='rayFaceAIAuto';autoBox.checked=autoOn();autoBox.onchange=()=>{try{localStorage.setItem(AUTO,autoBox.checked?'1':'0');}catch{}if(autoBox.checked)autoDeclined=false;};
   autoLabel.append(autoBox,make('span',' Tự làm nét mặt mờ khi chọn kiểu Cứu sáng'));
-  group.append(label,row,autoLabel,frameRange,range,status,note);const anchor=panel.querySelector('.aic-recovery-styles');if(anchor)anchor.after(group);else panel.append(group);
+  group.append(label,row,autoLabel,frameRange,range,status,note);const anchor=panel.querySelector('.aic-recovery-styles');if(anchor)(anchor.closest?.('.aic-line')||anchor).after(group);else panel.append(group);
   ui={button,range,input,value,status,frameRange,frameInput,frameValue};sync();
   const strip=document.querySelector('.effect-layers');if(strip&&typeof MutationObserver!=='undefined')new MutationObserver(sync).observe(strip,{childList:true});
  }

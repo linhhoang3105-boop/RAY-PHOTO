@@ -161,7 +161,8 @@
   resetColor,refreshThumbnails,
   selectPreset(id){const index=ROLLS.findIndex(r=>r.id===id);setTools('film');if(index>=0)rollButtons[index].click();},
   // v219: 'rescue' is the AI Cứu sáng panel, opened from the home page.
-  showTools(tool){if(tool!=='rescue')return setTools(tool);setTools('film');if(source)window.RayAIComposer?.open();},
+  // v228: 'region' opens Điều chỉnh with an area on the photo, so changing only inside or outside it is one tap away.
+  showTools(tool){if(tool==='region'){setTools('adjust');if(source&&!window.RayAdjustScope?.regional?.(P))window.RayAdjustScopeUI?.choose('in');requestAnimationFrame(()=>document.querySelector('input[data-k="toneExposure"]')?.closest('.row')?.scrollIntoView({block:'start'}));return;}if(tool!=='rescue')return setTools(tool);setTools('film');if(source)window.RayAIComposer?.open();},
   focusPresets(){setTools('film');searchExpanded=true;search.hidden=false;searchToggle.setAttribute('aria-expanded','true');search.focus();},
   async exportFile(){return window.RayQualityExport.exportFile();},
   presetCount:ROLLS.length,

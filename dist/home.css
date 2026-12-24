@@ -16,6 +16,12 @@
 .hm-rescue-text{flex:1;min-width:0}.hm-rescue-text strong{display:block;font-size:17px;font-weight:600;color:#f7e2ae}
 .hm-rescue-text small{display:block;margin-top:2px;font-size:13px;line-height:1.45;color:#c5bda9}
 .hm-rescue>svg{flex:none;color:#e7c778}
+/* v228: hai khả năng hay bị bỏ sót đứng ngay dưới AI Cứu sáng. */
+.hm-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+.hm-feature{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:5px 10px;padding:14px;border-radius:14px;background:#1d1e22;border:1px solid #3b3629;color:#efe9da;text-align:left}
+.hm-feature svg{width:24px;height:24px;color:#e7c778;stroke-width:1.4}
+.hm-feature strong{font-size:14.5px;font-weight:600;line-height:1.3;color:#f7e2ae}
+.hm-feature small{grid-column:1/-1;font-size:13px;line-height:1.45;color:#c5bda9}
 .hm-block{margin-top:30px}
 .hm-head{display:flex;align-items:center;gap:10px;margin-bottom:12px}
 .hm-head h2{margin:0;font:600 19px/1.3 var(--sans);letter-spacing:0;color:#f4eede}
@@ -35,7 +41,7 @@
 .film-card .favorite svg{width:17px;height:17px}.film-card .favorite.active{color:#f0cf87}.film-card .favorite.active svg{fill:currentColor}
 .home-footer{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;margin:34px 0 0;padding:18px 0 28px;border-top:1px solid #2e2e31;font-size:13px;color:#a49c89}
 .home-footer button{padding:6px 0;background:none;color:inherit}.home-footer a{padding:6px 0}.home-footer #homeVersion{flex:1 0 100%}
-@media(hover:hover){.tool-card:hover{background:#26262a;border-color:#4a4436}.hm-rescue:hover{border-color:#a68a4c}}
+@media(hover:hover){.tool-card:hover{background:#26262a;border-color:#4a4436}.hm-rescue:hover,.hm-feature:hover{border-color:#a68a4c}}
 /* Ngôn ngữ */
 .lang-switch{display:flex;margin-left:auto;padding:3px;border-radius:10px;background:#1d1e22;border:1px solid #2e2e31}
 .lang-switch button{min-width:36px;min-height:32px;padding:0 8px;border-radius:7px;background:none;font-size:13px;color:#a49c89}
@@ -49,11 +55,12 @@ body[data-view=darkroom] .toast{top:calc(118px + env(safe-area-inset-top,0px));b
 .result-dialog{border-radius:18px;padding:20px}.result-dialog .dialog-head h2{font:600 19px/1.3 var(--sans)}
 .result-dialog .result-media{margin:14px 0;border-radius:12px}
 .result-actions .button,.result-tools .button{min-height:48px;border-radius:12px;font-size:15px}.result-actions .amber{font-weight:600}
-.result-tools{margin-top:10px}.result-tools .button{min-height:44px;font-size:14px}.result-dialog>p{font-size:13px;line-height:1.5;color:#b5ac97}
+.result-tools{margin-top:10px}.result-tools .button{min-height:44px;font-size:14px;padding-inline:8px}.result-dialog>p{font-size:13px;line-height:1.5;color:#b5ac97}
 @media(max-width:760px){
  .home-view{padding:12px 16px 0}
  .hm-hero{min-height:min(400px,52vh);border-radius:16px}
  .hm-copy{padding:22px 20px}.hm-copy h1{font-size:38px}.hm-copy p{font-size:14px;margin-bottom:16px}
+ .hm-pair{gap:8px;margin-top:8px}.hm-feature{align-content:start;padding:12px}
  .hm-actions{flex-wrap:nowrap}.hm-actions .button{flex:1;min-width:0;padding:12px 10px}
  .hm-block{margin-top:26px}
  .tool-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.tool-card{min-height:82px;font-size:12.5px;gap:8px}

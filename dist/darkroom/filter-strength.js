@@ -6,7 +6,7 @@
  if(!Object.hasOwn(P,'rayFilterStrength'))P.rayFilterStrength=null;
  let preferred=100,editing=false,lastValue,lastModel;
  const row=document.createElement('label');row.className='filter-strength';row.id='rayFilterStrength';
- const caption=document.createElement('span');caption.textContent='Cường độ tổng';
+ const caption=document.createElement('span');caption.textContent='Cường độ';
  const input=document.createElement('input');input.type='range';input.min='0';input.max='100';input.step='1';input.value='100';input.setAttribute('aria-label','Cường độ tổng bộ lọc');
  const output=document.createElement('output');output.textContent='100%';row.append(caption,input,output);head.after(row);
  function model(){const value=P.rayFilterStrength;if(value===lastValue)return lastModel;lastValue=value;try{lastModel=value?Core.validate(value):null;}catch{lastModel=null;}return lastModel;}

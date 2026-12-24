@@ -165,7 +165,7 @@
   row.append(button,map,holdButton);const range=node('label',undefined,'aic-range'),value=node('output','0'),input=node('input');input.type='range';input.id='rayHighlightAmount';input.min='0';input.max='100';input.step='1';input.value='0';input.setAttribute('aria-label','Cường độ cứu cháy sáng');range.append(node('span','Cường độ cứu cháy sáng'),value,input);
   input.oninput=()=>setAmount(input.value);input.onchange=()=>setAmount(input.value);
   const status=node('p','','aic-reason');status.id='rayHighlightStatus';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
-  group.append(node('p','Cháy sáng','aic-group-label'),row,range,status);const anchor=panel.querySelector('.aic-recovery-styles');if(anchor)anchor.after(group);else panel.append(group);
+  const line=node('div',undefined,'aic-line');line.append(node('p','Cứu cháy','aic-group-label'),row);group.append(line,range,status);const anchor=panel.querySelector('.aic-recovery-styles');if(anchor)(anchor.closest?.('.aic-line')||anchor).after(group);else panel.append(group);
   ui={button,map,hold:holdButton,range,value,input,status};if(typeof MutationObserver!=='undefined')new MutationObserver(()=>{if(panel.hidden){hold(false);showMap(false);}else sync();}).observe(panel,{attributes:true,attributeFilter:['hidden']});sync();
  }
 

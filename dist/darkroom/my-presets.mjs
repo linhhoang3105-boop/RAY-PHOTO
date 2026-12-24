@@ -31,17 +31,21 @@ function resetEditing(){const changed=editingId!==null;$('saveMyColorForm').hidd
 $('newMyColor').onclick=()=>{resetEditing();void saveCurrent();};
 function applyRecipe(recipe,{trial=false,replace=false,guard=false}={}){
  if(!source)throw new Error('Mở một ảnh trước để xem thử màu. Bạn vẫn có thể nhập và lưu công thức khi chưa mở ảnh.');const r=Rules.validate(recipe);const filterAmount=window.RayFilterStrength?.amount??100;
- if(trial)cancelPreview();else keepTrial();const region=RayAdjustScope.settings(P),placed=!!P.adjustRegionPlaced,drawing=!!P.adjustRegionDrawing;session().record('Trước khi thêm màu '+r.name);const before=session().snapshot();if(trial){previewBefore=before;trialName.textContent='Đang thử · '+r.name;trialBar.hidden=false;}
- if(replace){RayLayers.restore([]);Object.assign(P,RayLayers.cleared(P),{rgAtmos:'off'});}else if(RayLayers.active(P))RayLayers.commit('Lớp đang chỉnh');
+ if(trial)cancelPreview();else keepTrial();const again=!replace&&savedLook?.layers===JSON.stringify(r.layers)&&savedLook.state===wholeLook(),region={...RayAdjustScope.settings(P),...(again?{adjustRegion:'all'}:{})},placed=!!P.adjustRegionPlaced,drawing=!!P.adjustRegionDrawing;session().record('Trước khi thêm màu '+r.name);const before=session().snapshot();if(trial){previewBefore=before;trialName.textContent='Đang thử · '+r.name;trialBar.hidden=false;}
+ // v228: a look brought over from the previous photo, or this very recipe just saved from the open photo, gives way instead of being stacked twice.
+ if(replace||again){RayLayers.restore([]);Object.assign(P,RayLayers.cleared(P),{rgAtmos:'off'});}else if(RayLayers.active(P)){if(carriedLook&&carriedLook===pendingLook())Object.assign(P,RayLayers.cleared(P),{rgAtmos:'off'});else RayLayers.commit('Lớp đang chỉnh');}
  const existing=RayLayers.capture(),base=RayLayers.cleared(P);
  const additions=r.layers.map((values,i)=>{const meta=r.layerMeta?.[i];return{id:uid(),enabled:meta?.enabled!==false,p:{...base,...Rules.defaults,...values,adjustRegionStack:[...(values.adjustRegionStack||[]).map(s=>({...s})),{...region}],adjustRegionTargets:[],adjustRegionStrokes:(values.adjustRegionStrokes||[]).map(s=>({...s,points:s.points.map(p=>p.slice())})),rayBasePreset:meta?.basePreset||Rules.baseId(values),frame:'none',stamp:false,rgAtmos:'off',nangManual:false,leakManual:false,bgBlur:0,motion:0,brushStrokes:[],toneLocalEV:0,toneLocalBrightness:0,toneLocalWarmth:0},focus:{...F},sun:{x:.5,y:.04},leak:{x:.08,y:.08},title:meta?.title||r.name};});
  const shield=guard&&window.RayGuard&&!existing.some(window.RayGuard.isGuard)?[window.RayGuard.layer()]:[];RayLayers.restore([...existing,...additions,...shield]);Object.assign(P,RayLayers.cleared(P),region,{adjustRegionPlaced:placed,adjustRegionDrawing:drawing&&region.adjustRegionShape==='freehand',adjustRegionShow:RayAdjustScope.regional(region),adjustRegionTargets:additions.map(s=>s.id)});if(r.tools?.brush)Object.assign(P,{brushEV:r.tools.brush.ev,brushSize:r.tools.brush.size,brushSoftness:r.tools.brush.softness});
  window.RayFilterStrength?.selectLayers(r.name,additions,filterAmount);
  document.querySelectorAll('.roll').forEach(b=>b.classList.remove('on'));syncControls();queue();session().record((trial?'Thử màu ':'Thêm màu ')+r.name);queueMicrotask(()=>$('activePreset').textContent=r.name);
 }
+var carriedLook=null,savedLook=null;
+function pendingLook(){const plain=RayLayers.cleared(P);return JSON.stringify(Object.keys(P).filter(k=>!k.startsWith('adjustRegion')&&JSON.stringify(P[k])!==JSON.stringify(plain[k])).sort().map(k=>[k,P[k]]));}
+function wholeLook(){return pendingLook()+JSON.stringify(RayLayers.capture().map(s=>[s.id,s.enabled]));}
 const trialBar=document.createElement('div');trialBar.className='my-trial-bar';trialBar.hidden=true;const trialName=text('span','Đang thử màu');trialBar.append(trialName,button('Giữ màu',keepTrial),button('Trở lại',cancelPreview));$('stage').append(trialBar);window.RayMyTrialBar=trialBar;
 function keepTrial(){previewBefore=null;trialBar.hidden=true;}
-for(const key of ['beforeToolChange','beforeReplace','reset']){const original=session()[key];session()[key]=function(...args){keepTrial();if(key==='reset')resetEditing();return original.apply(this,args);};}
+for(const key of ['beforeToolChange','beforeReplace','reset']){const original=session()[key];session()[key]=function(...args){keepTrial();if(key==='reset')resetEditing();const result=original.apply(this,args);if(key==='reset'){savedLook=null;carriedLook=!args[1]?.restoring&&RayLayers.active(P)?pendingLook():null;}return result;};}
 document.addEventListener('input',e=>{if(previewBefore&&!e.target.closest('#myColorsDialog'))keepTrial();},{capture:true});
 document.addEventListener('click',e=>{if(e.target.closest('.roll'))RayLayers.releaseScope();},{capture:true});
 document.addEventListener('click',e=>{if(previewBefore&&e.target.closest('.roll,.session-toolbar,.session-apply-bar,.editor-tabs'))keepTrial();},{capture:true});
@@ -51,7 +55,7 @@ function notifyCreative(value,error=false){if(host?.toast){host.toast(value,erro
 function creativePreview(){const canvas=document.createElement('canvas'),scale=Math.min(1,240/Math.max(view.width,view.height));canvas.width=Math.max(1,Math.round(view.width*scale));canvas.height=Math.max(1,Math.round(view.height*scale));canvas.getContext('2d').drawImage(view,0,0,canvas.width,canvas.height);return new Promise(resolve=>canvas.toBlob(blob=>{canvas.width=canvas.height=0;resolve(blob);},'image/jpeg',.82));}
 async function saveCreative(){
  if(working)return null;if(!source){notifyCreative('Mở ảnh và chỉnh màu trước khi lưu công thức.',true);return null;}working=true;
- try{const record=await saveCreativeSnapshot({store,session:session(),preview:creativePreview});await renderDock();if(dialog.open)dialog.close();nameCreative(record);return{id:record.id,name:record.name};}
+ try{const state=wholeLook(),record=await saveCreativeSnapshot({store,session:session(),preview:creativePreview});savedLook={state,layers:JSON.stringify(record.recipe.layers)};await renderDock();if(dialog.open)dialog.close();nameCreative(record);return{id:record.id,name:record.name};}
  catch(e){notifyCreative(e.message||'Chưa lưu được công thức. Bản đang chỉnh vẫn được giữ.',true);return null;}finally{working=false;}
 }
 async function saveCurrent(){
@@ -75,7 +79,7 @@ async function renderList(){
  recipeURLs.splice(0).forEach(url=>URL.revokeObjectURL(url));
  await renderDock();
  const items=(await store.all()).filter(item=>!item.deletedAt).sort((a,b)=>b.updated-a.updated),list=$('myColorsList');list.replaceChildren();
- if(!items.length){list.append(text('p','Chỉnh ảnh thấy ưng, bấm Lưu công thức cạnh Lưu ảnh. App giữ ngay; bạn đặt tên và tạo mã sau ở đây.','my-hint'));return;}
+ if(!items.length){list.append(text('p','Chưa có công thức nào. Chỉnh ảnh thấy ưng thì bấm Lưu công thức đang chỉnh ở trên.','my-hint'));return;}
  for(const item of items){const row=document.createElement('article');row.className='my-preset-card';const head=document.createElement('div');head.className='my-preset-title';head.append(text('h3',item.name),text('span','Miễn phí','my-tier'));
   if(item.thumbnail instanceof Blob){const picture=document.createElement('img');picture.className='my-recipe-preview';picture.alt='Ảnh xem trước '+item.name;picture.src=URL.createObjectURL(item.thumbnail);recipeURLs.push(picture.src);head.prepend(picture);}
   const info=text('p',item.recipe.layers.length+' lớp màu'+(item.recipe.tools?.brush?' · Có thông số bút; không có nét bút':'')+(item.guard?' · Chống cháy sáng tính theo từng ảnh':'')+(item.code?' · Mã '+item.code:''),'my-hint'),actions=document.createElement('div');actions.className='my-row-actions';
@@ -105,7 +109,7 @@ async function open(){try{message('');await renderList();$('saveMyColor').disabl
 function restoreEditingState(link){if(!link?.id||typeof link.id!=='string'){resetEditing();return;}editingId=link.id;$('saveMyColorForm').hidden=false;$('myColorName').value=String(link.name||'Màu đang sửa');$('myColorEditing').textContent='Đang sửa '+$('myColorName').value+'. Bấm tên lớp để xem/sửa thông số, ◉ để ẩn/hiện, × để bỏ lớp. Mở lại đây để Cập nhật công thức.';$('saveMyColor').textContent='Cập nhật công thức';$('newMyColor').hidden=false;}
 $('myColorName').addEventListener('input',()=>{if(editingId)session().contextChanged();});
 window.RayMyPresets={open,saveCreative,editingState:()=>editingId?{id:editingId,name:$('myColorName').value}:null,restoreEditingState};window.BuongToiApp.showMyPresets=open;window.BuongToiApp.saveCreative=saveCreative;
-const group=document.createElement('section');group.className='roll-group my-colors-group';group.setAttribute('aria-label','Màu của tôi');const heading=text('div','Màu của tôi','rollhead'),items=document.createElement('div');items.className='roll-group-items';const entry=button('＋\nLưu / nhập',open,'my-colors-entry');entry.setAttribute('aria-label','Mở Màu của tôi để lưu và nhập mã màu');items.append(entry);group.append(heading,items);$('rolls').prepend(group);
+const group=document.createElement('section');group.className='roll-group my-colors-group';group.setAttribute('aria-label','Màu của tôi');const heading=text('div','Màu của tôi','rollhead'),items=document.createElement('div');items.className='roll-group-items';const entry=button('＋\nLưu\ncông thức',open,'my-colors-entry my-save-entry');entry.setAttribute('aria-label','Lưu công thức đang chỉnh hoặc nhập mã màu');items.append(entry);group.append(heading,items);$('rolls').prepend(group);
 for(const group of [$('grpBrush'),$('grpLocalTone'),$('bgBlur')?.closest('.grp'),document.querySelector('input[data-k="bgBlur"]')?.closest('.grp'),$('grpPrint')?.closest('.grp')].filter((g,i,list)=>g&&list.indexOf(g)===i)){const label=group.querySelector('.lbl');if(label)label.after(text('p','Miễn phí · Lưu ảnh giữ đầy đủ hiệu ứng đã chỉnh.','my-tool-note'));}
 const storageNote=text('p','Nháp lưu đầy đủ trên thiết bị này. Xóa dữ liệu trình duyệt có thể làm mất nháp.','hint my-draft-note');$('dateTxt').closest('.grp').append(storageNote);
 

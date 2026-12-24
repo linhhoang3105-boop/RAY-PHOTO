@@ -46,3 +46,9 @@ body.ray-composer-open .preset-dock>:not(.aic-panel){display:none!important}
 #rayHighlightHold{touch-action:none;-webkit-user-select:none;user-select:none}
 #rayBurnMap{position:absolute;pointer-events:none;z-index:9}
 #rayBurnMap[hidden]{display:none}
+/* v228: the name of each group stands beside its buttons, so Cứu sáng and Cứu cháy both show in a low dock. */
+.aic-line{display:flex;align-items:center;gap:10px;min-width:0}
+.aic-line>.aic-group-label{flex:0 0 58px;margin:0;line-height:1.3}
+.aic-line>:is(.aic-recovery-styles,.aic-actions){flex:1 1 0;min-width:0}
+.aic-line>.aic-actions{margin:4px 0}
+@media(max-width:760px){.aic-line{gap:8px}.aic-line .aic-button{padding-inline:11px}}

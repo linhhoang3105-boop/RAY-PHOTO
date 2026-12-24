@@ -47,6 +47,8 @@ body[data-editor-tool=body] .ray-body-tabs{top:0;min-height:42px}
 .adjust-scope-positioning #focusOval,.adjust-scope-positioning #toneRotateHandle{display:none!important}
 .session-peeking #adjustScopeOverlay,.film-workspace.is-result-preview #adjustScopeOverlay{visibility:hidden;pointer-events:none}
 @media(max-width:760px){.preset-dock>.adjust-scope-bar{padding:2px 7px;gap:4px}.preset-dock>.adjust-scope-bar button{font-size:11px;min-height:29px;padding:4px 9px}}
+/* v228: with the whole photo chosen only the three areas stay; drawing and moving an area appear once one is chosen. */
+.adjust-scope-bar.is-whole>button:not([data-adjust-region]):not([aria-expanded=true]){display:none}
 .adjust-shape-picker{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;flex:none;width:100%;max-width:500px;box-sizing:border-box;padding:3px 10px 6px}
 .adjust-shape-picker[hidden]{display:none!important}.adjust-scope-tools .adjust-shape-picker{padding-inline:0;max-width:none}
 .adjust-shape-picker button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;min-height:41px;padding:4px 2px;border:1px solid #504833;border-radius:6px;background:#1b1c20;color:#c9bea6;font:11px/1.1 var(--sans);white-space:nowrap;touch-action:manipulation}
