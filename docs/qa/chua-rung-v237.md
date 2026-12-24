@@ -40,7 +40,7 @@ không vẽ gì vượt khỏi khoảng sáng tối vốn có quanh điểm đó
 
 | Ở đâu | Có gì |
 |---|---|
-| Vừa mở ảnh nhòe hoặc rung, tab Bộ lọc | Dòng dưới ảnh: "Người bị nhòe" hoặc "Ảnh bị mờ, rung" kèm nút "✦ Chữa rung, làm nét". Ảnh nét thì không hiện |
+| Bản 25 màu: vừa mở ảnh nhòe hoặc rung, tab Bộ lọc | Dòng dưới ảnh: "Người bị nhòe" hoặc "Ảnh bị mờ, rung" kèm nút "✦ Chữa rung, làm nét". Ảnh nét thì không hiện |
 | AI Cứu sáng | Chọn kiểu cứu sáng là tự chữa. Tắt được bằng ô "Tự chữa rung, làm nét mặt mờ khi chọn kiểu Cứu sáng" |
 | AI Cứu sáng, ngay dưới hàng nút đèn | Nhóm "Chữa rung, làm nét": nút bấm tay và thanh kéo mức |
 
