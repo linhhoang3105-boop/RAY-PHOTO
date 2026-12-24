@@ -1,36 +1,39 @@
 {
+  "made_in": "v233",
+  "origin": "Drawn by code for RAY PHOTO: a cartoon of the owner, who asked for it to replace the people in the first film. No photograph of a person and no outside picture is inside. The looks and the HELLO VIỆT NAM page are the app's own output on the cartoon.",
   "encoder": "libx264",
   "profile": "Constrained Baseline",
-  "level": "3.1",
-  "crf": 27,
-  "refs_requested": 2,
-  "gop": 120,
+  "level": "3.2",
+  "crf": 34,
+  "refs_requested": 3,
+  "gop": 240,
   "fps": 24,
   "duration_seconds": 20,
   "faststart": true,
-  "ssim_reference": "Original converted to 24 fps; both streams use a 1/24 timebase and frame index timestamps.",
   "files": [
     {
       "kind": "portrait",
-      "original_bytes": 3155885,
-      "bytes": 429098,
-      "ssim": 0.991403,
-      "sha256": "02ac118f146d8e39c5faac8aba9a4afbe91bd6e53291d1edda021c9b19c6ff7a",
+      "bytes": 486483,
+      "sha256": "0eb9f744dd4fcc4a27df5cc9b863a4617f6c72beca2717c20866ff420d895dc9",
       "dimensions": [
-        512,
-        908
+        768,
+        1362
       ]
     },
     {
       "kind": "landscape",
-      "original_bytes": 2671911,
-      "bytes": 353374,
-      "ssim": 0.992374,
-      "sha256": "b7f7709a430948a306cc07456165b4d589358404472056acb2cd40799bd66672",
+      "bytes": 474886,
+      "sha256": "6c9c4e6abea43724c5d93ff7a0b9875501d855ef8a239abbd95d7d0bebbf5e1c",
       "dimensions": [
-        910,
-        512
+        1366,
+        768
       ]
     }
+  ],
+  "forced_keyframes_seconds": [
+    0,
+    7,
+    11,
+    15
   ]
 }

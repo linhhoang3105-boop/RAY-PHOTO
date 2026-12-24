@@ -1,11 +1,21 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {createPlayer,KEY}=require('../dist/intro.js'),Range=require('../dist/video-range.js');
-test('opening videos stay 20 seconds at their original sizes, with a small baseline H.264 stream and fast-start metadata',()=>{
+test('opening videos stay 20 seconds at the sizes of the cartoon film, with a small baseline H.264 stream and fast-start metadata',()=>{
  const fs=require('node:fs'),path=require('node:path'),{execFileSync}=require('node:child_process');
- for(const [kind,width,height]of [['portrait',512,908],['landscape',910,512]]){
+ for(const [kind,width,height]of [['portrait',768,1362],['landscape',1366,768]]){
   const file=path.join(__dirname,'../dist/assets/intro-'+kind+'.mp4'),bytes=fs.readFileSync(file),probe=JSON.parse(execFileSync('ffprobe',['-v','error','-show_entries','stream=codec_name,codec_type,profile,width,height,pix_fmt,r_frame_rate,nb_frames','-show_entries','format=duration','-of','json',file],{encoding:'utf8'}));
   assert.ok(bytes.length<500000);assert.equal(probe.streams.length,1);const s=probe.streams[0];assert.equal(s.codec_name,'h264');assert.equal(s.profile,'Constrained Baseline');assert.equal(s.width,width);assert.equal(s.height,height);assert.equal(s.pix_fmt,'yuv420p');assert.equal(s.r_frame_rate,'24/1');assert.equal(Number(s.nb_frames),480);assert.equal(Number(probe.format.duration),20);
   const atoms=[];for(let pos=0;pos+8<=bytes.length;){const size=bytes.readUInt32BE(pos);atoms.push(bytes.toString('ascii',pos+4,pos+8));if(size<8)break;pos+=size;}assert.ok(atoms.indexOf('moov')>=0&&atoms.indexOf('moov')<atoms.indexOf('mdat'));
+ }
+});
+test('v233: the shipped films and posters are the cartoon ones the notes describe',()=>{
+ const fs=require('node:fs'),path=require('node:path'),{createHash}=require('node:crypto'),root=path.join(__dirname,'..'),notes=JSON.parse(fs.readFileSync(path.join(root,'source/intro-compression.json'),'utf8'));
+ assert.deepEqual(notes.files.map(f=>f.kind),['portrait','landscape']);
+ for(const f of notes.files){
+  const film=fs.readFileSync(path.join(root,'dist/assets/intro-'+f.kind+'.mp4'));assert.equal(film.length,f.bytes);assert.equal(createHash('sha256').update(film).digest('hex'),f.sha256);
+  // The still shown before the film starts has the film's own shape, so nothing jumps when it begins to play.
+  const jpg=fs.readFileSync(path.join(root,'dist/assets/intro-'+f.kind+'.jpg'));let at=2,size=null;while(!size&&at<jpg.length){const marker=jpg[at+1],length=jpg.readUInt16BE(at+2);if(marker>=0xc0&&marker<=0xc2)size=[jpg.readUInt16BE(at+7),jpg.readUInt16BE(at+5)];at+=2+length;}
+  assert.deepEqual(size,f.dimensions);assert.ok(jpg.length<120000);
  }
 });
 class Target{
