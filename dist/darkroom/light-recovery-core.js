@@ -123,10 +123,19 @@
  }
  const LINEAR=new Float64Array(256);for(let i=0;i<256;i++){const s=i/255;LINEAR[i]=s<=.04045?s/12.92:((s+.055)/1.055)**2.4;}
  const gamma=v=>v<=.0031308?v*12.92:1.055*Math.pow(v,1/2.4)-.055;
+ // v231: Math.round(clamp(gamma(v))*255) for v in 0–1 without the power: a fine table says the answer wherever a whole step of
+ // it rounds to one value; on the few steps that straddle a rounding the formula itself is asked. Same byte, always.
+ let STEPS=null;const roundOf=v=>Math.round(clamp(gamma(v))*255);
+ function byteOf(v){
+  if(!STEPS){STEPS=new Int16Array(65537);for(let k=0;k<65536;k++){const a=roundOf(k/65536*(1-1e-12)),b=roundOf((k+1)/65536*(1+1e-12));STEPS[k]=a===b?a:-1;}STEPS[65536]=-1;}
+  const b=STEPS[(v*65536)|0];return b<0?roundOf(v):b;
+ }
+ // smooth(.008,.06,gamma(Y)): 1 from Y = .0055 on (gamma .0657).
+ const footOf=Y=>Y>=.0055?1:smooth(.008,.06,gamma(Y));
  // A source-dependent shoulder has exact identity at EV=0 and preserves RGB ratios.
- function exposureScale(peak,ev){
+ function exposureScale(peak,ev,gain=2**ev){
   if(Math.abs(ev)<1e-12)return 1;
-  const gain=2**ev,cap=peak>=.999999?1:.985,knee=Math.max(.72,peak),raw=peak*gain;
+  const cap=peak>=.999999?1:.985,knee=Math.max(.72,peak),raw=peak*gain;
   let scale=gain;
   if(ev>0&&raw>knee){const room=Math.max(0,cap-knee),shown=room>0?knee+room*(-Math.expm1(-(raw-knee)/room)):peak;scale=peak>0?Math.max(peak,shown)/peak:1;}
   return scale;
@@ -706,29 +715,37 @@
   // v168 hair light: like a retoucher's hair light, the strands that already catch light (brighter than their clean local
   // mean) get most of it, the gaps between them little and pure black none, so hair shines instead of turning grey.
   const keys=keyLights(plan,W,H),hairLight=(plan.hairLight||0)*amount,hairAt=hairLight>.001?plan.people.map(p=>p.hairRegion?sampling(p.hairRegion,W,H):null):null,strands=clamp(plan.hairTone||0);
+  // v231: a pixel nobody owns only takes the scene's exposure, which depends on its brightest channel and its own value: the
+  // answers are listed once (scene[brightest*256+value]); usual[brightest] = 0 where the warm light's guard below would act.
+  const sceneGain=2**sceneEV,ambientGain=2**ambientEV,sceneOf=peak=>(sceneEV?exposureScale(peak,sceneEV,sceneGain):1)*(ambientEV&&peak<=.45?ambientGain:ambientScale(peak,ambientEV));
+  const scene=new Uint8Array(65536),usual=new Uint8Array(256),owned=new Float64Array(people.length);
+  if(!maps&&!area)for(let m=0;m<256;m++){const peak=LINEAR[m],scale=sceneOf(peak);if((plan.warmth||plan.keyWarmth)&&peak*scale>.984&&peak<.999999)continue;usual[m]=1;for(let v=0;v<=m;v++){const a=LINEAR[v],b=a+(a*scale-a)*1;scene[m*256+v]=Math.abs(b-a)>1e-12?byteOf(clamp(b)):v;}}
   for(let y=Y0;y<=Y1;y++){for(let x=X0;x<=X1;x++){
    const n=y*W+x,i=n*4;if(!d[i+3])continue;
    const allowed=area?clamp(Number(area(x,y))||0):1;if(allowed===0&&!maps)continue;
    const R0=LINEAR[d[i]],G0=LINEAR[d[i+1]],B0=LINEAR[d[i+2]];let R=R0,G=G0,B=B0;
-   if(clean&&clean.at(x,y,cleanRGB)){R=Math.max(0,R0+cleanRGB[0]);G=Math.max(0,G0+cleanRGB[1]);B=Math.max(0,B0+cleanRGB[2]);}
+   const cleaned=clean&&clean.at(x,y,cleanRGB)&&(cleanRGB[0]!==0||cleanRGB[1]!==0||cleanRGB[2]!==0);let any=cleaned;
+   for(let j=0;j<people.length;j++){const p=people[j],box=p.at.bounds,v=owned[j]=box&&(x<box.x0||x>box.x1||y<box.y0||y>box.y1)?0:clean?(plan.retouch?Math.min(1,Math.min(clamp(p.at(x,y)),clean.owned(j,x,y))+clean.fill(j,x,y)):Math.min(clamp(p.at(x,y)),clean.owned(j,x,y))):clamp(p.at(x,y));if(v)any=true;}
+   if(!any){const r=d[i],g=d[i+1],b=d[i+2],m=r>g?(r>b?r:b):(g>b?g:b);if(usual[m]){d[i]=scene[m*256+r];d[i+1]=scene[m*256+g];d[i+2]=scene[m*256+b];continue;}}
+   if(cleaned){R=Math.max(0,R0+cleanRGB[0]);G=Math.max(0,G0+cleanRGB[1]);B=Math.max(0,B0+cleanRGB[2]);}
    const peak=Math.max(R,G,B);
    const materialRGB=readReference?readReference(x,y,referenceRGB):null,mr=materialRGB?materialRGB[0]:d[i],mg=materialRGB?materialRGB[1]:d[i+1],mb=materialRGB?materialRGB[2]:d[i+2],luma=(mr*.2126+mg*.7152+mb*.0722)/255;
    const dx=X[x]*aspect,dy=(y+.5)/H-plan.field.cy,fx=(dx*cs+dy*sn)/(plan.field.rx*aspect),fy=(-dx*sn+dy*cs)/plan.field.ry;
-   const lamp=Math.exp((fx*fx+fy*fy)*fieldPower),signal=smooth(.004,.04,luma),darkMaterial=.08+.92*smooth(.025,.30,luma),sceneScale=(sceneEV?exposureScale(peak,sceneEV):1)*ambientScale(peak,ambientEV),basePeak=peak*sceneScale;
+   const lamp=Math.exp((fx*fx+fy*fy)*fieldPower),signal=smooth(.004,.04,luma),darkMaterial=.08+.92*smooth(.025,.30,luma),sceneScale=sceneOf(peak),basePeak=peak*sceneScale;
    if(maps)maps.field[n]=lamp;if(allowed===0)continue;
    let total=0,matSum=0;const gateY=clean?clean.gate(x,y):-1;
    for(let j=0;j<people.length;j++){
     // v159 ('smooth'): inside the uncertain band the EV fades with coverage as
     // well (spec 5.3.4: lower gain where the edge is uncertain), so a strong lamp
     // never paints a bright rim onto a background pixel the mask only half owns.
-    const p=people[j],box=p.at.bounds,owned=box&&(x<box.x0||x>box.x1||y<box.y0||y>box.y1)?0:clean?(plan.retouch?Math.min(1,Math.min(clamp(p.at(x,y)),clean.owned(j,x,y))+clean.fill(j,x,y)):Math.min(clamp(p.at(x,y)),clean.owned(j,x,y))):clamp(p.at(x,y)),a=smoothMaterial?(gateY>=0?lightShareY(p,owned,gateY):lightShare(p,owned,d[i],d[i+1],d[i+2])):owned;alpha[j]=a;if(!a){exposure[j]=0;continue;}
+    const p=people[j],own=owned[j],a=smoothMaterial?(gateY>=0?lightShareY(p,own,gateY):lightShare(p,own,d[i],d[i+1],d[i+2])):own;alpha[j]=a;if(!a){exposure[j]=0;continue;}
     // Smooth: the regional map holds material and noise. Per pixel, only the
     // pixel's own value acts, as a tone curve that cannot draw blocks: a toe keeps
     // crushed black (no data, only JPEG noise) black, and a pixel far brighter
     // than the person's materials (sun rim, glint) receives no flash.
-    const regional=smoothMaterial&&!!p.light,response=regional?p.light(x,y)*(gateY>=0?brightGateY(p,gateY)*smooth(.008,.06,gamma(.2126*R+.7152*G+.0722*B)):brightGate(p,d[i],d[i+1],d[i+2])*smooth(.008,.06,(d[i]*.2126+d[i+1]*.7152+d[i+2]*.0722)/255)):materialResponse(p,mr,mg,mb,luma,darkMaterial),snr=regional?1:1/(1+(p.noise/Math.max(.025,luma)*3)**2);
+    const regional=smoothMaterial&&!!p.light,response=regional?p.light(x,y)*(gateY>=0?brightGateY(p,gateY)*footOf(.2126*R+.7152*G+.0722*B):brightGate(p,d[i],d[i+1],d[i+2])*smooth(.008,.06,(d[i]*.2126+d[i+1]*.7152+d[i+2]*.0722)/255)):materialResponse(p,mr,mg,mb,luma,darkMaterial),snr=regional?1:1/(1+(p.noise/Math.max(.025,luma)*3)**2);
     const energy=(p.ev+plan.flashEV+brightnessShift)*amount;let ev=energy*lamp*response*(regional?1:signal)*snr*p.confidence*(smoothMaterial?a:1);
-    if(keys&&keys[j]){const g=keys[j](x,y);if(g>.01){const gates=(gateY>=0?brightGateY(p,gateY):brightGate(p,d[i],d[i+1],d[i+2]))*smooth(.008,.06,gamma(.2126*R+.7152*G+.0722*B)),want=energy*lamp*p.confidence*a*gates;ev+=plan.faceKey*g*Math.max(0,want-ev);}}
+    if(keys&&keys[j]){const g=keys[j](x,y);if(g>.01){const gates=(gateY>=0?brightGateY(p,gateY):brightGate(p,d[i],d[i+1],d[i+2]))*footOf(.2126*R+.7152*G+.0722*B),want=energy*lamp*p.confidence*a*gates;ev+=plan.faceKey*g*Math.max(0,want-ev);}}
     exposure[j]=clamp(ev,-plan.maxEV,Math.max(0,plan.maxEV-Math.max(0,sceneEV)-ambientEV));total+=a;matSum+=a*response;
    }
    const divisor=Math.max(1,total),coverage=total/divisor;let evSum=0,personScale=1;
@@ -753,7 +770,7 @@
     for(let j=0;j<people.length;j++)if(alpha[j]&&balances[j]&&exposure[j]>1e-8){
      const p=people[j],skin=similarity(cr,cg,cb,p.skinColor)*intensityLikelihood(observed,p.skinColor),weight=alpha[j]/divisor*skin*lamp*amount*p.confidence*(1-smooth(.72,.95,luma));if(weight<1e-7)continue;
      const gain=sceneScale*exposureScale(basePeak,exposure[j]),pr=R*gain,pg=G*gain,pb=B*gain,tables=balances[j];
-     let qr=linearSample(tables[0][Math.round(clamp(gamma(pr))*255)]),qg=linearSample(tables[1][Math.round(clamp(gamma(pg))*255)]),qb=linearSample(tables[2][Math.round(clamp(gamma(pb))*255)]);
+     let qr=linearSample(tables[0][byteOf(clamp(pr))]),qg=linearSample(tables[1][byteOf(clamp(pg))]),qb=linearSample(tables[2][byteOf(clamp(pb))]);
      const oldY=pr*.2126+pg*.7152+pb*.0722,newY=qr*.2126+qg*.7152+qb*.0722,k=newY>1e-12?oldY/newY:1;qr*=k;qg*=k;qb*=k;
      dr+=(qr-pr)*weight;dg+=(qg-pg)*weight;db+=(qb-pb)*weight;
     }
@@ -785,7 +802,7 @@
    if((plan.warmth||plan.keyWarmth)&&Math.max(rr,gg,bb)>.985&&peak<.999999){let guard=1;if(rr>R)guard=Math.min(guard,Math.max(0,.985-R)/(rr-R));if(gg>G)guard=Math.min(guard,Math.max(0,.985-G)/(gg-G));if(bb>B)guard=Math.min(guard,Math.max(0,.985-B)/(bb-B));rr=R+(rr-R)*guard;gg=G+(gg-G)*guard;bb=B+(bb-B)*guard;}
    rr=R0+(rr-R0)*allowed;gg=G0+(gg-G0)*allowed;bb=B0+(bb-B0)*allowed;
    if(maps){const before=R0*.2126+G0*.7152+B0*.0722,after=rr*.2126+gg*.7152+bb*.0722;maps.field[n]=lamp;maps.coverage[n]=coverage*allowed;maps.budgetEV[n]=(sceneEV+evSum)*allowed;maps.effectiveEV[n]=Math.log2((after+1e-8)/(before+1e-8));maps.material[n]=total?matSum/total:0;maps.protection[n]=signal;}
-   if(Math.abs(rr-R0)>1e-12)d[i]=Math.round(clamp(gamma(clamp(rr)))*255);if(Math.abs(gg-G0)>1e-12)d[i+1]=Math.round(clamp(gamma(clamp(gg)))*255);if(Math.abs(bb-B0)>1e-12)d[i+2]=Math.round(clamp(gamma(clamp(bb)))*255);
+   if(Math.abs(rr-R0)>1e-12)d[i]=byteOf(clamp(rr));if(Math.abs(gg-G0)>1e-12)d[i+1]=byteOf(clamp(gg));if(Math.abs(bb-B0)>1e-12)d[i+2]=byteOf(clamp(bb));
   }}
   if(plan.flash)filmFlash(d,W,H,plan,people,{amount,shift:brightnessShift,area});
   else if(plan.fill)filmFlash(d,W,H,{...plan,flash:plan.fill},people,{amount,shift:brightnessShift,area,fill:true});

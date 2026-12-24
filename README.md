@@ -552,7 +552,7 @@ Mục Chữ có 10 kiểu trong ba nhóm. Thêm Montserrat, Playfair Display, Co
 
 168/168 kiểm tra tự động đạt, gồm phông mới và màu riêng từng dòng. Đã thử giao diện 360×800, 390×844 và 844×390, phông mới, nghiêng, màu tự nhập/màu nhanh, hoàn tác/làm lại, thay ảnh, nháp và Áp dụng về ảnh lớn. App xuất ảnh 682×1024 đúng nguồn thử; HTML đã tải JPEG 682×1024 có Playfair Display italic và màu kem. Máy màu inline giữ SHA-256 1f4941954da45f1745d7771be990f345defbe5d65995e2375f4405291fef4b63.
 
-Xem hướng dẫn Android tại ANDROID-QUICKSTART.md; scripts/package-android.py xuất dự án đầy đủ với mã gói com.linhlinh.rayphoto được giữ từ starter trước. Có MediaStore để lưu JPEG/PNG/video; không dùng bản HTML đơn để thay app tích hợp. Môi trường thiếu Android SDK/JDK 21 nên chưa có APK/AAB đã biên dịch hoặc ký. Phải kiểm tra bản native trên điện thoại thật trước khi nộp.
+Xem hướng dẫn Android tại ANDROID-QUICKSTART.md; scripts/package-android.py (cũ, chỉ cho bản v42) xuất dự án đầy đủ với mã gói com.linhlinh.rayphoto được giữ từ starter trước. Có MediaStore để lưu JPEG/PNG/video; không dùng bản HTML đơn để thay app tích hợp. Môi trường thiếu Android SDK/JDK 21 nên chưa có APK/AAB đã biên dịch hoặc ký. Phải kiểm tra bản native trên điện thoại thật trước khi nộp.
 
 ## Giữ chi tiết vùng tóc khi xoay/cắt (v38)
 
@@ -735,9 +735,7 @@ Chọn Team và bundle identifier thuộc tài khoản của bạn, chạy iPhon
 
 ## Trước khi nộp kho
 
-Đọc `STORE-RELEASE.md`. Đây là mã nguồn web và hai dự án native đã đồng bộ, CHƯA phải AAB/IPA đã ký hay app đã được duyệt. Môi trường xây dựng hiện tại không có Android SDK/Xcode nên chưa biên dịch và chạy plugin native trên máy thật. Phải kiểm thử lưu ảnh/video, quyền camera/Photos, các định dạng HEIC/MOV của máy thật, chế độ offline và các trang thông tin trước phát hành. Việc duyệt thuộc Google/Apple.
-
-Đổi applicationId/bundle identifier `vn.buongtoi.studio` nếu tên này không thuộc bạn trước bản phát hành đầu tiên. Cập nhật tên và liên hệ nhà phát hành trên trang hỗ trợ, hồ sơ Store và chính sách quyền riêng tư; không dùng thông tin giả. Ảnh hero là hình minh họa AI; icon là thiết kế aperture riêng của dự án.
+Đọc `STORE-RELEASE.md`. App cửa hàng là bản 25 màu dựng bằng `npm run build:store`, mã gói `com.linhlinh.rayphoto`. Kho mã không chứa khóa ký.
 
 ## Kiểm tra tự động
 

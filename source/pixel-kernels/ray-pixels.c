@@ -109,3 +109,95 @@ void EXPORT(look_rows)(int n,uint8_t *restrict px,cf T){
   for(int q=0;q<3;q++){const double a0=a[q],d0=d[q],f0=f[q],j0=j[q],c00=a0+((double)c[q]-a0)*dr,c10=d0+((double)e[q]-d0)*dr,c01=f0+((double)h[q]-f0)*dr,c11=j0+((double)m[q]-j0)*dr,c0=c00+(c10-c00)*dg,c1=c01+(c11-c01)*dg;p[q]=byte_(c0+(c1-c0)*db);}
  }
 }
+
+/* ---- person-rescue-core.js render(): the smoothed planes, row by row (v231) ------------------------------------------ */
+/* luma, the two colour differences and the "how dark" weight of one row. t1=2*top-top, as smooth() computes it. */
+void EXPORT(lamp_load)(int W,const uint8_t *restrict px,mf I,mf cr,mf cb,mf w,double top,double t1){
+ for(int x=0;x<W;x++){const double r=px[x*4],g=px[x*4+1],b=px[x*4+2],y=(.299*r+.587*g+.114*b)/255;I[x]=(float)y;cr[x]=(float)(r/255-y);cb[x]=(float)(b/255-y);}
+ for(int x=0;x<W;x++){double t=((double)I[x]-top)/t1;t=t<0?0:t>1?1:t;w[x]=(float)(1-.998*(t*t*(3-2*t)));}
+}
+/* boxPass() along one row for n rows at once (n <= 4): the running sums first (they depend on each other), then the divisions. */
+void EXPORT(lamp_across)(int W,int n,const float *const *src,float *const *dst,int r,double *restrict sum){
+ const double span=2*r+1;const int last=W-1;
+ for(int q=0;q<n;q+=2){
+  const int two=q+1<n;cf a=src[q],b=two?src[q+1]:src[q];double s=0,u=0;
+  for(int k=-r;k<=r;k++){const int i=k<0?0:k>last?last:k;s+=(double)a[i];u+=(double)b[i];}
+  for(int x=0;x<W;x++){sum[x*2]=s;sum[x*2+1]=u;const int i=x+r+1<last?x+r+1:last,j=x-r>0?x-r:0;s+=(double)a[i]-(double)a[j];u+=(double)b[i]-(double)b[j];}
+  mf o=dst[q];for(int x=0;x<W;x++)o[x]=(float)(sum[x*2]/span);
+  if(two){mf p=dst[q+1];for(int x=0;x<W;x++)p[x]=(float)(sum[x*2+1]/span);}
+ }
+}
+/* boxPass() down the columns: single-precision sums, as the JavaScript keeps them. */
+void EXPORT(lamp_add)(int W,mf s,cf a,int times){for(int k=0;k<times;k++)for(int x=0;x<W;x++)s[x]+=a[x];}
+void EXPORT(lamp_step)(int W,mf s,cf a,cf b){for(int x=0;x<W;x++)s[x]=(float)((double)s[x]+((double)a[x]-(double)b[x]));}
+void EXPORT(lamp_mean)(int W,cf s,mf o,float span){for(int x=0;x<W;x++)o[x]=s[x]/span;}
+/* calmColour(): v = weight, g = guide, q = the plane. */
+void EXPORT(lamp_pair)(int W,cf v,cf g,cf q,mf vq,mf vgq){for(int x=0;x<W;x++)vq[x]=v[x]*q[x];for(int x=0;x<W;x++)vgq[x]=(float)((double)v[x]*(double)g[x]*(double)q[x]);}
+void EXPORT(lamp_fit)(int W,const float *mw,const float *mg,const float *mp,const float *gg,const float *gp,double eps,mf a,mf b){
+ for(int x=0;x<W;x++){const double m=mw[x],k=1/m,g=(double)mg[x]*k,q=(double)mp[x]*k;double v=(double)gg[x]*k-g*g;v=v>0?v:0;const double s=((double)gp[x]*k-g*q)/(v+eps);a[x]=(float)(s*m);b[x]=(float)((q-s*g)*m);}
+}
+void EXPORT(lamp_out)(int W,cf a,cf b,cf ww,cf g,mf o){for(int x=0;x<W;x++)o[x]=(float)(((double)a[x]*(double)g[x]+(double)b[x])/(double)ww[x]);}
+/* calm() of a plane guided by itself. */
+void EXPORT(lamp_square)(int W,cf g,mf o){for(int x=0;x<W;x++)o[x]=g[x]*g[x];}
+void EXPORT(lamp_calm)(int W,cf mg,cf gg,double eps,mf a,mf b){for(int x=0;x<W;x++){const double m=mg[x];double v=(double)gg[x]-m*m;v=v>0?v:0;a[x]=(float)(v/(v+eps));}for(int x=0;x<W;x++)b[x]=(float)((double)mg[x]-(double)a[x]*(double)mg[x]);}
+void EXPORT(lamp_line)(int W,cf a,cf b,cf g,mf o){for(int x=0;x<W;x++)o[x]=(float)((double)a[x]*(double)g[x]+(double)b[x]);}
+void EXPORT(lamp_bright)(int W,cf w,mf o){for(int x=0;x<W;x++)o[x]=1-w[x];}
+void EXPORT(lamp_ring)(int W,cf m,cf w,mf o){for(int x=0;x<W;x++){double t=((double)m[x]-.004)/(.05-.004),u=((double)w[x]-.5)/(.95-.5);t=t<0?0:t>1?1:t;u=u<0?0:u>1?1:u;o[x]=(float)(t*t*(3-2*t)*(u*u*(3-2*u)));}}
+/* rowSampler(): one grid row read at W columns. */
+void EXPORT(lamp_tap)(int W,cf row,const int *restrict X,cf F,mf o){for(int x=0;x<W;x++){const int i=X[x];const double a=row[i];o[x]=(float)(a+((double)row[i+1]-a)*(double)F[x]);}}
+/* render(), one row. The powers come from fine cubic tables (right to about 1e-15); a pixel whose answer lies so close to a
+   step (a rounding, a threshold) that this could matter is left alone and its x goes into `ask`: the JavaScript does it.
+   g: the plan's grids read at every column, in the order of GRIDS in pixel-kernels.js; g[18..21] the matte or 0.
+   s: I cr cb cI cR cB cD cE ring. o: amount cloth tint.r tint.g tint.b y. Returns the pixels changed; ask[0] = how many to ask. */
+static inline double cube_(cd c,double t){return((c[3]*t+c[2])*t+c[1])*t+c[0];}
+static inline double lin_(double s,cd T){if(s<=.04045)return s/12.92;const double u=s*4096;const int k=(int)u;return cube_(T+k*4,u-k);}
+static inline double two_(double e,cd T){const double u=e*1024;const int k=(int)u;return cube_(T+(k&1023)*4,u-k)*(double)(1<<(k>>10));}
+static inline double clamp_(double v,double a,double b){return v<a?a:v>b?b:v;}
+static inline double ease_(double t){t=t<0?0:t>1?1:t;return t*t*(3-2*t);}
+static inline double max_(double a,double b){return a>b?a:b;}
+static inline double min_(double a,double b){return a<b?a:b;}
+#define EASE(a,b,x) ease_(((x)-(a))/((b)-(a)))
+#define NEAR(v,at) (fabs_((v)-(at))<1e-9)
+static inline double shown_(double v,cf T){if(v<=0)return 0;if(v>=1)return 255;const double u=v*8192;const int k=(int)u;return(double)T[k]+((double)T[k+1]-(double)T[k])*(u-k);}
+static inline double lift_(double v,double k,double e,double under,double more){const double u=v-k,l=u>e?u:u<-e?0:(u+e)*(u+e)/(4*e);return v+more*(l>under?l:under);}
+int EXPORT(lamp_row)(int W,uint8_t *restrict px,const float *const *g,const float *const *s,cd o,cd TL,cd TE,cf LIN,cf SRGB,int *restrict ask){
+ cf A=g[0],O=g[1],keep=g[2],rim=g[3],mask=g[4],spill=g[5],field=g[6],level=g[7],fg=g[8],bg=g[9],beside=g[10],skin=g[11],soft=g[12],hair=g[13],near=g[14],fr=g[15],fg0=g[16],fb=g[17],m0=g[18],m1=g[19],m2=g[20],m3=g[21];
+ cf I=s[0],cr=s[1],cb=s[2],cI=s[3],cR=s[4],cB=s[5],cD=s[6],cE=s[7],ring=s[8];
+ const double amount=o[0],cloth=o[1],y=o[5],step=.35;int changed=0,asks=0;
+ for(int x=0;x<W;x++){
+  uint8_t *p=px+x*4;const double ev=(double)field[x]*amount;if(ev<.02||!p[3])continue;
+  const double r=p[0],gr=p[1],b=p[2],rg=ring[x],i0=I[x],even=((double)cE[x]-i0)*rg,s0=(.2126*r+.7152*gr+.0722*b)/255+even,shown=clamp_((double)A[x]*s0+(double)O[x],.002,1);
+  const double kp=keep[x],mk=mask[x],F=fg[x],Bk=bg[x],F5=max_(1e-5,F),ratio=Bk/F5;
+  double a=mk;if(m0){const double t=((double)m0[x]*r+(double)m1[x]*gr+(double)m2[x]*b)/255+(double)m3[x];a=EASE(.08,.92,t)*kp;}
+  const double lr=LIN[p[0]],lg=LIN[p[1]],lz=LIN[p[2]],yl=rg>.02?lin_(clamp_(s0,0,1),TL):.2126*lr+.7152*lg+.0722*lz;
+  if(kp>.02&&ratio>2){const double u=clamp_((Bk-yl)/(Bk-F),0,1)*EASE(2,5,ratio)*kp*EASE(.04,.35,mk);if(u>a)a=u;}
+  {const double dd=(1-EASE(.006,.02,F))*(1-EASE(2,5,yl/F5));if(dd>0)a+=((double)soft[x]-a)*dd;}
+  if(a==0&&shown>.3815)continue;
+  const double base=lin_(shown,TL),lv=level[x],c=clamp_(lv*2.2,.006,.12),fR=fr[x],fG=fg0[x],fB=fb[x],fy=.2126*fR+.7152*fG+.0722*fB,fe=max_(1e-5,fy);
+  if(NEAR(a,.97)||NEAR(a,.03)||NEAR(a,.02)){ask[++asks]=x;continue;}
+  double fgY=a>.97?base:base*a+F*(1-a);if(ratio>3&&a>.02)fgY=min_(fgY,1.6*max_(yl,F));const double bgY=a<.03?base:base*(1-a)+Bk*a;
+  const double gap=max_(lv*step,lv-fy),k0=a==0?0:(two_(ev,TE)-1)*lv/gap*(c+lv),k1=bgY>=.12?0:(two_(ev*(double)spill[x],TE)-1)*lv/gap*(c+lv);
+  const double hs=hair[x],hr=EASE(.25,.8,hs)*(1-EASE(.9,2,yl/lv)),steady=ratio>3?rim[x]:0,be=beside[x],seen=fgY+(min_(be,lv)-fgY)*steady,sk=skin[x];
+  const double body=max_(near[x],hs),known=max_(EASE(.1,1.1,(seen-fy)/fe),EASE(.3,.7,sk)),kf=k0/(c+fgY)*(1-(.5+.3*(1-cloth))*hr)*(.12+.88*known)*(cloth<1?cloth+(1-cloth)*body:1),kb=k1/(c+bgY)*(1-EASE(.02,.12,bgY));
+  const double lf=a*fgY,lb=(1-a)*bgY,sum=lf+lb+1e-6,more=(lf*kf+lb*kb)/sum,gain=1+more;
+  if(NEAR(gain,1.004)){ask[++asks]=x;continue;}if(gain<1.004)continue;
+  const double t=EASE(1.15,3.2,gain),own=lf/sum,ci=cI[x],low=t*(1-EASE(.05,.13,ci)),yn=ci+((double)cE[x]-ci)*rg,yc=yn+((double)cD[x]-yn)*low*(1-rg),yy=i0+(yc-i0)*t,rr=(double)cr[x]+((double)cR[x]-(double)cr[x])*t,bb=(double)cb[x]+((double)cB[x]-(double)cb[x])*t;
+  const double r0=clamp_(yy+rr,0,1),b0=clamp_(yy+bb,0,1),g0=clamp_(yy-(.299*rr+.114*bb)/.587,0,1);
+  /* t follows the gain, so r0, g0, b0 are not exact either: the foot of the sRGB curve is one more step. */
+  if(NEAR(r0,.04045)||NEAR(g0,.04045)||NEAR(b0,.04045)){ask[++asks]=x;continue;}
+  double R=lin_(r0,TL),G=lin_(g0,TL),B=lin_(b0,TL);
+  const double mx0=max_(max_(R,G),B),sat0=mx0>0?(mx0-min_(min_(R,G),B))/mx0:0;
+  const double rm=rim[x],un=ratio>4&&rm>.01?rm*EASE(4,12,ratio)*EASE(.6,.98,a)*.7*max_(0,min_(be,lv*.4)-fy)*(1-.5*hr):0,e=.35*fy+1e-5;
+  R=lift_(R,fR,e,un,more);G=lift_(G,fG,e,un,more);B=lift_(B,fB,e,un,more);
+  {const double mx=max_(max_(R,G),B),mn=min_(min_(R,G),B),sat=mx>0?(mx-mn)/mx:0,cap=1.08*sat0+.03;if(sat>cap){const double y1=.2126*R+.7152*G+.0722*B,q1=(mx*(1-cap)-mn)/max_(1e-6,y1-mn+(1-cap)*(mx-y1)),z=clamp_(q1,0,1);R+=(y1-R)*z;G+=(y1-G)*z;B+=(y1-B)*z;}}
+  const double over=(yl-fy)/max_(1e-5,lv-fy),L=.2126*R+.7152*G+.0722*B;double ds=max_(max_(.2+.42*(1-EASE(.1,.5,over)),.88*hr),.85*steady*(1-EASE(.5,1.2,yl/lv)));if(cloth<1)ds=max_(ds,.75*(1-body)*(1-EASE(.25,.9,over)));ds=t*ds;R+=(L-R)*ds;G+=(L-G)*ds;B+=(L-B)*ds;
+  const double tw=t*own*(.12+.88*EASE(.1,.5,sk));R*=1+(o[2]-1)*tw;G*=1+(o[3]-1)*tw;B*=1+(o[4]-1)*tw;
+  {const double sw=.55*EASE(1.6,3.4,ev)*tw*EASE(.35,.75,sk)*(1-EASE(1.6,3,yl/lv));if(NEAR(sw,.01)){ask[++asks]=x;continue;}if(sw>.01){const double y1=.2126*R+.7152*G+.0722*B;R+=(1.5*y1-R)*sw;G+=(.893*y1-G)*sw;B+=(.587*y1-B)*sw;}}
+  {const double pk=max_(max_(R,G),B),was=max_(max_(lr,lg),lz);if(pk>.5&&NEAR(pk,was)){ask[++asks]=x;continue;}if(pk>.6&&pk>was){const double kn=max_(.6,was*.98),room=max_(.02,.97-kn),q=pk-kn;if(q>0){const double v=(kn+room*q/(room+q))/pk;R*=v;G*=v;B*=v;}}}
+  double w=.06711056*x+.00583715*y;w-=(double)(int)w;w*=52.9829189;w-=(double)(int)w;const double dn=w-.5;
+  const double v0=shown_(R,SRGB)+dn+.5,v1=shown_(G,SRGB)+dn+.5,v2=shown_(B,SRGB)+dn+.5,f0=v0-(double)(int)v0,f1=v1-(double)(int)v1,f2=v2-(double)(int)v2;
+  if(f0<1e-6||f0>1-1e-6||f1<1e-6||f1>1-1e-6||f2<1e-6||f2>1-1e-6){ask[++asks]=x;continue;}
+  {const int q0=(int)v0,q1=(int)v1,q2=(int)v2;p[0]=q0>255?255:q0;p[1]=q1>255?255:q1;p[2]=q2>255?255:q2;}changed++;
+ }
+ ask[0]=asks;return changed;
+}

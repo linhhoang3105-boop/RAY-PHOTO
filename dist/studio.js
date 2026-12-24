@@ -86,7 +86,7 @@
  function settle(){$('resultDialog').classList.remove('saving');for(const id of ['saveResult','shareResult','editResult','boothResult','recipeResult'])$(id).disabled=false;}
  // `edited`: ảnh vừa dựng từ trình chỉnh ảnh, nên công thức đang mở đúng là của ảnh này.
  function openResult(file,{edited=false}={}){
-  settle();$('recipeResult').hidden=!edited||file.blob.type.startsWith('video/');selectedResult=file;if(resultURL)URL.revokeObjectURL(resultURL);resultURL=URL.createObjectURL(file.blob);const video=file.blob.type.startsWith('video/'),media=document.createElement(video?'video':'img');media.src=resultURL;
+  settle();$('saveResult').textContent='Lưu vào máy';$('recipeResult').hidden=!edited||file.blob.type.startsWith('video/');selectedResult=file;if(resultURL)URL.revokeObjectURL(resultURL);resultURL=URL.createObjectURL(file.blob);const video=file.blob.type.startsWith('video/'),media=document.createElement(video?'video':'img');media.src=resultURL;
   if(video){media.controls=true;media.playsInline=true;}else media.alt=file.origin==='upload'?'Ảnh của bạn':'Ảnh đã chỉnh';
   $('resultMedia').replaceChildren(media);$('resultTitle').textContent=file.origin==='upload'?(video?'Video của bạn':'Ảnh của bạn'):video?'Video đã sẵn sàng':'Ảnh đã sẵn sàng';$('editResult').hidden=false;$('editResult').textContent=file.origin==='upload'?(video?'Chỉnh video này':'Chỉnh ảnh này'):'Chỉnh tiếp';$('resultStatus').textContent=(video?(/mp4/i.test(file.blob.type)?'MP4 · ':'WebM · '):'')+(file.width&&file.height?file.width+' × '+file.height+' px · ':'')+(file.fallback||file.limited?'Đã giảm kích thước để phù hợp bộ nhớ. ':'')+(file.basicCopy?'Bản cơ bản riêng · nháp nâng cao gốc vẫn được giữ. ':'')+(file.origin==='upload'?'Đang ở trong Kho ảnh.':'Đã cất trong Kho ảnh. Bấm Lưu vào máy để đưa vào thư viện Ảnh.');if(!$('resultDialog').open)$('resultDialog').showModal();
  }
@@ -96,7 +96,13 @@
   try{for(const file of valid){button.textContent='Đang lưu '+(saved+1)+' / '+valid.length+'…';if(await remember({blob:file,name:file.name},'upload'))saved++;}await renderAlbum();toast('Đã thêm '+saved+' tệp vào kho ảnh của bạn.');}catch(e){toast(e.message||'Chưa thêm được ảnh.',true);}finally{button.innerHTML=label;button.disabled=false;}
  }
  function download(file){const a=document.createElement('a');a.href=URL.createObjectURL(file.blob);a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);}
- async function saveFile(file){if(window.BuongToiNative?.isNative){await window.BuongToiNative.saveFile(file);toast('Đã lưu vào thư viện Ảnh của máy.');return;}const f=new File([file.blob],file.name,{type:file.blob.type});if(navigator.canShare?.({files:[f]}))await navigator.share({files:[f],title:'RAY PHOTO'});else download(file);}
+ // Bản app: ảnh vào thẳng thư viện Ảnh. Hộp kết quả che mất chữ báo của trang, nên trạng thái ghi ngay trong hộp và nút khóa lại để không lưu trùng.
+ async function saveToPhone(file){
+  const inBox=()=>selectedResult===file&&$('resultDialog').open,button=$('saveResult');if(inBox()){button.disabled=true;button.textContent='Đang lưu vào máy…';}
+  try{await window.BuongToiNative.saveFile(file);}catch(error){if(inBox()){button.disabled=false;button.textContent='Lưu vào máy';$('resultStatus').textContent=error.message||'Chưa lưu được. Thử Chia sẻ hoặc tải lại.';}throw error;}
+  if(inBox()){button.textContent='Đã lưu vào máy ✓';$('resultStatus').textContent=(file.width&&file.height?file.width+' × '+file.height+' px · ':'')+'Đã lưu vào thư viện Ảnh của máy.';}else toast('Đã lưu vào thư viện Ảnh của máy.');
+ }
+ async function saveFile(file){if(window.BuongToiNative?.isNative)return saveToPhone(file);const f=new File([file.blob],file.name,{type:file.blob.type});if(navigator.canShare?.({files:[f]}))await navigator.share({files:[f],title:'RAY PHOTO'});else download(file);}
  async function shareFile(file){const f=new File([file.blob],file.name,{type:file.blob.type});if(window.BuongToiNative?.isNative)return window.BuongToiNative.shareFiles([f]);if(navigator.canShare?.({files:[f]}))return navigator.share({files:[f],title:'RAY PHOTO'});download(file);}
  window.BuongToiHost={
   toast,loadFile,showView,openResult,saveFile,saveDraft,onToolChanged:syncToolTitle,

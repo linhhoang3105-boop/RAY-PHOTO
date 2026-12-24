@@ -1,30 +1,137 @@
-# Hồ sơ phát hành — RAY PHOTO
+# Đưa RAY PHOTO lên Google Play và App Store
 
-Tên gợi ý: **RAY PHOTO — Ảnh phim**
-Mô tả ngắn: **Chỉnh màu phim, làm đẹp và tạo photobooth mang dấu ấn của riêng bạn.**
+App cửa hàng là **bản 25 màu**, chạy trọn trên máy người dùng: màu, AI, phông, khung Photobooth đều nằm trong app. App không gọi máy chủ nào, nên đông người dùng cũng không có máy chủ để sập.
 
-Mô tả: Một xưởng ảnh nhỏ trong điện thoại. Chọn một cuộn phim, chỉnh ánh sáng và chất giấy, làm đẹp hoặc chỉnh dáng theo ý thích. Ghép ảnh và video vào khung photobooth Linh Linh – Phố Cảng, sửa lời nhắn và lưu lại kỷ niệm. Ảnh được xử lý trên thiết bị. Không cần tạo tài khoản.
+## Bản app khác bản web ở đâu
 
-Privacy URL: https://pho-cang-photobooth.tenderdace128.chatgpt.site/privacy.html
-Support URL: https://pho-cang-photobooth.tenderdace128.chatgpt.site/support.html
-Icon 1024: dist/icons/icon-1024.png. Icon Google Play: dist/icons/icon-512.png.
+`npm run build:store` (`scripts/build-store-web.mjs`) dựng `build/store` từ `dist`:
 
-## Việc chủ app cần hoàn tất
+| Phần | Web 25 màu | App cửa hàng |
+|---|---|---|
+| Làm nét mặt AI (GFPGAN) | có | không kèm. Giấy phép có phần của NVIDIA StyleGAN2 và DFDNet chỉ cho dùng phi thương mại |
+| Cứu nét cả ảnh, xóa người, nhận diện mặt, tóc, người | có | có (Apache 2.0, BSD-3, MIT) |
+| Tên màu | Portra ấm, Cinestill lạnh, Fuji lục, Tương phản GR | Da ấm, Đêm lam, Xanh lục, Tương phản phố. Id và công thức màu giữ nguyên |
+| Mã chia sẻ màu | có khi máy chủ có `/api/ray` | không có |
+| Chỉnh dáng, tạo mái | không | không |
 
-- Chọn mã định danh ứng dụng thuộc tài khoản, tên người/đơn vị phát hành và email hỗ trợ thật; thay trang hỗ trợ hiện tại trước nộp.
-- Tạo hồ sơ Google Play Console / App Store Connect và chứng chỉ ký. Không chia sẻ mật khẩu hay khóa riêng trong chat.
-- Biên dịch và kiểm thử trên Android/iPhone thật; chụp ảnh màn hình từ chính bản đã build, đủ kích thước kho yêu cầu. Không dùng hình minh họa thay cho ảnh chức năng thật.
-- Kiểm tra lưu ảnh và video vào Photos, từ chối/cấp lại quyền; đóng app/mở lại album; chuyển nền; xoay video; chỉnh chữ; nhập nhiều tệp; video dài và thiếu dung lượng.
-- Khai báo Data Safety / App Privacy theo bản build cuối cùng. Hiện không có đăng nhập, quảng cáo, phân tích hay gửi ảnh đến backend; album và nhận diện AI xử lý cục bộ. Kiểm tra SDK/phụ thuộc nếu thêm tính năng khác.
-- Chọn phân loại nội dung và trả lời bảng câu hỏi thực tế; điền quyền sử dụng nội dung và thông tin nhà phát hành theo tài khoản thật.
-- Android target API 36; iOS dùng Xcode theo yêu cầu hiện hành của Apple. Các yêu cầu có thể đổi, kiểm tra lại trước ngày nộp.
-- TestFlight / internal testing trước production. Không có cam kết app được duyệt chỉ vì đóng gói thành WebView.
+`RAY_STORE_APP=true` (`darkroom/filter-set.js` trong `build/store`) là chỗ duy nhất phân biệt lúc chạy.
 
-## Giới hạn đã biết
+## Dựng tệp nộp Google Play (AAB)
 
-Bản native chưa chạy máy thật trong môi trường này. Chất lượng nhận diện da/tóc/dáng phụ thuộc ảnh; nên kiểm tra bằng ảnh chân dung/toàn thân rõ. Live Photo trên iPhone có thể chỉ được bộ chọn web đưa vào dưới dạng ảnh tĩnh; xuất Live Photo thành video để giữ chuyển động. Codec video tùy hệ điều hành; app giữ cơ chế fallback MP4/WebM và ảnh tĩnh, không hứa mọi MOV/HEVC đều giải mã được. Khung video hiện không thu âm. Trình duyệt iOS lưu qua Chia sẻ → Lưu ảnh/video hoặc nhấn giữ ảnh; bản native dùng Photos trực tiếp.
+Cần Node 22, JDK 21, Android SDK 36.
 
-Tài liệu chính thức:
-- https://capacitorjs.com/docs/getting-started/environment-setup
-- https://developer.apple.com/app-store/review/guidelines/
-- https://support.google.com/googleplay/android-developer/answer/11926878
+```sh
+npm ci
+npm run native:sync        # dựng build/store rồi chép vào android/ và ios/
+npm run android:bundle     # android/app/build/outputs/bundle/release/app-release.aab
+```
+
+Khóa ký (upload key) đọc từ `android/keystore.properties` (đã nằm trong `.gitignore`) hoặc biến môi trường `RAY_KEYSTORE_FILE`, `RAY_KEYSTORE_PASSWORD`, `RAY_KEY_ALIAS`, `RAY_KEY_PASSWORD`. Không đưa khóa hay mật khẩu vào kho mã, vào chat hay vào gói nguồn.
+
+Mỗi lần nộp bản mới: tăng `versionCode` trong `android/app/build.gradle` (số nguyên, phải lớn hơn bản trước), đổi `versionName` nếu muốn người dùng thấy số mới.
+
+- Mã gói: `com.linhlinh.rayphoto`. Sau lần tải lên Play đầu tiên thì **không đổi được nữa**.
+- Android 10 trở lên (API 29), nhắm API 36. Android System WebView 108 trở lên; máy có bản cũ hơn thấy trang nhắc cập nhật.
+- Quyền: Internet (Capacitor cần để mở trang nằm trong app) và Camera (Photobooth, chỉ hỏi khi bấm chụp). Lưu ảnh qua MediaStore, không xin quyền đọc kho ảnh.
+
+## Khai trong Play Console
+
+| Mục | Trả lời |
+|---|---|
+| Tên app | RAY PHOTO: Ảnh phim, Makeup |
+| Loại, danh mục | Ứng dụng · Nhiếp ảnh |
+| Miễn phí hay trả phí | Miễn phí. Đã để miễn phí thì sau này không đổi sang trả phí được; vẫn thêm mua trong app được |
+| Quyền truy cập ứng dụng | Dùng được toàn bộ, không cần đăng nhập |
+| Quảng cáo | Không có |
+| An toàn dữ liệu | Không thu thập, không chia sẻ dữ liệu nào. Ảnh, điểm mốc khuôn mặt, nháp chỉ ở trên máy |
+| Đối tượng | 13 tuổi trở lên |
+| Chính sách riêng tư | https://linhhoang3105-boop.github.io/RAY-PHOTO/dist/privacy.html |
+| Trang hỗ trợ | https://linhhoang3105-boop.github.io/RAY-PHOTO/dist/support.html |
+| Email hỗ trợ | Chủ app điền trong Play Console; email này hiện công khai trên cửa hàng |
+
+Khai lại các mục này nếu app thêm quảng cáo, thống kê, đăng nhập hay máy chủ.
+
+### Chữ tiếng Việt
+
+**Mô tả ngắn:** Màu phim, cứu sáng, trang điểm, đổi kiểu tóc và Photobooth ngay trên máy.
+
+**Mô tả đầy đủ:**
+
+RAY PHOTO là xưởng ảnh phim nằm trong điện thoại. Mở ảnh, chọn màu, lưu lại. Mọi thứ chạy ngay trên máy của bạn: không tài khoản, không quảng cáo, ảnh không gửi đi đâu.
+
+MÀU PHIM
+• 25 màu phim, từ trong trẻo tới cổ điển, đen trắng và đêm có đèn flash
+• Phủ cả ảnh, trong vùng hoặc ngoài vùng bạn chọn
+• Bút ánh sáng, sáng tối theo vùng, nắng và tia nắng dời được bằng tay
+• Lưu công thức màu của riêng bạn để dùng lại
+
+CỨU ẢNH
+• Cứu sáng ảnh ngược nắng, ảnh thiếu sáng
+• Cứu vùng cháy trắng, có nhắc khi chỉnh quá sáng
+• Cứu nét cả ảnh bị mờ
+
+TRANG ĐIỂM VÀ TÓC
+• Trang điểm một chạm theo gương mặt, hoặc tự phối nền, má, mày, mắt, lens, son
+• Nhuộm màu, uốn sóng, xoăn, duỗi, nối dài, làm phồng tóc
+
+THÊM NỮA
+• Blur: xóa phông, vòng tròn, dải ngang, chuyển động, mờ ảo
+• Thay nền, xóa người, ghép người
+• Photobooth từ ảnh hoặc video, khung giấy sửa được chữ
+• Giao diện tiếng Việt và tiếng Anh
+
+AI nhận diện chạy trên máy nên lần đầu có thể mất vài giây. Ảnh rõ mặt, đủ sáng cho kết quả tốt nhất.
+
+### Chữ tiếng Anh
+
+**Title:** RAY PHOTO: Film & Makeup
+
+**Short description:** Film colors, relight, makeup, new hair and a photobooth, all on your device.
+
+**Full description:**
+
+RAY PHOTO is a film photo studio in your phone. Open a photo, pick a color, save it. Everything runs on your device: no account, no ads, and your photos are not sent anywhere.
+
+FILM COLORS
+• 25 film looks, from clear and soft to vintage, black and white and night flash
+• Over the whole photo, inside or outside the area you pick
+• Light brush, local light and shade, sunlight and sunbeams you can move by hand
+• Save your own recipes and use them again
+
+RESCUE A PHOTO
+• Relight backlit and dark photos
+• Recover blown-out highlights, with a warning when edits get too bright
+• Sharpen a photo that came out soft
+
+MAKEUP AND HAIR
+• One-tap makeup fitted to the face, or mix base, blush, brows, eyes, lenses and lipstick yourself
+• Dye, wave, curl, straighten, lengthen or add volume to hair
+
+AND MORE
+• Blur: portrait, circle, band, motion and dreamy
+• Change the background, remove people, add people
+• Photobooth from photos or videos, on paper frames with text you can edit
+• Vietnamese and English
+
+The AI runs on your device, so the first use can take a few seconds. Clear, well-lit faces give the best results.
+
+## Các bước nộp Google Play
+
+1. Mở tài khoản nhà phát triển ở https://play.google.com/console (25 USD, trả một lần) và xác minh danh tính.
+2. Tạo app, điền các mục ở bảng trên, tải biểu tượng 512, ảnh bìa 1024×500 và ảnh chụp màn hình.
+3. **Kiểm thử nội bộ** (Internal testing): tải AAB lên, thêm email của mình, cài trên điện thoại Android thật và thử theo danh sách bên dưới.
+4. Tài khoản cá nhân mở sau 13/11/2023 phải chạy **Kiểm thử kín** (Closed testing) với ít nhất 12 người tham gia liên tục 14 ngày, rồi mới xin được quyền phát hành.
+5. Xin quyền phát hành, tạo bản Production, gửi duyệt.
+
+## App Store (làm sau)
+
+Dự án ở `ios/` đã đổi sang bản 25 màu, cùng mã `com.linhlinh.rayphoto`. Cần máy Mac có Xcode 26 và tài khoản Apple Developer (99 USD một năm). Sau `npm ci` và `npm run native:sync`: `npx cap open ios`, chọn Team, chạy trên iPhone thật, Product → Archive → Distribute App. App Privacy khai *Data Not Collected*.
+
+## Thử trên máy thật trước khi phát hành
+
+- Mở ảnh từ thư viện, đổi màu, lưu; ảnh nằm trong album RAY PHOTO.
+- Nút quay lại của Android: đóng bảng đang mở, về trang chính, rồi mới thoát ra màn hình máy.
+- Trang điểm, nhuộm tóc, AI cứu sáng, xóa người với ảnh 12 MP.
+- Photobooth: chụp bằng camera, cho phép rồi từ chối quyền; ảnh, video, xuất PNG và video.
+- Bật chế độ máy bay rồi làm lại: mọi thứ vẫn phải chạy.
+- Đóng hẳn app rồi mở lại: nháp và công thức còn nguyên.

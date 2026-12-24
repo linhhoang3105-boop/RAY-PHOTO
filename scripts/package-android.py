@@ -1,4 +1,4 @@
-"""Export the Android source project, without dependencies, private keys or build output."""
+"""Old: export of the v42 Android project (full filter set). The store app is built as STORE-RELEASE.md describes."""
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 from hashlib import sha256

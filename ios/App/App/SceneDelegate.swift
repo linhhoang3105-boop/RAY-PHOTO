@@ -41,7 +41,7 @@ public class BuongToiMediaPlugin: CAPPlugin, CAPBridgedPlugin {
         let video = (call.getString("mimeType") ?? "image/jpeg").hasPrefix("video/")
         PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
             guard status == .authorized || status == .limited else {
-                call.reject("Hãy cho phép Buồng tối thêm ảnh trong Cài đặt → Ảnh"); return
+                call.reject("Hãy cho phép RAY PHOTO thêm ảnh: Cài đặt → RAY PHOTO → Ảnh"); return
             }
             PHPhotoLibrary.shared().performChanges({
                 let request = PHAssetCreationRequest.forAsset()

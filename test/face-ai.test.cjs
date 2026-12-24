@@ -187,7 +187,7 @@ test('v176 one tap: a rescue style on a measured soft face runs face AI once per
  assert.match(js,/function focusSoft\(lr\)\{const f=lr\?\.focus;return !!f&&\(Number\(f\.need\)\|\|0\)\*\(Number\(f\.confidence\)\|\|0\)>=SOFT;\}/);
  assert.match(js,/!\(\/\^recovery-\/\.test\(String\(s\.style\|\|''\)\)\|\|focusSoft\(s\.analysis\?\.lightRecovery\)\)\|\|autoDone===image\)return;/);
  // v225: the face part needs a soft face, no face layer yet and no refusal; a photo blurred all over is sharpened even without a face.
- assert.match(js,/const face=!autoDeclined&&softFace\(s\)&&!current\(\);if\(!face&&!root\.RayFrameAI\?\.wanted\?\.\(image\)\)return;\s*autoDone=image;await run\(\{auto:true,face\}\);/);
+ assert.match(js,/const face=FACE&&!autoDeclined&&softFace\(s\)&&!current\(\);if\(!face&&!root\.RayFrameAI\?\.wanted\?\.\(image\)\)return;\s*autoDone=image;await run\(\{auto:true,face\}\);/);
  // Hooked after a successful compose; the consent dialog is not skipped, and a refusal is remembered for the session.
  assert.match(js,/const done=await compose\.apply\(this,args\);if\(done\)setTimeout/);assert.match(js,/if\(face&&!await consent\(\)\)\{face=false;if\(auto\)\{autoDeclined=true;/);
  // The user can switch it off (stored on the device); the inserted layer hands Composer back at once.

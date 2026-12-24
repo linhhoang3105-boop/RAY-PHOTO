@@ -1,21 +1,23 @@
 {
-  "appId": "vn.buongtoi.studio",
+  "appId": "com.linhlinh.rayphoto",
   "appName": "RAY PHOTO",
-  "webDir": "dist",
+  "webDir": "build/store",
+  "backgroundColor": "#111214",
   "server": {
-    "androidScheme": "https"
+    "androidScheme": "https",
+    "errorPath": "khong-mo-duoc.html"
   },
   "android": {
-    "backgroundColor": "#111214"
+    "backgroundColor": "#111214",
+    "minWebViewVersion": 108
   },
   "ios": {
     "backgroundColor": "#111214",
     "contentInset": "never"
   },
   "plugins": {
-    "StatusBar": {
-      "style": "DARK",
-      "backgroundColor": "#111214"
+    "SystemBars": {
+      "style": "DARK"
     }
   }
 }

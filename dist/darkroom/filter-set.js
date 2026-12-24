@@ -4,7 +4,7 @@
    (scripts/build-curated-web.mjs) đặt sẵn RAY_FILTER_SET = 'curated'. */
 (function(root){
  const built=root.RAY_FILTER_SET==='curated';let set=built?'curated':null;
- try{
+ if(!built)try{
   const ask=new URLSearchParams(root.location?.search||'').get('bo-loc');
   if(ask==='gon'||ask==='day-du'){set=ask==='gon'?'curated':'full';root.sessionStorage?.setItem('ray-filter-set',set);}
   else if(!set&&root.sessionStorage?.getItem('ray-filter-set')==='curated')set='curated';
@@ -12,7 +12,7 @@
  root.RAY_FILTER_SET=set==='curated'?'curated':'full';
  // v190: đánh dấu bộ màu lên thẻ <html> để CSS ẩn/hiện công cụ riêng của bản Gọn màu (Nhuộm tóc tách khỏi Makeup, không có Chỉnh dáng).
  try{if(root.document?.documentElement)root.document.documentElement.dataset.rayFilterSet=root.RAY_FILTER_SET;}catch{}
- if(root.RAY_FILTER_SET==='curated'&&root.document){
+ if(root.RAY_FILTER_SET==='curated'&&root.document&&!root.RAY_STORE_APP){
   const d=root.document,mark=()=>{if(!/Gọn màu/.test(d.title))d.title+=' · Gọn màu';};if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',mark);else mark();
   // Thêm vào Màn hình chính (iPhone/Android): app dùng manifest của trang. Manifest gốc mở ./#home (90 màu) và app ngoài
   // màn hình chính không mang theo lựa chọn từ trình duyệt, nên trang Gọn màu trỏ sang manifest riêng mở ./?bo-loc=gon (v132).

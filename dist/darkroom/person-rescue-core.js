@@ -10,7 +10,7 @@
    - Vùng tối của ảnh 8 bit chỉ còn vài mức xám: trước khi nâng, hạt nhiễu và ô vuông JPEG được lọc theo cạnh, màu lọc
      mượt hơn độ sáng; da được kéo một phần về sắc da tự nhiên (bóng râm làm da xanh xám hoặc đỏ gắt).
    Không dùng DOM; chạy được trong trang, worker và Node. */
-(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.RayPersonRescueCore=api;})(typeof globalThis!=='undefined'?globalThis:this,()=>{
+(function(root,factory){const node=typeof module==='object'&&module.exports,api=factory(()=>node?require('./pixel-kernels.js'):root.RayPixels);if(node)module.exports=api;else root.RayPersonRescueCore=api;})(typeof globalThis!=='undefined'?globalThis:this,getPixels=>{
  'use strict';
  const VERSION=1,GRID=384,MAX_EV=4.4;
  const clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v,smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
@@ -245,44 +245,48 @@
   for(let i=0;i<n;i++){const k=1/mw[i],g=mg[i]*k,q=mp[i]*k,s=(gp[i]*k-g*q)/(Math.max(0,gg[i]*k-g*g)+eps);a[i]=s*mw[i];b[i]=(q-s*g)*mw[i];}
   box(a);box(b);box(ww);for(let i=0;i<n;i++)a[i]=(a[i]*guide[i]+b[i])/ww[i];return a;
  }
+ // The planes the lamp reads beside the photo itself: luma and colour differences, their smoothed copies, and "ring".
+ function planes(d,W,H,{top,r1,r2,r3,re,e1,e2,e3,ee}){
+  const n=W*H,I=new Float32Array(n),cr=new Float32Array(n),cb=new Float32Array(n);
+  for(let j=0,i=0;j<n;j++,i+=4){const y=(.299*d[i]+.587*d[i+1]+.114*d[i+2])/255;I[j]=y;cr[j]=d[i]/255-y;cb[j]=d[i+2]/255-y;}
+  const cW=I.map(v=>1-.998*smooth(top,2*top,v)),cI=calmColour(I,I,cW,W,H,r1,e1),cR=calmColour(cr,I,cW,W,H,r2,e2),cB=calmColour(cb,I,cW,W,H,r2,e2),cD=calm(cI,cI,W,H,r3,e3);
+  // JPEG ringing: within about a block of a bright edge the dark side carries grains ten levels up and down, which the lamp
+  // would blow up into specks. There (share of bright pixels round about, dark pixels only) the luma is evened out more.
+  const ring=new Float32Array(n);{const t=new Float32Array(n);for(let j=0;j<n;j++)ring[j]=1-cW[j];boxPass(ring,t,W,H,re,true);boxPass(t,ring,W,H,re,false);for(let j=0;j<n;j++)ring[j]=smooth(.004,.05,ring[j])*smooth(.5,.95,cW[j]);}
+  const all={I,cr,cb,cI,cR,cB,cD,cE:calmColour(I,I,cW,W,H,re,ee),ring},out={};
+  return{row(y){for(const k in all)out[k]=all[k].subarray(y*W,(y+1)*W);return out;}};
+ }
  // image: whole frame {data,width,height}; changes in place. amount 0–1.
  function render(image,f,{amount=1,cloth=1}={}){
   amount=clamp(Number(amount)||0);const W=image?.width,H=image?.height,d=image?.data;if(!f||!(amount>.001)||!(W>1&&H>1)||!d)return 0;
-  const w=f.width,h=f.height,n=W*H,unit=Math.max(W,H)/1200,I=new Float32Array(n),cr=new Float32Array(n),cb=new Float32Array(n);
-  for(let j=0,i=0;j<n;j++,i+=4){const y=(.299*d[i]+.587*d[i+1]+.114*d[i+2])/255;I[j]=y;cr[j]=d[i]/255-y;cb[j]=d[i+2]/255-y;}
-  const r1=Math.max(2,Math.round(2*unit)),r2=Math.max(6,Math.round(9*unit));
-  const cW=I.map((top=>v=>1-.998*smooth(top,2*top,v))(1.5*srgb(Math.min(.2,Math.max(...f.people.map(p=>p.level))))+.05)),cI=calmColour(I,I,cW,W,H,r1,(1.8/255)**2),cR=calmColour(cr,I,cW,W,H,r2,(4/255)**2),cB=calmColour(cb,I,cW,W,H,r2,(4/255)**2),cD=calm(cI,cI,W,H,Math.max(4,Math.round(7*unit)),(2.4/255)**2);
-  // JPEG ringing: within about a block of a bright edge the dark side carries grains ten levels up and down, which the lamp
-  // would blow up into specks. There (share of bright pixels round about, dark pixels only) the luma is evened out more.
-  const re=Math.max(8,Math.round(5*unit)),ring=new Float32Array(n);{const t=new Float32Array(n);for(let j=0;j<n;j++)ring[j]=1-cW[j];boxPass(ring,t,W,H,re,true);boxPass(t,ring,W,H,re,false);for(let j=0;j<n;j++)ring[j]=smooth(.004,.05,ring[j])*smooth(.5,.95,cW[j]);}
-  const cE=calmColour(I,I,cW,W,H,re,(13/255)**2);
-  const S={A:rowSampler(f.A,w,h,W,H),O:rowSampler(f.O,w,h,W,H),keep:rowSampler(f.keep,w,h,W,H),rim:rowSampler(f.rim,w,h,W,H),mask:rowSampler(f.mask,w,h,W,H),spill:rowSampler(f.spill,w,h,W,H),field:rowSampler(f.field,w,h,W,H),level:rowSampler(f.level,w,h,W,H),fg:rowSampler(f.fg,w,h,W,H),bg:rowSampler(f.bg,w,h,W,H),beside:rowSampler(f.beside||f.fg,w,h,W,H),skin:rowSampler(f.skin,w,h,W,H),soft:rowSampler(f.soft,w,h,W,H),hair:rowSampler(f.hair,w,h,W,H),near:rowSampler(f.near||f.skin,w,h,W,H),fr:rowSampler(f.fr,w,h,W,H),fg0:rowSampler(f.fg0,w,h,W,H),fb:rowSampler(f.fb,w,h,W,H)};
-  const q={};for(const k in S)q[k]=new Float32Array(W);const m=f.matte,cs=m?m.coef.map(c=>rowSampler(c,m.width,m.height,W,H)):null,cq=m?[0,1,2,3].map(()=>new Float32Array(W)):null;
-  let changed=0;
-  for(let y=0;y<H;y++){
-   for(const k in S)S[k](y,q[k]);if(cs)for(let c=0;c<4;c++)cs[c](y,cq[c]);
-   for(let x=0,j=y*W,i=j*4;x<W;x++,j++,i+=4){
-    const ev=q.field[x]*amount;if(ev<.02||!d[i+3])continue;
-    const even=(cE[j]-I[j])*ring[j],s0=(.2126*d[i]+.7152*d[i+1]+.0722*d[i+2])/255+even,base=lin(clamp(q.A[x]*s0+q.O[x],.002,1));
+  const w=f.width,h=f.height,unit=Math.max(W,H)/1200,top=1.5*srgb(Math.min(.2,Math.max(...f.people.map(p=>p.level))))+.05,o={top,r1:Math.max(2,Math.round(2*unit)),r2:Math.max(6,Math.round(9*unit)),r3:Math.max(4,Math.round(7*unit)),re:Math.max(8,Math.round(5*unit)),e1:(1.8/255)**2,e2:(4/255)**2,e3:(2.4/255)**2,ee:(13/255)**2};
+  const m=f.matte,grids={A:f.A,O:f.O,keep:f.keep,rim:f.rim,mask:f.mask,spill:f.spill,field:f.field,level:f.level,fg:f.fg,bg:f.bg,beside:f.beside||f.fg,skin:f.skin,soft:f.soft,hair:f.hair,near:f.near||f.skin,fr:f.fr,fg0:f.fg0,fb:f.fb};
+  let y=0,changed=0;
+  // One pixel of row y: s = the smoothed rows, q = the plan's grids read at every column (m0–m3: the matte). Returns 1 when changed.
+  function light(x,{I,cr,cb,cI,cR,cB,cD,cE,ring},q){
+    const i=(y*W+x)*4,ev=q.field[x]*amount;if(ev<.02||!d[i+3])return 0;
+    const even=(cE[x]-I[x])*ring[x],s0=(.2126*d[i]+.7152*d[i+1]+.0722*d[i+2])/255+even,shown=clamp(q.A[x]*s0+q.O[x],.002,1);
     // Sharp outline from the photo's own colours, only where the recognition says a person is near.
-    let a=q.mask[x];if(cs){const t=(cq[0][x]*d[i]+cq[1][x]*d[i+1]+cq[2][x]*d[i+2])/255+cq[3][x];a=smooth(.08,.92,t)*q.keep[x];}
-    const yl=ring[j]>.02?lin(clamp(s0)):.2126*LIN[d[i]]+.7152*LIN[d[i+1]]+.0722*LIN[d[i+2]],F=q.fg[x],Bk=q.bg[x],ratio=Bk/Math.max(1e-5,F);
+    let a=q.mask[x];if(m){const t=(q.m0[x]*d[i]+q.m1[x]*d[i+1]+q.m2[x]*d[i+2])/255+q.m3[x];a=smooth(.08,.92,t)*q.keep[x];}
+    const yl=ring[x]>.02?lin(clamp(s0)):.2126*LIN[d[i]]+.7152*LIN[d[i+1]]+.0722*LIN[d[i+2]],F=q.fg[x],Bk=q.bg[x],ratio=Bk/Math.max(1e-5,F);
     // Against a bright backdrop the pixel's own darkness says how much of it is the person: no dark rim is left behind.
     if(q.keep[x]>.02&&ratio>2){const u=clamp((Bk-yl)/(Bk-F))*smooth(2,5,ratio)*q.keep[x]*smooth(.04,.35,q.mask[x]);if(u>a)a=u;}
     {const dd=(1-smooth(.006,.02,F))*(1-smooth(2,5,yl/Math.max(1e-5,F)));if(dd>0)a+=(q.soft[x]-a)*dd;}
+    // Bright ground nobody stands on gets no light at all (v231: passed over before the costly part; .3815 is above .12 in linear light).
+    if(a===0&&shown>.3815)return 0;const base=lin(shown);
     const lv=q.level[x],c=clamp(lv*2.2,.006,.12),fR=q.fr[x],fG=q.fg0[x],fB=q.fb[x],fy=.2126*fR+.7152*fG+.0722*fB;
     // A fill lamp adds light in proportion to the material: k times (y − black) while dark, levelling off at k·c on what is
     // already bright; k is solved so that skin of level lv gains exactly ev stops.
-    const k0=(2**ev-1)*lv/Math.max(lv*.35,lv-fy)*(c+lv),k1=(2**(ev*q.spill[x])-1)*lv/Math.max(lv*.35,lv-fy)*(c+lv);
     let fgY=a>.97?base:base*a+F*(1-a);if(ratio>3&&a>.02)fgY=Math.min(fgY,1.6*Math.max(yl,F));const bgY=a<.03?base:base*(1-a)+Bk*a;
+    const k0=a===0?0:(2**ev-1)*lv/Math.max(lv*.35,lv-fy)*(c+lv),k1=bgY>=.12?0:(2**(ev*q.spill[x])-1)*lv/Math.max(lv*.35,lv-fy)*(c+lv);
     const hr=smooth(.25,.8,q.hair[x])*(1-smooth(.9,2,yl/lv));// dark hair drinks light: it opens less than skin and stays black
     // Cloth that sits on the photo's own black carries no detail any more: it sinks into the dark instead of turning to grey mist.
     const steady=ratio>3?q.rim[x]:0,seen=fgY+(Math.min(q.beside[x],lv)-fgY)*steady;// along a bright outline single pixels jump: judge by the body beside them
     const body=Math.max(q.near[x],q.hair[x]),known=Math.max(smooth(.1,1.1,(seen-fy)/Math.max(1e-5,fy)),smooth(.3,.7,q.skin[x])),kf=k0/(c+fgY)*(1-(.5+.3*(1-cloth))*hr)*(.12+.88*known)*(cloth<1?cloth+(1-cloth)*body:1),kb=k1/(c+bgY)*(1-smooth(.02,.12,bgY));
-    const lf=a*fgY,lb=(1-a)*bgY,sum=lf+lb+1e-6,more=(lf*kf+lb*kb)/sum,gain=1+more;if(gain<1.004)continue;
+    const lf=a*fgY,lb=(1-a)*bgY,sum=lf+lb+1e-6,more=(lf*kf+lb*kb)/sum,gain=1+more;if(gain<1.004)return 0;
     // How much of the pixel's light was lifted: denoise and colour care follow it.
     const t=smooth(1.15,3.2,gain),own=lf/sum;
-    const low=t*(1-smooth(.05,.13,cI[j])),yn=cI[j]+(cE[j]-cI[j])*ring[j],yc=yn+(cD[j]-yn)*low*(1-ring[j]),yy=I[j]+(yc-I[j])*t,rr=cr[j]+(cR[j]-cr[j])*t,bbx=cb[j]+(cB[j]-cb[j])*t;
+    const low=t*(1-smooth(.05,.13,cI[x])),yn=cI[x]+(cE[x]-cI[x])*ring[x],yc=yn+(cD[x]-yn)*low*(1-ring[x]),yy=I[x]+(yc-I[x])*t,rr=cr[x]+(cR[x]-cr[x])*t,bbx=cb[x]+(cB[x]-cb[x])*t;
     const r0=clamp(yy+rr),b0=clamp(yy+bbx),g0=clamp(yy-(.299*rr+.114*bbx)/.587);
     let R=lin(r0),G=lin(g0),Bl=lin(b0);
     // Sharpening and JPEG leave a black line along a figure against the sky; it takes the light of the body beside it.
@@ -297,9 +301,14 @@
     const pk=Math.max(R,G,Bl),was=Math.max(LIN[d[i]],LIN[d[i+1]],LIN[d[i+2]]);if(pk>.6&&pk>was){const kn=Math.max(.6,was*.98),room=Math.max(.02,.97-kn),o=pk-kn;if(o>0){const v=(kn+room*o/(room+o))/pk;R*=v;G*=v;Bl*=v;}}
     // Ordered dither (interleaved gradient noise), half a grey level: no banding in smooth lifted shadows.
     const dn=((52.9829189*((.06711056*x+.00583715*y)%1))%1)-.5;
-    d[i]=encode(R)+dn+.5|0;d[i+1]=encode(G)+dn+.5|0;d[i+2]=encode(Bl)+dn+.5|0;changed++;
-   }
+    d[i]=encode(R)+dn+.5|0;d[i+1]=encode(G)+dn+.5|0;d[i+2]=encode(Bl)+dn+.5|0;return 1;
   }
+  // v231: WebAssembly works row by row and keeps only the rows the filters reach across; without it the planes are made
+  // whole (about twenty of them, 48 MB each on a 12 MP photo). The pixels are the same.
+  const row=getPixels?.()?.lamp?.(d,W,H,{...o,w,h,grids,matte:m,LIN,SRGB,set:[amount,cloth,...f.tint,0]});
+  if(row){for(;y<H;y++)changed+=row(y,light);return changed;}
+  const smoothed=planes(d,W,H,o),taps=Object.entries(grids).map(([k,p])=>[k,rowSampler(p,w,h,W,H)]),q={};if(m)m.coef.forEach((c,k)=>taps.push(['m'+k,rowSampler(c,m.width,m.height,W,H)]));for(const [k]of taps)q[k]=new Float32Array(W);
+  for(;y<H;y++){for(const [k,tap]of taps)tap(y,q[k]);const s=smoothed.row(y);for(let x=0;x<W;x++)changed+=light(x,s,q);}
   return changed;
  }
  return{VERSION,GRID,DEEP,MAX_EV,faceLevel,evenly,join,flesh,tidy,measure,render,blur};

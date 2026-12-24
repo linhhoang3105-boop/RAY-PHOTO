@@ -142,11 +142,25 @@
   const strength=o.strength*o.confidence*amount*(1-noiseScore*.9)*(1-o.blur*.85)*(1-o.clippingRisk*.5)*.18;if(strength<.001)return;
   const {data:d,width:W,height:H}=image,original=new Uint8ClampedArray(d);if(debug)debug.workingBytes=original.byteLength;
   try{Clarity.apply(image,{detail:strength,unit:W/1200});}catch(error){d.set(original);throw error;}
-  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*4,r=original[i],g=original[i+1],b=original[i+2],allowed=coverage(area,x,y);if(!original[i+3]||!allowed){d[i]=r;d[i+1]=g;d[i+2]=b;continue;}
-   let loR=r,hiR=r,loG=g,hiG=g,loB=b,hiB=b,loY=Y(r,g,b),hiY=loY;
-   for(let yy=Math.max(0,y-1);yy<=Math.min(H-1,y+1);yy++)for(let xx=Math.max(0,x-1);xx<=Math.min(W-1,x+1);xx++){const j=(yy*W+xx)*4,R=original[j],G=original[j+1],B=original[j+2],l=Y(R,G,B);loR=Math.min(loR,R);hiR=Math.max(hiR,R);loG=Math.min(loG,G);hiG=Math.max(hiG,G);loB=Math.min(loB,B);hiB=Math.max(hiB,B);loY=Math.min(loY,l);hiY=Math.max(hiY,l);}
-   const lower=Math.max(loR-r,loG-g,loB-b),upper=Math.min(hiR-r,hiG-g,hiB-b),n=Math.max(.001,o.lumaNoise+o.chromaNoise*.25),structure=smooth(n*2.5,n*6,hiY-loY),raw=((d[i]-r)+(d[i+1]-g)+(d[i+2]-b))/3,delta=clamp(raw,lower,upper)*structure;
-   d[i]=r;d[i+1]=g;d[i+2]=b;put(d,i,r,g,b,clamp((r+delta)/255),clamp((g+delta)/255),clamp((b+delta)/255),allowed,debug);
+  // v231: a pixel the detail step left alone needs no bounds. For the others the smallest and largest neighbours are gathered
+  // per column first (three rows), then across three columns; the bytes are as before.
+  const n=Math.max(.001,o.lumaNoise+o.chromaNoise*.25),lo=[0,1,2].map(()=>new Uint8Array(W)),hi=[0,1,2].map(()=>new Uint8Array(W)),[lR,lG,lB]=lo,[hR,hG,hB]=hi,lY=new Float64Array(W),hY=new Float64Array(W),stride=W*4;
+  const light=Array.from({length:3},()=>new Float64Array(W)),ready=[-1,-1,-1],lightOf=y=>{const s=y%3,out=light[s];if(ready[s]!==y){ready[s]=y;for(let x=0,j=y*stride;x<W;x++,j+=4)out[x]=Y(original[j],original[j+1],original[j+2]);}return out;};
+  for(let y=0;y<H;y++){
+   let gathered=false;const gather=()=>{
+    gathered=true;const a=Math.max(0,y-1),c=Math.min(H-1,y+1),A=lightOf(a),B=lightOf(y),C=lightOf(c);
+    for(let x=0,j=a*stride,k=y*stride,m=c*stride;x<W;x++,j+=4,k+=4,m+=4){
+     let u=original[j],v=original[k],w=original[m];lR[x]=u<v?(u<w?u:w):(v<w?v:w);hR[x]=u>v?(u>w?u:w):(v>w?v:w);
+     u=original[j+1];v=original[k+1];w=original[m+1];lG[x]=u<v?(u<w?u:w):(v<w?v:w);hG[x]=u>v?(u>w?u:w):(v>w?v:w);
+     u=original[j+2];v=original[k+2];w=original[m+2];lB[x]=u<v?(u<w?u:w):(v<w?v:w);hB[x]=u>v?(u>w?u:w):(v>w?v:w);
+     u=A[x];v=B[x];w=C[x];lY[x]=u<v?(u<w?u:w):(v<w?v:w);hY[x]=u>v?(u>w?u:w):(v>w?v:w);
+    }};
+   for(let x=0,i=y*stride;x<W;x++,i+=4){
+    const r=original[i],g=original[i+1],b=original[i+2],e=(d[i]-r)+(d[i+1]-g)+(d[i+2]-b);d[i]=r;d[i+1]=g;d[i+2]=b;if(e===0||!original[i+3])continue;const allowed=coverage(area,x,y);if(!allowed)continue;
+    if(!gathered)gather();const p=x?x-1:0,q=x<W-1?x+1:x,low=(a)=>{const u=a[p],v=a[x],w=a[q];return u<v?(u<w?u:w):(v<w?v:w);},top=(a)=>{const u=a[p],v=a[x],w=a[q];return u>v?(u>w?u:w):(v>w?v:w);};
+    const lower=Math.max(low(lR)-r,low(lG)-g,low(lB)-b),upper=Math.min(top(hR)-r,top(hG)-g,top(hB)-b),structure=smooth(n*2.5,n*6,top(hY)-low(lY)),delta=clamp(e/3,lower,upper)*structure;
+    if(delta===0)continue;put(d,i,r,g,b,clamp((r+delta)/255),clamp((g+delta)/255),clamp((b+delta)/255),allowed,debug);
+   }
   }
  }
  // ---- v179 Lấy nét: a photo whose focus missed ----------------------------------------------------------------------

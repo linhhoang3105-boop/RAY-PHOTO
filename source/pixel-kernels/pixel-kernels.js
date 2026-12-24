@@ -5,7 +5,7 @@
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports){module.exports=api;api.start(true);}else{root.RayPixels=api;api.start(false);}})(typeof globalThis!=='undefined'?globalThis:this,()=>{
  'use strict';
  const SOURCE='@@SOURCE@@',CODE='@@CODE@@';
- const STRIP=32,MAX_PAGES=640;let k=null,memory=null,base=0,U8=null,F32=null,F64=null,I32=null;
+ const STRIP=32,MAX_PAGES=1600;let k=null,memory=null,base=0,U8=null,F32=null,F64=null,I32=null;
  function bytes(){if(typeof atob==='function'){const s=atob(CODE),out=new Uint8Array(s.length);for(let i=0;i<s.length;i++)out[i]=s.charCodeAt(i);return out;}return new Uint8Array(Buffer.from(CODE,'base64'));}
  function ready(instance){k=instance.exports;base=k.__heap_base.value;views();}
  function views(){const b=memory.buffer;U8=new Uint8Array(b);F32=new Float32Array(b);F64=new Float64Array(b);I32=new Int32Array(b);}
@@ -81,5 +81,65 @@
   for(let i=0;i<d.length;i+=n){const part=d.subarray(i,Math.min(d.length,i+n));U8.set(part,px);k.look_rows(part.length>>2,px,t);part.set(U8.subarray(px,px+part.length));}
   return true;
  }
- const api={VERSION:1,SOURCE,enabled:true,start,get ready(){return!!k;},noise,grain,detail,look};return api;
+ // Cubic (Hermite) tables of f over n steps, from its values and slopes: the powers of the row loop below.
+ let powers=null;function curves(){if(powers)return powers;const make=(f,g,n,to)=>{const T=new Float64Array((to+1)*4),h=1/n;for(let i=0;i<=to;i++){const a=f(i/n),b=f((i+1)/n),p=g(i/n)*h,q=g((i+1)/n)*h;T.set([a,p,3*(b-a)-2*p-q,2*(a-b)+p+q],i*4);}return T;},s=x=>(x+.055)/1.055;
+  return powers={lin:make(x=>s(x)**2.4,x=>2.4/1.055*s(x)**1.4,4096,4096),two:make(x=>2**x,x=>Math.LN2*2**x,1024,1023)};}
+ const GRIDS=['A','O','keep','rim','mask','spill','field','level','fg','bg','beside','skin','soft','hair','near','fr','fg0','fb'],SMOOTHED=['I','cr','cb','cI','cR','cB','cD','cE','ring'];
+ // person-rescue-core.js render(): the smoothed planes of a full frame, handed out one row at a time. A full-size photo used
+ // to hold about twenty planes of 48 MB at once; here only the rows the filters reach across are kept. Rows are read from d
+ // well before the caller writes them. o: top (weight), r1, r2, r3, re (radii), e1, e2, e3, ee (epsilons),
+ // grids (the plan's planes by name, w × h), matte ({width,height,coef} or null), LIN, SRGB (tables), set (amount, cloth, tint).
+ function lamp(d,W,H,o){
+  const {top,r1,r2,r3,re,w,h,matte}=o,most=Math.max(r1,r2,r3,re);if(!k||!api.enabled||!(d instanceof Uint8ClampedArray)||W<2*most+2||H<2*most+2)return null;
+  const L=Math.max(2*r1,2*r2,2*r1+2*r3,2*re)+1,row=((W*4)+15)&~15,sizes=[],want=n=>sizes.push(n)-1;
+  const px=want(W*4),sum=want(W*16),ps=want(16),pd=want(16),planes={};for(const n of ['I','cr','cb','w','cI','cR','cB','cE','cD','ring'])planes[n]={slot:want(row*(L+1))};
+  const temp=Array.from({length:8},()=>want(row)),boxes=[],box=r=>{const b={r,n:2*r+2,slot:want(row*(2*r+2)),s:want(row),o:want(row)};boxes.push(b);return b;},some=(n,r)=>Array.from({length:n},()=>box(r));
+  // Luma (r1), both colours (r2) and the edge copy (re) fit against the same weight and guide; the calm copy (r3) reads cI.
+  const A=some(3,r1),Az=some(3,r1),C=some(7,r2),Cz=some(5,r2),E=some(3,re),Ez=some(3,re),G=some(1,re),D=some(2,r3),Dz=some(2,r3);
+  // The plan's grids: the two grid rows in use, blended down, then read at every column.
+  const wide=Math.max(w,matte?.width||0),gx=want(W*4),gf=want(W*4),mx=want(W*4),mf=want(W*4),mix=want(wide*4),taps=Array.from({length:matte?22:18},()=>want(row)),rowPx=want(W*4),pg=want(22*4),pn=want(9*4),set=want(48),ask=want(W*4+4),tl=want(4097*32),te=want(1024*32),tn=want(1024),tb=want(o.SRGB.length*4);
+  const at=plan(sizes);if(!at)return null;const Q=curves();F64.set(Q.lin,at[tl]>>3);F64.set(Q.two,at[te]>>3);F32.set(o.LIN,at[tn]>>2);F32.set(o.SRGB,at[tb]>>2);F64.set(o.set,at[set]>>3);
+  const columns=(n,X,F)=>{for(let x=0;x<W;x++){const u=(x+.5)*n/W-.5,v=u<0?0:u>n-1.001?n-1.001:u,a=v|0;I32[(at[X]>>2)+x]=a;F32[(at[F]>>2)+x]=v-a;}};columns(w,gx,gf);if(matte)columns(matte.width,mx,mf);
+  for(let i=0;i<22;i++)I32[(at[pg]>>2)+i]=i<taps.length?at[taps[i]]:0;const names=[...GRIDS,...(matte?['m0','m1','m2','m3']:[])],source=[...GRIDS.map(n=>o.grids[n]),...(matte?matte.coef:[])];
+  function grids(y){
+   source.forEach((p,i)=>{const own=i<18,cw=own?w:matte.width,ch=own?h:matte.height,u=(y+.5)*ch/H-.5,v=u<0?0:u>ch-1.001?ch-1.001:u,a=v|0,f=v-a,at0=a*cw,to=at[mix]>>2;for(let x=0;x<cw;x++)F32[to+x]=p[at0+x]+(p[at0+cw+x]-p[at0+x])*f;k.lamp_tap(W,at[mix],at[own?gx:mx],at[own?gf:mf],at[taps[i]]);});
+  }
+  for(const n in planes)planes[n]=at[planes[n].slot];for(const b of boxes){b.slot=at[b.slot];b.s=at[b.s];b.o=at[b.o];F32.fill(0,b.s>>2,(b.s>>2)+W);}
+  const T=temp.map(i=>at[i]),P=at[px],S=at[sum],PS=at[ps],PD=at[pd],line=(n,y)=>planes[n]+(y%(L+1))*row;
+  // Rows j of several boxes with one radius go in together; from row r on, the means of row j-r come out in b.o.
+  function tick(list,j,inputs){
+   const r=list[0].r,n=list[0].n;if(j<H)for(let q=0;q<list.length;q+=4){const m=Math.min(4,list.length-q);for(let i=0;i<m;i++){I32[(PS>>2)+i]=inputs[q+i];I32[(PD>>2)+i]=list[q+i].slot+(j%n)*row;}k.lamp_across(W,m,PS,PD,r,S);}
+   const add=(Math.min(H-1,j)%n)*row,sub=j>r?(Math.max(0,j-2*r-1)%n)*row:0;
+   for(const b of list){if(j<=r)k.lamp_add(W,b.s,b.slot+add,j?1:r+1);else k.lamp_step(W,b.s,b.slot+add,b.slot+sub);if(j>=r)k.lamp_mean(W,b.s,b.o,2*r+1);}
+   return j-r;
+  }
+  // weighted fit of planes against I: first the means, then the fitted lines, then their means.
+  function fit(first,second,j,parts,eps){
+   const r=first[0].r;if(j>=H+2*r)return;let y=j;
+   if(j<H+r){
+    const inputs=[];if(j<H){const w=line('w',j),g=line('I',j);inputs.push(w);k.lamp_pair(W,w,g,g,T[0],T[1]);inputs.push(T[0],T[1]);parts.forEach(([name],i)=>{if(name!=='I'){k.lamp_pair(W,w,g,line(name,j),T[2+i*2],T[3+i*2]);inputs.push(T[2+i*2],T[3+i*2]);}});}
+    y=tick(first,j,inputs);if(y<0)return;
+   }else y=j-r;
+   const inputs=[];if(y<H){const [mw,mg,gg]=first;inputs.push(mw.o);parts.forEach(([name],i)=>{const own=name!=='I',mp=own?first[3+i*2]:mg,gp=own?first[4+i*2]:gg;k.lamp_fit(W,mw.o,mg.o,mp.o,gg.o,gp.o,eps,T[2+i*2],T[3+i*2]);inputs.push(T[2+i*2],T[3+i*2]);});}
+   const z=tick(second,y,inputs);if(z<0||z>=H)return;parts.forEach(([,out],i)=>k.lamp_out(W,second[1+i*2].o,second[2+i*2].o,second[0].o,line('I',z),line(out,z)));
+   return z;
+  }
+  let t=0;const luma=[['I','cI']],colours=[['cr','cR'],['cb','cB']],edge=[['I','cE']],view=n=>F32.subarray(n>>2,(n>>2)+W);
+  function step(){
+   const j=t++;if(j<H){U8.set(d.subarray(j*W*4,(j+1)*W*4),P);k.lamp_load(W,P,line('I',j),line('cr',j),line('cb',j),line('w',j),top,2*top-top);}
+   const z=fit(A,Az,j,luma,o.e1);fit(C,Cz,j,colours,o.e2);fit(E,Ez,j,edge,o.ee);
+   if(j<H+re){if(j<H)k.lamp_bright(W,line('w',j),T[0]);const y=tick(G,j,[T[0]]);if(y>=0)k.lamp_ring(W,G[0].o,line('w',y),line('ring',y));}
+   // calm copy of cI, fed as its rows appear.
+   const c=j-2*r1;if(c<0||c>=H+2*r3)return;let y=c;if(c<H+r3){const inputs=[];if(c<H){const g=line('cI',c);k.lamp_square(W,g,T[0]);inputs.push(g,T[0]);}y=tick(D,c,inputs);if(y<0)return;}else y=c-r3;
+   const inputs=[];if(y<H){k.lamp_calm(W,D[0].o,D[1].o,o.e3,T[1],T[2]);inputs.push(T[1],T[2]);}const v=tick(Dz,y,inputs);if(v>=0&&v<H)k.lamp_line(W,Dz[0].o,Dz[1].o,line('cI',v),line('cD',v));
+  }
+  // Lights row y of d. ask(x,smoothed rows,grid rows) is called for the few pixels that need the exact powers; it returns 1 or 0.
+  return(y,exact)=>{
+   while(t<=y+L-1)step();grids(y);SMOOTHED.forEach((n,i)=>{I32[(at[pn]>>2)+i]=line(n,y);});F64[(at[set]>>3)+5]=y;const to=y*W*4;U8.set(d.subarray(to,to+W*4),at[rowPx]);
+   let n=k.lamp_row(W,at[rowPx],at[pg],at[pn],at[set],at[tl],at[te],at[tn],at[tb],at[ask]);d.set(U8.subarray(at[rowPx],at[rowPx]+W*4),to);
+   const asked=I32[at[ask]>>2];if(asked){const s={},g={};for(const n of SMOOTHED)s[n]=view(line(n,y));names.forEach((n,i)=>{g[n]=view(at[taps[i]]);});for(let i=1;i<=asked;i++)n+=exact(I32[(at[ask]>>2)+i],s,g);}
+   return n;
+  };
+ }
+ const api={VERSION:1,SOURCE,enabled:true,start,get ready(){return!!k;},noise,grain,detail,look,lamp};return api;
 });

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lá khẩu của dist/assets/icon.svg, thu vào vùng an toàn 66dp để mặt nạ tròn hay bo góc đều không cắt vào. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:scaleX="0.9" android:scaleY="0.9" android:translateX="9" android:translateY="9">
+        <path
+            android:pathData="M20,50a30,30 0,1 0,60 0a30,30 0,1 0,-60 0"
+            android:strokeColor="#E7B87D"
+            android:strokeWidth="2" />
+        <group android:pivotX="50" android:pivotY="50" android:rotation="0">
+            <path android:fillColor="#DF9D4E" android:pathData="M50,24L71,35L59,44L43,39Z" />
+        </group>
+        <group android:pivotX="50" android:pivotY="50" android:rotation="60">
+            <path android:fillColor="#DF9D4E" android:pathData="M50,24L71,35L59,44L43,39Z" />
+        </group>
+        <group android:pivotX="50" android:pivotY="50" android:rotation="120">
+            <path android:fillColor="#DF9D4E" android:pathData="M50,24L71,35L59,44L43,39Z" />
+        </group>
+        <group android:pivotX="50" android:pivotY="50" android:rotation="180">
+            <path android:fillColor="#DF9D4E" android:pathData="M50,24L71,35L59,44L43,39Z" />
+        </group>
+        <group android:pivotX="50" android:pivotY="50" android:rotation="240">
+            <path android:fillColor="#DF9D4E" android:pathData="M50,24L71,35L59,44L43,39Z" />
+        </group>
+        <group android:pivotX="50" android:pivotY="50" android:rotation="300">
+            <path android:fillColor="#DF9D4E" android:pathData="M50,24L71,35L59,44L43,39Z" />
+        </group>
+        <path android:fillColor="#F1DFBF" android:pathData="M46,50a4,4 0,1 0,8 0a4,4 0,1 0,-8 0" />
+    </group>
+</vector>

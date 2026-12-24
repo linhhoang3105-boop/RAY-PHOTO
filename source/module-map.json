@@ -1205,6 +1205,7 @@
       "sourceFiles": [
         "dist/icon.svg",
         "dist/privacy.html",
+        "dist/licenses.html",
         "dist/support.html",
         "dist/vendor/",
         "dist/fonts/",

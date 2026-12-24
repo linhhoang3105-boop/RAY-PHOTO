@@ -5,7 +5,12 @@
 	<key>CAPACITOR_DEBUG</key>
 	<string>$(CAPACITOR_DEBUG)</string>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>en</string>
+	<string>vi</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>vi</string>
+		<string>en</string>
+	</array>
 	<key>CFBundleDisplayName</key>
 	<string>RAY PHOTO</string>
 	<key>CFBundleExecutable</key>
@@ -22,6 +27,8 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>
@@ -49,7 +56,7 @@
 	<string>Main</string>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
-		<string>armv7</string>
+		<string>arm64</string>
 	</array>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
@@ -67,8 +74,8 @@
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>RAY PHOTO dùng camera khi bạn chụp ảnh photobooth.</string>
+	<string>Để chụp ảnh trong Photobooth. Ảnh chỉ ở trên máy của bạn. (To take Photobooth pictures. They stay on your device.)</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Cho phép lưu ảnh và video bạn vừa tạo vào Ảnh.</string>
+	<string>Để lưu ảnh và video bạn vừa chỉnh vào Ảnh. (To save the photos and videos you edit to your library.)</string>
 </dict>
 </plist>
