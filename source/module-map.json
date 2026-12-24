@@ -553,6 +553,14 @@
       "type": "classic"
     },
     {
+      "path": "dist/darkroom/highlight-core.js",
+      "type": "classic"
+    },
+    {
+      "path": "dist/darkroom/highlight-rescue.js",
+      "type": "classic"
+    },
+    {
       "path": "dist/darkroom/workspace-dock.js",
       "type": "classic"
     }
@@ -1286,6 +1294,21 @@
         "dist/darkroom/frame-ai-worker.js",
         "dist/darkroom/frame-ai.js",
         "dist/vendor/frame-ai/"
+      ],
+      "generatedOutputs": [],
+      "dependencies": [
+        "composer",
+        "layers"
+      ]
+    },
+    {
+      "id": "highlight",
+      "name": "Cứu cháy sáng",
+      "description": "Bước đầu tiên trên ảnh gốc: tìm chỗ cháy (da, áo trắng, trời), dựng lại kênh màu đã mất, nén phần nền sáng bằng đường cong mềm; đèn, mặt trời và đốm phản chiếu giữ nguyên. Chạy trên máy, trong worker.",
+      "sourceFiles": [
+        "dist/darkroom/highlight-core.js",
+        "dist/darkroom/highlight-worker.js",
+        "dist/darkroom/highlight-rescue.js"
       ],
       "generatedOutputs": [],
       "dependencies": [

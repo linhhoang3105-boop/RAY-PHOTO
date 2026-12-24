@@ -42,3 +42,7 @@ body.ray-composer-open .preset-dock>:not(.aic-panel){display:none!important}
 .aic-main-ranges{flex-wrap:wrap;column-gap:16px;row-gap:0}.aic-main-ranges>.aic-lamp-tone{flex-basis:100%}
 .aic-panel .aic-lamp-flash input[type=range]{accent-color:#f2c9c4}.aic-panel .aic-lamp-flash::after{content:'';grid-column:1/-1;height:4px;margin-top:-4px;border-radius:2px;background:linear-gradient(90deg,#3a3036,#b98f8a 40%,#f6dcd6 75%,#fff8f4)}
 .aic-main-ranges>.aic-lamp-flash{flex-basis:100%}
+.aic-highlight [aria-pressed=true]{color:#f5d78f;background:#393224;border-color:#dcc078}
+#rayHighlightHold{touch-action:none;-webkit-user-select:none;user-select:none}
+#rayBurnMap{position:absolute;pointer-events:none;z-index:9}
+#rayBurnMap[hidden]{display:none}
