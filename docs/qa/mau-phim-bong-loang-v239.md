@@ -60,3 +60,5 @@ Người dùng tìm thanh bóng loáng ở chỗ chọn màu phim mà không th�
 
 Đã đo trên khung giả lập iPhone SE, 13, 14 Pro Max, màn 360 × 560, xoay ngang, máy tính, hai bộ màu và tiếng Anh. Chưa thử trên iPhone thật.
 
+
+Giới hạn đã biết: khi mở Mặt & da mà dòng báo "đang tìm người" còn hiện (lần đầu khoảng 10–20 giây), dải màu bị che bớt khoảng 25 px phía dưới. Trước v240 cũng che gần bằng vậy (23 px). Dòng báo tắt thì dải màu hiện đủ.
