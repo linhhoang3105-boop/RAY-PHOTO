@@ -1,11 +1,11 @@
 /* RAY "Cứu cháy sáng" (v226): một nút, một thanh 0–100. Bước này là bước đầu tiên của mọi lần dựng ảnh: nó sửa tấm ảnh gốc rồi
    mới đưa vào các bước đang có (cứu nét, xóa người, thay nền, trang điểm, ánh sáng, màu phim, nắng). Các bước đó không đổi.
    Đo và tính chạy trong worker; bản xem trước và bản lưu dùng chung một bộ bản đồ và một công thức (highlight-core.js).
-   Phiên chỉ giữ {amount}; bản đồ được đo lại từ ảnh khi mở nháp. */
+   Phiên chỉ giữ {amount, v}; bản đồ được đo lại từ ảnh khi mở nháp. v = đời của phép tính (v242: 2); nháp không có v là đời 1 và giữ ảnh như cũ. */
 (function(root){
  'use strict';
  const Core=root.RayHighlightCore;if(!Core||typeof document==='undefined'||typeof render!=='function')return;
- const LABEL='Cứu cháy sáng',FINE='Ảnh không bị cháy sáng',STRIP=512,make=()=>document.createElement('canvas');
+ const LABEL='Cứu cháy sáng',LATEST=2,FINE='Ảnh không bị cháy sáng',STRIP=512,make=()=>document.createElement('canvas');
  const photo=()=>typeof source!=='undefined'?source:null,small=()=>typeof preview!=='undefined'?preview:null,master=()=>root.RayPhotoEdit?.original?.()||photo();
  const filming=()=>document.body.classList.contains('ray-video-mode'),free=c=>{if(c)c.width=c.height=0;};
  let state=null,plans=[],kept=[],trash=[],serial=0,bypass=false,within=false,pending=null,again=false,measuring=null,busy=false,mapOn=false,asked=false,report=null,ui=null;
@@ -36,7 +36,8 @@
   return matrix.every((v,i)=>Math.abs(v-[1,0,0,1,0,0][i])<1e-9)&&now.width===entry.made.width&&now.height===entry.made.height?{}:{matrix,view:{width:now.width,height:now.height},origin:{width:entry.made.width,height:entry.made.height}};
  }
  const patches=()=>{try{return root.RayRemove?.count?String(root.RayRemove.layerSignature('source')):'';}catch{return'';}};
- function planNow(){const m=master(),sig=patches();return plans.find(e=>e.master===m&&e.sig===sig)||plans.find(e=>e.master===m)||null;}
+ function planNow(){const m=master(),sig=patches(),v=age(),mine=plans.filter(e=>e.master===m&&e.v===v);return mine.find(e=>e.sig===sig)||mine[0]||null;}
+ const age=()=>state?.v||LATEST;
  const live=()=>!!state&&state.amount>0&&!bypass&&!filming()&&!!photo();
  const keyFor=entry=>[entry.id,state.amount,(shape()?.matrix||[]).join()].join('|');
  function fits(src){const f=shape()||photo();return !!f&&Math.abs(src.width/f.width-src.height/f.height)<=.02*Math.max(src.width/f.width,src.height/f.height)+1/Math.min(f.width,f.height);}
@@ -85,15 +86,15 @@
  }
 
  // ---- Đo. Lượt đầu chỉ nhìn điểm ảnh: ảnh không có gì cháy thì trả lời ngay, không cần tải AI nhận diện.
- async function measure(say=()=>{}){
+ async function measure(say=()=>{},v=age()){
   const image=photo(),m=master(),sig=patches(),form=shape(),made=form||{width:image.width,height:image.height,matrix:[1,0,0,1,0,0]},same=()=>photo()===image&&patches()===sig&&JSON.stringify(shape())===JSON.stringify(form);
-  const known=plans.find(e=>e.master===m&&e.sig===sig);if(known)return known;
+  const known=plans.find(e=>e.master===m&&e.sig===sig&&e.v===v);if(known)return known;
   const size=Core.size(image.width,image.height),canvas=make();let pixels,patched=null;
   try{
    root.RayQuality.resample(image,canvas,size.width,size.height,make);const read=c=>c.getContext('2d',{willReadFrequently:true}).getImageData(0,0,size.width,size.height).data;pixels=read(canvas);
    if(sig){const out=root.RayRemove.prepare(canvas);if(out!==canvas){const now=read(out);patched=new Uint8Array(size.width*size.height);for(let i=0;i<patched.length;i++)patched[i]=pixels[i*4]!==now[i*4]||pixels[i*4+1]!==now[i*4+1]||pixels[i*4+2]!==now[i*4+2]?1:0;pixels=now;}}
   }finally{free(canvas);}
-  const id=++serial,run=extra=>ask(seen=>{seen('p'+id);return[{type:'measure',plan:'p'+id,data:pixels,...size,...extra}];}).then(out=>out.plan);
+  const id=++serial,run=extra=>ask(seen=>{seen('p'+id);return[{type:'measure',plan:'p'+id,data:pixels,...size,version:v,...extra}];}).then(out=>out.plan);
   say('Đang tìm vùng cháy…');let plan=await run({});const s=plan.stats,dots=(s.full+s.part)*size.width*size.height/100,close=s.near*size.width*size.height/100;
   if(plan.burnt||dots>=12||close>=40){
    let maps=null,faces=[];try{const out=await root.RayVision?.ensure?.(image,['segment','hair','face'],{light:document.body.dataset.lightPreview==='true',notify:say});if(out?.maps?.skin)maps={width:out.maps.width,height:out.maps.height,skin:Uint8Array.from(out.maps.skin),hair:out.maps.hair&&Uint8Array.from(out.maps.hair),foreground:out.maps.foreground&&Uint8Array.from(out.maps.foreground)};faces=(out?.faces||[]).map(f=>f.map(p=>({x:p.x,y:p.y})));}catch{}
@@ -102,12 +103,12 @@
    if(maps||faces.length){say('Đang đo vùng cháy…');plan=await run({maps,faces});}
   }
   if(!same())throw Error('Ảnh đã đổi trong lúc đo. Bấm Cứu cháy sáng lại nhé.');
-  const entry={id,master:m,sig,made,plan};plans=[entry,...plans.filter(e=>e.master===m)].slice(0,4);return entry;
+  const entry={id,master:m,sig,made,plan,v};plans=[entry,...plans.filter(e=>e.master===m)].slice(0,4);return entry;
  }
  // Mở nháp, hoàn tác qua một lần xóa người…: đo lại ở nền rồi vẽ lại. Mỗi trạng thái ảnh chỉ thử một lần.
  let tried='';
  function remeasure(){
-  const key=[photoId(master()),patches(),(shape()?.matrix||[]).join()].join('|');if(measuring||tried===key)return;tried=key;
+  const key=[photoId(master()),patches(),(shape()?.matrix||[]).join(),age()].join('|');if(measuring||tried===key)return;tried=key;
   measuring=measure().then(()=>refresh()).catch(()=>{}).finally(()=>{measuring=null;sync();});
  }
 
@@ -116,16 +117,16 @@
  const number=v=>(v>0&&v<.01?'<0,01':(Math.round(v*100)/100).toFixed(v>=10?1:2).replace('.',','));
  let note='';const say=text=>{note=text;sync();};
  function calm(plan){const s=plan.stats;return s.lights+s.paper>.01?FINE+'. Chỗ trắng trong ảnh là đèn, mặt trời, đốm phản chiếu hoặc khung giấy nên RAY giữ nguyên.':FINE+'.';}
- async function look(){busy=true;note='';sync();try{return await(measuring?measuring.then(()=>measure(say)):measure(say));}finally{busy=false;asked=true;}}
+ async function look(v){busy=true;note='';sync();try{return await(measuring?measuring.then(()=>measure(say,v)):measure(say,v));}finally{busy=false;asked=true;}}
  async function rescue(){
   if(busy||blocked())return false;const image=photo();
   try{
-   const entry=await look();if(photo()!==image)return false;
+   const entry=await look(LATEST);if(photo()!==image)return false;
    if(!entry.plan.burnt){if(state){state=null;refresh();root.RaySession?.record?.(LABEL);}showMap(false);say(calm(entry.plan));return false;}
-   root.RaySession?.record?.();state={amount:entry.plan.auto};note='';root.RaySession?.showResult?.(false);await refresh();root.RaySession?.record?.(LABEL);return true;
+   root.RaySession?.record?.();state={amount:entry.plan.auto,v:LATEST};note='';root.RaySession?.showResult?.(false);await refresh();root.RaySession?.record?.(LABEL);return true;
   }catch(error){say(String(error?.message||error));return false;}finally{sync();}
  }
- function setAmount(value){if(!photo())return;const entry=planNow();if(!entry?.plan.burnt)return;state={amount:Math.max(0,Math.min(100,Math.round(Number(value)||0)))};refresh();sync();}
+ function setAmount(value){if(!photo())return;const entry=planNow();if(!entry?.plan.burnt)return;state={amount:Math.max(0,Math.min(100,Math.round(Number(value)||0))),v:age()};refresh();sync();}
  function hold(on){if(bypass===on||on&&!state)return;bypass=on;if(typeof draw==='function')draw();sync();}
 
  // ---- "Xem vùng cháy": lớp phủ trên khung ảnh, vẽ từ ảnh gốc nên vẫn chỉ đúng chỗ sau khi đã cứu.
@@ -148,6 +149,7 @@
  // ---- Chữ báo: % của cả tấm ảnh, kể cả đèn, đo trên bản xem trước.
  function message(){
   if(note||busy)return note;const entry=planNow();if(!photo()||!entry)return'';if(!entry.plan.burnt)return state?calm(entry.plan):'';const s=entry.plan.stats,r=report?.src===small()&&state?report:null;
+  if(state&&state.amount>0&&r&&r.before.full+r.before.part<.05)return'Đã kéo lại vùng quá sáng.';
   if(state&&state.amount>0&&r)return'Cháy hẳn '+number(r.before.full)+'% → '+number(r.after.full)+'% · cháy một phần '+number(r.before.part)+'% → '+number(r.after.part)+'%.'+(s.lights+s.paper>.05?' Đèn, mặt trời và đốm phản chiếu được giữ nguyên.':'');
   return mapOn?'Đỏ: cháy hẳn '+number(s.full)+'% · Cam: cháy một phần '+number(s.part)+'%.':'';
  }
@@ -213,8 +215,8 @@
  root.RayHighlight={
   get active(){return !!state;},get amount(){return state?.amount??0;},get plan(){return planNow()?.plan||null;},get report(){return report;},get message(){return message();},get busy(){return busy||!!measuring||!!pending;},
   rescue,setAmount,showMap:on=>on===mapOn?undefined:toggleMap(),ready:settled,
-  capture:()=>state?{amount:state.amount}:null,
-  restore(value){const next=value&&Number.isFinite(Number(value.amount))?{amount:Math.max(0,Math.min(100,Number(value.amount)))}:null;if(JSON.stringify(next)===JSON.stringify(state)&&(!next||planNow())){sync();return;}state=next;note='';if(next){if(planNow())refresh();else remeasure();}sync();},
+  capture:()=>state?{amount:state.amount,...state.v>1?{v:state.v}:{}}:null,
+  restore(value){const next=value&&Number.isFinite(Number(value.amount))?{amount:Math.max(0,Math.min(100,Number(value.amount))),v:Number(value.v)===LATEST?LATEST:1}:null;if(JSON.stringify(next)===JSON.stringify(state)&&(!next||planNow())){sync();return;}state=next;note='';if(next){if(planNow())refresh();else remeasure();}sync();},
   reset(){state=null;note='';report=null;tried='';bypass=false;plans=plans.filter(e=>e.master===master());drop(()=>true);if(mended){bin(mended.canvas);mended=null;}showMap(false);}
  };
  mount();

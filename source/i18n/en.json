@@ -5573,6 +5573,7 @@
  "Đang tìm vùng cháy…": "Looking for blown areas…",
  "Đang đo vùng cháy…": "Measuring blown areas…",
  "Ảnh đã đổi trong lúc đo. Bấm Cứu cháy sáng lại nhé.": "The photo changed while measuring. Tap Rescue highlights again.",
+ "Đã kéo lại vùng quá sáng.": "The over-bright area has been pulled back.",
  "Cháy hẳn {0}% → {1}% · cháy một phần {2}% → {3}%.": "Fully blown {0}% → {1}% · partly blown {2}% → {3}%.",
  "Cháy hẳn {0}% → {1}% · cháy một phần {2}% → {3}%. Đèn, mặt trời và đốm phản chiếu được giữ nguyên.": "Fully blown {0}% → {1}% · partly blown {2}% → {3}%. Lamps, the sun and reflections are left alone.",
  "Đỏ: cháy hẳn {0}% · Cam: cháy một phần {1}%.": "Red: fully blown {0}% · Orange: partly blown {1}%.",
