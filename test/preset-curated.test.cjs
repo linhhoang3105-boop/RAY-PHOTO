@@ -85,3 +85,9 @@ test('v241: warm film colours are clearly warm again, the cool ones stay cool, a
  const v=warmth('gon-vang'),p=warmth('gon-portra');assert.ok(v[2]>p[2]+15,'Vàng hoài cổ is much more golden than Portra ấm: '+v+' / '+p);
  for(const r of Curated.items){const night=['gon-demflash','gon-flash','gon-hkdem'].includes(r.id);assert.ok(night?r.p.rescueDeep===1:r.p.rescueDeep>.4&&r.p.rescueDeep<.7,r.id+' rescueDeep '+r.p.rescueDeep);}
 });
+
+test('v241: the layer panel carries the same 25 colours, so it must be rebuilt whenever a colour changes (scripts/build-layer-inspector.mjs)',()=>{
+ const built=fs.readFileSync(path.join(__dirname,'../dist/darkroom/layer-inspector.js'),'utf8');
+ for(const r of Curated.items){const at=built.match(new RegExp('id:"'+r.id+'",names:\\[[^\\]]*\\],p:(\\{[^}]*\\})'));assert.ok(at,r.id+' in the layer panel');
+  const p=vm.runInNewContext('('+at[1]+')');assert.equal(String(p.rayMatchLook||''),String(r.p.rayMatchLook||''),r.id+' film stock');for(const k of ['temp','tint','split','contrast','sat','lift'])assert.equal(Number(p[k]||0),Number(r.p[k]||0),r.id+' '+k);}
+});
