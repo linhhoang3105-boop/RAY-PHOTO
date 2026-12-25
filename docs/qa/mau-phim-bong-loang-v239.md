@@ -62,3 +62,23 @@ Người dùng tìm thanh bóng loáng ở chỗ chọn màu phim mà không th�
 
 
 Giới hạn đã biết: khi mở Mặt & da mà dòng báo "đang tìm người" còn hiện (lần đầu khoảng 10–20 giây), dải màu bị che bớt khoảng 25 px phía dưới. Trước v240 cũng che gần bằng vậy (23 px). Dòng báo tắt thì dải màu hiện đủ.
+
+## v241: trả lại độ ấm cho màu phim
+
+Người dùng: "màu phim nào còn đang yếu thì điều chỉnh, các màu phim cũ khá ổn, phim mới có phải hơi lạnh?" Đúng vậy.
+
+Đo 25 màu trên 8 ảnh, so v238, v239 và v241:
+
+- v239 giảm lớp ấm quá tay (Portra ấm: temp .25 → .05). Xám sáng của Portra chỉ còn đỏ hơn lam 32 mức, bản cũ là 57. Màu lạnh cũng bớt lạnh, nên mất chất riêng.
+- v239 tối hơn: ảnh thiếu sáng gần như không được cứu, vì `rescueDeep` = 1 ở mọi màu.
+- Có cặp gần trùng nhau: Trong veo – Phim trung tính, Cinestill lạnh – Lam trời (cách nhau 11–14 phần nghìn OKLab).
+
+Đã sửa trong `preset-curated.js`:
+
+- Độ ấm hoặc lạnh về gần v238, chia giữa thanh trượt và cuộn phim. Portra 56, Vàng hoài cổ 81, HK điện ảnh 70 ở xám sáng. Vẫn giữ đen dày và màu trầm (`dense`) của v239.
+- `rescueDeep` 0,55 cho màu ngày; Đêm flash, Flash trắng, HK đêm giữ 1.
+- Portra ấm trắng ngả kem, lá xanh tự nhiên; Vàng hoài cổ ngả vàng hẳn; Fuji lục xanh lá rõ; Cinestill lạnh ngả hồng tím; Lam trời xanh biển.
+- Nắng Phố là màu yếu nhất: thêm độ rực và tách tông, da hết nhạt (độ rực da 42 → 53 trên ảnh đêm).
+- Hai màu gần nhau nhất nay cách 21 phần nghìn (v239: 11, v238: 21).
+
+Sắc da lệch dưới 8° ở mọi màu. Bộ 90 màu và công thức đã lưu không đổi. Chưa thử trên iPhone thật.

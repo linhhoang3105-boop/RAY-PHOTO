@@ -75,3 +75,13 @@ test('v178: the home colour cards are never empty: the Gọn màu list fills its
  const cards=choose(gon);assert.equal(cards.length,6);assert.equal(new Set(cards).size,6);assert.equal(cards[0],'gon-trongveo','a featured colour that has a Gọn màu version keeps its place');
  for(const id of cards){assert.match(id,/^gon-/);assert.ok(gon.some(r=>r.id===id));}
 });
+
+test('v241: warm film colours are clearly warm again, the cool ones stay cool, and night colours keep the darkest blacks',()=>{
+ const draw=harness(),W=[90,140,190],src=createCanvas(W.length*60,60),x=src.getContext('2d');W.forEach((v,i)=>{x.fillStyle=`rgb(${v},${v},${v})`;x.fillRect(i*60,0,60,60);});
+ // Độ ấm của ba bậc xám (đỏ trừ lam) sau khi chạy đủ thanh trượt và cuộn phim. v239 làm Portra còn 27/32/30, v238 là 31/57/66.
+ const warmth=id=>{const p=Curated.items.find(r=>r.id===id).p,d=draw(src,{...p,grain:0,vignette:0,rescueLight:0,rescueSharp:0,filmTex:0,flash:0});return W.map((v,i)=>{const k=(30*src.width+i*60+30)*4;return d[k]-d[k+2];});};
+ const said=[];for(const [id,mid,high]of [['gon-portra',31,42],['gon-vang',50,68],['gon-caphe',38,48],['gon-hk',40,58],['gon-nguocnang',44,60],['gon-dienanh',26,40],['gon-pastel',24,34],['gon-polaroid',23,35],['gon-demflash',22,24]]){const w=warmth(id);said.push(id+' '+w);assert.ok(w[1]>=mid&&w[2]>=high,id+' warm '+w);}
+ for(const id of ['gon-lamtroi','gon-cinestill','gon-suonglanh','gon-ccd']){const w=warmth(id);assert.ok(w[0]<-5&&w[1]<-8,id+' cool '+w);}
+ const v=warmth('gon-vang'),p=warmth('gon-portra');assert.ok(v[2]>p[2]+15,'Vàng hoài cổ is much more golden than Portra ấm: '+v+' / '+p);
+ for(const r of Curated.items){const night=['gon-demflash','gon-flash','gon-hkdem'].includes(r.id);assert.ok(night?r.p.rescueDeep===1:r.p.rescueDeep>.4&&r.p.rescueDeep<.7,r.id+' rescueDeep '+r.p.rescueDeep);}
+});
