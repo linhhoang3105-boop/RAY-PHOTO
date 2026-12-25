@@ -61,7 +61,7 @@ test('gloss is drawn in the main picture before grain, frame and date, and is wi
 
 test('Makeup: the slider sits on one row right under the makeup buttons, and Quay lại / Xong in the Makeup frame keep or drop its level',()=>{
  const ui=read('dist/darkroom/photo-gloss-ui.js'),css=read('dist/darkroom/makeup-lab-editor.css'),lab=read('dist/darkroom/makeup-lab-editor.js');
- assert.match(ui,/host\.prepend\(box\)/);assert.match(css,/\.ray-photo-gloss\{display:grid;grid-template-columns:auto minmax\(0,1fr\)/);assert.match(css,/:not\(\.ray-photo-gloss\)/);
+ assert.match(ui,/getElementById\('beautySkin'\)\?\.prepend\(slider\('rayPhotoGloss'\)\)/);assert.match(css,/\.ray-photo-gloss\{display:grid;grid-template-columns:auto minmax\(0,1fr\)/);assert.match(css,/:not\(\.ray-photo-gloss\)/);
  assert.match(lab,/function dropGloss\(\)/);assert.match(lab,/P\.photoGloss=0;current=null/,'the photo handed to Makeup has no gloss yet, so it is never applied twice');
  const frame=read('dist/darkroom/makeup-lab/index.html');assert.match(frame,/id="photoGloss"/);assert.match(read('source/makeup-lab/integration.js'),/connectPhotoGloss/);
 });
@@ -90,4 +90,16 @@ test('the three colours made after the sample photos have the character asked fo
  const red=grade('gon-demflash',[.8,.12,.1]);assert.ok(red[0]>red[1]*3,'red '+red.map(v=>v.toFixed(3)));
  for(const id of ['gon-demflash','gon-hkdem'])if(Curated.items.some(r=>r.id===id))assert.ok(Curated.items.find(r=>r.id===id).p.rescueDeep>0,id+' keeps the night dark');
  assert.equal(Curated.items.length,25);
+});
+
+test('v240: the whole-photo gloss also stands with the film colours, right under the colour strength',()=>{
+ const ui=read('dist/darkroom/photo-gloss-ui.js'),dock=read('dist/darkroom/workspace-dock.js'),css=read('dist/darkroom/workspace-dock.css');
+ assert.match(ui,/querySelector\('\.preset-dock'\)[\s\S]*slider\('rayPhotoGlossFilm'\)/);
+ assert.ok(dock.indexOf("tools.after(gloss)")>dock.indexOf('presets.prepend(tools,finder)'),'placed between the colour strength and the colour groups');
+ // Chỉ hiện ở Bộ lọc; các công cụ khác giữ hàng Toàn ảnh / Trong vùng như cũ.
+ assert.match(css,/\.preset-dock>\.ray-photo-gloss\{display:none\}/);assert.match(css,/body\[data-editor-tool=film\] \.ray-fixed-workspace \.preset-dock>\.ray-photo-gloss\{display:grid/);
+ // Chiều cao khung công cụ không đổi, nên ảnh không đổi cỡ.
+ assert.match(css,/--ray-dock-height:clamp\(240px,36dvh,300px\)/);
+ // Mọi thanh cùng một giá trị.
+ assert.match(ui,/for\(const \{input,out\}of rows\)/);
 });

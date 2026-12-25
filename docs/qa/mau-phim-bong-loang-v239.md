@@ -49,3 +49,14 @@ Một thanh, mặc định Tắt, ở ba chỗ (cùng một giá trị):
 - Chưa thử trên iPhone thật.
 - Kéo tới 90–100 thì lá cây và cỏ khô bắt sáng khá gắt; mức 40–70 tự nhiên hơn.
 - Ảnh chụp bằng điện thoại không có đủ ánh sáng gốc như ảnh phim thì màu giống nhưng độ sâu không y hệt.
+
+## v240: thanh Bóng loáng cả ảnh ngay trong Bộ lọc
+
+Người dùng tìm thanh bóng loáng ở chỗ chọn màu phim mà không thấy: v239 chỉ đặt nó ở Makeup, trong khung Makeup và ở Điều chỉnh.
+
+- Thêm một hàng mảnh ngay dưới Cường độ, trên các nhóm màu. Bốn thanh dùng chung một giá trị `photoGloss`; cách tính không đổi.
+- Khung công cụ giữ nguyên chiều cao nên ảnh không đổi cỡ. Hàng mới lấy khoảng trống dưới dải màu.
+- Chỉ hiện ở Bộ lọc. Khi mở Mặt & da thì vẫn còn, tên nhóm màu nhỏ tạm ẩn để đủ chỗ.
+
+Đã đo trên khung giả lập iPhone SE, 13, 14 Pro Max, màn 360 × 560, xoay ngang, máy tính, hai bộ màu và tiếng Anh. Chưa thử trên iPhone thật.
+

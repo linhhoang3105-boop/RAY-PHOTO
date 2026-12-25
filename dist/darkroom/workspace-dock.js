@@ -12,6 +12,8 @@
  for(const selector of [':scope>.adjust-scope-bar',':scope>.adjust-shape-picker','.filter-strength']){const el=presets.querySelector(selector);if(el)tools.append(el);}
  const finder=make('div','ray-preset-finder');for(const selector of ['.preset-dock-head','.preset-search',':scope>.preset-groups']){const el=presets.querySelector(selector);if(el)finder.append(el);}
  presets.prepend(tools,finder);
+ // v240: Bóng loáng cả ảnh stands right under the colour strength, above the colour groups.
+ const gloss=presets.querySelector(':scope>.ray-photo-gloss');if(gloss)tools.after(gloss);
  const composer=presets.querySelector('.aic-entry');if(composer)tabs.insertBefore(composer,tabs.children[1]||null);
  function syncChrome(){
   if(tabs.parentNode!==navigation)navigation.append(tabs);
