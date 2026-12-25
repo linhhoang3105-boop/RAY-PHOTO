@@ -23,8 +23,10 @@
  // Ảnh cuối vẫn dựng như cũ: makeup vẽ trên ảnh gốc rồi mới phủ màu. Khung xem của Lab = ảnh đã chỉnh + phần makeup
  // đổi so với ảnh gốc × độ dốc của chuỗi hiệu ứng tại từng điểm (đo bằng một lượt dựng thứ hai từ ảnh gốc dịch ±40 mức).
  // Chỗ không có makeup hiện đúng ảnh đã chỉnh.
+ // v239: Bóng loáng cả ảnh (P.photoGloss) phủ sau cùng, trên cả makeup lẫn màu, nên khung Lab cũng phủ sau cùng và kéo là thấy ngay.
+ const gloss=window.RayPhotoGloss||null;let glossBefore=null;
  const look={ref:null,slope:null,key:'',ready:false,version:0,job:0,sizes:new Map()};
- function lookKey(){try{return JSON.stringify([previewId(source),P,F,NK,LK,(window.RayLayers?.capture?.()||[]).map(l=>[l.enabled!==false,l.p,l.focus,l.sun,l.leak]),BEAUTY.values,beautySettings(),BEAUTY.people?.map(p=>[p.id,p.values]),BEAUTY.source===source,previewId(BEAUTY.maps)]);}catch{return 'x'+Math.random();}}
+ function lookKey(){try{return JSON.stringify([previewId(source),{...P,photoGloss:0},F,NK,LK,(window.RayLayers?.capture?.()||[]).map(l=>[l.enabled!==false,l.p,l.focus,l.sun,l.leak]),BEAUTY.values,beautySettings(),BEAUTY.people?.map(p=>[p.id,p.values]),BEAUTY.source===source,previewId(BEAUTY.maps)]);}catch{return 'x'+Math.random();}}
  function dropLook(){look.ready=false;look.key='';for(const c of [look.ref,look.slope])if(c)c.width=c.height=0;look.ref=look.slope=null;look.sizes.clear();}
  function plainPixels(W,H,beauty){
   // Giống hệt cách Lab dựng khung: vẽ ảnh gốc (mặc định của canvas), rồi phần da/tóc RAY nếu có.
@@ -44,11 +46,17 @@
  }
  // Ảnh như trong RAY, chưa có makeup Lab và không chỉnh dáng (chỉnh dáng đổi hình mặt, makeup sẽ lệch); không khung/ngày.
  function renderEdited(input){
-  const out=make('canvas'),frameKind=P.frame,stamp=P.stamp,keep=current,peek=BODY.peek;
-  try{P.frame='none';P.stamp=false;current=null;BODY.peek=true;render(out,input);}
-  finally{P.frame=frameKind;P.stamp=stamp;current=keep;BODY.peek=peek;}
+  const out=make('canvas'),frameKind=P.frame,stamp=P.stamp,keep=current,peek=BODY.peek,shine=P.photoGloss;
+  try{P.frame='none';P.stamp=false;P.photoGloss=0;current=null;BODY.peek=true;render(out,input);}
+  finally{P.frame=frameKind;P.stamp=stamp;P.photoGloss=shine;current=keep;BODY.peek=peek;}
   if(out.width!==input.width||out.height!==input.height){out.width=out.height=0;return null;}
   return out;
+ }
+ function applyGloss(c,W,H){
+  if(!gloss?.active(P)||!(W>3&&H>3))return;const scope=window.RayAdjustScope,before=scope?.scoped?.(P)?c.getImageData(0,0,W,H):null;
+  if(!gloss.applyToContext(c,W,H,P)||!before)return;
+  // Đang chỉnh Trong vùng / Ngoài vùng: bóng loáng cũng chỉ hiện ở phần đó, như khi dựng ảnh trong RAY.
+  const after=c.getImageData(0,0,W,H);scope.blendPixels(before.data,after.data,W,H,scope.weight(P,W,H));c.putImageData(after,0,0);
  }
  const pause=()=>new Promise(resolve=>setTimeout(resolve,60));
  const sized=(edge)=>{const W0=source.naturalWidth||source.width,H0=source.naturalHeight||source.height,k=Math.min(1,edge/Math.max(W0,H0));return{W:Math.max(1,Math.round(W0*k)),H:Math.max(1,Math.round(H0*k))};};
@@ -85,7 +93,7 @@
   if(engine)return Promise.resolve(engine);if(preparing)return preparing;
   preparing=new Promise((resolve,reject)=>{
    let timer;const finish=error=>{clearTimeout(timer);frame.removeEventListener('load',loaded);frame.removeEventListener('error',failed);if(error){preparing=null;reject(error);}else resolve(engine);};
-   const loaded=()=>{try{const api=frame.contentWindow?.RayMakeup;if(typeof api?.renderInto!=='function'||typeof api?.capture!=='function')throw Error('Module Makeup chưa tải đủ. Thử tải lại trang.');engine=api;engine.afterPreview=(c,W,H)=>{if(openedSource!==source)return;const beauty=BEAUTY.source===source;if(beauty)core.withoutLegacy([...beautySettings(),BEAUTY.values],()=>beautySkinHair(c,W,H));applyLook(c,W,H,beauty);};engine.afterPreviewKey=()=>{if(openedSource!==source)return '';const parts=[];if(BEAUTY.source===source){const settings=beautySettings();if(settings.some(v=>v.hair>.001||v.hairVolume>.001||v.hairCurl>.001||v.hairStraight>.001||v.hairExtend>.001))parts.push(settings,BEAUTY.values,previewId(BEAUTY.maps),previewId(BEAUTY.faces),previewId(source));}if(look.ready)parts.push('look',look.version);return parts.length?JSON.stringify(parts):'';};engine.comparePreview=()=>openedSource===source&&look.ready?look.ref:null;finish();}catch(e){finish(e);}};
+   const loaded=()=>{try{const api=frame.contentWindow?.RayMakeup;if(typeof api?.renderInto!=='function'||typeof api?.capture!=='function')throw Error('Module Makeup chưa tải đủ. Thử tải lại trang.');engine=api;engine.afterPreview=(c,W,H)=>{if(openedSource!==source)return;const beauty=BEAUTY.source===source;if(beauty)core.withoutLegacy([...beautySettings(),BEAUTY.values],()=>beautySkinHair(c,W,H));applyLook(c,W,H,beauty);applyGloss(c,W,H);};if(gloss)engine.connectPhotoGloss?.({get:()=>gloss.amountOf(P),set:v=>{P.photoGloss=Math.max(0,Math.min(1,Number(v)||0));}});engine.afterPreviewKey=()=>{if(openedSource!==source)return '';const parts=[];if(BEAUTY.source===source){const settings=beautySettings();if(settings.some(v=>v.hair>.001||v.hairVolume>.001||v.hairCurl>.001||v.hairStraight>.001||v.hairExtend>.001))parts.push(settings,BEAUTY.values,previewId(BEAUTY.maps),previewId(BEAUTY.faces),previewId(source));}if(look.ready)parts.push('look',look.version);if(gloss?.active(P))parts.push('bong',gloss.amountOf(P),P.adjustRegion);return parts.length?JSON.stringify(parts):'';};engine.comparePreview=()=>openedSource===source&&look.ready?look.ref:null;finish();}catch(e){finish(e);}};
    const failed=()=>finish(Error('Chưa tải được Makeup V5.90. Kiểm tra kết nối rồi thử lại.'));
    frame.addEventListener('load',loaded);frame.addEventListener('error',failed);timer=setTimeout(failed,25000);
    if(window.RAY_MAKEUP_LAB_HTML)frame.srcdoc=window.RAY_MAKEUP_LAB_HTML;
@@ -112,11 +120,13 @@
  function changed(){window.RayLayers?.invalidate();window.RayCompose?.invalidate?.();beautyUI();queue();window.RaySession?.refresh();}
  function holdPreview(){if(!resumePreview){const release=window.RayPreview?.pause?.({refineOnResume:false});if(typeof release==='function')resumePreview=release;}}
  function releasePreview(){const release=resumePreview;resumePreview=null;release?.();}
- function close(){++openEpoch;engine?.cancelEditing?.();if(dialog.open){pendingCloseEvents++;dialog.close();}openedSource=null;opening=false;releasePreview();update();}
+ // Quay lại (không bấm Xong) trả mức bóng loáng cả ảnh như lúc mở, giống makeup.
+ function dropGloss(){if(glossBefore===null)return;const before=glossBefore;glossBefore=null;if(openedSource!==source||gloss.amountOf(P)===before)return;P.photoGloss=before;syncControls();changed();}
+ function close(){dropGloss();++openEpoch;engine?.cancelEditing?.();if(dialog.open){pendingCloseEvents++;dialog.close();}openedSource=null;opening=false;releasePreview();update();}
  async function open(tab=null,section='ai'){
   if(!source||opening||BEAUTY.busy||BODY_AI.busy||window.RayCompose?.busy||window.RayRemove?.busy)return false;
   const image=source,job=++openEpoch;lastAccess=['ai','looks','makeup'].includes(section)?section:'ai';opening=true;openedSource=image;holdPreview();update();message('Đang mở Makeup V5.90…');
-  try{const api=await prepare();if(job!==openEpoch)return false;if(source!==image){close();return false;}window.RaySession?.record();
+  try{const api=await prepare();if(job!==openEpoch)return false;if(source!==image){close();return false;}window.RaySession?.record();if(gloss){glossBefore=gloss.amountOf(P);api.syncPhotoGloss?.();}
    // A cancelled editor still has the last canvas pixels. Reveal it only once
    // its next source is actually installed, not while image decoding is pending.
    let lookStarted=false;const reveal=()=>{if(job!==openEpoch||source!==image||openedSource!==image||typeof api.hasImage==='function'&&!api.hasImage())return false;if(!dialog.open)dialog.showModal();if(!lookStarted){lookStarted=true;void prepareLook(job);}return true;};
@@ -163,7 +173,7 @@
   const d=e.data;if(!d||typeof d!=='object')return;
   if(d.type==='ray-makeup:cancel'){close();return;}
   if(d.type!=='ray-makeup:document'||!d.document)return;
-  try{const next=engine.validateDocument(d.document);keyOf(next);window.RaySession?.record();current=next;currentSource=source;close();changed();window.RaySession?.record('Makeup V5.90 · toàn bộ công cụ');if(d.action==='hair'){if(curated)document.querySelector('.editor-tabs [data-tool="hair"]')?.click();else openHair();}if(d.save==='image')saveBtn.click();else if(d.save==='draft')window.RaySession?.saveDraft(true);}
+  try{const next=engine.validateDocument(d.document);keyOf(next);const shine=glossBefore===null?null:gloss.amountOf(P);if(shine!==null)P.photoGloss=glossBefore;window.RaySession?.record();if(shine!==null){P.photoGloss=shine;glossBefore=null;syncControls();}current=next;currentSource=source;close();changed();window.RaySession?.record('Makeup V5.90 · toàn bộ công cụ');if(d.action==='hair'){if(curated)document.querySelector('.editor-tabs [data-tool="hair"]')?.click();else openHair();}if(d.save==='image')saveBtn.click();else if(d.save==='draft')window.RaySession?.saveDraft(true);}
   catch(error){notifyError(error);}
  });
  // RAY v133: khi Makeup mở trong trang chủ RAY, ẩn thanh tiêu đề của trang chủ (Makeup có Quay lại và Xong riêng) để ảnh có thêm chỗ.

@@ -32,7 +32,7 @@ test('the slope probe stays inside its range and never touches alpha',()=>{
 test('RAY builds the edited view without the Lab makeup, body reshaping, frame or date, and Compare shows it',()=>{
  const editor=fs.readFileSync(path.join(__dirname,'../dist/darkroom/makeup-lab-editor.js'),'utf8'),preview=fs.readFileSync(path.join(__dirname,'../source/makeup-lab/preview.js'),'utf8');
  const body=editor.slice(editor.indexOf('function renderEdited'),editor.indexOf('const pause='));
- assert.match(body,/P\.frame='none';P\.stamp=false;current=null;BODY\.peek=true;render\(out,input\)/);assert.match(body,/finally\{P\.frame=frameKind;P\.stamp=stamp;current=keep;BODY\.peek=peek;\}/);
+ assert.match(body,/P\.frame='none';P\.stamp=false;P\.photoGloss=0;current=null;BODY\.peek=true;render\(out,input\)/);assert.match(body,/finally\{P\.frame=frameKind;P\.stamp=stamp;P\.photoGloss=shine;current=keep;BODY\.peek=peek;\}/);
  assert.match(editor,/engine\.comparePreview=\(\)=>openedSource===source&&look\.ready\?look\.ref:null/);assert.match(editor,/if\(look\.ready\)parts\.push\('look',look\.version\)/,'the Lab preview cache refreshes when the edited view changes');
  assert.match(preview,/comparePreview\?\.\(\)/);assert.match(preview,/refreshPreview\(\)\{reset\(\);if\(state\.img\)scheduleRender\(\);\}/);
  const built=fs.readFileSync(path.join(__dirname,'../dist/darkroom/makeup-lab/app.mjs'),'utf8');assert.ok(built.includes('comparePreview?.()'),'the Lab build includes the change');

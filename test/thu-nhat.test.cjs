@@ -53,5 +53,9 @@ test('inline film engine stays byte-for-byte intact outside the reviewed hair ow
  const texBlock='\n\n  // 4\'\'. v204 chất phim (bản Gọn màu, film-texture.js): quầng đỏ sát mép vùng sáng + hạt phim hai cỡ theo tông trung\n  if(P.filmTex > 0.001 && typeof RayFilmTexture !== "undefined") RayFilmTexture.applyToContext(c, W, H, P, unit);';
  assert.equal(inline.split(texBlock).length,2,'only the reviewed Chất phim step was added');
  inline=inline.replace(texBlock,'');
+ // v239 (đã duyệt): thêm một bước Bóng loáng cả ảnh (photo-gloss.js) trước hạt phim; chỉ chạy khi P.photoGloss > 0.
+ const glossBlock='  // 3\'\'. v239 bóng loáng cả ảnh (photo-gloss.js): chỗ đang bắt sáng thành chấm sáng ướt, quanh đó trầm hơn, tỏa mềm; trước hạt phim để không nhặt hạt\n  if(P.photoGloss > 0.001 && typeof RayPhotoGloss !== "undefined") RayPhotoGloss.applyToContext(c, W, H, P);\n\n';
+ assert.equal(inline.split(glossBlock).length,2,'only the reviewed whole-photo gloss step was added');
+ inline=inline.replace(glossBlock,'');
  assert.equal(crypto.createHash('sha256').update(inline).digest('hex'),'9ec934f1561ed7ff6d201ce59d264e1d37f3014c2f510d4d04540dcd8421b12d');
 });

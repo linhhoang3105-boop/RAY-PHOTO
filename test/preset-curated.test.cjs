@@ -15,9 +15,11 @@ test('each curated color is the crisper, richer version of its representative co
  const byId=new Map(Catalog.extend(rolls()).map(r=>[r.id,r])),n=(p,k)=>Number(p[k]||0);
  for(const r of Curated.items){const base=byId.get(r.base).p,p=r.p;if(base.rayThuNhat){assert.equal(p.rayThuNhat,1);assert.ok(p.detail>=.2);continue;}
   if(n(base,'contrast')>=0)assert.ok(n(p,'contrast')>n(base,'contrast'),r.id+' contrast');else assert.ok(n(p,'contrast')>n(base,'contrast'),r.id+' less flat');
-  if(n(base,'sat')>-.5)assert.ok(n(p,'sat')>n(base,'sat'),r.id+' richer');
+  // v239: màu đặc nằm trong cuộn phim (rayMatchLook), không còn kéo thanh Độ bão hòa và Nhiệt độ cho cả khung: vùng trắng sạch hơn,
+  // giống ảnh phim mẫu. Thanh màu chỉ còn giữ đúng chiều ấm/lạnh của màu gốc, không mạnh hơn.
+  if(n(base,'sat')>-.5)assert.ok(n(p,'sat')>Math.min(0,n(base,'sat')),r.id+' not washed out');if(!p.rayNangPho)assert.ok(p.rayMatchLook?.length>=105,r.id+' colour comes from the film stock');
   for(const k of ['lift','halation','glow','grain','dust','leak','ca'])assert.ok(n(p,k)<=n(base,k)+1e-9,r.id+' '+k);
-  assert.ok(!p.soft,r.id+' no softening');assert.ok(p.detail>=.22,r.id+' detail');assert.ok(Math.abs(n(p,'temp'))>=Math.abs(n(base,'temp'))-1e-9,r.id+' temperature kept or stronger');
+  assert.ok(!p.soft,r.id+' no softening');assert.ok(p.detail>=.22,r.id+' detail');assert.ok(n(p,'temp')*n(base,'temp')>=0&&Math.abs(n(p,'temp'))<=Math.abs(n(base,'temp'))+1e-9,r.id+' keeps its warm or cool side');
   if(r.id!=='gon-polaroid')assert.equal(p.frame,'none');}
 });
 function harness(){

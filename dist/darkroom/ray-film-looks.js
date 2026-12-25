@@ -36,6 +36,8 @@
  const lerpL=(arr,L)=>{const x=clamp(L,0,1)*(arr.length-1),i=Math.min(arr.length-2,Math.floor(x));return arr[i]+(arr[i+1]-arr[i])*(x-i);};
  function lerpCurve(xs,ys,v){if(v<=xs[0])return ys[0];if(v>=xs[xs.length-1])return ys[ys.length-1];let i=0;while(v>xs[i+1])i++;return ys[i]+(ys[i+1]-ys[i])*(v-xs[i])/(xs[i+1]-xs[i]);}
  function lerpHue(look,arr,h){const K=look.hueK,n=K.length;let i=n-1;for(let k=0;k<n;k++)if(K[k]<=h)i=k;const h0=K[i],h1=i+1<n?K[i+1]:360,t=(h-h0)/(h1-h0),b=arr[(i+1)%n];return arr[i]+(b-arr[i])*t;}
+ // Độ trầm theo dải màu (0, 30, … 330°): đỏ, lục, lam trầm nhiều; vàng ít.
+ const DENSE=[.85,1,.6,.3,.45,.85,1,1,.95,.95,.9,.85],lerpDense=h=>{const i=Math.floor(h/30)%12,t=h/30-Math.floor(h/30);return DENSE[i]+(DENSE[(i+1)%12]-DENSE[i])*t;};
  function grade(look,r,g,b,s,out=[0,0,0]){
   const o=toOklab(r,g,b,LAB),L=o[0],a=o[1],bb=o[2],C=Math.hypot(a,bb),h=(Math.atan2(bb,a)*180/Math.PI+360)%360,wC=smooth(.012,.06,C);
   const dh=((h-58+540)%360)-180,skin=look.skin*Math.exp(-.5*(dh/18)*(dh/18))*(1-smooth(.10,.16,C))*smooth(.30,.50,L)*smooth(.015,.035,C);
@@ -45,6 +47,12 @@
   // gateL: vùng sáng tối mà ảnh mẫu bạc màu thì mọi màu ở đó theo ảnh mẫu.
   const gate=look.gateH?1-wC*(1-Math.max(lerpHue(look,look.gateH,h),look.gateL?lerpL(look.gateL,L):0)):1;
   let cg=(1+(lerpL(look.chromaL,L)-1)*gate)*lerpHue(look,look.chromaH,h);cg=1+(cg-1)*(1-.5*skin);
+  // v239: da trên ảnh có màu đặc dịu bớt (tương phản và độ rực phía sau sẽ đẩy lên lại), nên da ấm hồng chứ không cam gắt. Vật đỏ,
+  // cam thật rực (xe, ghế, đèn) nằm ngoài khoảng này.
+  if(look.dense){const dk=((h-46+540)%360)-180;cg*=1-(look.calm??.3)*look.skin/.75*Math.exp(-.5*(dk/20)*(dk/20))*smooth(.045,.085,C)*(1-smooth(.13,.18,C))*smooth(.35,.55,L);}
+  // v239 "màu đặc": phim tạo màu bằng thuốc màu chồng lên nhau, màu càng rực thì càng trầm (áo len lục, ghế đỏ, xe đỏ đậm mà
+  // không chói). Vàng vốn sáng nên trầm ít; da được giữ. Không có dense: như cũ.
+  if(look.dense)Lt-=look.dense*.85*Math.max(0,C*cg-.02)*lerpDense(h)*(1-.85*skin)*smooth(.12,.45,L)*(1-.6*smooth(.8,.97,L));
   const rot=(h+lerpHue(look,look.rot,h)*wC)*Math.PI/180,C2=C*cg,a2=C2*Math.cos(rot)+gate*lerpL(look.neutralA,L),b2=C2*Math.sin(rot)+gate*lerpL(look.neutralB,L);
   const Ln=L+(Lt-L)*s,an=a+(a2-a)*s,bn=bb+(b2-bb)*s;
   // Ra ngoài gam: kéo độ rực về trục xám cùng độ sáng, giữ hue (không cắt kênh gây lệch màu).

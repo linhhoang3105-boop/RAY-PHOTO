@@ -9,6 +9,7 @@
    Công thức là 105 con số (v2; bản v1 cũ 82 số vẫn đọc được), lưu được vào nháp, lớp màu và "Màu của tôi".
    v148: "khoanh theo màu" — màu mà ảnh mẫu không có (trời xanh khi ảnh mẫu toàn cây lá) và da người chỉ nhận một phần
    ám màu theo vùng sáng; màu trung bình theo vùng sáng chỉ chép khi hai ảnh có cùng loại màu ở vùng đó.
+   v239: bản v3 thêm một số cuối, "màu đặc" (dense): màu càng rực càng trầm như lớp thuốc màu của phim. Bắt màu vẫn ghi v2.
    CODE ĐỘC LẬP — chạy trên trình duyệt và Node.
    ===================================================================== */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.RayColorMatchCore=api;})(typeof globalThis!=='undefined'?globalThis:this,function(){
@@ -207,13 +208,13 @@
   const gate=look.gateH||Array(BANDS).fill(1),gateL=look.gateL||Array(BINS).fill(1);
   return[VERSION,...look.toneY.map(v=>round(v,1000)),...look.chromaL.map(v=>round(v,1000)),...look.rot.map(v=>round(v,10)),...look.chromaH.map(v=>round(v,1000)),...look.lightH.map(v=>round(v,1000)),...look.neutralA.map(v=>round(v,10000)),...look.neutralB.map(v=>round(v,10000)),round(look.skin,100),...gate.map(v=>round(v,100)),...gateL.map(v=>round(v,100))];
  }
- const BODY=[...Array(BINS).fill([0,1]),...Array(BINS).fill([0,2]),...Array(BANDS).fill([-30,30]),...Array(BANDS).fill([0,2]),...Array(BANDS).fill([-.1,.1]),...Array(BINS*2).fill([-.1,.1]),[0,1]],LIMITS={1:[[1,1],...BODY],2:[[2,2],...BODY,...Array(BANDS).fill([0,1]),...Array(BINS).fill([0,1])]},LENGTHS={1:LENGTH_V1,2:LENGTH};
+ const BODY=[...Array(BINS).fill([0,1]),...Array(BINS).fill([0,2]),...Array(BANDS).fill([-30,30]),...Array(BANDS).fill([0,2]),...Array(BANDS).fill([-.1,.1]),...Array(BINS*2).fill([-.1,.1]),[0,1]],GATES=[...Array(BANDS).fill([0,1]),...Array(BINS).fill([0,1])],LIMITS={1:[[1,1],...BODY],2:[[2,2],...BODY,...GATES],3:[[3,3],...BODY,...GATES,[0,1]]},LENGTHS={1:LENGTH_V1,2:LENGTH,3:LENGTH+1};
  function valid(value){const lim=Array.isArray(value)&&LIMITS[value[0]];return!!lim&&value.length===LENGTHS[value[0]]&&value.every((v,i)=>typeof v==='number'&&Number.isFinite(v)&&v>=lim[i][0]&&v<=lim[i][1])&&value.slice(1,1+BINS).every((v,i,a)=>!i||v>=a[i-1]);}
  function validate(value){if(!valid(value))throw Error('Công thức màu ảnh mẫu không hợp lệ.');return value.slice();}
  function decode(value){
   const v=validate(value);let k=1;const take=n=>v.slice(k,k+=n);
-  const toneY=take(BINS),chromaL=take(BINS),rot=take(BANDS),chromaH=take(BANDS),lightH=take(BANDS),neutralA=take(BINS),neutralB=take(BINS),skin=v[k++],gateH=v[0]>=2?take(BANDS):null,gateL=v[0]>=2?take(BINS):null;
-  return{name:'Màu ảnh mẫu',toneX:X.slice(),toneY,chromaL,hueK:Array.from({length:BANDS},(_,j)=>j*30),rot,chromaH,lightH,neutralA,neutralB,skin,...(gateH?{gateH,gateL}:{})};
+  const toneY=take(BINS),chromaL=take(BINS),rot=take(BANDS),chromaH=take(BANDS),lightH=take(BANDS),neutralA=take(BINS),neutralB=take(BINS),skin=v[k++],gateH=v[0]>=2?take(BANDS):null,gateL=v[0]>=2?take(BINS):null,dense=v[0]>=3?v[k++]:0;
+  return{name:'Màu ảnh mẫu',toneX:X.slice(),toneY,chromaL,hueK:Array.from({length:BANDS},(_,j)=>j*30),rot,chromaH,lightH,neutralA,neutralB,skin,...(gateH?{gateH,gateL}:{}),...(dense>0?{dense}:{})};
  }
  function id(value){let h=2166136261;for(const n of value){h^=Math.round(n*10000)|0;h=Math.imul(h,16777619)>>>0;}return'match-'+h.toString(36);}
 

@@ -133,6 +133,10 @@
       "type": "classic"
     },
     {
+      "path": "dist/darkroom/photo-gloss.js",
+      "type": "classic"
+    },
+    {
       "path": "dist/darkroom/ray-film-looks.js",
       "type": "classic"
     },
@@ -214,6 +218,10 @@
     },
     {
       "path": "dist/darkroom/makeup-lab-editor.js",
+      "type": "classic"
+    },
+    {
+      "path": "dist/darkroom/photo-gloss-ui.js",
       "type": "classic"
     },
     {
@@ -1483,6 +1491,21 @@
       "dependencies": [
         "skin-light",
         "layers"
+      ]
+    },
+    {
+      "id": "photo-gloss",
+      "name": "Bóng loáng cả ảnh",
+      "description": "Chỗ ảnh đang bắt sáng (tóc, vải, da, lá, mặt nước) thành chấm sáng ướt, phần ngay cạnh trầm và dày màu hơn, tỏa sáng mềm; da được làm dịu, môi giữ màu, vùng đen giữ nguyên. Thanh kéo ở tab Makeup, trong khung Makeup cạnh Bóng loáng và trong Điều chỉnh; mức 0 không đổi điểm ảnh nào.",
+      "sourceFiles": [
+        "dist/darkroom/photo-gloss.js",
+        "dist/darkroom/photo-gloss-ui.js"
+      ],
+      "generatedOutputs": [],
+      "dependencies": [
+        "renderer",
+        "layers",
+        "makeup-lab"
       ]
     }
   ]

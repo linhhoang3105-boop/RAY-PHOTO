@@ -33,8 +33,8 @@
  const LIFTS=['toneExposure','toneBrightness','toneHighlights','toneWhites','toneShadows','filmExp','contrast','glow','halation','flash','lift','fill','gloss','toneLocalEV','toneLocalBrightness','brushEV','rescueLight','rescueFace'];
  // Vùng sáng do hiệu ứng nắng: không tính, trừ khi đè lên mặt.
  const SUN=['nang','rayTia','rayShaft','rayRim','leak','spark'];
- // Hạt, bụi, độ nét, xóa phông: không đổi độ sáng chung, bỏ đi để đo cho nhanh và ổn định.
- const TEXTURE=['grain','dust','spark','ca','sharp','detail','rescueSharp','rayBlur','bgBlur','motion','ptex'];
+ // Hạt, bụi, độ nét, xóa phông, chấm sáng của Bóng loáng cả ảnh (cố ý sáng trắng): không đổi độ sáng chung, bỏ đi để đo cho nhanh và ổn định.
+ const TEXTURE=['grain','dust','spark','ca','sharp','detail','rescueSharp','rayBlur','bgBlur','motion','ptex','photoGloss'];
 
  const clamp=(v,a,b)=>v<a?a:v>b?b:v,smooth=(a,b,v)=>{const t=clamp((v-a)/(b-a),0,1);return t*t*(3-2*t);}; // a > b thì đi xuống
  const size=(w,h,side=SIDE)=>{const k=Math.min(1,side/Math.max(w,h));return{width:Math.max(1,Math.round(w*k)),height:Math.max(1,Math.round(h*k))};};

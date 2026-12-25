@@ -8618,6 +8618,11 @@ if(rayDocumentMode){
   const scan=document.createElement('button');scan.id='rayAIRecognition';scan.type='button';scan.className='outline small';scan.textContent='Mở nhận diện';scan.addEventListener('click',()=>showPanel('scan',{reset:true}));area.append(note,scan);
  }return result;};
 }
+// RAY v239: "Bóng loáng cả ảnh" là thông số của RAY (P.photoGloss), không thuộc tài liệu makeup. Lab chỉ có thanh kéo cạnh Bóng
+// loáng và báo cho trang RAY; trang RAY phủ hiệu ứng lên khung xem (afterPreview). Mở riêng Lab thì thanh này không hiện.
+let rayGlossHost=null;
+function raySyncPhotoGloss(){const box=$('photoGlossBox');if(!box)return;box.hidden=!rayGlossHost;if(!rayGlossHost)return;const v=Math.round(clamp(Number(rayGlossHost.get())||0,0,1)*100);$('photoGloss').value=v;$('photoGlossValue').textContent=v>0?v+'%':'Tắt';}
+if(rayDocumentMode)$('photoGloss')?.addEventListener('input',e=>{if(!rayGlossHost)return;state.compare=false;rayGlossHost.set(clamp(Number(e.target.value)||0,0,100)/100);raySyncPhotoGloss();scheduleRender();});
 function raySyncAccess(){
  for(const [key,button]of rayAccessButtons){const active=key===rayAccessSection;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));}
 }
@@ -8736,7 +8741,7 @@ if(rayDocumentMode){
   finally{if(current()){workSessionBusy=false;state.busy=false;updateActions();}}
  };
 }
-Object.assign(window.RayMakeup,{documentVersion:1,capture:rayCapture,validate:rayLabCodec.validate,validateDocument:rayLabCodec.validate,cloneDocument:rayLabCodec.clone,restore:rayRestore,renderInto:rayRenderInto,openForRay:rayOpenForRay,showSection:rayShowSection,remapDocument:rayLabCodec.remap,selectTab(tab){if(!TABS[tab]||HIDDEN_TOOLS.has(tab))return false;selectTool(tab);return true;},afterPreview:null,cancelEditing:rayCancelEditing,reset(){this.cancelEditing();rayRestore(null,null);}});
+Object.assign(window.RayMakeup,{documentVersion:1,capture:rayCapture,validate:rayLabCodec.validate,validateDocument:rayLabCodec.validate,cloneDocument:rayLabCodec.clone,restore:rayRestore,renderInto:rayRenderInto,openForRay:rayOpenForRay,showSection:rayShowSection,remapDocument:rayLabCodec.remap,connectPhotoGloss(host){rayGlossHost=host&&typeof host.get==='function'&&typeof host.set==='function'?host:null;raySyncPhotoGloss();},syncPhotoGloss:raySyncPhotoGloss,selectTab(tab){if(!TABS[tab]||HIDDEN_TOOLS.has(tab))return false;selectTool(tab);return true;},afterPreview:null,cancelEditing:rayCancelEditing,reset(){this.cancelEditing();rayRestore(null,null);}});
 window.addEventListener('message',event=>{if(event.source!==window.parent||event.data?.type!=='ray-makeup:open-document')return;rayOpenForRay(event.data.image,event.data.document,event.data.options).catch(error=>setStatus(error.message,true));});
 if(rayDocumentMode){selectTool('finish');rayPost({type:'ray-makeup:document-ready',version:'5.90',documentVersion:1});}
 

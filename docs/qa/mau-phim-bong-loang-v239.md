@@ -1,0 +1,51 @@
+# v239 – 25 màu phim theo ảnh mẫu, và Bóng loáng cả ảnh
+
+Yêu cầu: "tui muốn các màu phim của tui sẽ như này" (kèm ba ảnh phim mẫu) và "phần bóng loáng trong make up có hiệu chỉnh trên toàn ảnh được k?"
+
+## Màu phim (chỉ bản 25 màu)
+
+Ba ảnh mẫu có chung: đen thật sâu, màu đặc và trầm chứ không chói, vùng sáng ngả kem, bóng tối ngả ô liu.
+
+| Ảnh mẫu | Màu gần nhất trong app |
+|---|---|
+| Phố nắng, nhà vàng, xe đỏ | Portra ấm |
+| Phòng tối có cửa sổ | Fuji lục |
+| Chụp flash trong trung tâm mua sắm | Đêm flash |
+
+Các màu còn lại được chỉnh theo cùng tinh thần, mỗi màu vẫn có nét riêng.
+
+- `rescueDeep` ("Giữ đen sâu khi cứu sáng", trong Điều chỉnh): app cứu sáng xong thì trời đêm, tóc, áo đen trở lại gần độ tối cũ; hạt nhiễu
+  trong vùng đen không nổi lên.
+- Công thức màu bản v3 thêm một số "màu đặc": màu càng rực càng trầm như lớp thuốc màu của phim. Bắt màu ảnh mẫu vẫn ghi v2.
+- Da: sắc da lệch không quá 8° so với gốc ở cả 23 màu có cuộn phim riêng.
+- Viền giấy phim nham nhở trong ảnh mẫu đã có sẵn: Khung → Viền quét.
+
+**Không đổi:** 90 màu của bản đầy đủ và công thức 25 màu đã lưu từ bản trước. Dựng 115 màu trên 3 ảnh, 345 ảnh giống bản v238 từng điểm ảnh.
+Bản nháp và "Màu của tôi" lưu con số nên vẫn ra màu cũ; chọn lại màu trong Bộ lọc thì ra màu mới.
+
+## Bóng loáng cả ảnh
+
+Một thanh, mặc định Tắt, ở ba chỗ (cùng một giá trị):
+
+1. Tab **Makeup**, ngay dưới AI tự make / Các look / Chỉnh tay.
+2. Trong khung Makeup, cạnh Bóng loáng của gương mặt.
+3. **Điều chỉnh**, sau Độ bóng.
+
+`photo-gloss.js` tìm chỗ ảnh đang bắt sáng (vật sáng nhỏ nổi trên nền tối hơn), đẩy sáng lên, làm trầm ngay bên cạnh và thêm quầng sáng mềm.
+
+- Tường, trời, áo trắng là mảng rộng nên không bị sáng rực. Tường có hạt nhiễu không nổi đốm. Trời lọt qua kẽ lá không bị coi là bề mặt bóng.
+- Da chỉ sáng nhẹ theo khối, không nhặt lỗ chân lông. Son giữ màu.
+- Dùng được với Trong vùng / Ngoài vùng, lớp, hoàn tác, công thức. Đổi màu phim hay Cường độ màu thì mức bóng giữ nguyên.
+- Trong khung Makeup: Quay lại trả về mức lúc mở; Xong thì giữ mức mới.
+
+## Đã đo (trình duyệt giả lập iPhone 13)
+
+- Thanh thấy ngay không cần cuộn ở bản 25 màu, bản 90 màu và tiếng Anh.
+- Hoàn tác: ảnh về đúng từng điểm ảnh. Vùng đã chọn: bên ngoài không đổi điểm nào.
+- Lưu 12 MP: thêm khoảng 1 giây.
+
+## Còn hạn chế
+
+- Chưa thử trên iPhone thật.
+- Kéo tới 90–100 thì lá cây và cỏ khô bắt sáng khá gắt; mức 40–70 tự nhiên hơn.
+- Ảnh chụp bằng điện thoại không có đủ ánh sáng gốc như ảnh phim thì màu giống nhưng độ sâu không y hệt.

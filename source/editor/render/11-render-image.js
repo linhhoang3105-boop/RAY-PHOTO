@@ -308,6 +308,9 @@ function render(target, src){
     c.drawImage(hole, 0, 0);
   }
 
+  // 3''. v239 bóng loáng cả ảnh (photo-gloss.js): chỗ đang bắt sáng thành chấm sáng ướt, quanh đó trầm hơn, tỏa mềm; trước hạt phim để không nhặt hạt
+  if(P.photoGloss > 0.001 && typeof RayPhotoGloss !== "undefined") RayPhotoGloss.applyToContext(c, W, H, P);
+
   // 4. hạt phim: hạt rõ ở vùng tối, mờ dần ở vùng sáng — đúng đặc tính hạt phim thật
   if(P.grain > 0.001){
     const gid = c.getImageData(0,0,W,H);

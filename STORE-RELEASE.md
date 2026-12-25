@@ -72,6 +72,7 @@ CỨU ẢNH
 
 TRANG ĐIỂM VÀ TÓC
 • Trang điểm một chạm theo gương mặt, hoặc tự phối nền, má, mày, mắt, lens, son
+• Bóng loáng cho gương mặt, hoặc cho cả ảnh: tóc, vải, lá, mặt nước cùng bắt sáng
 • Nhuộm màu, uốn sóng, xoăn, duỗi, nối dài, làm phồng tóc
 
 THÊM NỮA
@@ -106,6 +107,7 @@ RESCUE A PHOTO
 
 MAKEUP AND HAIR
 • One-tap makeup fitted to the face, or mix base, blush, brows, eyes, lenses and lipstick yourself
+• Gloss for the face, or for the whole photo: hair, fabric, leaves and water catch the light
 • Dye, wave, curl, straighten, lengthen or add volume to hair
 
 AND MORE

@@ -2016,6 +2016,9 @@ function render(target, src){
     c.drawImage(hole, 0, 0);
   }
 
+  // 3''. v239 bóng loáng cả ảnh (photo-gloss.js): chỗ đang bắt sáng thành chấm sáng ướt, quanh đó trầm hơn, tỏa mềm; trước hạt phim để không nhặt hạt
+  if(P.photoGloss > 0.001 && typeof RayPhotoGloss !== "undefined") RayPhotoGloss.applyToContext(c, W, H, P);
+
   // 4. hạt phim: hạt rõ ở vùng tối, mờ dần ở vùng sáng — đúng đặc tính hạt phim thật
   if(P.grain > 0.001){
     const gid = c.getImageData(0,0,W,H);
@@ -4353,6 +4356,7 @@ syncNangHandle();
 <script src="thu-nhat-adapter.js"></script>
 <script src="clarity-adapter.js"></script>
 <script src="film-texture.js"></script>
+<script src="photo-gloss.js"></script>
 <script src="ray-film-looks.js"></script>
 <script src="color-match-core.js"></script>
 <script src="film-looks-adapter.js"></script>
@@ -4374,6 +4378,7 @@ syncNangHandle();
 <script src="hair-volume.js"></script>
 <script src="makeup-lab-core.js"></script>
 <script src="makeup-lab-editor.js"></script>
+<script src="photo-gloss-ui.js"></script>
 <script src="region-paint-core.js"></script>
 <script src="region-shape-core.js"></script>
 <script src="adjust-scope-core.js"></script>

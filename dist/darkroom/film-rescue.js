@@ -11,13 +11,16 @@
    Kết quả được nhớ theo dấu vân điểm ảnh đầu vào + thông số (đổi màu, đổi thanh trượt sau bước này không tính lại);
    ảnh nhỏ preset và khung nháp lúc kéo thanh chưa có sẵn kết quả thì chỉ cứu sáng (giải chập để lần dựng đầy đủ).
    - Sáng mặt & người (v236, khóa rescueFace −1…1): 0 = đúng mức RAY tự đặt như trước. Kéo sang trái: bớt phần đèn RAY tự
-     chiếu vào người. Kéo sang phải: thêm flash vào mặt và người, ảnh đủ sáng cũng dùng được (RayPersonRescueCore.flash). */
+     chiếu vào người. Kéo sang phải: thêm flash vào mặt và người, ảnh đủ sáng cũng dùng được (RayPersonRescueCore.flash).
+   - Giữ đen sâu (v239, khóa rescueDeep 0…1): cứu sáng xong thì chỗ vốn đã đen (trời đêm, tóc, áo đen, góc phòng) trở lại
+     gần mức cũ, nên ảnh đêm vẫn là đêm và hạt nhiễu trong vùng đen không nổi lên. 0 = như trước. Người trong bóng vẫn có
+     đèn riêng (RayPersonRescue) nên không bị giữ tối theo. */
 (function(root,factory){
  const node=typeof module==='object'&&module.exports;
  const api=factory(root,node?{clarity:()=>require('./clarity-core.js'),focus:()=>require('./ai-light-recovery.js'),restore:()=>require('./light-recovery-restoration.js'),person:()=>require('./person-rescue-core.js')}:{clarity:()=>root.RayClarity,focus:()=>root.RayAILightRecovery,restore:()=>root.RayLightRecoveryRestoration,person:()=>root.RayPersonRescueCore});
  if(node)module.exports=api;
  else{
-  root.RayFilmRescue=api;P.rescueLight=0;P.rescueSharp=0;P.rescueFace=0;
+  root.RayFilmRescue=api;P.rescueLight=0;P.rescueSharp=0;P.rescueFace=0;P.rescueDeep=0;
   const previous=bodyWarp;bodyWarp=function(c,W,H){const result=previous(c,W,H);api.applyToContext(c,W,H,P);return result;};
   // Thanh trượt chỉ trong bản Gọn màu (bản 90 màu giữ nguyên giao diện); đặt ngay trên "Độ nét".
   const mount=()=>{
@@ -31,7 +34,7 @@
  }
 })(typeof globalThis!=='undefined'?globalThis:this,(root,engines)=>{
  'use strict';
- const SLIDERS=[['rescueLight','Cứu sáng tự động',0,1],['rescueSharp','Cứu nét tự động',0,1]];
+ const SLIDERS=[['rescueLight','Cứu sáng tự động',0,1],['rescueDeep','Giữ đen sâu khi cứu sáng',0,1],['rescueSharp','Cứu nét tự động',0,1]];
  const clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v,smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
  const PROBE=1280,MEASURE=1100,MIN_SHARP=600,TARGET=.40,HIGH=.93,TOE=.04;
  // Đường cong nâng tông giữ đen: f(0)=0, f(1)=1, dốc hữu hạn ở đen (toe), g < 1 nâng vùng tối/trung nhiều hơn vùng sáng.
@@ -58,9 +61,10 @@
   return{key,dark:dark/tot,clip:clip/N,p99:Y[order[Math.min(N-1,Math.floor(.99*(N-1)))]],center90:q(C,.9)};
  }
  // Kế hoạch cứu sáng (g của đường cong, mức đèn bù) — không phụ thuộc cỡ ảnh.
- function lightPlan(m){
-  let g=solve(Math.max(.02,m.key),TARGET);
-  if(m.center90>=HIGH)g=1;else if(m.center90>.5){let a=g,b=1;for(let k=0;k<24;k++){const mid=(a+b)/2;if(curve(m.center90,mid)>HIGH)a=mid;else b=mid;}g=Math.max(g,(a+b)/2);}
+ // deep (v239): giữ đen sâu thì vùng sáng giữa ảnh (mặt được đánh flash) cũng chỉ lên tới ≈ 0,84, nên mặt còn khối và nét.
+ function lightPlan(m,deep=0){
+  const top=HIGH-.09*clamp(Number(deep)||0);let g=solve(Math.max(.02,m.key),TARGET);
+  if(m.center90>=top)g=1;else if(m.center90>.5){let a=g,b=1;for(let k=0;k<24;k++){const mid=(a+b)/2;if(curve(m.center90,mid)>top)a=mid;else b=mid;}g=Math.max(g,(a+b)/2);}
   g=Math.max(.3,g);
   const back=smooth(.82,.97,m.p99)*smooth(.12,.35,m.dark);// trời/nền rất sáng + mảng tối lớn: ngược sáng
   const fill=clamp(.55*smooth(.08,.4,m.dark)*Math.max(smooth(.98,.6,g),back)+.15*back,0,.6);
@@ -177,15 +181,26 @@
  // nhau việc: người chỉ được mở tới mức mà sau đường cong da mặt vừa đủ sáng (không cộng dồn thành sương xám); nền trời
  // sáng thì đường cong nhẹ đi (người đã có đèn riêng, hoàng hôn vẫn là hoàng hôn), đèn bù mảng tối chỉ còn một phần.
  // keep (v236): phần đèn người còn giữ khi kéo Sáng mặt & người sang trái (1 = như RAY tự đặt); nền vẫn sáng như cũ.
- function apply(image,{light=0,sharp=0,skipSharp=false,unit,person=null,keep=1}={},known=null){
+ // Giữ đen (v239): trả lại độ tối cũ theo độ sáng của chính điểm ảnh trước khi nâng. Trọng số tăng dần theo độ sáng nên thứ tự
+ // sáng tối không đảo. Ảnh có đèn/nắng thật (điểm sáng nhất gần trắng) giữ mạnh; ảnh thiếu sáng đều cả khung chỉ giữ một phần,
+ // vì ở đó chỗ tối là cảnh cần nhìn thấy chứ không phải bóng đêm.
+ const holdOf=(deep,m)=>clamp(Number(deep)||0)*(.4+.6*smooth(.74,.9,m?.p99||0));
+ function holdBlack(image,before,hold){
+  const d=image.data,W=new Float32Array(256);for(let k=0;k<256;k++)W[k]=1-hold*.94*(1-smooth(.02,.25,k/255));
+  for(let i=0;i<d.length;i+=4){if(!d[i+3])continue;const l=(before[i]*.2126+before[i+1]*.7152+before[i+2]*.0722+.5)|0,w=W[l];if(w>.996)continue;d[i]=before[i]+(d[i]-before[i])*w;d[i+1]=before[i+1]+(d[i+1]-before[i+1])*w;d[i+2]=before[i+2]+(d[i+2]-before[i+2])*w;}
+ }
+ function apply(image,{light=0,sharp=0,skipSharp=false,unit,person=null,keep=1,deep=0}={},known=null){
   light=clamp(Number(light)||0);sharp=clamp(Number(sharp)||0);if(!(light>.001||sharp>.001))return{changed:false};
   let p=known||plan(image,{light:light>.001,sharp:sharp>.001&&!skipSharp}),lit=false;
+  if(deep>.001&&light>.001&&p.meter)p={...p,light:lightPlan(p.meter,deep)};
   if(person&&light>.001&&p.light){const shared=share(p,person,image);lit=openPerson(image,person,light,shared.part*keep);if(lit||keep<1)p={...p,light:shared.light};}let changed=lit;
   if(sharp>.001&&!skipSharp&&p.focus)changed=sharpen(image,p.focus,sharp,p.meter.clip)||changed;
   if(light>.001&&p.light){
+   const hold=holdOf(deep,p.meter),before=hold>.004&&(p.light.g<.995||p.light.fill*light>.01||p.light.sil>0)?new Uint8ClampedArray(image.data):null;
    if(p.light.g<.995){lift(image,p.light.g,light);changed=true;}
    const fill=p.light.fill*light,C=engines.clarity();if(fill>.01&&C?.apply){C.apply(image,{fill,unit:unit??image.width/1200});changed=true;}
    const back=smooth(.2,.6,p.light.sil||0)*light;if(back>.01){openSilhouette(image,back);changed=true;}
+   if(before)holdBlack(image,before,hold);
   }
   return{changed,plan:p};
  }
@@ -216,7 +231,7 @@
  }
  function applyToContext(ctx,W,H,p){
   // v225: ảnh đã được "Cứu nét cả ảnh" (frame-ai.js) thì không giải chập thêm lần nữa.
-  const light=clamp(Number(p?.rescueLight)||0),sharp=root?.RayFrameAI?.covers?.()?0:clamp(Number(p?.rescueSharp)||0),face=clamp(Number(p?.rescueFace)||0,-1,1);
+  const light=clamp(Number(p?.rescueLight)||0),sharp=root?.RayFrameAI?.covers?.()?0:clamp(Number(p?.rescueSharp)||0),face=clamp(Number(p?.rescueFace)||0,-1,1),deep=clamp(Number(p?.rescueDeep)||0);
   if(!(light>.001||sharp>.001)){if(face>.001){const image=ctx.getImageData(0,0,W,H);const n=W*H;if(flash(image,face,n<=ENTRY_PIXELS&&image.data.byteOffset%4===0?W+'x'+H+':'+fingerprint(image.data,n):''))ctx.putImageData(image,0,0);}return;}
   const image=ctx.getImageData(0,0,W,H),n=W*H,draft=root?.RayPreview?.isDraft?.()===true||Math.max(W,H)<MIN_SHARP;
   const print=n<=ENTRY_PIXELS&&image.data.byteOffset%4===0?W+'x'+H+':'+fingerprint(image.data,n):'';
@@ -224,16 +239,16 @@
   if(!known){known=plan(image,{light:true,sharp:false});known.focus=undefined;if(print){plans.unshift({key:print,plan:known});plans.length=Math.min(plans.length,6);}}
   // Người trong bóng: kế hoạch có sẵn thì dùng ngay; đang tìm thì vẽ như trước, tìm xong ảnh tự vẽ lại.
   const person=light>.001&&root?.RayPersonRescue?.planFor?.(W,H,known.meter)||null;
-  const keep=face<0?1+face:1,key=print?print+(person?'|'+person.id+(keep<1?'-'+keep.toFixed(2):''):'')+'|'+light.toFixed(3)+'|'+sharp.toFixed(3):'';
+  const keep=face<0?1+face:1,key=print?print+(person?'|'+person.id+(keep<1?'-'+keep.toFixed(2):''):'')+'|'+light.toFixed(3)+'|'+sharp.toFixed(3)+(deep>.001?'|den'+deep.toFixed(3):''):'';
   if(key){const hit=results.findIndex(e=>e.key===key);if(hit>=0){const [e]=results.splice(hit,1);results.unshift(e);image.data.set(e.data);if(face>.001)flash(image,face,key);ctx.putImageData(image,0,0);return;}}
   const wantSharp=sharp>.001&&!draft;
   if(wantSharp&&known.focus===undefined)known.focus=sourceFocus(image);
-  const out=apply(image,{light,sharp,skipSharp:!wantSharp,unit:W/1200,person:person?.field||null,keep},known),lit=out.changed;
+  const out=apply(image,{light,sharp,skipSharp:!wantSharp,unit:W/1200,person:person?.field||null,keep,deep},known),lit=out.changed;
   // Bản nháp chưa giải chập thì không lưu (lần dựng đầy đủ sẽ tính bản có nét).
   if(lit&&key&&(wantSharp||!(sharp>.001)||known.focus===null))keepResult({key,data:new Uint8ClampedArray(image.data)});
   // Flash kéo tay phủ sau cùng, ngoài bộ nhớ: kéo thanh chỉ vẽ lại phần flash.
   if(face>.001&&flash(image,face,lit?key:print)||lit)ctx.putImageData(image,0,0);
  }
  function flash(image,amount,key){const R=root?.RayPersonRescue,f=R?.flashFor?.(image,key);return!!f&&engines.person?.()?.flash?.(image,f,{amount})>0;}
- return{VERSION:1,defaults:{rescueFace:0},SLIDERS,curve,meter,lightPlan,share,focusPlan,sourceFocus,focusOf:photo=>sourcePlans?.get(photo),shakeOf:photo=>shakes?.get(photo),plan,apply,applyToContext,clearCache(){plans.length=0;results.length=0;}};
+ return{VERSION:1,defaults:{rescueFace:0,rescueDeep:0},SLIDERS,curve,meter,lightPlan,share,focusPlan,sourceFocus,focusOf:photo=>sourcePlans?.get(photo),shakeOf:photo=>shakes?.get(photo),plan,apply,applyToContext,clearCache(){plans.length=0;results.length=0;}};
 });
