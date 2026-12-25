@@ -8,7 +8,7 @@ Mỗi màn đo: tràn mép, nút bị che, nút nhỏ, chữ bị cắt, chữ d
 - Ảnh cao: **Hoàn tác, So sánh, Lớp** không bấm được trong Xóa người và Vẽ, vì lớp nhận chạm nằm trên các nút.
 - Thay nền: chọn ô màu hay ảnh nền khi chưa tách người thì ảnh đứng im. Nay AI tự tách luôn.
 - Vẽ: hàng nút bị cắt ở mép phải, có một ô chọn trống.
-- Tạo sticker trên điện thoại: ảnh chỉ còn một ô nhỏ. Nay ảnh chiếm gần nửa màn, bốn nút lưu nằm một hàng.
+- Tạo sticker trên điện thoại: ảnh chỉ còn một ô nhỏ. Nay ảnh to gấp đôi, bốn nút lưu nằm một hàng, nút Hoàn tác vẫn thấy ngay.
 - Hộp Lưu ảnh: hàng nút cuối bị cụt trên máy thấp và khi xoay ngang.
 - Tên màu phim bị cắt, thông báo trong Makeup bị cắt, "Chuyển động" gãy giữa chữ ở máy nhỏ.
 - Nút tư vấn trong Makeup mỗi nút chiếm cả hàng. Nay xếp cạnh nhau.
