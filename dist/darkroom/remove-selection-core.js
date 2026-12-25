@@ -29,10 +29,10 @@
  // The interactive mask is tight: a small visible rim removes hair/cloth
  // leftovers that would otherwise be fed back into the reconstruction model.
  // Apply once to a fresh AI pick; manual erase strokes and person guards follow.
- function fringe(mask,id){
+ function fringe(mask,id,share=.036){
   if(!valid(mask))return mask;const W=mask.width,H=mask.height,N=W*H,base=Uint8Array.from(mask.data,v=>v>=102?1:0);let l=W,r=0,t=H,b=0;
   for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(base[y*W+x]){l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);}if(l>r)return mask;
-  const radius=Math.max(2,Math.min(16,Math.round(Math.max(r-l+1,b-t+1)*.036))),horizontal=new Uint8Array(N),data=new Uint8Array(N);let count=0;
+  const radius=Math.max(2,Math.min(16,Math.round(Math.max(r-l+1,b-t+1)*share))),horizontal=new Uint8Array(N),data=new Uint8Array(N);let count=0;
   for(let y=0;y<H;y++){let sum=0;for(let x=0;x<=radius&&x<W;x++)sum+=base[y*W+x];for(let x=0;x<W;x++){horizontal[y*W+x]=sum?1:0;if(x-radius>=0)sum-=base[y*W+x-radius];if(x+radius+1<W)sum+=base[y*W+x+radius+1];}}
   for(let x=0;x<W;x++){let sum=0;for(let y=0;y<=radius&&y<H;y++)sum+=horizontal[y*W+x];for(let y=0;y<H;y++){const i=y*W+x;if(sum){data[i]=255;count++;}if(y-radius>=0)sum-=horizontal[(y-radius)*W+x];if(y+radius+1<H)sum+=horizontal[(y+radius+1)*W+x];}}
   if(count>N*.7)return mask;
@@ -103,6 +103,13 @@
  // v210: vùng chọn nhớ đúng người đã bấm; hai người đứng sát nhau không còn bị tính lẫn.
  function chosenPeople(list,selection){if(!valid(selection))return[];if(selection.people)return(list||[]).filter(p=>selection.people.includes(p.id)).map(p=>p.id);return(list||[]).filter(p=>at(selection,p.anchor.x,p.anchor.y)>=.4).map(p=>p.id);}
  // Gộp những người được chọn thành một vùng xóa AI (cùng dạng với vùng chạm AI), điểm neo là từng người.
+ // v238: people chosen together, each with a rim of their own size: a rim as wide as the whole group would shave the lamp post or
+ // the railing beside them.
+ function chooseRimmed(list,ids,id,share=.028){
+  const all=choosePeople(list,ids,id);if(!all||all.people.length<2)return all&&fringe(all,id,share);
+  let data=all.data.slice(),rim=0;for(const one of all.people){const own=fringe(choosePeople(list,[one],id),id,share);rim=Math.max(rim,own.cleanupRim||0);if(own.width===all.width&&own.height===all.height)for(let i=0;i<data.length;i++)if(own.data[i]>data[i])data[i]=own.data[i];}
+  return{...all,data,cleanupRim:rim};
+ }
  function choosePeople(list,ids,id){
   const chosen=(list||[]).filter(p=>(ids||[]).includes(p.id)&&valid(p.mask));if(!chosen.length)return null;
   const base=chosen[0].mask,W=base.width,H=base.height,data=new Uint8Array(W*H);
@@ -112,6 +119,29 @@
   const points=chosen.map(p=>({...p.anchor}));
   return{id,width:W,height:H,data,candidate:data.slice(),points,point:points.at(-1),people:chosen.map(p=>p.id)};
  }
+ // v238: chạm là xóa. Who the photo is about, and who only walked through it: the largest figures stay, clearly smaller
+ // ones behind them are offered for removal. One person alone is always the subject; in a far
+ // view with nobody large everybody is offered, but never all at once.
+ function splitCast(list){
+  const all=(list||[]).filter(p=>valid(p.mask)),tall=all.reduce((n,p)=>Math.max(n,p.box.height),0),wide=all.reduce((n,p)=>Math.max(n,p.area),0);
+  if(all.length<2)return{main:all.map(p=>p.id),back:[],alone:false};
+  if(tall<.2&&wide<.02)return{main:[],back:all.map(p=>p.id),alone:true};
+  // Someone much smaller who stands on the same line as a main figure is with them (a child, a seated friend), not behind them.
+  const main=all.filter(p=>p.box.height>=tall*.7&&p.area>=wide*.25||p.area>=wide*.5),foot=p=>p.box.y+p.box.height;
+  for(const p of all)if(!main.includes(p)&&p.box.height>=tall*.3&&p.area>=wide*.05&&main.some(q=>foot(q)>.985?foot(p)>.985&&p.box.height>=tall*.45:Math.abs(foot(q)-foot(p))<q.box.height*.1))main.push(p);return{main:main.map(p=>p.id),back:all.filter(p=>!main.includes(p)).map(p=>p.id),alone:false};
+ }
+ // People who touch each other in the picture (a rider behind a walker) go together: taking away one alone would ask the
+ // model to invent the hidden half of the other. Returns lists of ids; `reach` is a share of the longer photo side.
+ function clusters(list,ids,reach=.012){
+  const items=(list||[]).filter(p=>(ids||[]).includes(p.id)&&valid(p.mask)),group=items.map((_,i)=>i),find=i=>group[i]===i?i:(group[i]=find(group[i]));
+  const whole=(p,i)=>p.mask.data[i]>=128||p.mask.gear?.[i]>=128;
+  for(let a=0;a<items.length;a++)for(let b=a+1;b<items.length;b++){
+   if(find(a)===find(b))continue;const p=items[a],q=items[b],W=p.mask.width,H=p.mask.height;if(q.mask.width!==W||q.mask.height!==H)continue;const near=Math.max(1,Math.round(Math.max(W,H)*reach));let touch=false;
+   for(let y=0;y<H&&!touch;y+=2)for(let x=0;x<W&&!touch;x++){if(!whole(p,y*W+x))continue;for(const [dx,dy]of [[0,0],[near,0],[-near,0],[0,near],[0,-near]]){const X=x+dx,Y=y+dy;if(X>=0&&Y>=0&&X<W&&Y<H&&whole(q,Y*W+X)){touch=true;break;}}}
+   if(touch)group[find(b)]=find(a);
+  }
+  const out=new Map();items.forEach((p,i)=>{const g=find(i);out.set(g,[...(out.get(g)||[]),p.id]);});return[...out.values()];
+ }
  function signature(m){return valid(m)?m.id:null;}
- return{valid,at,anchors,owners,merge,subtract,completePerson,fringe,component,hasSelection,raster,otherPeople,retainRepair,withRepairProtection,signature,listPeople,personAt,chosenPeople,choosePeople};
+ return{valid,at,anchors,owners,merge,subtract,completePerson,fringe,component,hasSelection,raster,otherPeople,retainRepair,withRepairProtection,signature,listPeople,personAt,chosenPeople,choosePeople,chooseRimmed,splitCast,clusters};
 });

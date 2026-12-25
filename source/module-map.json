@@ -305,6 +305,10 @@
       "type": "classic"
     },
     {
+      "path": "dist/darkroom/remove-clean.js",
+      "type": "classic"
+    },
+    {
       "path": "dist/darkroom/cutout-core.js",
       "type": "classic"
     },
@@ -949,6 +953,7 @@
         "dist/darkroom/inpaint-worker.js",
         "dist/darkroom/inpaint.js",
         "dist/darkroom/remove-ai.js",
+        "dist/darkroom/remove-clean.js",
         "dist/darkroom/remove-core.js",
         "dist/darkroom/remove-editor.js",
         "dist/darkroom/remove-selection-core.js",

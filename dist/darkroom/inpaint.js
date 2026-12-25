@@ -22,5 +22,30 @@
   }
   return{repair,cancel};
  }
- return{...createClient(),createClient};
+ // v238: chạm là xóa. One worker keeps the 256 px model ready between taps; it goes when the tool is left, on a stop or on any error.
+ function createQuick(options={}){
+  const size=options.size||256;let worker=null,job=null,ready=null,idle=0;
+  const root=()=>{const base=options.base||new URL('./',script||(typeof location==='undefined'?'https://ray.invalid/darkroom/':location.href)).href;return{base,assets:{root:new URL('../vendor/inpaint/',base).href}};};
+  function release(reason='Đã dừng AI. Vùng tô vẫn được giữ.'){clearTimeout(idle);const old=job;job=null;ready=null;worker?.terminate();worker=null;if(old){clearTimeout(old.timer);old.reject(Error(reason));}}
+  function ask(message,transfer,report){
+   if(job)return Promise.reject(Error('AI đang bận.'));clearTimeout(idle);
+   return new Promise((resolve,reject)=>{
+    const {base,assets}=root();
+    try{worker=worker||(options.makeWorker?options.makeWorker(new URL('inpaint-worker.js',base).href):new Worker(new URL('inpaint-worker.js',base).href));}catch(error){reject(Error('Trình duyệt chưa mở được AI tái tạo nền. Chọn Vá nền nhanh hoặc mở bản web RAY.'));return;}
+    const mine=job={reject,timer:setTimeout(()=>{if(job===mine)release('AI mất quá lâu trên thiết bị này. Vùng tô vẫn giữ; thử vùng nhỏ hơn hoặc chọn Vá nền nhanh.');},options.timeout||120000)},end=()=>{clearTimeout(mine.timer);job=null;idle=setTimeout(()=>{if(!job)release();},options.idle||150000);idle.unref?.();};
+    worker.onmessage=({data})=>{if(job!==mine)return;if(data.status){report(data.status);return;}if(data.error){end();release();reject(Error(data.error));return;}end();resolve(data.result||true);};
+    worker.onerror=()=>{if(job!==mine)return;end();release();reject(Error('Trình duyệt chưa chạy được AI tái tạo nền. Vùng tô vẫn giữ; thử lại hoặc chọn Vá nền nhanh.'));};
+    worker.postMessage({...message,assets,keep:true,size},transfer);
+   });
+  }
+  async function warm(report=()=>{}){if(ready)return ready;const mine=ready=ask({},[],report);try{return await mine;}catch(error){if(ready===mine)ready=null;throw error;}}
+  async function repair(input,report=()=>{}){
+   await warm(report);
+   return ask({input:{...input,modelSize:size}},[input.data.buffer,input.mask.buffer,...(input.protect?[input.protect.buffer]:[]),...(input.exclude?[input.exclude.buffer]:[])],report);
+  }
+  // True when the model is on the device already: only then is it loaded before the first tap.
+  async function stored(){try{if(root().assets.root.startsWith('file:'))return false;const id='ray-inpaint-lama-512-int8-v1';if(!await caches.has(id))return false;return(await(await caches.open(id)).keys()).length>=4;}catch{return false;}}
+  return{warm,repair,stored,release,get loaded(){return!!ready&&!job;},get busy(){return!!job;}};
+ }
+ return{...createClient(),createClient,quick:createQuick(),createQuick};
 });

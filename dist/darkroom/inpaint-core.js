@@ -1,10 +1,11 @@
 /* LaMa input geometry and masked compositing, shared by the worker and tests. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.RayInpaintCore=api;})(typeof globalThis!=='undefined'?globalThis:this,()=>{
  'use strict';
- const size=512,clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+ const size=512,sizes=[256,384,512],clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
  function reflect(x,n){if(n<=1)return 0;const period=2*(n-1);x=(x%period+period)%period;return x<=n-1?x:period-x;}
  function prepare(image){
-  const {width:W,height:H,data}=image,N=W*H;
+  // v238: modelSize 256 draws the same scene about four times faster (Dọn nhanh); without it nothing changes.
+  const {width:W,height:H,data}=image,N=W*H,size=sizes.includes(image.modelSize)?image.modelSize:512;
   if(!Number.isInteger(W)||!Number.isInteger(H)||W<4||H<4||N>1024*1024||data?.length!==N*4||image.mask?.length!==N)throw Error('Ảnh hoặc vùng chọn chưa hợp lệ.');
   const selected=Uint8Array.from(image.mask,v=>v>.08?1:0);let count=selected.reduce((a,b)=>a+b,0);
   if(!count)throw Error('Tô lên người hoặc vật cần xóa trước.');if(count>N*.7)throw Error('Vùng chọn quá rộng. Hãy xóa từng vùng nhỏ hơn.');
@@ -27,13 +28,14 @@
    if(!hole)hole=context[Math.round(reflect(py,H))*W+Math.round(reflect(px,W))];
    tensor[n*3+i]=hole;if(hole)continue;visible++;
    const sx=reflect(px,W),sy=reflect(py,H),x0=Math.floor(sx),y0=Math.floor(sy),x1=Math.min(W-1,x0+1),y1=Math.min(H-1,y0+1),u=sx-x0,v=sy-y0;
+   if(image.modelSize&&step>2.5){const q=[0,0,0];let total=0;for(const dy of [-step/4,step/4])for(const dx of [-step/4,step/4]){const X=Math.round(reflect(px+dx,W)),Y=Math.round(reflect(py+dy,H));for(let b=0;b<2;b++)for(let c=0;c<2;c++){const k=Math.min(H-1,Y+b)*W+Math.min(W-1,X+c);if(context[k])continue;total++;for(let ch=0;ch<3;ch++)q[ch]+=data[k*4+ch];}}if(total){for(let ch=0;ch<3;ch++)tensor[n*ch+i]=q[ch]/total/255;continue;}}
    for(let ch=0;ch<3;ch++)tensor[n*ch+i]=((data[(y0*W+x0)*4+ch]*(1-u)+data[(y0*W+x1)*4+ch]*u)*(1-v)+(data[(y1*W+x0)*4+ch]*(1-u)+data[(y1*W+x1)*4+ch]*u)*v)/255;
   }
   if(visible<n*.02)throw Error('Chưa đủ nền sạch quanh vùng xóa để tái tạo. Thu nhỏ vùng xóa hoặc chỉnh lại vùng giữ.');
-  return{tensor,selected,protection,roi,flip,width,height,left,top,photoWidth:W,photoHeight:H,pixels:count,original:data,context};
+  return{size,tensor,selected,protection,roi,flip,width,height,left,top,photoWidth:W,photoHeight:H,pixels:count,original:data,context};
  }
  function result(prepared,output){
-  const n=size*size;if(!output||output.length!==n*3)throw Error('AI chưa trả được nền hợp lệ.');
+  const size=prepared.size||512,n=size*size;if(!output||output.length!==n*3)throw Error('AI chưa trả được nền hợp lệ.');
   for(let i=0;i<output.length;i++)if(!Number.isFinite(output[i]))throw Error('AI chưa tái tạo được nền. Vùng chọn vẫn được giữ.');
   const {width,height,left,top,photoWidth:W,photoHeight:H,roi,flip,selected,protection,pixels}=prepared,data=new Uint8ClampedArray(width*height*4);
   for(let y=0;y<height;y++)for(let x=0;x<width;x++){
@@ -41,7 +43,7 @@
    for(let ch=0;ch<3;ch++){const start=ch*n;data[k+ch]=255*((output[start+y0*size+x0]*(1-u)+output[start+y0*size+x1]*u)*(1-v)+(output[start+y1*size+x0]*(1-u)+output[start+y1*size+x1]*u)*v);}
    data[k+3]=selected[(top+y)*W+left+x]?255:0;
   }
-  return{width,height,data,placement:[width/W,0,0,height/H,left/W,top/H],sampling:{width:W,height:H,x:left,y:top},protection,pixels,patches:1,generated:true,engine:'lama',detail:'generated'};
+  return{width,height,data,placement:[width/W,0,0,height/H,left/W,top/H],sampling:{width:W,height:H,x:left,y:top},protection,pixels,patches:1,generated:true,engine:'lama',detail:'generated',...(size===512?{}:{modelSize:size})};
  }
  // Correct only a small, smooth colour mismatch at the generated boundary.
  // The original pixels inside the hole never participate: otherwise a second

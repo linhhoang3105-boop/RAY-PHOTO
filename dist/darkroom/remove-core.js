@@ -249,7 +249,7 @@
  // Kết quả của vùng cắt → bản vá theo toạ độ của "ảnh ảo" cùng tỉ lệ vùng cắt, để materialize ghép đúng chỗ ở ảnh gốc.
  function liftResult(result,crop){
   if(!result?.sampling)return result;
-  return{...result,protection:null,softEdge:true,sampling:{width:crop.virtualWidth,height:crop.virtualHeight,x:crop.x+result.sampling.x,y:crop.y+result.sampling.y},crop:{x:crop.x,y:crop.y,width:crop.width,height:crop.height,scale:crop.scale,factor:Math.max(crop.width,crop.height)/512/crop.scale}};
+  return{...result,protection:null,softEdge:true,sampling:{width:crop.virtualWidth,height:crop.virtualHeight,x:crop.x+result.sampling.x,y:crop.y+result.sampling.y},crop:{x:crop.x,y:crop.y,width:crop.width,height:crop.height,scale:crop.scale,factor:Math.max(crop.width,crop.height)/(result.modelSize||512)/crop.scale}};
  }
  // v144: bù chi tiết cho vùng AI tái tạo khi phải phóng lên ảnh gốc (LaMa chạy ở 512 px).
  // 1. Màu: nhiễu màu lốm đốm của mô hình được làm mượt (giữ độ sáng, sắc lấy theo bản làm mờ bán kính ~ hệ số phóng).

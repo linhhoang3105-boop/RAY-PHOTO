@@ -39,8 +39,20 @@
    const reach=Math.max(12,span/(1<<k)*.7),ring=[];let l=gW,t=gH,r=-1,b=-1;for(let i=0;i<gW*gH;i++)if(base.m[i]){const x=i%gW,y=(i-x)/gW;l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);}
    for(let y=Math.max(0,Math.floor(t-reach));y<=Math.min(gH-1,b+reach);y++)for(let x=Math.max(0,Math.floor(l-reach));x<=Math.min(gW-1,r+reach);x++){const i=y*gW+x;if(!base.m[i]&&!(base.a&&base.a[i]))ring.push(i);}
    const every=Math.max(1,Math.floor(ring.length/1400)),known=ring.filter((_,i)=>i%every===0),near=reach*reach*.35;
-   for(let y=t;y<=b;y++)for(let x=l;x<=r;x++){const i=y*gW+x;if(!base.m[i])continue;let s0=0,s1=0,sw=0;for(const j of known){const X=j%gW,Y=(j-X)/gW,dr=base.c[i*base.ch]-base.c[j*base.ch],dg=base.c[i*base.ch+1]-base.c[j*base.ch+1],db=base.c[i*base.ch+2]-base.c[j*base.ch+2],e=(dr*dr+dg*dg+db*db)/3000+((X-x)*(X-x)+(Y-y)*(Y-y)*16)/near;if(e>14)continue;const g=Math.exp(-e);s0+=g*rough[j*2];s1+=g*rough[j*2+1];sw+=g;}
-    if(sw>1e-6){want[i*2]=Math.max(s0/sw,Math.min(drawn[i],2.2*s0/sw+4));want[i*2+1]=s1/sw;}}}
+   // v238: light clothes or a glow right beside the hole make the model draw the place in a tone it does not have anywhere near
+   // (a road as white as the house above it), and the redraw would then fetch the house. What lies beyond the tones found
+   // around, at about the same height, is drawn back towards them; a drawing that agrees with its surroundings is not touched.
+   {const pull=new Float32Array(gW*gH*3),W0=ring.length?1:0;if(W0)for(let y=t;y<=b;y++)for(let x=l;x<=r;x++){const i=y*gW+x;if(!base.m[i])continue;const o=i*base.ch;let sw=1e-9,a0=0,a1=0,a2=0;
+     for(const j of known){const X=j%gW,Y=(j-X)/gW,k3=j*base.ch,dr=base.c[o]-base.c[k3],dg=base.c[o+1]-base.c[k3+1],db=base.c[o+2]-base.c[k3+2],e=(dr*dr+dg*dg+db*db)/2400+((X-x)*(X-x)*.5+(Y-y)*(Y-y)*22)/near;if(e>16)continue;const g=Math.exp(-e);sw+=g;a0+=g*dr;a1+=g*dg;a2+=g*db;}
+     if(sw<1e-6)continue;a0/=sw;a1/=sw;a2/=sw;const far=Math.sqrt(a0*a0+a1*a1+a2*a2),k1=far>14?(far-14)/far:0;pull[i*3]=a0*k1;pull[i*3+1]=a1*k1;pull[i*3+2]=a2*k1;}
+    for(let y=t;y<=b;y++)for(let x=l;x<=r;x++){const i=y*gW+x;if(!base.m[i])continue;let n=0,a0=0,a1=0,a2=0;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const X=x+dx,Y=y+dy;if(X<0||Y<0||X>=gW||Y>=gH||!base.m[Y*gW+X])continue;const q=(Y*gW+X)*3;n++;a0+=pull[q];a1+=pull[q+1];a2+=pull[q+2];}
+     for(let q=0;q<base.ch&&q<3;q++)guide[i*base.ch+q]=base.c[i*base.ch+q]-[a0,a1,a2][q]/n;}
+    for(let y=t;y<=b;y++)for(let x=l;x<=r;x++){const i=y*gW+x;if(base.m[i])for(let q=0;q<3;q++)base.c[i*base.ch+q]=guide[i*base.ch+q];}}
+   // The lower quarter, not the average: a kerb, a wheel or a cable on a smooth road does not make the road a rough place, while
+   // leaves and water are rough all over.
+   const h0=new Float32Array(64),h1=new Float32Array(64),lower=(h,all)=>{let s=0;for(let i=0;i<64;i++){s+=h[i];if(s>=all*.25)return i+(h[i]?1-(s-all*.25)/h[i]:0);}return 0;};
+   for(let y=t;y<=b;y++)for(let x=l;x<=r;x++){const i=y*gW+x;if(!base.m[i])continue;let sw=0;h0.fill(0);h1.fill(0);for(const j of known){const X=j%gW,Y=(j-X)/gW,dr=base.c[i*base.ch]-base.c[j*base.ch],dg=base.c[i*base.ch+1]-base.c[j*base.ch+1],db=base.c[i*base.ch+2]-base.c[j*base.ch+2],e=(dr*dr+dg*dg+db*db)/3000+((X-x)*(X-x)+(Y-y)*(Y-y)*16)/near;if(e>14)continue;const g=Math.exp(-e);h0[Math.min(63,rough[j*2]|0)]+=g;h1[Math.min(63,rough[j*2+1]*2|0)]+=g;sw+=g;}
+    if(sw>1e-6){const s0=lower(h0,sw),s1=lower(h1,sw)/2;want[i*2]=Math.max(s0,Math.min(drawn[i],2.2*s0+4));want[i*2+1]=s1;}}}
   let map=null,box=null; // map: for every centre in the working box, the chosen source centre
   const report={levels:[],pixels:count};
   for(let k=levels.length-1;k>=0;k--){
@@ -62,18 +74,20 @@
    const kg=levels.length-1-k,scale=1<<kg,gw=base.w,gh=base.h;
    const lowS=top?null:(()=>{const out=new Uint8ClampedArray(n*3);for(let y=0;y<h;y++){const fy=Math.max(0,Math.min(gh-1,(y+.5)/scale-.5)),y0=fy|0,y1=Math.min(gh-1,y0+1),v=fy-y0;for(let x=0;x<w;x++){const fx=Math.max(0,Math.min(gw-1,(x+.5)/scale-.5)),x0=fx|0,x1=Math.min(gw-1,x0+1),u=fx-x0,o=(y*w+x)*3;for(let q=0;q<3;q++)out[o+q]=(guide[(y0*gw+x0)*3+q]*(1-u)+guide[(y0*gw+x1)*3+q]*u)*(1-v)+(guide[(y1*gw+x0)*3+q]*(1-u)+guide[(y1*gw+x1)*3+q]*u)*v;}}return out;})();
    const off=[];const st=k===0&&levels.length>1?1:1;for(let dy=-rad;dy<=rad;dy+=st)for(let dx=-rad;dx<=rad;dx+=st)if(k===levels.length-1||((dx+dy)&1)===0)off.push([dx,dy]);
-   const diag=Math.max(w,h),posY=9000/(diag*diag),posX=700/(diag*diag),ROUGH=9,GRAIN=12,lam=top?0:.55;
+   const diag=Math.max(w,h),posY=26000/(diag*diag),posX=700/(diag*diag),ROUGH=9,GRAIN=12,lam=top?0:.55;
    const next=new Int32Array(bn).fill(-1),cost=new Float32Array(bn).fill(Infinity);
    // Reuse and coherence: a spot already copied twice costs more, a neighbour's copy that simply continues costs less.
    const uw=(w>>1)+1,use=new Uint16Array(uw*((h>>1)+1)),total=need.reduce((p,q)=>p+q,0),share=4*Math.max(1,total/list),OCC=70,KEEP=top?10:26,cellOf=q=>{const x=q%w;return(((q-x)/w)>>1)*uw+(x>>1);};
+   // v238: lighter or darker as a whole is a mild fault (light, not matter); another colour or another pattern is the real one.
+   const KNEE=12,calm=e=>{e=e<0?-e:e;return e>KNEE?KNEE*(2*e-KNEE):e*e;};
    function price(x,y,q,limit){ // x,y in box coordinates
     const X=x+l,Y=y+t,qx=q%w,qy=(q-qx)/w;let s=(qy-Y)*(qy-Y)*posY+(qx-X)*(qx-X)*posX+OCC*Math.max(0,use[cellOf(q)]/share-1);
     {const j=y*bw+x;if(x&&next[j-1]===q-1)s-=KEEP;if(x+1<bw&&next[j+1]===q+1)s-=KEEP;if(y&&next[j-bw]===q-w)s-=KEEP;if(y+1<bh&&next[j+bw]===q+w)s-=KEEP;}
-    if(lam){const p=(Y*w+X)*3,o=q*3,dr=lowS[p]-lowS[o],dg=lowS[p+1]-lowS[o+1],db=lowS[p+2]-lowS[o+2];s+=lam*(dr*dr+dg*dg+db*db);}
-    {const g=((Y>>kg)*gW+(X>>kg))*2,o=((qy>>kg)*gW+(qx>>kg))*2,d0=want[g]-rough[o],d1=want[g+1]-rough[o+1];if(d0>0)s+=ROUGH*d0*d0;if(d1>0)s+=GRAIN*d1*d1;const e0=-d0-.7*want[g]-5;if(e0>0)s+=5*e0*e0;}
-    if(s>=limit)return s;let sum=0,used=0;const f=1/off.length,edge=qx<rad||qy<rad||qx>=w-rad||qy>=h-rad;
-    for(let e=0;e<off.length;e++){const xx=x+off[e][0],yy=y+off[e][1];if(xx<0||yy<0||xx>=bw||yy>=bh)continue;const j=(yy*bw+xx)*3,i=edge?at(q,off[e][0],off[e][1]):(q+off[e][1]*w+off[e][0])*ch,dr=est[j]-c[i],dg=est[j+1]-c[i+1],db=est[j+2]-c[i+2];sum+=dr*dr+dg*dg+db*db;used++;if((used&7)===0&&s+sum*f>=limit)return s+sum*f;}
-    return s+sum/Math.max(1,used);
+    if(lam){const p=(Y*w+X)*3,o=q*3,dr=lowS[p]-lowS[o],dg=lowS[p+1]-lowS[o+1],db=lowS[p+2]-lowS[o+2],e=(dr+dg+db)/3;s+=lam*(dr*dr+dg*dg+db*db+3*(calm(e)-e*e));}
+    {const g=((Y>>kg)*gW+(X>>kg))*2,o=((qy>>kg)*gW+(qx>>kg))*2,d0=want[g]-rough[o],d1=want[g+1]-rough[o+1];if(d0>0)s+=ROUGH*d0*d0;if(d1>0)s+=GRAIN*d1*d1;const e0=-d0-.4*want[g]-4;if(e0>0)s+=14*e0*e0;}
+    if(s>=limit)return s;let sum=0,used=0,all=0;const f=1/off.length,edge=qx<rad||qy<rad||qx>=w-rad||qy>=h-rad;
+    for(let e=0;e<off.length;e++){const xx=x+off[e][0],yy=y+off[e][1];if(xx<0||yy<0||xx>=bw||yy>=bh)continue;const j=(yy*bw+xx)*3,i=edge?at(q,off[e][0],off[e][1]):(q+off[e][1]*w+off[e][0])*ch,dr=est[j]-c[i],dg=est[j+1]-c[i+1],db=est[j+2]-c[i+2];sum+=dr*dr+dg*dg+db*db;all+=dr+dg+db;used++;if((used&7)===0&&s+(sum-all*all/used/3)*f>=limit)return s+(sum-all*all/used/3)*f;}
+    if(!used)return s;const e=all/used/3;return s+sum/used+3*(calm(e)-e*e);
    }
    // Start: enlarge the smaller answer, or random sources.
    if(map){for(let y=0;y<bh;y++)for(let x=0;x<bw;x++){const j=y*bw+x;if(!need[j])continue;const X=x+l,Y=y+t,px=Math.max(0,Math.min(box.w-1,(X>>1)-box.l)),py=Math.max(0,Math.min(box.h-1,(Y>>1)-box.t)),q=map[py*box.w+px];if(q>=0){const qx=Math.min(w-1,(q%box.W)*2+(X&1)),qy=Math.min(h-1,Math.floor(q/box.W)*2+(Y&1)),i=qy*w+qx;if(valid[i])next[j]=i;}}}

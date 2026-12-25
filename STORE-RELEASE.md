@@ -76,7 +76,8 @@ TRANG ĐIỂM VÀ TÓC
 
 THÊM NỮA
 • Blur: xóa phông, vòng tròn, dải ngang, chuyển động, mờ ảo
-• Thay nền, xóa người, ghép người
+• Xóa người phía sau: chạm là mất, app vẽ lại nền
+• Thay nền, ghép người
 • Photobooth từ ảnh hoặc video, khung giấy sửa được chữ
 • Giao diện tiếng Việt và tiếng Anh
 

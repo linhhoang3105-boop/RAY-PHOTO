@@ -45,20 +45,24 @@
     const W=image.width,H=image.height,part=(x,y,w,h)=>{const c=canvasOf(Math.max(1,Math.round(w)),Math.max(1,Math.round(h)));c.getContext('2d').drawImage(image,x,y,w,h,0,0,c.width,c.height);return c;},load=async url=>{const r=await read(url);if(!r.ok)throw Error('Chưa tải được mô hình nhận diện.');return new Uint8Array(await r.arrayBuffer());};
     // v210: đồ đi kèm người (xe đang chạy, túi, ô…) được nhớ riêng ở `gear` để xóa cùng người, không đứng lại một mình.
     const ride=['bicycle','motorcycle','skateboard','surfboard','snowboard','skis','horse'],carry=['umbrella','handbag','backpack','suitcase','tie','cell phone','book','cup','bottle','sports ball','teddy bear','tennis racket','baseball bat'],things=[];
-    report('Đang tìm mọi người trong ảnh…');task=await vision.ObjectDetector.createFromOptions(files,{baseOptions:{modelAssetBuffer:await load(assets.detector),delegate:'CPU'},runningMode:'IMAGE',scoreThreshold:.35,maxResults:40,categoryAllowlist:['person',...ride,...carry]});
-    const boxes=[],over=(a,b)=>{const w=Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x),h=Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y);return w>0&&h>0?w*h:0;};
+    report('Đang tìm mọi người trong ảnh…');task=await vision.ObjectDetector.createFromOptions(files,{baseOptions:{modelAssetBuffer:await load(assets.detector),delegate:'CPU'},runningMode:'IMAGE',scoreThreshold:assets.wide?.24:.35,maxResults:40,categoryAllowlist:['person',...ride,...carry]});
+    const boxes=[],faint=[],over=(a,b)=>{const w=Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x),h=Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y);return w>0&&h>0?w*h:0;};
     try{
-     for(const [u,v,s]of [[0,0,1],[0,0,.6],[.4,0,.6],[0,.4,.6],[.4,.4,.6]]){
+     // v238: `wide` (chạm là xóa) also looks closer along the sides, where riders and passers-by are small.
+     for(const [u,v,s]of [[0,0,1],[0,0,.6],[.4,0,.6],[0,.4,.6],[.4,.4,.6],...(assets.wide?[[0,.2,.45],[.275,.2,.45],[.55,.2,.45],[0,.45,.45],[.275,.45,.45],[.55,.45,.45]]:[])]){
       const x=u*W,y=v*H,w=s*W,h=s*H,c=s===1?null:part(x,y,w,h);let got;try{got=task.detect(c||image).detections||[];}finally{if(c)c.width=c.height=0;}
-      for(const d of got){const q=d.boundingBox,score=d.categories?.[0]?.score||0;if(!q||s<1&&score<.42)continue;const b={x:Math.max(0,x+q.originX),y:Math.max(0,y+q.originY),w:q.width,h:q.height,score};b.w=Math.min(W-b.x,b.w);b.h=Math.min(H-b.y,b.h);if(b.w<6||b.h<6)continue;const name=d.categories?.[0]?.categoryName||'person';
+      for(const d of got){const q=d.boundingBox,score=d.categories?.[0]?.score||0;if(!q)continue;const unsure=s<1?score<.42:score<.35,rider=assets.wide&&score>=(ride.includes(d.categories?.[0]?.categoryName)?.36:.24)&&['person',...ride].includes(d.categories?.[0]?.categoryName);if(unsure&&!rider)continue;const b={x:Math.max(0,x+q.originX),y:Math.max(0,y+q.originY),w:q.width,h:q.height,score};b.w=Math.min(W-b.x,b.w);b.h=Math.min(H-b.y,b.h);if(b.w<6||b.h<6)continue;const name=d.categories?.[0]?.categoryName||'person';
        // a close-up look adds what the whole photo did not show and may correct a box, but never one cut by its own edge
        if(s<1&&(u>0&&q.originX<3||v>0&&q.originY<3||u===0&&q.originX+q.width>w-3||v===0&&q.originY+q.height>h-3))continue;
+       if(unsure&&name==='person'){if(b.h>=10)faint.push(b);continue;}
        const list=name==='person'?boxes:things,same=list.find(k=>{const o=over(k,b);return o>.5*(k.w*k.h+b.w*b.h-o);});if(same){if(name==='person'){const l=Math.min(same.x,b.x),t=Math.min(same.y,b.y);Object.assign(same,{x:l,y:t,w:Math.max(same.x+same.w,b.x+b.w)-l,h:Math.max(same.y+same.h,b.y+b.h)-t,score:Math.max(same.score,b.score)});}else if(b.score>same.score+.03)Object.assign(same,b,{name});continue;}
-       if(name!=='person'){if(!things.some(k=>over(k,b)>.6*Math.min(k.w*k.h,b.w*b.h))&&(s===1||score>=.5))things.push({...b,name});continue;}if(b.h<10)continue;
+       if(name!=='person'){if(!things.some(k=>over(k,b)>.6*Math.min(k.w*k.h,b.w*b.h))&&(s===1||score>=(rider?.36:.5)))things.push({...b,name});continue;}if(b.h<10)continue;
        if(s<1&&boxes.some(k=>{const o=over(k,b);return o>.35*(k.w*k.h+b.w*b.h-o)||o>.6*Math.min(k.w*k.h,b.w*b.h);}))continue;
        boxes.push(b);}
      }
     }finally{task.close();task=null;}
+    // v238: a rider half hidden by a passer-by scores low; sitting on a bike the detector does see settles it.
+    for(const b of faint.sort((a,z)=>z.score-a.score)){const bike=things.find(t=>ride.includes(t.name)&&over(t,b)>.12*Math.min(b.w*b.h,t.w*t.h)&&b.y<t.y+t.h*.35&&b.y+b.h>t.y+t.h*.3&&b.h<t.h*2.6&&b.w<t.w*1.8);if(!bike||boxes.some(k=>{const o=over(k,b);return o>.35*(k.w*k.h+b.w*b.h-o)||o>.7*Math.min(k.w*k.h,b.w*b.h);}))continue;boxes.push(b);}
     if(!boxes.length)return[];boxes.sort((a,b)=>b.score*Math.sqrt(b.w*b.h)-a.score*Math.sqrt(a.w*a.h));boxes.length=Math.min(boxes.length,14);
     const grow=(b,k)=>{const x=Math.max(0,Math.floor(b.x-b.w*k-4)),y=Math.max(0,Math.floor(b.y-b.h*k-4));return{x,y,w:Math.min(W,Math.ceil(b.x+b.w*(1+k)+4))-x,h:Math.min(H,Math.ceil(b.y+b.h*(1+k)+4))-y};},sample=(m,b,x,y)=>m.data[Math.min(m.height-1,Math.floor((y-b.y+.5)/b.h*m.height))*m.width+Math.min(m.width-1,Math.floor((x-b.x+.5)/b.w*m.width))];
     report('Đang tách viền từng người…');task=await vision.ImageSegmenter.createFromOptions(files,{baseOptions:{modelAssetBuffer:await load(assets.segment||assets.root+'/selfie_multiclass_256x256.tflite'),delegate:'CPU'},runningMode:'IMAGE',outputCategoryMask:true,outputConfidenceMasks:false});
@@ -89,6 +93,21 @@
        const g=grow(b,.35),wide=(r-l)*.12;for(const [u,v]of [[.5,.35],[.3,.4],[.7,.4]]){const X=l+(r-l)*u,Y=low+(b.y+b.h-low)*v,m=touch(g,X,Y);if(!m||sample(m,g,X,Y)<.5)continue;let all=0,t=0;for(let y=g.y;y<g.y+g.h;y++)for(let x=g.x;x<g.x+g.w;x++)if(sample(m,g,x,y)>.5){all++;if(x>=l-wide&&x<=r+wide&&y<b.y+b.h*1.06)t++;}if(all<24||t<.8*all)continue;
         for(let y=Math.max(g.y,Math.floor(low-b.h*.06));y<Math.min(g.y+g.h,b.y+b.h*1.06);y++)for(let x=Math.max(g.x,Math.floor(l-wide));x<=Math.min(g.x+g.w-1,r+wide);x++){const k=y*W+x;if(!p.data[k]&&sample(m,g,x,y)>.5){p.data[k]=255;p.n++;p.share+=1/(b.w*b.h);}}}
       }
+      // v238: a passer-by that will go completely must not leave a shirt or a shoulder behind. Rows of the box where nothing of the
+      // person is known are touched; where the touch runs off into the background, the middle of the box is taken instead.
+      // Only figures clearly smaller than the largest one: the people the photo is about keep their exact outline.
+      if(assets.wide){const tall=out.reduce((n,p)=>Math.max(n,p.box.h),0);for(const p of out){
+       const b=p.box;if(b.h>=tall*.62||b.h<16)continue;const X0=Math.max(0,Math.floor(b.x-b.w*.04)),X1=Math.min(W,Math.ceil(b.x+b.w*1.04)),Y0=Math.max(0,Math.floor(b.y-b.h*.03)),Y1=Math.min(H,Math.ceil(b.y+b.h*1.04));
+       for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(p.data[y*W+x]&&(x<X0||x>=X1||y<Y0||y>=Y1))p.data[y*W+x]=0;
+       const top=Math.ceil(b.y),end=Math.min(H,Math.floor(b.y+b.h)),empty=y=>{let n=0;for(let x=X0;x<X1;x++)if(p.data[y*W+x])n++;return n<b.w*.26;};
+       for(let y=top;y<end;y++){if(!empty(y))continue;let z=y;while(z<end&&empty(z))z++;const h=z-y;if(h<b.h*.14){y=z;continue;}
+        const g=grow(b,.3),m=touch(g,b.x+b.w/2,y+h/2);let all=0,t=0;if(m)for(let v=g.y;v<g.y+g.h;v++)for(let u=g.x;u<g.x+g.w;u++)if(sample(m,g,u,v)>.5){all++;if(u>=X0&&u<X1&&v>=Y0&&v<Y1)t++;}
+        const good=m&&t>=.62*all&&t>.06*b.w*b.h&&sample(m,g,b.x+b.w/2,y+h/2)>.5;let filled=0;
+        if(good)for(let v=y;v<z;v++)for(let u=X0;u<X1;u++)if(!p.data[v*W+u]&&sample(m,g,u,v)>.4){p.data[v*W+u]=255;filled++;}
+        // the head is narrower than the shoulders
+        if(filled<h*b.w*.3)for(let v=y;v<z;v++){const head=b.y>H*.01&&v<b.y+b.h*.16,half=b.w*(head?.24:.4);for(let u=Math.max(X0,Math.ceil(b.x+b.w/2-half));u<Math.min(X1,b.x+b.w/2+half);u++)p.data[v*W+u]=255;}
+        y=z;}
+      }}
       for(const [i,j]of pairs){const a=out[i],b=out[j],x0=Math.min(a.box.x,b.box.x),y0=Math.min(a.box.y,b.box.y),g=grow({x:x0,y:y0,w:Math.max(a.box.x+a.box.w,b.box.x+b.box.w)-x0,h:Math.max(a.box.y+a.box.h,b.box.y+b.box.h)-y0},.12);
        const own=(p,q)=>{let best=-1,score=-1;const bx=p.box,step=Math.max(1,Math.round(Math.min(bx.w,bx.h)/40));for(let y=Math.ceil(bx.y);y<bx.y+bx.h;y+=step)for(let x=Math.ceil(bx.x);x<bx.x+bx.w;x+=step){const k=y*W+x;if(!p.data[k])continue;const dx=Math.max(q.box.x-x,0,x-q.box.x-q.box.w),dy=Math.max(q.box.y-y,0,y-q.box.y-q.box.h),out=Math.min(1,Math.hypot(dx,dy)/(.2*bx.w+1)),mid=1-Math.abs((x-bx.x)/bx.w-.5)-.6*Math.abs((y-bx.y)/bx.h-.4);const s=out*1.5+mid;if(s>score){score=s;best=k;}}return best;};
        const ka=own(a,b),kb=own(b,a);if(ka<0||kb<0||ka===kb)continue;const ma=touch(g,ka%W,Math.floor(ka/W)),mb=touch(g,kb%W,Math.floor(kb/W));if(!ma||!mb)continue;
@@ -155,8 +174,8 @@
  function cancel(){sequence++;if(active){active.worker?.terminate();active.reject?.(Error('Đã dừng nhận diện.'));active=null;}}
  function assetsOf(){const root=typeof BODY_AI_ASSETS!=='undefined'?BODY_AI_ASSETS.roots[0]:new URL('../vendor/mediapipe/',location.href).href.replace(/\/$/,'');return{root,object:typeof BODY_AI_ASSETS!=='undefined'&&BODY_AI_ASSETS.object||(/cdn.jsdelivr.net|unpkg.com/.test(root)?'https://storage.googleapis.com/mediapipe-models/interactive_segmenter/magic_touch/float32/1/magic_touch.tflite':root+'/magic_touch.tflite'),pose:typeof BODY_AI_ASSETS!=='undefined'?BODY_AI_ASSETS.pose:root+'/pose_landmarker_lite.task',face:typeof BODY_AI_ASSETS!=='undefined'?BODY_AI_ASSETS.face:root+'/face_landmarker.task',detector:/cdn.jsdelivr.net|unpkg.com/.test(root)?'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite2/int8/1/efficientdet_lite2.tflite':root+'/efficientdet_lite2_int8.tflite'};}
  const workerCode=()=>'const detectionStats='+detectionStats.toString()+';const detectionPlan='+detectionPlan.toString()+';const refinedDetection='+refinedDetection.toString()+';const infer='+infer.toString()+';self.onmessage=async({data:d})=>{try{const result=await infer(d.image,d.kind,d.point,d.assets,text=>postMessage({status:text}));postMessage({result});}catch(e){postMessage({error:String(e.message||e)});}finally{d.image.close?.();}};';
- async function run(image,kind,point,report=()=>{}){
-  cancel();const token=sequence,assets=assetsOf();
+ async function run(image,kind,point,report=()=>{},more={}){
+  cancel();const token=sequence,assets={...assetsOf(),...more};
   let timer,worker,url,bitmap;
   try{
    if(typeof Worker==='undefined'||typeof OffscreenCanvas==='undefined')return await infer(image,kind,point,assets,report);
@@ -181,5 +200,5 @@
    }catch(error){if(/quá lâu/.test(error.message))throw error;worker?.terminate();worker=null;return await infer(image,'object',points,assets,report);}
   }finally{clearTimeout(timer);worker?.terminate();bitmap?.close();if(url)URL.revokeObjectURL(url);}
  }
- return{infer,detectionStats,detectionPlan,refinedDetection,segment:(image,point,report)=>run(image,'object',point,report),people:(image,report)=>run(image,'people',null,report),outlines,cancel};
+ return{infer,detectionStats,detectionPlan,refinedDetection,segment:(image,point,report)=>run(image,'object',point,report),people:(image,report,more)=>run(image,'people',null,report,more),outlines,cancel};
 });

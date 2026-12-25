@@ -6,7 +6,7 @@
  const oldSync=syncControls;syncControls=function(){oldSync();sync();};const oldDraw=draw;draw=function(){oldDraw();sync();};document.getElementById('sizeSeg').addEventListener('click',sync);
  async function exportFile(){
   if(!source)throw new Error('Mở một ảnh trước nhé.');if(saving||BEAUTY.busy||BODY_AI.busy||window.RayCompose?.busy||window.RayRemove?.busy)throw new Error('Đợi xử lý xong hoặc bấm Dừng trước khi lưu.');
-  const expectedSource=source;saving=true;saveBtn.disabled=true;let access,editKey;
+  window.RayInpaint?.quick?.release?.();const expectedSource=source;saving=true;saveBtn.disabled=true;let access,editKey;
   // Nothing else is drawn from here on: thumbnails and the sharper preview wait until the file is made.
   const resumePreview=window.RayPreview?.pause?.({refineOnResume:false});
   try{access=await window.RayAccess?.prepareExport()||{kind:'full',draftId:window.RaySession?.documentKey};if(source!==expectedSource)throw new Error('Bạn đã đổi ảnh. Nháp ảnh trước vẫn được giữ; hãy lưu lại ảnh đang mở.');}catch(error){saving=false;saveBtn.disabled=!source;resumePreview?.();throw error;}
