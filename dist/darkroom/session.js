@@ -6,7 +6,7 @@
  let originalFile=null,documentKey=null,stageBase=null,appliedKey='',activeTool='film',timer=0,saveTimer=0,restoring=false,revision=0,saving=Promise.resolve(),savedRevision=-1,savedDocumentKey=null,savedSnapshotKey=null,transient=0;
  const resumeKey='ray-photo-active-draft';let recovery=null;
  const album=window.RayAlbumStore?.create(indexedDB);let createdAt=Date.now(),restoringFile=false;
- const names={film:'Màu phim',blur:'Blur',adjust:'Điều chỉnh',sun:'Nắng',beauty:'Trang điểm',hair:'Nhuộm tóc',body:'Chỉnh dáng',background:'Thay nền',text:'Chữ trên ảnh',people:'Ghép người',remove:'Xóa người và vá nền',all:'Điều chỉnh'};
+ const names={film:'Màu phim',blur:'Blur',shake:'Chữa rung',adjust:'Điều chỉnh',sun:'Nắng',beauty:'Trang điểm',hair:'Nhuộm tóc',body:'Chỉnh dáng',background:'Thay nền',text:'Chữ trên ảnh',people:'Ghép người',remove:'Xóa người và vá nền',all:'Điều chỉnh'};
  const clone=o=>JSON.parse(JSON.stringify(o));
  // v225: an AI sharpness map is megabytes of text and never changes under its id; the key of a step names it only.
  const lightLayer=layer=>{const p=layer?.p,frame=p?.rayFrameAI,face=p?.rayFaceAI?.version>=3?p.rayFaceAI:null;return frame||face?{...layer,p:{...p,...(frame?{rayFrameAI:{id:frame.id}}:{}),...(face?{rayFaceAI:{id:face.id}}:{})}}:layer;};

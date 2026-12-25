@@ -4,8 +4,8 @@ const root=path.join(__dirname,'..'),read=n=>fs.readFileSync(path.join(root,n),'
 
 test('Blur has its own tab, works on videos too, and leaves the chip row of Điều chỉnh',()=>{
  const bridge=read('dist/darkroom/app-bridge.js'),controls=read('dist/darkroom/photo-controls.js'),blur=read('dist/darkroom/lens-blur.js'),html=read('dist/darkroom/index.html');
- assert.match(bridge,/toolLabels=\{film:'Bộ lọc',blur:'Blur',adjust:/);assert.match(bridge,/icons\.blur=/);
- assert.match(bridge,/\['blur','sun','background','remove','people','text'\]\.includes\(tool\)\?true/,'only the Blur group shows in the Blur tab');
+ assert.match(bridge,/toolLabels=\{film:'Bộ lọc',blur:'Blur',shake:'Chữa rung',adjust:/);assert.match(bridge,/icons\.blur=/);
+ assert.match(bridge,/\['blur','shake','sun','background','remove','people','text'\]\.includes\(tool\)\?true/,'only the Blur group shows in the Blur tab');
  assert.match(html,/id="blurGroup" data-tool-only="blur"/);assert.match(controls,/if\(e\.group\?\.dataset\.toolOnly\)continue;/,'a tool with its own tab has no chip');
  assert.match(blur,/dataset\.editorTool==='blur'\?s:null/,'the guide on the photo follows the tab');assert.match(blur,/dataset\.editorTool==='blur'&&!filming\(\)/,'the search starts when the tab opens');
  assert.doesNotMatch(blur,/adjustName==='Blur'/);
@@ -18,7 +18,7 @@ test('home page: a Blur card in both colour sets, and the tool copy that goes wi
  assert.match(card,/data-open-tool="blur"/);assert.doesNotMatch(card,/data-ray-set/,'shown in both apps');assert.match(html,/<symbol id="s-blur"/);
  assert.ok(/<div class="tool-grid">\s*<button class="tool-card film-tool"[\s\S]*?<\/button>\s*<button class="tool-card blur-tool"/.test(html),'in the first row on a phone');assert.match(js,/blur:\['Blur\.'/);
  const tools=[...html.matchAll(/<button class="tool-card([^"]*)"[^>]*data-open-tool="(\w+)"/g)].map(m=>[m[2],m[1]]);
- assert.deepEqual(tools.map(t=>t[0]),['film','blur','adjust','sun','body','background','remove','people','text'],'same order as the editor tabs; Makeup and hair have large cards of their own');
+ assert.deepEqual(tools.map(t=>t[0]),['film','blur','shake','adjust','sun','body','background','remove','people','text'],'same order as the editor tabs; Makeup and hair have large cards of their own');
 });
 
 test('the old sliders are gone from view; a work saved with them can still turn them down',()=>{

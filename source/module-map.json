@@ -595,6 +595,10 @@
     {
       "path": "dist/darkroom/face-light-ui.js",
       "type": "classic"
+    },
+    {
+      "path": "dist/darkroom/shake-fix.js",
+      "type": "classic"
     }
   ],
   "modules": [
@@ -1327,6 +1331,7 @@
         "dist/darkroom/frame-ai-core.js",
         "dist/darkroom/frame-ai-worker.js",
         "dist/darkroom/frame-ai.js",
+        "dist/darkroom/shake-fix.js",
         "dist/vendor/frame-ai/"
       ],
       "generatedOutputs": [],

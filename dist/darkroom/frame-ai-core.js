@@ -21,6 +21,18 @@
  function wanted(focus){return !!focus&&focus.scope!=='people'&&(Number(focus.need)||0)*(Number(focus.confidence)||0)>=NEED&&((Number(focus.sigma)||0)>=SIGMA_MIN||(Number(focus.motion)||0)*PROBE>=SHAKE);}
  // v237: the person alone is blurred (RayAILightRecovery.figureFocus) while the frame as a whole reads sharp.
  function figure(focus){const f=focus?.figure;return f&&(Number(f.soft)||0)>=FIGURE_SOFT&&(Number(f.sigma)||0)>0?{scope:'figure',need:1,confidence:1,sigma:Number(f.sigma)}:null;}
+ // v245: asked for by hand ("Chữa rung"), so there is always an answer, also for a photo that measures sharp or is too small to
+ // measure: scope 'auto' follows the measure, 'scene' takes the whole photo, 'figure' only the people. A trail is undone only when
+ // one was measured; the engine itself leaves alone whatever is already as sharp as its own drawing.
+ // measured: {frame: the whole photo's focus or null, figure: {soft, sigma} of the people or null}.
+ function choose(measured,scope='auto'){
+  const person=figure(measured),frame=measured?.frame||null,near=(v,least,most)=>Number(v)>0?clamp(Number(v),least,most):1.8,only=sigma=>({scope:'figure',need:1,confidence:1,sigma});
+  if(scope==='figure')return person||only(near(frame?.scope==='people'?frame.subject:frame?.sigma,SIGMA_MIN,2.6));
+  if(wanted(frame))return frame;
+  if(scope==='auto'&&person)return person;
+  if(scope==='auto'&&frame?.scope==='people'&&Number(frame.subject)>=SIGMA_MIN)return only(near(frame.subject,SIGMA_MIN,2.6));
+  return{scope:'scene',need:NEED,confidence:1,sigma:near(frame?.sigma,SIGMA_MIN,3)};
+ }
  // The matte's box in map pixels, with room for the blur; null when nobody is there.
  function boxOf(matte,mw,mh,room){
   if(!(matte?.width>1&&matte.height>1&&matte.data?.length===matte.width*matte.height))return null;const {width:w,height:h,data}=matte;let x0=w,y0=h,x1=-1,y1=-1;
@@ -172,5 +184,5 @@
  }
  let soft=null;
  function softer(d,map,sigma){const key=d.id+'|'+sigma.toFixed(2);if(soft?.key!==key||soft.map!==map)soft={key,map,data:blur(Float32Array.from(map),d.map.width,d.map.height,sigma)};return soft.data;}
- return{VERSION,MODEL,SCALE,PROBE,MAP_SIDE,WORK_PIXELS,CORE,PAD,STEP,defaults,wanted,figure,plan,luma,shrink,tiles,tileInput,canvasFor,addTile,sharpened,ratio,depth,place,blur,pack,unpack,validate,carry,active,render};
+ return{VERSION,MODEL,SCALE,PROBE,MAP_SIDE,WORK_PIXELS,CORE,PAD,STEP,defaults,wanted,figure,choose,plan,luma,shrink,tiles,tileInput,canvasFor,addTile,sharpened,ratio,depth,place,blur,pack,unpack,validate,carry,active,render};
 });

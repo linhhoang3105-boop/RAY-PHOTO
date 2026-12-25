@@ -36,6 +36,8 @@
  // chỉ làm nét người. Số đo riêng của người: từ AI Cứu sáng, hoặc phần làm nét mặt đã đo sẵn (face-ai.js).
  function figureFor(image){const s=root.RayAIComposer?.controller?.state,f=s?.active?s.analysis?.lightRecovery?.focus:null;return Core.figure(f)||Core.figure({figure:root.RayFaceAI?.blurOf?.(image)});}
  const need=image=>{const f=focusFor(image);return Core.wanted(f)?f:figureFor(image);};
+ // v245: người dùng tự bấm (nút Chữa rung): luôn có cách làm, kể cả ảnh đo ra nét hoặc quá nhỏ để đo.
+ const choose=(image,scope)=>{const person=figureFor(image);return Core.choose({frame:focusFor(image),figure:person&&{soft:1,sigma:person.sigma}},scope);};
  // Bản một tệp mở trực tiếp (file:) không chạy được worker: giữ cách lấy nét cũ.
  const wanted=image=>!!image&&location.protocol!=='file:'&&!document.body.classList.contains('ray-video-mode')&&!current()&&!!need(image);
  const kind=image=>{const layer=current();return layer?layer.p.rayFrameAI?.figure?'figure':'frame':wanted(image)?need(image).scope==='figure'?'figure':'frame':'';};
@@ -55,13 +57,16 @@
   });
  }
  // Trả về true khi đã thêm lớp. Người gọi (face-ai.js) đã lo việc đợi các AI khác và hiện chữ báo.
- async function run(image,say=()=>{}){
-  if(busy||!image||!wanted(image))return false;busy=true;let resume=null;
+ // ask (v245): 'auto' | 'scene' | 'figure' khi người dùng tự bấm; bỏ trống thì chỉ chạy với ảnh đo ra mờ.
+ async function run(image,say=()=>{},ask=''){
+  if(busy||!image||!ask&&!wanted(image))return false;if(ask&&location.protocol==='file:')throw Error('Mở RAY bằng đường link trên mạng để chữa rung.');busy=true;let resume=null;
   try{
-   const focus=need(image),alone=focus.scope==='figure',W=image.naturalWidth||image.width,H=image.naturalHeight||image.height,shape=view();
+   let focus=ask?choose(image,ask):need(image),alone=focus.scope==='figure';const W=image.naturalWidth||image.width,H=image.naturalHeight||image.height,shape=view();
    // Người và đồ cầm tay, cùng bản nhận diện với Blur. Không tìm được thì coi cả cảnh là chủ thể.
    let figure=null;if(alone)say('Đang tìm viền người…');try{const m=(await root.RayLensBlur?.figure?.(image))?.maps;if(m?.foreground?.length===m?.width*m?.height)figure={width:m.width,height:m.height,data:m.foreground};}catch{}
-   const plan=Core.plan(W,H,focus,figure);if(!plan)return false;const {width,height}=plan.map;
+   let plan=Core.plan(W,H,focus,figure);
+   if(!plan&&ask==='figure')throw Error('Chưa tìm thấy người trong ảnh. Chọn Cả ảnh rồi bấm lại.');
+   if(!plan&&ask==='auto'){focus=choose(image,'scene');alone=false;plan=Core.plan(W,H,focus,figure);}if(!plan)return false;const {width,height}=plan.map;
    const faces=[];try{const out=await root.RayVision?.ensure?.(image,['face'],{light:document.body.dataset.lightPreview==='true',notify:()=>{}});for(const f of out?.faces||[]){const xs=f.map(p=>p.x*width),ys=f.map(p=>p.y*height),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);if(x1>x0&&y1>y0)faces.push({x:(x0+x1)/2,y:(y0+y1)/2,rx:(x1-x0)/2,ry:(y1-y0)/2});}}catch{}
    const c=document.createElement('canvas');let rgba;try{c.width=width;c.height=height;const x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.drawImage(image,0,0,width,height);rgba=Uint8ClampedArray.from(x.getImageData(0,0,width,height).data);}finally{c.width=c.height=0;}
    resume=root.RayPreview?.pause?.();const out=await runWorker({rgba,plan,faces,figure},say);if(!(out.share>(alone?.0004:.002)))return false;
@@ -72,5 +77,5 @@
   }finally{busy=false;try{resume?.();}catch{}}
  }
  Object.assign(P,Core.defaults);
- root.RayFrameAI={run,wanted,kind,current,covers:()=>!!shown(),photo:sharp,setAmount:v=>{const layer=current();if(layer?.id)RayLayers.setValues(layer.id,{rayFrameAIAmount:Math.max(0,Math.min(1,Number(v)||0))});},get busy(){return busy;}};
+ root.RayFrameAI={run,wanted,choose,kind,current,covers:()=>!!shown(),photo:sharp,setAmount:v=>{const layer=current();if(layer?.id)RayLayers.setValues(layer.id,{rayFrameAIAmount:Math.max(0,Math.min(1,Number(v)||0))});},get busy(){return busy;}};
 })(typeof globalThis!=='undefined'?globalThis:this);

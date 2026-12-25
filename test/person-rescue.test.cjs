@@ -63,8 +63,10 @@ test('nối dây: thứ tự tải, chạy ngoại tuyến, đợi khi lưu, nú
  const order=['person-rescue-core.js','person-rescue.js','film-rescue.js'].map(f=>html.indexOf(`src="${f}"`));assert.ok(order.every(i=>i>0)&&order[0]<order[1]&&order[1]<order[2]);
  for(const f of ['person-rescue-core.js','person-rescue.js'])assert.ok(sw.includes(`darkroom/${f}`),f);
  assert.match(quality,/RayPersonRescue/);assert.match(adapter,/needs\(meter\)/);
- const hint=face.slice(face.indexOf('function mountHint'),face.indexOf('function current()'));assert.match(hint,/RAY_FILTER_SET!=='curated'/);assert.match(hint,/button\.onclick=.*run\(\)/);
+ const hint=face.slice(face.indexOf('function mountHint'),face.indexOf('function current()'));assert.match(hint,/button\.onclick=.*run\(/);
  const look=face.slice(face.indexOf('async function lookForLostFace'),face.indexOf('function syncHint'));assert.doesNotMatch(look,/\brun\(|consent\(/,'phát hiện mặt mờ không tự tải hay tự chạy AI');
+ // v245: bản 90 màu có nút trên ảnh khi cả ảnh bị rung, mờ; mời tái tạo nét mặt thì vẫn chỉ bản 25 màu.
+ const gate=look.indexOf("RAY_FILTER_SET!=='curated'");assert.ok(gate>look.indexOf("'Ảnh bị mờ, rung'")&&gate<look.indexOf('RayPersonRescue'),'ngưng ở bản 90 màu trước phần tìm người và mặt');
 });
 
 // v213: người đứng trong bóng rất tối.
