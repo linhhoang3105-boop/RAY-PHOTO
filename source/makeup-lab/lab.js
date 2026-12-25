@@ -1019,7 +1019,7 @@ async function detectFaces(){
   const segRun=yieldUI().then(()=>refreshSkinSegmentation(analysis,original,generation,scan));state.segPromise=segRun;try{await segRun;}finally{if(state.segPromise===segRun)state.segPromise=null;}
   if(!recognitionCurrent(original,generation,scan))return;
   hideRecognitionOverlays();renderGuides();try{renderFaceAdvice();}catch(e){}scheduleRender();if(document.activeElement?.type!=='range')renderControls();
-  setStatus(next.length?`Đã nhận diện ${next.length} người${next.length>=MAX_DETECTED_FACES?' (giới hạn '+MAX_DETECTED_FACES+' người/lần)':''}. Mỗi người có mask và lớp makeup riêng; viền trán/thái dương đã áp dụng.`:'Chưa tìm được mặt đủ rõ. Hãy dùng ảnh gốc, mặt ít nhất khoảng 24–34 px.',!next.length);
+  setStatus(next.length?`Đã nhận diện ${next.length} người${next.length>=MAX_DETECTED_FACES?' (giới hạn '+MAX_DETECTED_FACES+' người/lần)':''}. Chọn một look để xem.`:'Chưa tìm được mặt đủ rõ. Hãy dùng ảnh gốc, mặt ít nhất khoảng 24–34 px.',!next.length);
   if(next.length)rayRememberRecognition(original);
  }catch(e){if(recognitionCurrent(original,generation,scan)){console.error(e);setStatus('Không nhận diện được: '+e.message+'. Kiểm tra mạng/CDN hoặc thử lại.',true);}}
  finally{if(recognitionCurrent(original,generation,scan)){state.busy=false;updateActions();}}

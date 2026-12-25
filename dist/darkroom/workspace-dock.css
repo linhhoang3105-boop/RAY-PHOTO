@@ -119,3 +119,17 @@ body[data-editor-tool=film] .ray-fixed-workspace .preset-dock>.ray-photo-gloss{d
  /* With Mặt & da open there are three sliders; the colours stay whole without the small group names. */
  .preset-dock:has(>.ray-face-row:not([hidden])) .rollhead{display:none}
 }
+/* v243: the buttons on the photo stay above the surfaces that take touches while removing, drawing or brushing,
+   so Undo, So sánh and Lớp work when a tall photo reaches under them. Elsewhere the handles keep their priority. */
+body[data-editor-tool="remove"] .session-toolbar,.ray-doodle-building .session-toolbar{z-index:20}
+.film-workspace:has(.person-brush-surface:not([hidden])) .session-toolbar{z-index:20}
+/* The drawing panel wraps its rows: nothing is cut at the edge of a phone. */
+.ray-fixed-workspace .ray-doodle-dock .ray-doodle-row{flex-wrap:wrap;overflow:visible;align-items:center;gap:6px 8px;margin:0 auto 7px}
+.ray-fixed-workspace .ray-doodle-dock .ray-doodle-row>button{min-width:0;flex:1 1 auto;padding:6px 7px}
+.ray-fixed-workspace .ray-doodle-dock .ray-doodle-modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:6px}.ray-fixed-workspace .ray-doodle-dock .ray-doodle-modes>button{max-width:none}
+.ray-doodle-dock .ray-doodle-row>select{flex:1 1 84px;min-width:0}
+.ray-doodle-dock select[hidden]{display:none}
+.ray-doodle-dock label:not(.ray-doodle-range){flex:0 0 auto}
+.ray-doodle-dock .ray-doodle-range{flex:1 1 150px}.ray-doodle-dock .ray-doodle-range input{width:auto;min-width:60px}
+.film-workspace .blur-styles button{overflow-wrap:normal;word-break:normal}
+@media(max-width:360px){.ray-fixed-workspace .blur-styles>button{font-size:11px;letter-spacing:-.3px}}

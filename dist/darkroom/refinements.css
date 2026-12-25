@@ -326,3 +326,13 @@ body[data-editor-tool="background"] .background-toolbar #backgroundMode button.o
 /* v220: tap the date to hide it, tap the photo to bring it back */
 .date-tap-tip{position:absolute;left:50%;bottom:14px;z-index:30;transform:translate(-50%,8px);width:max-content;max-width:92%;padding:7px 14px;border-radius:999px;background:#17181ce6;color:#f7e3b4;font:500 13px/1.35 var(--sans);text-align:center;pointer-events:none;opacity:0;transition:opacity .18s,transform .18s}
 .date-tap-tip.on{opacity:1;transform:translate(-50%,0)}
+/* v243: on a phone the photo is the biggest thing in the sticker studio; the saved stickers scroll in under it
+   and the four actions share one row that stays in reach. */
+@media(max-width:760px){
+ .cutout-studio .cutout-toolbar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-height:none;overflow:visible}
+ .cutout-studio .cutout-toolbar>*{min-width:0;min-height:40px;padding:4px;text-align:center;white-space:normal}
+ .cutout-studio .cutout-stage{flex:1 0 auto;height:max(200px,44dvh)}
+ .cutout-studio .cutout-controls{max-height:none;overflow:visible}
+ .cutout-studio .cutout-library{max-height:none;overflow:visible}
+ .cutout-studio .cutout-actions{grid-template-columns:repeat(4,minmax(0,1fr))}
+}

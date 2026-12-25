@@ -62,4 +62,5 @@ body.ray-composer-open .preset-dock>:not(.aic-panel){display:none!important}
 .aic-panel .aic-lights>.aic-range{display:block;margin:0}.aic-panel .aic-lights>.aic-range[hidden]{display:none}.aic-lights>.aic-range>span,.aic-lights>.aic-range>output{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.aic-panel .aic-lights>.aic-range input[type=range]{display:block;width:100%;height:30px;margin:0}.aic-panel .aic-rosy input[type=range]{accent-color:#f3b3a6}
 .aic-lights>.aic-reason{margin:0 0 4px}.aic-lights>.aic-quiet{display:none}
 @media(min-width:850px){.aic-light-chips{max-width:640px}}
+@media(orientation:landscape) and (max-width:950px){.aic-panel .aic-chip{white-space:normal;font-size:11px;line-height:1.2}}
 @media(max-width:369px){.aic-light-chips{gap:4px}.aic-panel .aic-chip{flex:1 1 0;padding:2px;font-size:11px;line-height:1.2;white-space:normal}.aic-panel .aic-chip[data-light=rosy]{flex-grow:1.2}}

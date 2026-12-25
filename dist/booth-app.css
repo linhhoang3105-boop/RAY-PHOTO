@@ -216,3 +216,6 @@ html:has(body.booth-workspace),body.booth-workspace{height:100%;overflow:hidden}
 .embedded-booth .live-dialog{background:#1b1c20;color:#faf5e9;border-color:#66583f}
 .embedded-booth .live-dialog::backdrop{background:#08090ce6}
 @media(max-width:760px){.live-notice{flex-wrap:wrap;padding:5px 4px 5px 10px}.live-notice p{flex:1 0 calc(100% - 50px);order:0}.live-notice-close{order:1;width:32px;height:32px}.live-notice .text-button{order:2;min-height:30px;padding:0 0 4px}}
+/* v243: no label in the Photobooth controls smaller than 10px. */
+.embedded-booth :is(.control-label,.tiny-note,.lab-title small),.booth-workspace :is(.motion-heading,.count-controls) .control-label{font-size:10px;letter-spacing:.4px}
+.embedded-booth .frame-text-controls .text-button,.embedded-booth #clearFrameText,.embedded-booth #resetFrameText{min-height:36px}

@@ -84,3 +84,12 @@ body[data-view=darkroom] .toast{top:calc(118px + env(safe-area-inset-top,0px));b
  .add-photo span{display:none}.add-photo{padding:9px 12px;border-radius:10px}
 }
 @media(max-width:350px){.hm-copy h1{font-size:33px}}
+/* v243: nothing on the phone pages is set smaller than 10px, close buttons are easy to hit,
+   and the saved photo leaves room for every button under it. */
+.eyebrow,.booth-view .module-bar .eyebrow{font-size:10px}
+.album-card small,.album-origin,.count,.studio-dialog>small,.editor-brand small,body.ray-mobile-editor .editor-brand small,.booth-mobile-brand small{font-size:10px}
+.dialog-head button,.studio-dialog [data-close-dialog]{min-width:40px;min-height:40px}
+@media(max-width:760px){.result-dialog .result-media img,.result-dialog .result-media video,.result-dialog .result-media canvas{max-height:max(150px,min(58dvh,calc(100dvh - 330px)))}}
+@media(max-height:480px) and (orientation:landscape){.result-dialog{padding:12px 16px}.result-dialog .result-media{margin:8px 0}.result-dialog .result-media img,.result-dialog .result-media video,.result-dialog .result-media canvas{max-height:max(90px,calc(100dvh - 230px))}.hm-copy h1{font-size:30px}.hm-copy{padding:14px 20px}.hm-copy p{margin-bottom:10px}}
+@media(max-width:350px){.hm-actions .button{padding-inline:6px;gap:6px}.hm-actions .button svg{flex:none}}
+.album-card .delete-item{min-width:36px;min-height:36px}
