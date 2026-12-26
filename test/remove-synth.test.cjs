@@ -1,6 +1,8 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {createCanvas}=require('@napi-rs/canvas');
 const Y=require('../dist/darkroom/remove-synth.js'),S=require('../dist/darkroom/remove-selection-core.js'),AI=require('../dist/darkroom/remove-ai.js');
+// v246: the layout step stops after layoutMs so a slow phone never waits; the tests compare pictures, so they let it finish.
+const redraw=(input,...rest)=>Y.redraw({layoutMs:Infinity,...input},...rest);
 const luma=(d,i)=>.299*d[i]+.587*d[i+1]+.114*d[i+2];
 // Grass (rough green) under a plain sky; the hole crosses both and holds a smooth drawing like the on-device model gives.
 function scene(W=260,H=200,{speck=false}={}){
@@ -12,21 +14,21 @@ function scene(W=260,H=200,{speck=false}={}){
 }
 const spread=(r,x0,y0,x1,y1)=>{let s=0,q=0,n=0;for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const v=luma(r.data,((y-r.y)*r.width+x-r.x)*3);s+=v;q+=v*v;n++;}return{mean:s/n,sd:Math.sqrt(q/n-s*s/n/n)};};
 test('the redraw puts real grass and real sky back where the model drew smooth colour, and leaves known pixels alone',async()=>{
- const {W,H,data,hole}=scene(),before=data.slice(),r=await Y.redraw({width:W,height:H,data,hole,seed:3});
+ const {W,H,data,hole}=scene(),before=data.slice(),r=await redraw({width:W,height:H,data,hole,seed:3});
  const sky=spread(r,105,56,155,82),grass=spread(r,105,98,155,144);
  assert.ok(grass.sd>14,'grass has the grain of the photo: '+grass.sd);assert.ok(sky.sd<5,'sky stays plain: '+sky.sd);assert.ok(sky.mean-grass.mean>40);
  for(let y=r.y;y<r.y+r.height;y++)for(let x=r.x;x<r.x+r.width;x++)if(!hole[y*W+x])for(let k=0;k<3;k++)assert.ok(Math.abs(r.data[((y-r.y)*r.width+x-r.x)*3+k]-before[(y*W+x)*4+k])<=1);
- const again=await Y.redraw({width:W,height:H,data:before.slice(),hole,seed:3});assert.deepEqual(again.data,r.data,'same photo, same answer');
+ const again=await redraw({width:W,height:H,data:before.slice(),hole,seed:3});assert.deepEqual(again.data,r.data,'same photo, same answer');
 });
 test('a kept person and a lone speck are never copied into the hole',async()=>{
  const {W,H,data,hole}=scene(260,200,{speck:true}),avoid=new Uint8Array(W*H);for(let y=95;y<200;y++)for(let x=170;x<200;x++){avoid[y*W+x]=1;const i=(y*W+x)*4;data[i]=250;data[i+1]=20;data[i+2]=30;}
- const r=await Y.redraw({width:W,height:H,data,hole,avoid,seed:9});let red=0,dark=0;
+ const r=await redraw({width:W,height:H,data,hole,avoid,seed:9});let red=0,dark=0;
  for(let y=50;y<150;y++)for(let x=100;x<160;x++){const j=((y-r.y)*r.width+x-r.x)*3;if(r.data[j]>170&&r.data[j+1]<80)red++;if(y<86&&luma(r.data,j)<90)dark++;const q=r.map[(y-r.y)*r.width+x-r.x];assert.ok(!avoid[q]&&!hole[q]);}
  assert.equal(red,0);assert.equal(dark,0);
 });
 test('stopping ends the redraw, a photo with nothing to copy returns null',async()=>{
- const s=scene();await assert.rejects(Y.redraw({width:s.W,height:s.H,data:s.data,hole:s.hole},()=>{},()=>true),/dừng/);
- const all=new Uint8Array(s.W*s.H).fill(1);assert.equal(await Y.redraw({width:s.W,height:s.H,data:s.data,hole:all}),null);
+ const s=scene();await assert.rejects(redraw({width:s.W,height:s.H,data:s.data,hole:s.hole},()=>{},()=>true),/dừng/);
+ const all=new Uint8Array(s.W*s.H).fill(1);assert.equal(await redraw({width:s.W,height:s.H,data:s.data,hole:all}),null);
 });
 test('a large photo is redrawn from a smaller copy and gets its finest detail from the full-size photo',async()=>{
  const s=scene(520,400),W=520,H=400,image=createCanvas(W,H),g=image.getContext('2d'),im=g.createImageData(W,H);im.data.set(s.data);g.putImageData(im,0,0);

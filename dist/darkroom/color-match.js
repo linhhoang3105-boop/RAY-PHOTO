@@ -101,7 +101,7 @@
 
  /* ---------- Đo ảnh đang sửa đúng như lúc màu ảnh mẫu được áp ----------
     Giữ lớp màu đã áp và chỉnh sáng tối; bộ lọc hiện tại về Gốc (màu ảnh mẫu thay bộ lọc, như chọn một bộ lọc khác). */
- const PRESET_RESET={haltint:0,glow:0,nang:0,filmExp:0,sharp:0,kinh:0,spark:0,paper:0,gloss:0,soft:0,ptex:0,film:0,printClear:0,rayThuNhat:0,rayNangPho:0,rayMatch:0,dehaze:0,detail:0,fill:0,rescueLight:0,rescueDeep:0,rescueSharp:0,filmTex:0};
+ const PRESET_RESET={haltint:0,glow:0,nang:0,filmExp:0,sharp:0,kinh:0,spark:0,paper:0,gloss:0,soft:0,ptex:0,film:0,printClear:0,rayThuNhat:0,rayNangPho:0,rayMatch:0,dehaze:0,detail:0,fill:0,rescueLight:0,rescueDeep:0,rescueFold:0,rescueSharp:0,filmTex:0};
  const gocValues=()=>({...PRESET_RESET,...(ROLLS.find(r=>r.id==='goc')?.p||{})});
  function photoPixels(){
   const saved={...P},out=el('canvas');

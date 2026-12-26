@@ -14,13 +14,16 @@
      chiếu vào người. Kéo sang phải: thêm flash vào mặt và người, ảnh đủ sáng cũng dùng được (RayPersonRescueCore.flash).
    - Giữ đen sâu (v239, khóa rescueDeep 0…1): cứu sáng xong thì chỗ vốn đã đen (trời đêm, tóc, áo đen, góc phòng) trở lại
      gần mức cũ, nên ảnh đêm vẫn là đêm và hạt nhiễu trong vùng đen không nổi lên. 0 = như trước. Người trong bóng vẫn có
-     đèn riêng (RayPersonRescue) nên không bị giữ tối theo. */
+     đèn riêng (RayPersonRescue) nên không bị giữ tối theo.
+   - Giữ nếp (v246, khóa rescueFold 0…1): nâng sáng theo NỀN SÁNG quanh mỗi điểm chứ không theo từng điểm, nên nếp váy trắng,
+     khối mặt, vân mây không bị ép phẳng khi ảnh sáng lên; ảnh đêm có đèn được nhận ra và chỉ sáng vừa đủ, trời vẫn đen.
+     0 = như trước, nên ảnh và công thức đã lưu không đổi điểm ảnh nào. */
 (function(root,factory){
  const node=typeof module==='object'&&module.exports;
  const api=factory(root,node?{clarity:()=>require('./clarity-core.js'),focus:()=>require('./ai-light-recovery.js'),restore:()=>require('./light-recovery-restoration.js'),person:()=>require('./person-rescue-core.js')}:{clarity:()=>root.RayClarity,focus:()=>root.RayAILightRecovery,restore:()=>root.RayLightRecoveryRestoration,person:()=>root.RayPersonRescueCore});
  if(node)module.exports=api;
  else{
-  root.RayFilmRescue=api;P.rescueLight=0;P.rescueSharp=0;P.rescueFace=0;P.rescueDeep=0;
+  root.RayFilmRescue=api;P.rescueLight=0;P.rescueSharp=0;P.rescueFace=0;P.rescueDeep=0;P.rescueFold=0;
   const previous=bodyWarp;bodyWarp=function(c,W,H){const result=previous(c,W,H);api.applyToContext(c,W,H,P);return result;};
   // Thanh trượt chỉ trong bản Gọn màu (bản 90 màu giữ nguyên giao diện); đặt ngay trên "Độ nét".
   const mount=()=>{
@@ -52,18 +55,19 @@
  // Đo sáng trên lưới ≤ 256 px: trung vị có trọng số giữa khung (người thường đứng giữa), phần vùng tối, vùng sáng
  // giữa ảnh (phân vị 90 trong khung giữa) và điểm sáng nhất (phân vị 99) để nhận ra ảnh ngược sáng.
  function meter(img){
-  const g=shrink(img,256),{data:d,width:w,height:h}=g,N=w*h,Y=new Float32Array(N),Wt=new Float32Array(N),C=[];let tot=0,dark=0,clip=0;
+  const g=shrink(img,256),{data:d,width:w,height:h}=g,N=w*h,Y=new Float32Array(N),Wt=new Float32Array(N),C=[];let tot=0,dark=0,clip=0,bright=0;
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){const k=y*w+x,i=k*4,l=(d[i]*.2126+d[i+1]*.7152+d[i+2]*.0722)/255,u=(x+.5)/w-.5,v=(y+.5)/h-.52,wt=.25+Math.exp(-(u*u/.1568+v*v/.18));
-   Y[k]=l;Wt[k]=wt;tot+=wt;if(l<.16)dark+=wt;if(l>.97)clip++;if(Math.abs(u)<.22&&Math.abs(v)<.3)C.push(l);}
+   Y[k]=l;Wt[k]=wt;tot+=wt;if(l<.16)dark+=wt;if(l>.97)clip++;if(l>.5)bright++;if(Math.abs(u)<.22&&Math.abs(v)<.3)C.push(l);}
   const order=Array.from({length:N},(_,k)=>k).sort((a,b)=>Y[a]-Y[b]);
   let acc=0,key=1;for(const k of order){acc+=Wt[k];if(acc>=tot/2){key=Y[k];break;}}
   C.sort((a,b)=>a-b);const q=(list,p)=>list.length?list[Math.min(list.length-1,Math.floor(p*(list.length-1)))]:0;
-  return{key,dark:dark/tot,clip:clip/N,p99:Y[order[Math.min(N-1,Math.floor(.99*(N-1)))]],center90:q(C,.9)};
+  return{key,dark:dark/tot,clip:clip/N,bright:bright/N,p99:Y[order[Math.min(N-1,Math.floor(.99*(N-1)))]],center90:q(C,.9)};
  }
  // Kế hoạch cứu sáng (g của đường cong, mức đèn bù) — không phụ thuộc cỡ ảnh.
  // deep (v239): giữ đen sâu thì vùng sáng giữa ảnh (mặt được đánh flash) cũng chỉ lên tới ≈ 0,84, nên mặt còn khối và nét.
- function lightPlan(m,deep=0){
-  const top=HIGH-.09*clamp(Number(deep)||0);let g=solve(Math.max(.02,m.key),TARGET);
+ // night (v246): ảnh đêm có đèn không cần sáng như ban ngày; mặt cũng dừng sớm hơn nên không bệt và không đỏ.
+ function lightPlan(m,deep=0,night=0){
+  const top=HIGH-.09*clamp(Number(deep)||0)-.08*night;let g=solve(Math.max(.02,m.key),TARGET-.2*night);
   if(m.center90>=top)g=1;else if(m.center90>.5){let a=g,b=1;for(let k=0;k<24;k++){const mid=(a+b)/2;if(curve(m.center90,mid)>top)a=mid;else b=mid;}g=Math.max(g,(a+b)/2);}
   g=Math.max(.3,g);
   const back=smooth(.82,.97,m.p99)*smooth(.12,.35,m.dark);// trời/nền rất sáng + mảng tối lớn: ngược sáng
@@ -72,6 +76,9 @@
   const sil=back*(1-smooth(.72,.9,m.center90));
   return{g:+g.toFixed(4),fill:+fill.toFixed(4),sil:+sil.toFixed(4)};
  }
+ // Đêm có đèn (0…1): phần lớn khung đen, chỉ vài chỗ sáng nhỏ nhưng sáng thật. Ngược sáng ban ngày có mảng trời lớn nên không phải đêm;
+ // ảnh thiếu sáng đều cả khung không có chỗ nào sáng thật nên vẫn được cứu đủ.
+ const nightOf=m=>smooth(.42,.62,m?.dark||0)*(1-smooth(.16,.32,m?.bright??1))*smooth(.68,.84,m?.p99||0);
  // Kế hoạch cứu nét: đo trên ảnh thử cỡ cố định 1280 px (như AI Composer v179). Ảnh nhỏ hơn ~1100 px không đủ chi tiết
  // để phân biệt ảnh mờ với ảnh thu nhỏ (đo ở 800 px nhận nhầm ảnh nét là mờ), nên không đo và không giải chập.
  // seen (v237): thêm số đo có dò vệt rung, chỉ để MỜI chữa rung (frame-ai.js). Kế hoạch dựng ảnh vẫn như cũ nên ảnh đã lưu
@@ -114,6 +121,35 @@
    if(mx>255){const t=(mx-255)/(mx-out+1e-6);R+=(out-R)*t;G+=(out-G)*t;B+=(out-B)*t;}
    const ds=clamp((k-1.3)/2)*.5;if(ds>0){R+=(out-R)*ds;G+=(out-G)*ds;B+=(out-B)*ds;}
    d[i]=R;d[i+1]=G;d[i+2]=B;}
+ }
+ // Nâng tông giữ nếp (v246): nền sáng lấy bằng guided filter trên lưới ≤ 200 ô (theo cạnh nên không quầng), đường cong chỉ áp lên
+ // nền; phần chênh của từng điểm so với nền (nếp vải, khối mặt, sợi tóc) giữ gần đủ ở vùng sáng, và ở vùng tối chỉ phóng vừa phải
+ // nên hạt nhiễu không nổi. Chỗ vốn đã sáng (mặt có đèn, áo trắng) chỉ nhích nhẹ, ảnh đêm gần như đứng yên. fold trộn giữa cách cũ (0) và cách này (1).
+ function liftFold(image,g,amount,fold,night=0){
+  const gg=1-(1-g)*amount;if(gg>.995)return;
+  const {data:d,width:W,height:H}=image,long=Math.min(200,Math.max(W,H)),GW=Math.max(2,Math.min(W,Math.round(long*W/Math.max(W,H)))),GH=Math.max(2,Math.min(H,Math.round(long*H/Math.max(W,H)))),N=GW*GH;
+  const I=new Float32Array(N),II=new Float32Array(N),n=new Float32Array(N),cx=new Int32Array(W);for(let x=0;x<W;x++)cx[x]=Math.min(GW-1,Math.floor(x*GW/W));
+  for(let y=0;y<H;y++){const row=Math.min(GH-1,Math.floor(y*GH/H))*GW;for(let x=0,i=y*W*4;x<W;x++,i+=4){if(!d[i+3])continue;const k=row+cx[x],l=(d[i]*.2126+d[i+1]*.7152+d[i+2]*.0722)/255;I[k]+=l;II[k]+=l*l;n[k]++;}}
+  for(let k=0;k<N;k++){const m=n[k]||1;I[k]/=m;II[k]/=m;}
+  const r=Math.max(1,Math.round(Math.max(GW,GH)*.035)),eps=.012,mI=new Float32Array(N),mII=new Float32Array(N),tmp=new Float32Array(N),A=new Float32Array(N),B=new Float32Array(N),fa=new Float32Array(N),fb=new Float32Array(N);
+  box(I,mI,tmp,GW,GH,r);box(II,mII,tmp,GW,GH,r);for(let k=0;k<N;k++){const v=Math.max(0,mII[k]-mI[k]*mI[k]),a=v/(v+eps);A[k]=a;B[k]=mI[k]*(1-a);}box(A,fa,tmp,GW,GH,r);box(B,fb,tmp,GW,GH,r);
+  const M=1024,CV=new Float32Array(M+1),SL=new Float32Array(M+1);for(let k=0;k<=M;k++){const x=k/M,c=curve(x,gg);CV[k]=Math.max(k?CV[k-1]:0,x+(c-x)*(1-(.5+.4*night)*smooth(.38,.78,x)));}
+  for(let k=0;k<=M;k++){const a=Math.max(0,k-4),b=Math.min(M,k+4),t=(CV[b]-CV[a])*M/(b-a);SL[k]=t<1?.92+.08*t:Math.min(1.45,1+(t-1)*.45);}
+  const X=new Int32Array(W),FX=new Float32Array(W);for(let x=0;x<W;x++){const u=clamp((x+.5)*GW/W-.5,0,GW-1),x0=Math.min(GW-2,Math.floor(u));X[x]=x0;FX[x]=u-x0;}
+  const ra=new Float32Array(GW),rb=new Float32Array(GW);
+  for(let y=0;y<H;y++){
+   const v=clamp((y+.5)*GH/H-.5,0,GH-1),y0=Math.min(GH-2,Math.floor(v)),fy=v-y0;for(let x=0;x<GW;x++){const k=y0*GW+x;ra[x]=fa[k]+(fa[k+GW]-fa[k])*fy;rb[x]=fb[k]+(fb[k+GW]-fb[k])*fy;}
+   for(let x=0,i=y*W*4;x<W;x++,i+=4){
+    if(!d[i+3])continue;const r0=d[i],g0=d[i+1],b0=d[i+2],l=(r0*.2126+g0*.7152+b0*.0722)/255;
+    const plain=CV[(l*M+.5)|0];if(l<.002){d[i]=d[i+1]=d[i+2]=plain*255;continue;}
+    const x0=X[x],fx=FX[x],base=clamp((ra[x0]+(ra[x0+1]-ra[x0])*fx)*l+rb[x0]+(rb[x0+1]-rb[x0])*fx,0,1),q=(base*M+.5)|0;
+    let out=plain+(CV[q]+(l-base)*SL[q]-plain)*fold;if(out>.94)out=.94+(out-.94)/(1+(out-.94)*8);out=clamp(out,Math.min(l,plain)*.9,1);
+    const k=out/l,o=out*255;let R=r0*k,G=g0*k,Bb=b0*k;const mx=R>G?(R>Bb?R:Bb):(G>Bb?G:Bb);
+    if(mx>255){const t=(mx-255)/(mx-o+1e-6);R+=(o-R)*t;G+=(o-G)*t;Bb+=(o-Bb)*t;}
+    const ds=clamp((k-1.3)/2)*.5;if(ds>0){R+=(o-R)*ds;G+=(o-G)*ds;Bb+=(o-Bb)*ds;}
+    d[i]=R;d[i+1]=G;d[i+2]=Bb;
+   }
+  }
  }
  function sharpen(image,p,amount,clip){
   const R=engines.restore();if(!R?.apply)return false;
@@ -189,15 +225,16 @@
   const d=image.data,W=new Float32Array(256);for(let k=0;k<256;k++)W[k]=1-hold*.94*(1-smooth(.02,.25,k/255));
   for(let i=0;i<d.length;i+=4){if(!d[i+3])continue;const l=(before[i]*.2126+before[i+1]*.7152+before[i+2]*.0722+.5)|0,w=W[l];if(w>.996)continue;d[i]=before[i]+(d[i]-before[i])*w;d[i+1]=before[i+1]+(d[i+1]-before[i+1])*w;d[i+2]=before[i+2]+(d[i+2]-before[i+2])*w;}
  }
- function apply(image,{light=0,sharp=0,skipSharp=false,unit,person=null,keep=1,deep=0}={},known=null){
-  light=clamp(Number(light)||0);sharp=clamp(Number(sharp)||0);if(!(light>.001||sharp>.001))return{changed:false};
+ function apply(image,{light=0,sharp=0,skipSharp=false,unit,person=null,keep=1,deep=0,fold=0}={},known=null){
+  light=clamp(Number(light)||0);sharp=clamp(Number(sharp)||0);fold=clamp(Number(fold)||0);if(!(light>.001||sharp>.001))return{changed:false};
   let p=known||plan(image,{light:light>.001,sharp:sharp>.001&&!skipSharp}),lit=false;
-  if(deep>.001&&light>.001&&p.meter)p={...p,light:lightPlan(p.meter,deep)};
+  const night=fold>.001&&p.meter?nightOf(p.meter)*fold:0;if(night>0)deep=Math.max(clamp(Number(deep)||0),night);
+  if(deep>.001&&light>.001&&p.meter)p={...p,light:lightPlan(p.meter,deep,night)};
   if(person&&light>.001&&p.light){const shared=share(p,person,image);lit=openPerson(image,person,light,shared.part*keep);if(lit||keep<1)p={...p,light:shared.light};}let changed=lit;
   if(sharp>.001&&!skipSharp&&p.focus)changed=sharpen(image,p.focus,sharp,p.meter.clip)||changed;
   if(light>.001&&p.light){
    const hold=holdOf(deep,p.meter),before=hold>.004&&(p.light.g<.995||p.light.fill*light>.01||p.light.sil>0)?new Uint8ClampedArray(image.data):null;
-   if(p.light.g<.995){lift(image,p.light.g,light);changed=true;}
+   if(p.light.g<.995){if(fold>.001)liftFold(image,p.light.g,light,fold,night);else lift(image,p.light.g,light);changed=true;}
    const fill=p.light.fill*light,C=engines.clarity();if(fill>.01&&C?.apply){C.apply(image,{fill,unit:unit??image.width/1200});changed=true;}
    const back=smooth(.2,.6,p.light.sil||0)*light;if(back>.01){openSilhouette(image,back);changed=true;}
    if(before)holdBlack(image,before,hold);
@@ -231,7 +268,7 @@
  }
  function applyToContext(ctx,W,H,p){
   // v225: ảnh đã được "Cứu nét cả ảnh" (frame-ai.js) thì không giải chập thêm lần nữa.
-  const light=clamp(Number(p?.rescueLight)||0),sharp=root?.RayFrameAI?.covers?.()?0:clamp(Number(p?.rescueSharp)||0),face=clamp(Number(p?.rescueFace)||0,-1,1),deep=clamp(Number(p?.rescueDeep)||0);
+  const light=clamp(Number(p?.rescueLight)||0),sharp=root?.RayFrameAI?.covers?.()?0:clamp(Number(p?.rescueSharp)||0),face=clamp(Number(p?.rescueFace)||0,-1,1),deep=clamp(Number(p?.rescueDeep)||0),fold=clamp(Number(p?.rescueFold)||0);
   if(!(light>.001||sharp>.001)){if(face>.001){const image=ctx.getImageData(0,0,W,H);const n=W*H;if(flash(image,face,n<=ENTRY_PIXELS&&image.data.byteOffset%4===0?W+'x'+H+':'+fingerprint(image.data,n):''))ctx.putImageData(image,0,0);}return;}
   const image=ctx.getImageData(0,0,W,H),n=W*H,draft=root?.RayPreview?.isDraft?.()===true||Math.max(W,H)<MIN_SHARP;
   const print=n<=ENTRY_PIXELS&&image.data.byteOffset%4===0?W+'x'+H+':'+fingerprint(image.data,n):'';
@@ -239,16 +276,16 @@
   if(!known){known=plan(image,{light:true,sharp:false});known.focus=undefined;if(print){plans.unshift({key:print,plan:known});plans.length=Math.min(plans.length,6);}}
   // Người trong bóng: kế hoạch có sẵn thì dùng ngay; đang tìm thì vẽ như trước, tìm xong ảnh tự vẽ lại.
   const person=light>.001&&root?.RayPersonRescue?.planFor?.(W,H,known.meter)||null;
-  const keep=face<0?1+face:1,key=print?print+(person?'|'+person.id+(keep<1?'-'+keep.toFixed(2):''):'')+'|'+light.toFixed(3)+'|'+sharp.toFixed(3)+(deep>.001?'|den'+deep.toFixed(3):''):'';
+  const keep=face<0?1+face:1,key=print?print+(person?'|'+person.id+(keep<1?'-'+keep.toFixed(2):''):'')+'|'+light.toFixed(3)+'|'+sharp.toFixed(3)+(deep>.001?'|den'+deep.toFixed(3):'')+(fold>.001?'|nep'+fold.toFixed(3):''):'';
   if(key){const hit=results.findIndex(e=>e.key===key);if(hit>=0){const [e]=results.splice(hit,1);results.unshift(e);image.data.set(e.data);if(face>.001)flash(image,face,key);ctx.putImageData(image,0,0);return;}}
   const wantSharp=sharp>.001&&!draft;
   if(wantSharp&&known.focus===undefined)known.focus=sourceFocus(image);
-  const out=apply(image,{light,sharp,skipSharp:!wantSharp,unit:W/1200,person:person?.field||null,keep,deep},known),lit=out.changed;
+  const out=apply(image,{light,sharp,skipSharp:!wantSharp,unit:W/1200,person:person?.field||null,keep,deep,fold},known),lit=out.changed;
   // Bản nháp chưa giải chập thì không lưu (lần dựng đầy đủ sẽ tính bản có nét).
   if(lit&&key&&(wantSharp||!(sharp>.001)||known.focus===null))keepResult({key,data:new Uint8ClampedArray(image.data)});
   // Flash kéo tay phủ sau cùng, ngoài bộ nhớ: kéo thanh chỉ vẽ lại phần flash.
   if(face>.001&&flash(image,face,lit?key:print)||lit)ctx.putImageData(image,0,0);
  }
  function flash(image,amount,key){const R=root?.RayPersonRescue,f=R?.flashFor?.(image,key);return!!f&&engines.person?.()?.flash?.(image,f,{amount})>0;}
- return{VERSION:1,defaults:{rescueFace:0,rescueDeep:0},SLIDERS,curve,meter,lightPlan,share,focusPlan,sourceFocus,focusOf:photo=>sourcePlans?.get(photo),shakeOf:photo=>shakes?.get(photo),plan,apply,applyToContext,clearCache(){plans.length=0;results.length=0;}};
+ return{VERSION:1,defaults:{rescueFace:0,rescueDeep:0,rescueFold:0},SLIDERS,curve,meter,nightOf,lightPlan,share,focusPlan,sourceFocus,focusOf:photo=>sourcePlans?.get(photo),shakeOf:photo=>shakes?.get(photo),plan,apply,applyToContext,clearCache(){plans.length=0;results.length=0;}};
 });

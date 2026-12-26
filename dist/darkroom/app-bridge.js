@@ -91,7 +91,7 @@
  const visiblePresets=new Set();
  rollButtons.forEach((button,index)=>{
   const chooseColor=button.onclick;
-  button.onclick=function(e){const choose=()=>{const chosenFrame=P.frame;P.film=0;P.printClear=0;P.rayThuNhat=0;P.rayNangPho=0;P.rayMatch=0;P.dehaze=0;P.detail=0;P.fill=0;P.rescueDeep=0;P.rescueLight=0;P.rescueSharp=0;P.filmTex=0;try{return chooseColor.call(this,e);}finally{P.frame=chosenFrame;P.rayBasePreset=button.dataset.preset;syncControls();queue();}};return window.RayFilterStrength?window.RayFilterStrength.selectPreset(ROLLS[index],choose):choose();};
+  button.onclick=function(e){const choose=()=>{const chosenFrame=P.frame;P.film=0;P.printClear=0;P.rayThuNhat=0;P.rayNangPho=0;P.rayMatch=0;P.dehaze=0;P.detail=0;P.fill=0;P.rescueDeep=0;P.rescueFold=0;P.rescueLight=0;P.rescueSharp=0;P.filmTex=0;try{return chooseColor.call(this,e);}finally{P.frame=chosenFrame;P.rayBasePreset=button.dataset.preset;syncControls();queue();}};return window.RayFilterStrength?window.RayFilterStrength.selectPreset(ROLLS[index],choose):choose();};
   const text=document.createElement('span');text.className='roll-name';text.textContent=ROLLS[index].name;
   const thumb=document.createElement('canvas');thumb.className='roll-thumb';thumb.width=84;thumb.height=64;thumb.setAttribute('aria-hidden','true');
   const ctx=thumb.getContext('2d');ctx.fillStyle=ROLLS[index].dot;ctx.fillRect(0,0,84,64);
@@ -150,7 +150,7 @@
  const originalStamp=stamp;stamp=function(){return originalStamp().replace(/^buongtoi-/,'ray-photo-');};
  let sessionFile=null;
  function resetColor(){window.RayFilterStrength?.reset();window.RayLayers?.restore([]);Object.assign(P,thumbDefaults,{rayBasePreset:'goc',stamp:P.stamp});document.querySelectorAll('.roll').forEach(b=>b.classList.toggle('on',b.dataset.preset==='goc'));syncControls();queue();}
- const originalLoad=load;load=async function(file,options={}){const old=source;if(file)window.RaySession?.beforeReplace();await originalLoad(file);if(source&&source!==old){if(options.resetColor){resetColor();draw();}sessionFile=file;window.RaySession?.reset(file,options);refreshThumbnails();old?.close?.();const pick=document.getElementById('pick2'),text=[...pick.childNodes].find(n=>n.nodeType===3);if(text)text.textContent='Thay ảnh';pick.querySelector('input')?.setAttribute('aria-label','Thay ảnh');host?.onImageLoaded(file);}};
+ const originalLoad=load;load=async function(file,options={}){const old=source;if(file)window.RaySession?.beforeReplace();await originalLoad(file);if(source&&source!==old){void window.RayAiMark?.open(file);if(options.resetColor){resetColor();draw();}sessionFile=file;window.RaySession?.reset(file,options);refreshThumbnails();old?.close?.();const pick=document.getElementById('pick2'),text=[...pick.childNodes].find(n=>n.nodeType===3);if(text)text.textContent='Thay ảnh';pick.querySelector('input')?.setAttribute('aria-label','Thay ảnh');host?.onImageLoaded(file);}};
  const originalMakeOutput=makeOutput;makeOutput=async function(cv){const out=await originalMakeOutput(cv);let blob=out.blob;if(!blob&&out.dataUrl)blob=await(await fetch(out.dataUrl)).blob();if(blob)host?.onExport({blob,name:stamp(),origin:'darkroom'});return out;};
  window.BuongToiApp={
   async loadFile(file,options){const old=source;await load(file,options);if(!source||source===old)throw new Error('Chưa đọc được ảnh mới. Thử ảnh JPG hoặc PNG.');return true;},

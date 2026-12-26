@@ -151,3 +151,22 @@ test('v218: hạt phim giữ lại giữa các lần vẽ, ra đúng từng bit 
  }
  assert.equal(h.digest('hex').slice(0,24),'d32a95b65502ce0413074023');
 });
+
+/* ---------- v246: Giữ nếp (rescueFold) ---------- */
+// Cảnh đêm: trời gần đen, một dải người tối vừa, một ngọn đèn sáng.
+function nightScene(){const W=320,H=240,d=new Uint8ClampedArray(W*H*4);for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*4,lamp=(x-250)**2+(y-40)**2<900,man=x>110&&x<190&&y>90,c=lamp?[250,240,205]:man?[92,74,62]:[30+(x%7),31+(y%5),36];d[i]=c[0];d[i+1]=c[1];d[i+2]=c[2];d[i+3]=255;}return{data:d,width:W,height:H};}
+const mean=(img,x0,y0,x1,y1)=>{let s=0,n=0;for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){s+=luma(img.data,(y*img.width+x)*4);n++;}return s/n;};
+test('v246: without rescueFold the rescue is exactly what it was, and every curated colour has it on',()=>{
+ for(const o of [{light:1},{light:1,deep:.55},{light:.6,deep:1,sharp:.4}]){const a=scene(320,240,{gain:.4}),b=copy(a);Rescue.apply(a,o);Rescue.apply(b,{...o,fold:0});assert.deepEqual(b.data,a.data);}
+ assert.equal(Rescue.defaults.rescueFold,0);assert.ok(Curated.items.length>=23);for(const r of Curated.items)assert.equal(r.p.rescueFold,1,r.id);
+ for(const r of Catalog.additions)assert.ok(!r.p?.rescueFold,r.id);assert.doesNotMatch(read('dist/darkroom/preset-catalog.js'),/rescueFold/);
+});
+test('v246: at night the sky stays night',()=>{
+ const src=nightScene(),old=copy(src),now=copy(src);assert.ok(Rescue.nightOf(Rescue.meter(src))>.5);Rescue.apply(old,{light:1,deep:.55});Rescue.apply(now,{light:1,deep:.55,fold:1});
+ const sky=i=>mean(i,10,10,90,80);assert.ok(sky(now)<sky(old)-.08,[sky(src),sky(old),sky(now)].map(v=>v.toFixed(3)).join(' → '));assert.ok(mean(now,120,110,180,230)>=mean(src,120,110,180,230)-.005,'the person is not darker');
+});
+test('v246: folds on a bright cloth keep their depth while the photo is lifted',()=>{
+ const W=360,H=270,d=new Uint8ClampedArray(W*H*4);for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*4,cloth=x>200&&y>60,v=cloth?168+14*Math.sin(x/4):52+8*Math.sin(x/9+y/7);d[i]=v;d[i+1]=v*.98;d[i+2]=v*.95;d[i+3]=255;}
+ const src={data:d,width:W,height:H},old=copy(src),now=copy(src),depth=img=>{let lo=1,hi=0;for(let x=250;x<330;x++){const l=mean(img,x,120,x+1,200);lo=Math.min(lo,l);hi=Math.max(hi,l);}return hi-lo;};
+ Rescue.apply(old,{light:1});Rescue.apply(now,{light:1,fold:1});assert.ok(depth(now)>depth(old),'fold depth '+depth(src).toFixed(3)+' → '+depth(old).toFixed(3)+' → '+depth(now).toFixed(3));assert.ok(mean(now,20,20,180,250)>mean(src,20,20,180,250)+.03,'the dark part is still lifted');
+});

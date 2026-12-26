@@ -300,7 +300,7 @@
         try{const i=targets[j],look=state.photos[i]?.look||newPhotoLook;let p;
           const file=items[j].file;
           if(Media.isVideo(file)||Media.isGIF(file)){const media=await Media.load(file);try{p=makePhoto(media.canvas,look);}catch(e){media.dispose();throw e;}p.media=media;p.livePhoto=items[j].live||!!options.live;p.clip=Media.normalizeClip({end:Math.min(media.duration,5),...(p.livePhoto?{loop:true}:{})},media.duration,media.kind);motionAdded=true;}
-          else{const img=await loadImage(file);p=makePhoto(img,look);p.liveStill=await Media.isLiveStill(file);}replaceAt(i,p);if(firstAdded<0)firstAdded=i;added++;requestDraw();
+          else{const img=await loadImage(file);p=makePhoto(img,look);p.liveStill=await Media.isLiveStill(file);p.aiMark=await window.RayAiMark?.read(file)||null;}replaceAt(i,p);if(firstAdded<0)firstAdded=i;added++;requestDraw();
         }catch(e){errors.push(e.message);}
       }
       clearSaved();
@@ -363,7 +363,11 @@
   function canShareFiles(files){try{return!!(navigator.share&&navigator.canShare?.({files}));}catch(e){return false;}}
   async function buildImageOutput(index=-1){
     const g=layoutGeometry();await seekTimeline(timelineTime,exportSourceEdges(g,g.width,index),{required:true,visible:false,highQuality:true});let c;
-    try{if(index>=0)c=croppedCanvas(state.photos[index],1200,index);else{c=document.createElement('canvas');B.render(c,state);}const data=IOS?c.toDataURL('image/png'):null,blob=data?dataBlob(data):await toBlob(c);return{kind:'image',blob,data,name:index>=0?filename(`pho-cang-anh-${index+1}`):filename(),ext:'png'};}finally{if(c)c.width=c.height=1;}
+    try{if(index>=0)c=croppedCanvas(state.photos[index],1200,index);else{c=document.createElement('canvas');B.render(c,state);}let data=IOS?c.toDataURL('image/png'):null,blob=data?dataBlob(data):await toBlob(c);
+      // v246: ảnh trong khung đã mang dấu AI thì tấm in cũng mang dấu đó.
+      const mark=(index>=0?[state.photos[index]]:activePhotos()).reduce((all,p)=>p?.aiMark?window.RayAiMark.merge(all,p.aiMark):all,null);
+      if(mark){blob=await window.RayAiMark.write(blob,mark);if(data)data=await new Promise((done,fail)=>{const r=new FileReader();r.onload=()=>done(r.result);r.onerror=()=>fail(new Error('Không tạo được ảnh PNG.'));r.readAsDataURL(blob);});}
+      return{kind:'image',blob,data,name:index>=0?filename(`pho-cang-anh-${index+1}`):filename(),ext:'png'};}finally{if(c)c.width=c.height=1;}
   }
   async function exportPhoto(share=false,index=-1){
     if(exporting||(index<0?countFilled()!==count():!state.photos[index]))return;if(effectTimer)applyCurrentEffects();pauseTimeline();exporting=true;controls();

@@ -5,7 +5,7 @@ const root=path.join(__dirname,'..'),read=p=>fs.readFileSync(path.join(root,p),'
 const home=read('dist/index.html'),studio=read('dist/studio.js'),presets=read('dist/darkroom/my-presets.mjs');
 
 test('the home page names all three, and each card opens something the studio knows',()=>{
- const card=/<button[^>]*data-open-tool="rescue"[\s\S]*?<\/button>/.exec(home)[0];assert.match(card,/AI Cứu sáng · Cứu cháy/);
+ const card=/<button class="(?:ft|tool)-card[^>]*data-open-tool="rescue"[\s\S]*?<\/button>/.exec(home)[0];assert.match(card,/AI Cứu sáng · Cứu cháy/);
  const region=/<button[^>]*data-open-tool="region"[\s\S]*?<\/button>/.exec(home)[0];assert.match(region,/theo vùng chọn[\s\S]*Trong vùng[\s\S]*Ngoài vùng/);
  assert.match(/<button[^>]*id="homeRecipes"[\s\S]*?<\/button>/.exec(home)[0],/Lưu công thức/);
  const known=/const toolCopy=\{([\s\S]*?)\]\};/.exec(studio)[1];for(const [,tool]of home.matchAll(/data-open-tool="([^"]+)"/g))assert.ok(new RegExp('(^|,)'+tool+':\\[').test(known)||studio.includes('toolCopy.'+tool+'='),tool);

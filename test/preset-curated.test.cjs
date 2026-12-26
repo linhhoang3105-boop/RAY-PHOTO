@@ -19,7 +19,8 @@ test('each curated color is the crisper, richer version of its representative co
   // giống ảnh phim mẫu. Thanh màu chỉ còn giữ đúng chiều ấm/lạnh của màu gốc, không mạnh hơn.
   if(n(base,'sat')>-.5)assert.ok(n(p,'sat')>Math.min(0,n(base,'sat')),r.id+' not washed out');if(!p.rayNangPho)assert.ok(p.rayMatchLook?.length>=105,r.id+' colour comes from the film stock');
   for(const k of ['lift','halation','glow','grain','dust','leak','ca'])assert.ok(n(p,k)<=n(base,k)+1e-9,r.id+' '+k);
-  assert.ok(!p.soft,r.id+' no softening');assert.ok(p.detail>=.22,r.id+' detail');assert.ok(n(p,'temp')*n(base,'temp')>=0&&Math.abs(n(p,'temp'))<=Math.abs(n(base,'temp'))+1e-9,r.id+' keeps its warm or cool side');
+  assert.ok(!p.soft,r.id+' no softening');assert.ok(p.detail>=.22,r.id+' detail');// v246: Nắng Phố có máy màu riêng, chỉ thêm một chút ấm (0,03) để không lẫn với Tương phản GR.
+  if(p.rayNangPho)assert.ok(n(p,'temp')>=0&&n(p,'temp')<=.03+1e-9,r.id+' only a hint of warmth');else assert.ok(n(p,'temp')*n(base,'temp')>=0&&Math.abs(n(p,'temp'))<=Math.abs(n(base,'temp'))+1e-9,r.id+' keeps its warm or cool side');
   if(r.id!=='gon-polaroid')assert.equal(p.frame,'none');}
 });
 function harness(){

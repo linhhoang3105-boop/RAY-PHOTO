@@ -66,7 +66,7 @@ test('Makeup Lab in Gọn màu drops its hair entries and puts face groups right
 
 test('home page: both apps have a hair card; Chỉnh dáng shows only with 90 colours',()=>{
  const html=read('dist/index.html'),css=read('dist/studio.css'),js=read('dist/studio.js');
- assert.match(html,/<button class="ft-card ft-hair hair-tool" data-open-tool="hair">/);assert.match(html,/<symbol id="s-hair"/);
+ assert.match(html,/<button class="ft-card ft-hair hair-tool" data-open-tool="hair" data-ai>/);assert.match(html,/<symbol id="s-hair"/);
  assert.match(html,/data-open-tool="body"/,'the Chỉnh dáng card stays for the 90-colour app');
  assert.ok(css.includes('html:not([data-ray-filter-set="curated"]) [data-ray-set="curated"]{display:none!important}html[data-ray-filter-set="curated"] .body-tool{display:none!important}'));
  assert.match(js,/if\(window\.RAY_FILTER_SET==='curated'\)\{toolCopy\.beauty=.*toolCopy\.hair=\['Nhuộm tóc\.'/);

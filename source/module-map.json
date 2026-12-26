@@ -29,6 +29,10 @@
       "type": "classic"
     },
     {
+      "path": "dist/ai-mark.js",
+      "type": "classic"
+    },
+    {
       "path": "dist/darkroom/quality-core.js",
       "type": "classic"
     },
@@ -58,6 +62,10 @@
     },
     {
       "path": "dist/darkroom/remove-synth.js",
+      "type": "classic"
+    },
+    {
+      "path": "dist/darkroom/remove-trace.js",
       "type": "classic"
     },
     {
@@ -612,6 +620,9 @@
         "dist/studio.css",
         "dist/home.css",
         "dist/i18n.js",
+        "dist/ai-mark.js",
+        "dist/ai-notice.js",
+        "dist/ai.html",
         "source/i18n/en.json",
         "source/i18n/giu-nguyen.json",
         "scripts/build-i18n.mjs",
@@ -969,7 +980,8 @@
         "dist/darkroom/remove-core.js",
         "dist/darkroom/remove-editor.js",
         "dist/darkroom/remove-selection-core.js",
-        "dist/darkroom/remove-synth.js"
+        "dist/darkroom/remove-synth.js",
+        "dist/darkroom/remove-trace.js"
       ],
       "generatedOutputs": [],
       "dependencies": [

@@ -1,0 +1,32 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><script src="i18n.js"></script><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI trong RAY · RAY PHOTO</title><link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="fonts/fonts.css"><link rel="stylesheet" href="home.css"></head><body><main class="simple-page ai-page"><a href="index.html">← RAY PHOTO</a>
+<div class="ai-body" id="aiBody">
+<h1>Vận hành bằng AI.<br><em>Ghi rõ từng việc.</em></h1>
+<p class="ai-lead">RAY PHOTO là ứng dụng chỉnh ảnh vận hành bằng trí tuệ nhân tạo (AI). AI chạy ngay trên máy của bạn, ảnh không gửi đi đâu.</p>
+<h2>AI làm gì trên ảnh</h2>
+<ul class="ai-list">
+<li><strong>Vẽ ra phần ảnh mới</strong><span>Xóa người: AI vẽ nền vào chỗ trống.</span></li>
+<li data-web-only><strong>Dựng lại nét mặt</strong><span>Làm nét mặt: AI vẽ thêm chi tiết cho khuôn mặt bị mờ.</span></li>
+<li><strong>Tách và ghép ảnh có thật</strong><span>Thay nền, Ghép người.</span></li>
+<li><strong>Tìm mặt, da, tóc, người để chỉnh đúng chỗ</strong><span>Cứu sáng, Chữa rung, Makeup, Đổi tóc, Xóa phông, Nắng quanh người, Da hồng hào.</span></li>
+<li class="ai-none"><strong>Không dùng AI</strong><span>Màu phim, các thanh chỉnh tay, chữ, khung ảnh và Photobooth.</span></li>
+</ul>
+<p>Trong app, công cụ có AI mang dấu <b class="ai-tag">AI</b> hoặc <span class="ai-spark" aria-hidden="true">✦</span>.</p>
+<h2>Nhận ra ảnh có AI</h2>
+<p>Ảnh lưu từ RAY có kèm dấu nhận biết AI ngay trong tệp, theo bảng mã quốc tế của IPTC, để máy và các nền tảng đọc được. Màn hình lưu ảnh cũng ghi AI đã tham gia khâu nào. Một số mạng xã hội xóa dấu này khi nén ảnh.</p>
+<label class="ai-switch"><input type="checkbox" data-ai-label><span>Ghi nhãn “Ảnh có chỉnh bằng AI” lên ảnh khi lưu</span></label>
+<p>Nên bật khi đăng ảnh đã xóa người, ghép người hoặc thay nền mà người xem có thể tưởng là cảnh thật.</p>
+<h2>AI có thể sai</h2>
+<p>AI có thể nhận nhầm người ở xa, mặt bị che hoặc tư thế khó. Phần nền vẽ lại là do AI đoán, không phải cảnh thật phía sau. Hãy phóng to xem kỹ trước khi lưu. Mọi bước đều Hoàn tác được, và bạn là người quyết định cuối cùng.</p>
+<h2>Dùng có trách nhiệm</h2>
+<p>Chỉ chỉnh ảnh của bạn hoặc của người đã đồng ý. Không dùng RAY để giả mạo, lừa dối, bôi nhọ, tạo nội dung khiêu dâm hay xâm hại trẻ em, và không dùng ảnh đã chỉnh làm giấy tờ hoặc bằng chứng.</p>
+<h2 id="bao-loi">Báo kết quả AI sai hoặc không phù hợp</h2>
+<form class="ai-report" data-ai-report>
+<label><span>Công cụ</span><select name="tool"><option>Xóa người</option><option>Thay nền</option><option>Ghép người</option><option>Cứu sáng</option><option>Chữa rung</option><option>Makeup</option><option>Đổi tóc</option><option>Xóa phông</option><option>Khác</option></select></label>
+<label><span>Chuyện gì xảy ra</span><select name="why"><option>Kết quả sai hoặc xấu</option><option>Nhận nhầm người, nhầm vùng</option><option>Nội dung phản cảm hoặc gây hại</option><option>Ảnh của tôi bị người khác chỉnh khi chưa đồng ý</option><option>Khác</option></select></label>
+<label><span>Kể thêm (không bắt buộc)</span><textarea name="note" rows="3" maxlength="1000"></textarea></label>
+<button class="button amber" type="submit">Gửi báo cáo</button><p class="ai-report-status" role="status">Ảnh của bạn không tự gửi kèm báo cáo.</p>
+</form>
+<h2>Mô hình AI trong app</h2>
+<p><span translate="no">MediaPipe, EfficientDet-Lite, LaMa, Real-ESRGAN</span><span data-web-only translate="no">, GFPGAN</span>. Tất cả nằm sẵn trong app, không gọi dịch vụ AI bên ngoài. <a class="ai-out" href="licenses.html">Giấy phép mã nguồn mở ↗</a></p>
+<p class="ai-basis">Thông báo này viết theo yêu cầu minh bạch của Luật Trí tuệ nhân tạo số 134/2025/QH15 và Nghị định 142/2026/NĐ-CP.</p>
+</div></main><script src="ai-mark.js"></script><script src="ai-notice.js"></script></body></html>

@@ -104,7 +104,7 @@ body[data-view="darkroom"] #darkroomView{height:100dvh;max-width:none}
  body.ray-mobile-editor .editor-overflow .editor-booth span{display:none}
  body.ray-mobile-editor .editor-overflow .editor-booth:after{content:attr(aria-label)}
  .editor-menu-nav{display:grid;border-top:1px solid #514632;padding-top:5px}
- .editor-menu-nav a{display:block;min-height:42px;padding:10px;color:#e8d5af;text-decoration:none;font:13px/1.6 var(--sans)}
+ .editor-menu-nav :is(a,button){display:block;width:100%;min-height:42px;padding:10px;border:0;background:none;color:#e8d5af;text-align:left;text-decoration:none;font:13px/1.6 var(--sans)}
  .editor-mobile-back[hidden],.editor-overflow[hidden]{display:none!important}
 }
 body[data-view="booth"]{overflow:hidden}
