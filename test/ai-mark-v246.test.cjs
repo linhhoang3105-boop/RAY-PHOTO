@@ -40,3 +40,12 @@ test('the app says it is run by AI where people look: home, menu, about and one 
  for(const id of ['remove','people','background','hair','blur','beauty'])assert.match(home,new RegExp('data-open-tool="'+id+'"[^>]*data-ai|data-ai[^>]*data-open-tool="'+id+'"'),id);
 });
 test('the store app drops the two lines that are true only on the web',()=>{const rows=read('dist/ai.html').match(/<(li|span) data-web-only[^>]*>.*?<\/\1>/g);assert.equal(rows.length,2);assert.match(rows.join(),/Làm nét mặt/);assert.match(rows.join(),/GFPGAN/);});
+
+test('v247: hộp thư của app có ở đủ nơi Google Play yêu cầu, và mẫu báo cáo mở thư tới đó',()=>{
+ const mail=read('dist/ai-notice.js').match(/const CONTACT='([^']+@[^']+)'/)?.[1];assert.ok(mail,'mẫu báo cáo cần hộp thư');
+ for(const f of ['dist/ai.html','dist/privacy.html','dist/support.html'])assert.ok(read(f).includes('<a href="mailto:'+mail+'" translate="no">'+mail+'</a>'),f);
+ // Google Play: trang phải ghi rõ là chính sách quyền riêng tư và nêu tên app.
+ assert.match(read('dist/privacy.html'),/<title>Chính sách quyền riêng tư · RAY PHOTO<\/title>/);
+ assert.match(read('dist/privacy.html'),/<strong>Chính sách quyền riêng tư của RAY PHOTO<\/strong>/);
+ assert.match(read('dist/ai-notice.js'),/location\.href='mailto:'\+CONTACT/);
+});

@@ -33,7 +33,7 @@ Lời người dùng: "cải thiện màu phim, cải thiện vá ảnh xoá ng�
 - Trang chủ, menu ⋯, phần giới thiệu và chân trang có "AI trong RAY" (`ai.html`): AI làm gì, cách nhận ra, giới hạn, dùng có trách nhiệm, gửi báo cáo, mô hình.
 - `ai-mark.js`: ảnh JPEG/PNG lưu ra có XMP với `Iptc4xmpExt:DigitalSourceType` và tên công cụ AI đã dùng. Điểm ảnh không đổi. Ảnh mở vào đã có dấu thì giữ dấu; Photobooth gộp dấu của các ô.
 - Màn lưu ảnh ghi AI đã tham gia khâu nào, có ô bật nhãn chữ "Ảnh có chỉnh bằng AI" (mặc định tắt, nhớ lựa chọn).
-- Chưa có: dấu trong tệp video; địa chỉ thư nhận báo cáo (`CONTACT` trong `ai-notice.js`, đang trống nên báo cáo đi qua bảng chia sẻ hoặc chép chữ). Mạng xã hội có thể xóa dấu khi nén ảnh.
+- Chưa có: dấu trong tệp video. Mạng xã hội có thể xóa dấu khi nén ảnh.
 
 ## 4. Giao diện
 
@@ -44,3 +44,7 @@ Lời người dùng: "cải thiện màu phim, cải thiện vá ảnh xoá ng�
 ## 5. Kiểm tra
 
 `test/ai-mark-v246.test.cjs`, `test/xoa-nguoi-v246.test.cjs`, phần v246 trong `test/film-rescue.test.cjs`; chạy thử trên iPhone 13, màn 320 px, máy tính, tiếng Việt và tiếng Anh, bản 25 và 90 màu.
+
+## v247: hộp thư của app
+- Mẫu báo cáo AI mở thư tới hộp thư của app; địa chỉ cũng ghi trong `ai.html`, `privacy.html`, `support.html`. Đổi địa chỉ thì sửa đủ bốn nơi (có bài kiểm tra).
+- `privacy.html` ghi rõ "Chính sách quyền riêng tư", tên app, người phát triển và nơi liên hệ, theo quy định Dữ liệu người dùng của Google Play.

@@ -28,7 +28,7 @@
 .ai-switch input,.result-ai input{flex:none;width:20px;height:20px;margin:0;accent-color:#e7c778}
 .ai-report{display:grid;gap:12px;margin-top:10px}.ai-report label{display:grid;gap:5px;font-size:13px;color:#cfc7b5}
 .ai-report :is(select,textarea){box-sizing:border-box;width:100%;min-height:44px;padding:10px 12px;border-radius:10px;border:1px solid #4a4436;background:#17181c;color:#f1eadb;font:16px/1.4 var(--sans)}.ai-report textarea{resize:vertical}
-.ai-report .button{justify-content:center;min-height:46px;border-radius:12px;font-size:15px;font-weight:600}.ai-report-status{margin:0;font-size:13px}
+.ai-report .button{justify-content:center;min-height:46px;border-radius:12px;font-size:15px;font-weight:600}.ai-report-status{margin:0;font-size:13px}.ai-report-mail{margin:0;font-size:13px}.ai-report-mail a{color:var(--amber)}
 .ai-basis{margin-top:22px;padding-top:14px;border-top:1px solid #35322a;font-size:12.5px;color:#a49c89}
 .ai-dialog[open]{display:flex;flex-direction:column;max-height:min(86dvh,760px);padding:18px 0 0}.ai-dialog .dialog-head{flex:none;margin:0;padding:0 20px 10px;border-bottom:1px solid #35322a}.ai-dialog .dialog-head h2{margin:0;font:600 19px/1.3 var(--sans)}
 .ai-room{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px 20px max(20px,env(safe-area-inset-bottom,0px))}
