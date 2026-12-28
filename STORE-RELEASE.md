@@ -10,7 +10,7 @@ App cửa hàng là **bản 25 màu**, chạy trọn trên máy người dùng: 
 |---|---|---|
 | Làm nét mặt AI (GFPGAN) | có | không kèm. Giấy phép có phần của NVIDIA StyleGAN2 và DFDNet chỉ cho dùng phi thương mại |
 | Cứu nét cả ảnh, xóa người, nhận diện mặt, tóc, người | có | có (Apache 2.0, BSD-3, MIT) |
-| Tên màu | Portra ấm, Cinestill lạnh, Fuji lục, Tương phản GR | Da ấm, Đêm lam, Xanh lục, Tương phản phố. Id và công thức màu giữ nguyên |
+| Tên màu | Từ v253: Tan Học, Phố lên đèn, Lá non, Phố lặng (tên cũ Portra ấm, Cinestill lạnh, Fuji lục, Tương phản GR) | Giống bản web. Gói 247 đã dựng còn tên Da ấm, Đêm lam, Xanh lục, Tương phản phố. Id và công thức màu giữ nguyên |
 | Mã chia sẻ màu | có khi máy chủ có `/api/ray` | không có |
 | Chỉnh dáng, tạo mái | không | không |
 

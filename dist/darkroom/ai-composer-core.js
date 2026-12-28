@@ -8,7 +8,7 @@
   {id:'auto-beauty',name:'Tự nhiên',description:'Bốn cách nhìn sạch: Trong sáng, Màu thật, Mơ nhẹ, Tạp chí; ưu tiên da và chi tiết.'},
   {id:'backlight',name:'Cứu ngược sáng',description:'Bù sáng chủ thể tối, giữ vùng nền sáng và màu da tự nhiên.'},
   {id:'restore-detail',name:'Cứu sáng & nét',description:'Cứu ngược sáng, mở bóng trên mặt và làm rõ chi tiết còn có trong ảnh.'},
-  {id:'film-recovery',name:'Màu phim cứu sáng',description:'Cứu sáng chủ thể, phối màu phim cảm hứng Fuji riêng cho cảnh và giữ da tự nhiên.'},
+  {id:'film-recovery',name:'Màu phim cứu sáng',description:'Cứu sáng chủ thể, phối màu phim riêng cho cảnh và giữ da tự nhiên.'},
   {id:'natural',name:'Natural',description:'Trong trẻo, giữ ánh sáng và màu tự nhiên.'},
   {id:'cinematic',name:'Điện ảnh',description:'Bốn cách nhìn điện ảnh: Teal & cam, Trầm lạnh, Thép, Lục điện ảnh.'},
   {id:'golden-hour',name:'Nắng ấm',description:'Bốn cách nhìn ấm: Nắng vàng, Phim cổ, Hổ phách, Nắng đào.'},
@@ -767,11 +767,11 @@
   // Recovery and film grading stay separate native layers. Reuse the proven
   // recovery foundation; no existing style, preset or renderer is rewritten.
   const a=analysis,catalog=(Array.isArray(presets)?presets:[]).filter(r=>r&&typeof r.id==='string'&&r.p&&typeof r.p==='object'),available=catalog.length?catalog:[{id:'goc',name:'Gốc',p:{}}],random=rng((seed>>>0)^parseInt(a.fingerprint||'0',16)),profiles=[
-   {name:'Fuji trong',id:'fujicam',amount:.86,body:.18,temp:.015,tint:0,split:.02,sat:.02,contrast:0},
-   {name:'Fuji xanh',id:'fujicam3',amount:.90,body:.16,temp:-.025,tint:-.02,split:.04,sat:.015,contrast:-.015},
-   {name:'Fuji ấm',id:'fujicam2',amount:.83,body:.23,temp:.025,tint:0,split:.01,sat:.025,contrast:-.005},
-   {name:'Fuji điện ảnh',id:'fujicam3',amount:.74,body:.16,temp:.015,tint:.015,split:.10,sat:-.05,contrast:.035},
-   {name:'Fuji dịu',id:'fujicam',amount:.69,body:.15,temp:.025,tint:.01,split:.02,sat:-.015,contrast:-.015}
+   {name:'Phim trong',id:'fujicam',amount:.86,body:.18,temp:.015,tint:0,split:.02,sat:.02,contrast:0},
+   {name:'Phim xanh',id:'fujicam3',amount:.90,body:.16,temp:-.025,tint:-.02,split:.04,sat:.015,contrast:-.015},
+   {name:'Phim ấm',id:'fujicam2',amount:.83,body:.23,temp:.025,tint:0,split:.01,sat:.025,contrast:-.005},
+   {name:'Phim điện ảnh',id:'fujicam3',amount:.74,body:.16,temp:.015,tint:.015,split:.10,sat:-.05,contrast:.035},
+   {name:'Phim dịu',id:'fujicam',amount:.69,body:.15,temp:.025,tint:.01,split:.02,sat:-.015,contrast:-.015}
   ],foundation=generateStyle(a,{style:'backlight',seed,count,presets,keepNeutralComponents});
   return foundation.map((plan,index)=>{
    const profile=profiles[index],preferred=available.find(r=>r.id===profile.id),target=INTENTS['film-recovery'],preset=preferred||available.slice().sort((l,r)=>presetScore(l,target,a)-presetScore(r,target,a)||l.id.localeCompare(r.id))[0],jitter=random()-.5,certainty=a.region.source==='estimated'?.55:1,colorBudget=clamp(1-Math.max(0,a.colorfulness-.18)*1.6,.56,1),amount=clamp(profile.amount*colorBudget+(random()-.5)*.12,.48,1),neutral=a.recovery?.zones?.background,neutralConfidence=clamp((neutral?.neutralCoverage||0)/.20),grade={};

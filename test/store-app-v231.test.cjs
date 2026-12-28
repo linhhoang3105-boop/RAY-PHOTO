@@ -12,13 +12,13 @@ test('the store build is the 25-colour app, always, and never shows the website 
  const ids=JSON.parse(read('dist/presets-gon-mau.json')).map(r=>r.id);assert.deepEqual(list.map(r=>r.id),ids,'renaming a colour leaves its id, so its recipe');
 });
 
-test('colours and texts carry no other company\'s name; the website keeps its own names',async()=>{
+test('colours and texts carry no other company\'s name; the website uses the same colour names since v253',async()=>{
  const {RENAMES,BRANDS}=await load('scripts/build-store-web.mjs'),names=JSON.parse(app('presets.json')).map(r=>r.name);
- for(const name of names)assert.doesNotMatch(name,BRANDS);assert.equal(new Set(names).size,names.length);for(const name of ['Da ấm','Đêm lam','Xanh lục','Tương phản phố'])assert.ok(names.includes(name),name);
+ for(const name of names)assert.doesNotMatch(name,BRANDS);assert.equal(new Set(names).size,names.length);for(const name of ['Tan Học','Phố lên đèn','Lá non','Phố lặng'])assert.ok(names.includes(name),name);
  const w={};vm.runInNewContext(app('i18n-en.js'),{window:w});for(const [vi,en]of Object.entries(w.RAY_I18N_EN))assert.doesNotMatch(vi+' '+en,BRANDS);
  for(const [from,to,en]of RENAMES){assert.equal(w.RAY_I18N_EN[from],undefined);assert.equal(w.RAY_I18N_EN[to],en);assert.match(read('source/i18n/en.json'),new RegExp(JSON.stringify(from).slice(1,-1).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));}
  const m={exports:{}};vm.runInNewContext(app('darkroom/preset-curated.js'),{module:m,globalThis:{}});assert.deepEqual([...m.exports.items].map(r=>r.name),names.slice(1));
- assert.ok(JSON.parse(read('dist/presets-gon-mau.json')).some(r=>r.name==='Portra ấm'));
+ assert.deepEqual(JSON.parse(read('dist/presets-gon-mau.json')).map(r=>r.name),names);
 });
 
 test('the face model that may not be sold is left out, and nothing in the app asks for it',()=>{

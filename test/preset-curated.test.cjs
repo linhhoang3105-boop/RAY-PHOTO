@@ -89,6 +89,6 @@ test('v241: warm film colours are clearly warm again, the cool ones stay cool, a
 
 test('v241: the layer panel carries the same 25 colours, so it must be rebuilt whenever a colour changes (scripts/build-layer-inspector.mjs)',()=>{
  const built=fs.readFileSync(path.join(__dirname,'../dist/darkroom/layer-inspector.js'),'utf8');
- for(const r of Curated.items){const at=built.match(new RegExp('id:"'+r.id+'",names:\\[[^\\]]*\\],p:(\\{[^}]*\\})'));assert.ok(at,r.id+' in the layer panel');
+ for(const r of Curated.items){const at=built.match(new RegExp('id:"'+r.id+'",names:\\[[^\\]]*\\](?:,renamed:!0)?,p:(\\{[^}]*\\})'));assert.ok(at,r.id+' in the layer panel');
   const p=vm.runInNewContext('('+at[1]+')');assert.equal(String(p.rayMatchLook||''),String(r.p.rayMatchLook||''),r.id+' film stock');for(const k of ['temp','tint','split','contrast','sat','lift'])assert.equal(Number(p[k]||0),Number(r.p[k]||0),r.id+' '+k);}
 });

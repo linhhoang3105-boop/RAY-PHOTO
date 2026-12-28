@@ -2,7 +2,7 @@
    Khác bản web 25 màu ở bốn chỗ, còn lại cùng một mã nguồn:
    1. RAY_STORE_APP = true (darkroom/filter-set.js): luôn 25 màu; không mã chia sẻ (không có máy chủ); không Làm nét mặt AI.
    2. Không kèm vendor/face-ai: mô hình GFPGAN dùng phần mã StyleGAN2 (NVIDIA) và DFDNet chỉ cho phép phi thương mại.
-   3. Tên màu trùng nhãn hiệu của hãng khác được đổi (RENAMES); mã màu và id giữ nguyên.
+   3. Chữ nhắc tên hãng khác hoặc trình duyệt được đổi (RENAMES). Tên màu dùng chung với bản web (từ v253 không còn tên hãng nào).
    4. Android tự chừa thanh trạng thái và thanh điều hướng, vì vùng an toàn CSS không vào tới khung chỉnh ảnh (iframe). */
 import {readFile,readdir,rm,stat,writeFile} from 'node:fs/promises';
 import {extname,join,relative,resolve} from 'node:path';
@@ -12,10 +12,6 @@ import {copyPublicAssets,prepareSources,projectRoot} from './build-web.mjs';
 export const STORE_DIRECTORY='build/store';
 // [chữ trong mã nguồn, chữ trong bản app, tiếng Anh trong bản app]
 export const RENAMES=[
- ['Portra ấm','Da ấm','Warm Skin'],['Cinestill lạnh','Đêm lam','Blue Night'],['Fuji lục','Xanh lục','Film Green'],['Tương phản GR','Tương phản phố','Street Contrast'],
- ['Fuji trong','Phim trong','Clear film'],['Fuji xanh','Phim xanh','Green film'],['Fuji ấm','Phim ấm','Warm film'],['Fuji điện ảnh','Phim điện ảnh','Cinema film'],['Fuji dịu','Phim dịu','Soft film'],
- ['Cứu sáng chủ thể, phối màu phim cảm hứng Fuji riêng cho cảnh và giữ da tự nhiên.','Cứu sáng chủ thể, phối màu phim riêng cho cảnh và giữ da tự nhiên.','Relights the subject, mixes a film color for the scene and keeps skin natural.'],
- ['Cảm hứng từ preset Fuji của RAY. Cứu sáng và màu phim là các lớp riêng; mở từng lớp để chỉnh màu và vùng tác động.','Cứu sáng và màu phim là các lớp riêng; mở từng lớp để chỉnh màu và vùng tác động.','Relight and film color are separate layers; open each one to adjust its color and area.'],
  ['Như Tilt Shift tròn của Instagram: nét trong vòng, mờ dần ra ngoài. Chạm hoặc kéo trên ảnh để dời vòng, dùng hai ngón để phóng to thu nhỏ.','Nét trong vòng, mờ dần ra ngoài. Chạm hoặc kéo trên ảnh để dời vòng, dùng hai ngón để phóng to thu nhỏ.','Sharp inside the circle, blurring outward. Tap or drag on the photo to move the circle, pinch to resize it.'],
  ['Như Tilt Shift dải của Instagram: nét trong dải, mờ hai bên. Chạm hoặc kéo trên ảnh để dời dải, dùng hai ngón để đổi cỡ và nghiêng dải.','Nét trong dải, mờ hai bên. Chạm hoặc kéo trên ảnh để dời dải, dùng hai ngón để đổi cỡ và nghiêng dải.','Sharp inside the band, blurred on both sides. Tap or drag on the photo to move the band, use two fingers to resize and tilt it.'],
  // Trong app không có "trang" hay "trình duyệt" để mở lại.

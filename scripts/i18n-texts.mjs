@@ -2,7 +2,7 @@
  * Lấy mọi câu chữ tiếng Việt trong mã giao diện (dist) để kiểm tra bản dịch.
  * Chuỗi ghép ('Đã lưu '+n+' ảnh' hoặc `Đã lưu ${n} ảnh`) thành mẫu "Đã lưu {0} ảnh".
  */
-import fs from 'node:fs';import path from 'node:path';import {parse} from 'acorn';import {fullAncestor} from 'acorn-walk';
+import fs from 'node:fs';import path from 'node:path';import {createRequire} from 'node:module';import {parse} from 'acorn';import {fullAncestor} from 'acorn-walk';
 const VI=/[à-ỹăâđêôơư]/i,ATTR=/\s(?:title|aria-label|placeholder|alt)\s*=\s*(?:"([^"]*)"|'([^']*)')/g,ENTITY={amp:'&',lt:'<',gt:'>',quot:'"',nbsp:' ',middot:'·',times:'×',hellip:'…',mdash:'—',ndash:'–',rarr:'→'};
 const SKIP_DIR=/^(vendor|fonts|icons|assets)$/,SKIP_FILE=/^(i18n(-en)?\.js|beauty\.html|buongtoi-lab\.js)$/;
 export const tidy=text=>text.normalize('NFC').replace(/\s+/g,' ').trim();
@@ -41,9 +41,11 @@ function forms(node,limit=48){
 }
 export function texts(root,{every=false}={}){
  const found=new Map(),dist=path.join(root,'dist');
+ // Tên cũ của màu (was) chỉ để nhận ra công thức cũ, không bao giờ hiện ra, nên không cần tiếng Anh.
+ const old=new Set(createRequire(import.meta.url)(path.join(dist,'darkroom/preset-curated.js')).items.flatMap(r=>r.was?[key(r.was)]:[]));
  (function walk(dir){for(const name of fs.readdirSync(dir).sort()){const file=path.join(dir,name);
   if(fs.statSync(file).isDirectory()){if(!SKIP_DIR.test(name))walk(file);continue;}
-  if(SKIP_FILE.test(name))continue;const where=path.relative(root,file),add=text=>{const k=key(text);if(VI.test(k)&&!found.has(k))found.set(k,where);};
+  if(SKIP_FILE.test(name))continue;const where=path.relative(root,file),add=text=>{const k=key(text);if(VI.test(k)&&!found.has(k)&&!old.has(k))found.set(k,where);};
   if(/\.m?js$/.test(name))script(fs.readFileSync(file,'utf8'),add,every);
   else if(/\.html$/.test(name)){const html=fs.readFileSync(file,'utf8');markup(html,add);for(const m of html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g))if(m[1].trim())script(m[1],add,every);}
  }})(dist);

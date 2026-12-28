@@ -9,7 +9,8 @@ const regionKeys=[...[...Object.keys(ranges),...Object.keys(options)].filter(k=>
 export const defaults=Object.fromEntries(Object.keys(ranges).map(k=>[k,0]));Object.assign(defaults,{leakBandWidth:.3,leakSat:1,nangSat:1,nangSize:.75,nangAspect:1,leakAspect:1,seed:1234,sparkMode:'fine',leakShape:'circle',adjustRegion:'all',adjustRegionShape:'ellipse',adjustRegionX:.5,adjustRegionY:.5,adjustRegionRX:.32,adjustRegionRY:.32,adjustRegionFeather:.4,adjustRegionThickness:.06,adjustRegionCurve:.7});
 const effectKeys=Object.keys(ranges).filter(k=>!k.startsWith('adjustRegion')&&!['seed','raySacDoPhim','haltint','leakAngle','leakBandWidth','leakHue','leakSat','nangSat','nangSize','nangAspect','nangAngle','leakAspect'].includes(k));
 export const printKeys=['paper','gloss','soft','ptex','film','printClear'];
-const byId=new Map(bases.map(b=>[b.id,b])),byName=new Map(bases.flatMap(b=>b.names.map(n=>[n,b.id])));
+const byId=new Map(bases.map(b=>[b.id,b])),byName=new Map(bases.flatMap(b=>(b.renamed?b.names.slice(0,-1):b.names).map(n=>[n,b.id])));
+// v253: màu của bản 25 đổi tên (Portra ấm → Tan Học…) vẫn nhận ra tên cũ; tên mới trùng một màu của bản 90 thì trong nháp cũ không có mã màu, tên đó vẫn là màu của bản 90.
 export const displayName=title=>byId.get(byName.get(title))?.names.at(-1)||title;
 export function baseId(p={},meta={}){
  const declared=meta.basePreset||p.rayBasePreset||byName.get(meta.title);if(byId.has(declared))return declared;
