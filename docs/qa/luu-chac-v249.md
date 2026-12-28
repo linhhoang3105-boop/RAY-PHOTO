@@ -25,6 +25,10 @@ thật của trang trong Chromium. Chưa đo được trên iPhone, nên đây l
 | Sau khi lưu, sau dọn rác | 1457 MB | 879 MB |
 | Bộ nhớ WASM của Makeup còn giữ | 171 MB | 0 MB |
 
+Bảng trên là bản 90 màu. Bản 25 màu đo riêng: đỉnh lúc lưu 1867–1961 MB → 1779–1900 MB (chỉ giảm 3–5%), sau khi lưu 1346 → 1052 MB.
+Phần app thật sự giữ sau khi lưu khoảng 290 MB (ảnh gốc 47, canvas 28, mảng 95, JS 114); còn lại là phần Chromium giữ riêng, không
+suy ra cho Safari được. Vì vậy chỗ dựa chính khi máy vẫn thiếu là lưu cỡ gọn hơn ở lần sau.
+
 - Đóng Makeup rồi, ba bộ AI nhận diện, mặt nạ da và một ảnh nháp đủ cỡ (47 MB) vẫn nằm lại. Giờ trả hết ngay trước khi dựng ảnh,
   hoặc 12 giây sau khi đóng Makeup. Mở lại thì tự nạp, quét mặt vẫn chạy.
 - Safari hết bộ nhớ là tắt cả trang, không báo lỗi được. Dấu "đang dựng" còn sót ở lần mở sau cho biết vừa bị như vậy: trong một
