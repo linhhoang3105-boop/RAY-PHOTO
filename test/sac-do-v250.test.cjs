@@ -1,4 +1,4 @@
-/* v250: thanh Sắc độ (tô sắc hoài cổ lên màu phim) và năm mức chỉnh của màu phim đứng chung một chỗ ở cả hai bản. */
+/* v250, làm rõ ở v251: thanh Sắc độ (tô sắc hoài cổ lên màu phim) và năm mức chỉnh của màu phim đứng chung một chỗ ở cả hai bản. */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
 const Shade=require('../dist/darkroom/color-shade.js'),Looks=require('../dist/darkroom/ray-film-looks.js');
@@ -21,14 +21,20 @@ test('đỏ tươi thành đỏ đô, xanh lam ngả xanh lơ, lá ngả bạc',
 test('mọi màu trong ảnh đều ăn theo, càng kéo càng rõ, không màu nào đổi chiều giữa chừng',()=>{
  for(const [name,rgb]of Object.entries(COLOURS)){
   const base=lch(at(rgb,0)),steps=[.25,.5,.75,1].map(s=>lch(at(rgb,s)));let last=base.C;
+  if(base.C<.04)continue; // màu rất nhạt ngả ngà theo giấy ảnh, xem bài kế
   for(const one of steps){assert.ok(one.C<last,name+' bớt rực dần');last=one.C;}
-  assert.ok(steps[3].C<base.C*.72,name+' ngả rõ ở mức 100: '+(steps[3].C/base.C).toFixed(2));assert.ok(steps[3].C>.015,name+' vẫn còn màu');
+  assert.ok(steps[3].C<base.C*.64,name+' ngả rõ ở mức 100: '+(steps[3].C/base.C).toFixed(2));assert.ok(steps[3].C>.015,name+' vẫn còn màu');
  }
 });
 
-test('màu xám chỉ phủ chút bạc, trắng hơi ngà, đen vẫn đen',()=>{
+test('thay đổi rõ: nhích 25 đã thấy, kéo hết thì ra hẳn phim cổ',()=>{
+ const lab=c=>[...Looks.toOklab(c[0],c[1],c[2],[0,0,0])],far=(rgb,s)=>{const a=lab(at(rgb,0)),b=lab(at(rgb,s));return Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);};
+ for(const [name,rgb]of Object.entries({...COLOURS,'xám':[128,128,128],'trắng':[245,245,245]})){const full=far(rgb,1);assert.ok(full>(name==='xanh ngọc nhạt'?.02:.038),name+' đổi '+full.toFixed(3));assert.ok(far(rgb,.25)>full*.3,name+' ở mức 25');assert.ok(far(rgb,.5)>full*.6,name+' ở mức 50');}
+});
+
+test('trắng ngả ngà như giấy ảnh cũ, xám ấm lại, đen vẫn đen',()=>{
  const grey=at([128,128,128],1).map(x=>x*255),white=at([245,245,245],1).map(x=>x*255),black=at([12,12,12],1).map(x=>x*255);
- assert.ok(Math.max(...grey)-Math.min(...grey)<7);assert.ok(white[0]>white[2]+8&&white[0]-white[2]<22,'ngà nhẹ');for(const v of black)assert.ok(Math.abs(v-12)<1.5);
+ assert.ok(grey[0]>grey[1]&&grey[1]>grey[2]&&grey[0]-grey[2]<45,'xám ấm, chưa thành nâu: '+grey);assert.ok(white[0]>white[1]&&white[1]>white[2]&&white[0]-white[2]>40&&white[0]-white[2]<85,'ngà: '+white);assert.ok(lch(at([245,245,245],1)).L>.86,'chỗ sáng vẫn sáng');for(const v of black)assert.ok(Math.abs(v-12)<4.5,'đen: '+black);
 });
 
 test('da ngả theo nhẹ, không tối đi, không bệch, không vàng thêm',()=>{

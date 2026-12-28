@@ -41,3 +41,21 @@ không đổi. Mọi màu trong ảnh cùng ngả theo. Ở mức 100:
 - Đổi màu phim thì mức Sắc độ giữ nguyên; kéo Cường độ không làm đổi Sắc độ. Có trong lớp, công thức "Màu của tôi", hoàn tác, bản nháp.
 - Mức 0: ảnh trùng v249 từng điểm ảnh (so với trang đang chạy, mỗi bản 13–14 màu, ở cường độ 100 và 40).
 - Kéo 65 → hoàn tác 0 → làm lại 65 → Áp dụng: ảnh sau Áp dụng trùng ảnh trước Áp dụng.
+
+## v251 · Rõ hơn
+
+Người dùng thấy thay đổi ở v250 chưa rõ và muốn "từ hiện đại về phim cổ trong tích tắc theo các màu". Đo độ đổi màu trung bình (OKLab ×100)
+trên ảnh thật, không kèm màu phim:
+
+| Ảnh | v250 mức 50 | v250 mức 100 | v251 mức 25 | v251 mức 50 | v251 mức 100 |
+| --- | --- | --- | --- | --- | --- |
+| Áo dài, tường hoa | 1,0 | 2,0 | 1,4 | 2,4 | 3,3 |
+| Tốt nghiệp, bó hoa | 1,3 | 2,6 | 1,6 | 2,8 | 3,9 |
+| Phố, xe đỏ | 0,8 | 1,6 | 1,5 | 2,6 | 3,6 |
+
+- Mức 50 bây giờ rõ hơn mức 100 cũ. Đầu thanh ăn mạnh hơn cuối thanh.
+- Thêm không khí ảnh cũ cho cả tấm: trắng ngả ngà và dịu xuống, xám ấm lại, bóng tối ngả lơ rất nhẹ. Bảng màu ở trên là số của v250; ở v251
+  mức 100: đỏ tươi 118, 25, 31 · vàng 196, 158, 91 · lá 71, 102, 86 · lam 31, 134, 156 · trắng 242, 216, 169.
+- Da giữ độ sáng và sắc hồng (236, 196, 172 → 237, 192, 168). Đã xem ba khuôn mặt phóng to, một mặt trong bóng râm: bản nháp đầu làm da xỉn
+  vàng, tóc đen ngả xanh, môi tối; đã sửa trước khi lên bản.
+- Công thức hay bản nháp lưu ở v250 có Sắc độ khác 0 sẽ hiện đậm hơn khi mở lại. Mức 0 vẫn trùng từng điểm ảnh.
