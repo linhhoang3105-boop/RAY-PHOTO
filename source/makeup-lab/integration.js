@@ -27,7 +27,7 @@ function rayValidateFace(input){
  for(const key of ['raw','landmarks'])for(const p of checked[key]){const value=coordinates[offset++];p.x=value[1];p.y=value[2];}
  for(const [path,key,x,y]of vectors){const border=path===null?checked:checked.stepSaves[path];border.regionEdits[key]={x,y};}return checked;
 }
-const rayRenderDocs=new WeakMap();let rayOpenSource=null,rayEditingImage=null,rayOpenEpoch=0,raySourceName='ray-photo.png',rayProjectFilePromise=null;
+let rayRenderDocs=new WeakMap(),rayPreparedMasks=[];let rayOpenSource=null,rayEditingImage=null,rayOpenEpoch=0,raySourceName='ray-photo.png',rayProjectFilePromise=null;
 if(rayDocumentMode){
  document.body.classList.add('ray-integrated');
  // Photo ownership stays with the parent. A standalone resume/upload could
@@ -83,7 +83,7 @@ function rayCapture(){
  return rayLabCodec.validate({kind:rayLabCodec.KIND,version:1,engine:'5.90',scope:'full',width:state.width,height:state.height,faces:state.faces.map(rayValidateFace),selectedId:state.selectedId,nextFaceId:state.nextFaceId,master:state.master??100,tab:state.tab,side:state.side,finishRegion:state.finishRegion,segmentation:rayLabCodec.encodeMasks(state.skinSeg)});
 }
 function rayPrepared(input){
- if(!input)return null;let v=rayRenderDocs.get(input);if(!v){const d=rayLabCodec.validate(input);v={document:d,faces:d.faces,skinSeg:rayLabCodec.decodeMasks(d.segmentation)};rayRenderDocs.set(input,v);}return v;
+ if(!input)return null;let v=rayRenderDocs.get(input);if(!v){const d=rayLabCodec.validate(input);v={document:d,faces:d.faces,skinSeg:rayLabCodec.decodeMasks(d.segmentation)};rayRenderDocs.set(input,v);if(v.skinSeg)rayPreparedMasks.push(v.skinSeg);}return v;
 }
 function rayRestore(input,image,refresh=true){
  if(!input){state.faces=[];state.skinSeg=null;state.selectedId=null;state.nextFaceId=1;state.master=100;state.undo=[];state.redo=[];if(image){state.img=image;state.width=image.naturalWidth||image.width;state.height=image.naturalHeight||image.height;}}
@@ -137,6 +137,22 @@ async function rayOpenForRay(image,input=null,options={}){
  options.onReady?.();updateFit();scheduleRender();
  if(!input&&options.autoDetect!==false&&!rayRestoreRecognition(loaded))await detectFaces();return epoch===rayOpenEpoch;
 }
+// v249: đóng Makeup rồi mà ba bộ AI nhận diện (WASM), da đã chuẩn bị và mặt nạ vẫn nằm lại là vài trăm MB. iPhone cho mỗi
+// trang ít bộ nhớ: thêm nhuộm tóc và chỉnh màu nữa thì lúc lưu Safari tắt trang. Dọn khi Makeup đang đóng và không có lượt
+// nhận diện nào chạy dở; lần mở sau tự nạp lại. Mọi thứ dọn ở đây đều dựng lại được, nên điểm ảnh lưu ra không đổi.
+let rayScans=0;
+{const scan=detectFaces;detectFaces=async function(...args){rayScans++;try{return await scan(...args);}finally{rayScans--;}};}
+function rayReleaseMemory({models=true}={}){
+ if(state.img||state.busy||state.loading||rayScans)return false;
+ window.RayMakeup?.resetPreviewCache?.();
+ for(const entry of PREP_CACHE.values())if(entry.c){entry.c.width=0;entry.c.height=0;}
+ PREP_CACHE.clear();RENDER_BASE=null;
+ // Safari còn tính bộ nhớ của canvas bỏ đi cho tới lần dọn rác sau, nên thu về 0×0 ngay.
+ rayRenderDocs=new WeakMap();for(const masks of rayPreparedMasks.splice(0))for(const canvas of Object.values(masks))if(canvas?.getContext)canvas.width=canvas.height=0;
+ if(models)for(const model of [detector,faceProposalDetector,skinSegmenter])try{model?.close?.();}catch{}
+ if(models){if(detector)detector=modelPromise=null;if(faceProposalDetector)faceProposalDetector=faceProposalPromise=null;if(skinSegmenter)skinSegmenter=skinSegPromise=null;}
+ return true;
+}
 function rayCancelEditing(){
  window.RayMakeup?.resetPreviewCache?.();
  ++rayOpenEpoch;++imageLoadGeneration;++detectScanToken;++workSessionOperation;workSessionBusy=false;stepSavePending=false;rayOpenSource=null;rayEditingImage=null;rayProjectFilePromise=null;
@@ -169,7 +185,7 @@ if(rayDocumentMode){
   finally{if(current()){workSessionBusy=false;state.busy=false;updateActions();}}
  };
 }
-Object.assign(window.RayMakeup,{documentVersion:1,capture:rayCapture,validate:rayLabCodec.validate,validateDocument:rayLabCodec.validate,cloneDocument:rayLabCodec.clone,restore:rayRestore,renderInto:rayRenderInto,openForRay:rayOpenForRay,showSection:rayShowSection,remapDocument:rayLabCodec.remap,connectPhotoGloss(host){rayGlossHost=host&&typeof host.get==='function'&&typeof host.set==='function'?host:null;raySyncPhotoGloss();},syncPhotoGloss:raySyncPhotoGloss,selectTab(tab){if(!TABS[tab]||HIDDEN_TOOLS.has(tab))return false;selectTool(tab);return true;},afterPreview:null,cancelEditing:rayCancelEditing,reset(){this.cancelEditing();rayRestore(null,null);}});
+Object.assign(window.RayMakeup,{documentVersion:1,capture:rayCapture,validate:rayLabCodec.validate,validateDocument:rayLabCodec.validate,cloneDocument:rayLabCodec.clone,restore:rayRestore,renderInto:rayRenderInto,openForRay:rayOpenForRay,showSection:rayShowSection,remapDocument:rayLabCodec.remap,connectPhotoGloss(host){rayGlossHost=host&&typeof host.get==='function'&&typeof host.set==='function'?host:null;raySyncPhotoGloss();},syncPhotoGloss:raySyncPhotoGloss,selectTab(tab){if(!TABS[tab]||HIDDEN_TOOLS.has(tab))return false;selectTool(tab);return true;},afterPreview:null,cancelEditing:rayCancelEditing,releaseMemory:rayReleaseMemory,reset(){this.cancelEditing();rayRestore(null,null);}});
 window.addEventListener('message',event=>{if(event.source!==window.parent||event.data?.type!=='ray-makeup:open-document')return;rayOpenForRay(event.data.image,event.data.document,event.data.options).catch(error=>setStatus(error.message,true));});
 if(rayDocumentMode){selectTool('finish');rayPost({type:'ray-makeup:document-ready',version:'5.90',documentVersion:1});}
 

@@ -41,7 +41,7 @@
    local=local||open(assets(),undefined,undefined,root.document.createElement('canvas'));try{const out=(await local).mask(small);idle();return out;}catch(error){local=null;throw error;}
   }
   root.addEventListener?.('pagehide',()=>stop());
-  return{SIZE,mask,stop:()=>stop(),get alive(){return!!worker||!!local;}};
+  return{SIZE,mask,stop:()=>stop(),rest(){if(waiting.size||!worker&&!local)return false;stop();return true;},get alive(){return!!worker||!!local;}};
  }
  return{SIZE,MODEL,open,browser};
 });

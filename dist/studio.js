@@ -6,7 +6,10 @@
  let current='home',rolls=[],pendingPreset=null,returnSlot=null,toastTimer,selectedResult=null,resultURL=null,albumURLs=[];
  let savedFavorites=[];try{savedFavorites=JSON.parse(localStorage.getItem('bt-favorites')||'[]');}catch{}
  const favorites=new Set(Array.isArray(savedFavorites)?savedFavorites:[]);
- function toast(message,error=false){clearTimeout(toastTimer);if(!message){$('toast').hidden=true;return;}$('toast').textContent=message;$('toast').hidden=false;$('toast').classList.toggle('error',error);toastTimer=setTimeout(()=>$('toast').hidden=true,error?7000:3500);}
+ // Hộp thoại nằm trên mọi thứ của trang, nên khi có hộp đang mở thì dòng báo phải nằm trong hộp mới thấy được.
+ function placeToast(){const room=[...document.querySelectorAll('dialog[open]')].pop()||document.body;if($('toast').parentNode!==room)room.append($('toast'));}
+ document.addEventListener('close',e=>{if(e.target.contains?.($('toast')))placeToast();},true);
+ function toast(message,error=false){clearTimeout(toastTimer);placeToast();if(!message){$('toast').hidden=true;return;}$('toast').textContent=message;$('toast').hidden=false;$('toast').classList.toggle('error',error);toastTimer=setTimeout(()=>$('toast').hidden=true,error?7000:3500);}
  function icon(name){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),use=document.createElementNS(svg.namespaceURI,'use');use.setAttribute('href','#s-'+name);svg.append(use);return svg;}
  function moduleReady(kind){
   if(modulePromises.has(kind))return modulePromises.get(kind);
@@ -59,7 +62,7 @@
  async function remember(file,origin='darkroom',poster=null){
   if(!file?.blob||recorded.has(file.blob))return;recorded.add(file.blob);
   try{const rec={id:globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2),name:file.name||'ray-photo-'+Date.now()+'.jpg',blob:file.blob,mime:file.blob.type,created:Date.now(),updated:Date.now(),origin,draftId:file.draftId||null,width:file.width,height:file.height,...(file.editKey?{editKey:await RayAlbumStore.fingerprint(file.editKey)}:{}),poster:poster||await makePoster(file.blob)};const saved=await album.saveExport(rec);if(current==='album')await renderAlbum();return saved;}
-  catch(e){recorded.delete(file.blob);toast(e.message||'Chưa lưu được vào kho ảnh. Hãy tải tệp về máy.',true);}
+  catch(e){recorded.delete(file.blob);toast(e.message||'Chưa lưu được vào kho ảnh. Hãy tải tệp về máy.',true);return false;}
  }
  function originLabel(rec){return rec.origin==='draft'?((rec.advancedDraft||rec.premiumDraft)?'Nháp nâng cao · ':rec.variant==='basic'?'Nháp cơ bản · ':'Bản nháp · ')+(rec.steps||0)+' bước':rec.origin==='upload'?(rec.mime.startsWith('video/')?'Video tải lên':'Ảnh tải lên'):rec.origin==='photobooth'?'Photobooth':'Đã chỉnh';}
  async function renderAlbum(){
@@ -79,16 +82,18 @@
  async function openSaving(){
   const w=$('darkroomFrame').contentWindow,shown=w?.document.getElementById('view'),video=w?.RayVideoEditor?.active;if(video||!shown?.width)return;
   const c=document.createElement('canvas'),k=Math.min(1,900/Math.max(shown.width,shown.height));c.width=Math.round(shown.width*k);c.height=Math.round(shown.height*k);c.getContext('2d').drawImage(shown,0,0,c.width,c.height);
-  selectedResult=null;$('resultMedia').replaceChildren(c);$('resultTitle').textContent='Đang lưu ảnh';$('resultStatus').textContent='Đang dựng ảnh đủ cỡ từ ảnh gốc…';$('resultDialog').classList.add('saving');for(const id of ['saveResult','shareResult','editResult','boothResult','recipeResult','resultAiLabel'])$(id).disabled=true;
+  selectedResult=null;$('resultMedia').replaceChildren(c);$('resultTitle').textContent='Đang lưu ảnh';resultSay('Đang dựng ảnh đủ cỡ từ ảnh gốc…');$('resultDialog').classList.add('saving');for(const id of ['saveResult','shareResult','editResult','boothResult','recipeResult','resultAiLabel'])$(id).disabled=true;
   if(!$('resultDialog').open)$('resultDialog').showModal();await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
  }
+ const IPHONE=/iP(hone|ad|od)/.test(navigator.userAgent)||navigator.userAgent.includes('Mac')&&'ontouchend'in document;
+ function resultSay(text,error=false){$('resultStatus').textContent=text;$('resultStatus').classList.toggle('error',error);}
  function closeSaving(){const d=$('resultDialog');if(!d.classList.contains('saving'))return;settle();d.close();}
- function settle(){$('resultDialog').classList.remove('saving');for(const id of ['saveResult','shareResult','editResult','boothResult','recipeResult','resultAiLabel'])$(id).disabled=false;}
+ function settle(){$('resultDialog').classList.remove('saving');$('resultSkip').hidden=true;for(const id of ['saveResult','shareResult','editResult','boothResult','recipeResult','resultAiLabel'])$(id).disabled=false;}
  // `edited`: ảnh vừa dựng từ trình chỉnh ảnh, nên công thức đang mở đúng là của ảnh này.
  function openResult(file,{edited=false}={}){
   settle();$('saveResult').textContent='Lưu vào máy';$('recipeResult').hidden=!edited||file.blob.type.startsWith('video/');selectedResult=file;if(resultURL)URL.revokeObjectURL(resultURL);resultURL=URL.createObjectURL(file.blob);const video=file.blob.type.startsWith('video/'),media=document.createElement(video?'video':'img');media.src=resultURL;
   if(video){media.controls=true;media.playsInline=true;}else media.alt=file.origin==='upload'?'Ảnh của bạn':'Ảnh đã chỉnh';
-  $('resultMedia').replaceChildren(media);$('resultTitle').textContent=file.origin==='upload'?(video?'Video của bạn':'Ảnh của bạn'):video?'Video đã sẵn sàng':'Ảnh đã sẵn sàng';$('editResult').hidden=false;$('editResult').textContent=file.origin==='upload'?(video?'Chỉnh video này':'Chỉnh ảnh này'):'Chỉnh tiếp';$('resultStatus').textContent=(video?(/mp4/i.test(file.blob.type)?'MP4 · ':'WebM · '):'')+(file.width&&file.height?file.width+' × '+file.height+' px · ':'')+(file.fallback||file.limited?'Đã giảm kích thước để phù hợp bộ nhớ. ':'')+(file.basicCopy?'Bản cơ bản riêng · nháp nâng cao gốc vẫn được giữ. ':'')+(file.origin==='upload'?'Đang ở trong Kho ảnh.':'Đã cất trong Kho ảnh. Bấm Lưu vào máy để đưa vào thư viện Ảnh.');if(!$('resultDialog').open)$('resultDialog').showModal();void showAi(file,edited&&!video);
+  $('resultMedia').replaceChildren(media);$('resultTitle').textContent=file.origin==='upload'?(video?'Video của bạn':'Ảnh của bạn'):video?'Video đã sẵn sàng':'Ảnh đã sẵn sàng';$('editResult').hidden=false;$('editResult').textContent=file.origin==='upload'?(video?'Chỉnh video này':'Chỉnh ảnh này'):'Chỉnh tiếp';resultSay((video?(/mp4/i.test(file.blob.type)?'MP4 · ':'WebM · '):'')+(file.width&&file.height?file.width+' × '+file.height+' px · ':'')+(file.late?.length?'AI chưa tìm xong nên ảnh này chưa có: '+file.late.join(', ')+'. ':'')+(file.fallback||file.limited?'Đã giảm kích thước để phù hợp bộ nhớ. ':'')+(file.basicCopy?'Bản cơ bản riêng · nháp nâng cao gốc vẫn được giữ. ':'')+(file.origin==='upload'?'Đang ở trong Kho ảnh.':IPHONE&&!video&&!window.BuongToiNative?.isNative?'Bấm Lưu vào máy rồi chọn “Lưu hình ảnh”. Không thấy thì nhấn giữ vào ảnh, chọn “Lưu vào Ảnh”.':'Đã cất trong Kho ảnh. Bấm Lưu vào máy để đưa vào thư viện Ảnh.'));if(!$('resultDialog').open)$('resultDialog').showModal();void showAi(file,edited&&!video);
  }
  // v246: khâu nào có AI thì ghi rõ ngay dưới ảnh, đọc từ chính tệp vừa lưu. Bật nhãn: dựng lại ảnh từ bản gốc, không nén chồng.
  async function showAi(file,canLabel){
@@ -108,13 +113,22 @@
   try{await window.BuongToiNative.saveFile(file);}catch(error){if(inBox()){button.disabled=false;button.textContent='Lưu vào máy';$('resultStatus').textContent=error.message||'Chưa lưu được. Thử Chia sẻ hoặc tải lại.';}throw error;}
   if(inBox()){button.textContent='Đã lưu vào máy ✓';$('resultStatus').textContent=(file.width&&file.height?file.width+' × '+file.height+' px · ':'')+'Đã lưu vào thư viện Ảnh của máy.';}else toast('Đã lưu vào thư viện Ảnh của máy.');
  }
- async function saveFile(file){if(window.BuongToiNative?.isNative)return saveToPhone(file);const f=new File([file.blob],file.name,{type:file.blob.type});if(navigator.canShare?.({files:[f]}))await navigator.share({files:[f],title:'RAY PHOTO'});else download(file);}
- async function shareFile(file){const f=new File([file.blob],file.name,{type:file.blob.type});if(window.BuongToiNative?.isNative)return window.BuongToiNative.shareFiles([f]);if(navigator.canShare?.({files:[f]}))return navigator.share({files:[f],title:'RAY PHOTO'});download(file);}
+ async function saveFile(file){if(window.BuongToiNative?.isNative)return saveToPhone(file);return handOver(file);}
+ // v249: bảng chia sẻ bị từ chối, hoặc trình duyệt trong Zalo/Facebook không có bảng này, thì phải nói cách lưu khác, không được im lặng.
+ async function handOver(file){
+  const f=new File([file.blob],file.name,{type:file.blob.type});let sheet=false;try{sheet=!!navigator.canShare?.({files:[f]});}catch{}
+  if(sheet)try{return await navigator.share({files:[f],title:'RAY PHOTO'});}catch(error){if(error?.name==='AbortError')throw error;}
+  if(!IPHONE)return download(file);
+  if(file.blob.type.startsWith('video/')){download(file);throw new Error('iPhone chưa cho lưu thẳng video ở đây. Mở RAY bằng Safari rồi lưu lại nhé; video vẫn còn trong Kho ảnh.');}
+  throw new Error('iPhone chưa cho lưu thẳng ở đây. Nhấn giữ vào ảnh rồi chọn “Lưu vào Ảnh”, hoặc mở RAY bằng Safari.');
+ }
+ async function shareFile(file){const f=new File([file.blob],file.name,{type:file.blob.type});if(window.BuongToiNative?.isNative)return window.BuongToiNative.shareFiles([f]);return handOver(file);}
  window.BuongToiHost={
   toast,loadFile,showView,openResult,saveFile,saveDraft,onToolChanged:syncToolTitle,
   onMediaChanged(kind){const video=kind==='video';$('saveDarkroom').querySelector('span').textContent=video?'Lưu video':'Lưu ảnh';const label=video?'Thay ảnh / video':'Thay ảnh';$('editorPick').querySelector('span').textContent=label;$('editorPick').setAttribute('aria-label',label);$('editorFile').setAttribute('aria-label',label);if(video)syncToolTitle('film');},
   onImageLoaded(){ $('toBooth').disabled=$('saveCreative').disabled=$('saveDarkroom').disabled=false;const control=$('editorPick');control.querySelector('span').textContent='Thay ảnh';control.title='Thay ảnh';control.setAttribute('aria-label','Thay ảnh');$('editorFile').setAttribute('aria-label','Thay ảnh'); },
   onExport(file){void remember(file,file.origin||'darkroom');},
+  onExportStep(text,waiting){if(!$('resultDialog').classList.contains('saving'))return;resultSay(text);$('resultSkip').hidden=!waiting;},
   async onBoothOutputs(files){const posterFile=files.find(f=>f.blob.type.startsWith('image/')),poster=posterFile?await makePoster(posterFile.blob):null;for(const file of files)await remember(file,'photobooth',file.blob.type.startsWith('video/')?poster:null);},
   async openBoothPhoto(file,slot){await loadFile(file,slot);},
  };
@@ -126,7 +140,8 @@
  $('saveCreative').onclick=async()=>{const b=$('saveCreative');b.disabled=true;try{const api=await moduleReady('darkroom');if(!api.saveCreative)throw new Error('Công cụ lưu công thức đang cập nhật. Tải lại trang rồi thử nhé.');await api.saveCreative();}catch(e){toast(e.message,true);}finally{b.disabled=false;}};
  $('recipeResult').onclick=()=>{$('resultDialog').close();$('saveCreative').click();};
  $('allPresets').onclick=async()=>{await openTool('film');(await moduleReady('darkroom')).focusPresets();};$('boothHelp').onclick=()=>$('boothFrame').contentWindow?.document.getElementById('importPhotos')?.click();
- async function makeFile(){const api=await moduleReady('darkroom'),preview=$('darkroomFrame').contentWindow?.RayPreview,rested=preview?.pause?.({refineOnResume:false}),make=async()=>{await openSaving();return api.exportFile();};let file;try{file=await(preview?.still?preview.still(make):make());}finally{rested?.();preview?.catchUp?.();}openResult(file,{edited:true});void remember(file);return file;}
+ async function makeFile(){const api=await moduleReady('darkroom'),preview=$('darkroomFrame').contentWindow?.RayPreview,rested=preview?.pause?.({refineOnResume:false}),make=async()=>{await openSaving();return api.exportFile();};let file;try{file=await(preview?.still?preview.still(make):make());}finally{rested?.();preview?.catchUp?.();}openResult(file,{edited:true});void remember(file).then(kept=>{if(kept===false&&selectedResult===file)resultSay('Chưa cất được vào Kho ảnh, nhưng vẫn lưu vào máy được.',true);});return file;}
+ $('resultSkip').onclick=()=>{$('resultSkip').hidden=true;$('darkroomFrame').contentWindow?.RayQualityExport?.skipWait?.();};
  $('resultAiLabel').onchange=async()=>{window.RayAiMark.setLabelled($('resultAiLabel').checked);try{await makeFile();}catch(e){closeSaving();toast(e.message,true);}};
  $('saveDarkroom').onclick=async()=>{const b=$('saveDarkroom');b.disabled=true;try{const file=await makeFile();if(window.BuongToiNative?.isNative)await saveFile(file);}catch(e){closeSaving();toast(e.message,true);}finally{b.disabled=false;}};
  $('toBooth').onclick=async()=>{const b=$('toBooth');b.disabled=true;try{const file=await(await moduleReady('darkroom')).exportFile();await remember(file);await showView('booth');const booth=await moduleReady('booth'),edited=new File([file.blob],file.name,{type:file.blob.type}),video=file.blob.type.startsWith('video/');if(video)await booth.importFiles([edited]);else await booth.importEditedPhoto(edited,returnSlot);returnSlot=null;syncBoothAction();toast((video?'Video':'Ảnh')+' từ RAY PHOTO đã vào khung photobooth.');}catch(e){toast(e.message,true);}finally{b.disabled=false;}};
@@ -137,7 +152,7 @@
  $('editResult').onclick=async()=>{const rec=selectedResult;if(!rec)return;$('resultMedia').querySelector('video')?.pause();$('resultDialog').close();if(rec.draftId){const draft=await transaction('readonly',store=>store.get(rec.draftId),'drafts');if(draft){await openDraft(draft);return;}}await loadFile(new File([rec.blob],rec.name,{type:rec.blob.type}),null,{rememberSource:false,resetColor:true});};
  $('boothResult').onclick=async()=>{const rec=selectedResult;if(!rec)return;const button=$('boothResult');button.disabled=true;try{$('resultMedia').querySelector('video')?.pause();$('resultDialog').close();await showView('booth');await(await moduleReady('booth')).importFiles([new File([rec.blob],rec.name,{type:rec.blob.type})]);toast('Đã đưa tệp từ kho ảnh vào photobooth.');}catch(e){toast(e.message||'Chưa đưa được tệp vào khung.',true);}finally{button.disabled=false;}};
  $('aboutButton').onclick=()=>$('aboutDialog').showModal();document.querySelectorAll('[data-about]').forEach(b=>b.onclick=()=>$('aboutDialog').showModal());document.querySelectorAll('[data-close-dialog]').forEach(b=>b.onclick=()=>{const d=$(b.dataset.closeDialog);d.querySelector('video')?.pause();d.close();});$('resultDialog').addEventListener('cancel',e=>{if(e.target.classList.contains('saving'))e.preventDefault();});$('resultDialog').addEventListener('close',()=>$('resultMedia').querySelector('video')?.pause());
- $('saveResult').onclick=async()=>{try{if(selectedResult)await saveFile(selectedResult);}catch(e){if(e.name!=='AbortError')toast(e.message||'Chưa lưu được. Thử Chia sẻ hoặc tải lại.',true);}};$('shareResult').onclick=async()=>{try{if(selectedResult)await shareFile(selectedResult);}catch(e){if(e.name!=='AbortError')toast(e.message,true);}};
+ $('saveResult').onclick=async()=>{try{if(selectedResult)await saveFile(selectedResult);}catch(e){if(e.name!=='AbortError')resultSay(e.message||'Chưa lưu được. Thử Chia sẻ hoặc tải lại.',true);}};$('shareResult').onclick=async()=>{try{if(selectedResult)await shareFile(selectedResult);}catch(e){if(e.name!=='AbortError')resultSay(e.message||'Chưa chia sẻ được. Thử lại nhé.',true);}};
  let installPrompt;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('installButton').hidden=false;});$('installButton').onclick=async()=>{await installPrompt?.prompt();installPrompt=null;$('installButton').hidden=true;};
  fetch(window.RAY_FILTER_SET==='curated'?'presets-gon-mau.json':'presets.json').then(r=>r.json()).then(data=>{rolls=data;$('presetCount').textContent=data.filter(r=>r.id!=='goc').length+' màu';renderFilmCards();}).catch(()=>toast('Chưa mở được danh sách cuộn phim.',true));
  document.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files'))e.preventDefault();});

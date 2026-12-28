@@ -122,10 +122,14 @@
  function releasePreview(){const release=resumePreview;resumePreview=null;release?.();}
  // Quay lại (không bấm Xong) trả mức bóng loáng cả ảnh như lúc mở, giống makeup.
  function dropGloss(){if(glossBefore===null)return;const before=glossBefore;glossBefore=null;if(openedSource!==source||gloss.amountOf(P)===before)return;P.photoGloss=before;syncControls();changed();}
- function close(){dropGloss();++openEpoch;engine?.cancelEditing?.();if(dialog.open){pendingCloseEvents++;dialog.close();}openedSource=null;opening=false;releasePreview();update();}
+ // v249: trả bộ nhớ của Makeup khi khung đã đóng (ngay trước khi lưu ảnh, hoặc 12 giây sau khi đóng nếu không mở lại).
+ let restTimer=0;
+ function release(options){if(dialog.open||opening)return false;clearTimeout(restTimer);restTimer=0;try{return engine?.releaseMemory?.(options)===true;}catch{return false;}}
+ function restLater(){clearTimeout(restTimer);if(engine)restTimer=setTimeout(release,12000);}
+ function close(){dropGloss();++openEpoch;engine?.cancelEditing?.();if(dialog.open){pendingCloseEvents++;dialog.close();}openedSource=null;opening=false;releasePreview();update();restLater();}
  async function open(tab=null,section='ai'){
   if(!source||opening||BEAUTY.busy||BODY_AI.busy||window.RayCompose?.busy||window.RayRemove?.busy)return false;
-  const image=source,job=++openEpoch;lastAccess=['ai','looks','makeup'].includes(section)?section:'ai';opening=true;openedSource=image;holdPreview();update();message('Đang mở Makeup V5.90…');
+  clearTimeout(restTimer);const image=source,job=++openEpoch;lastAccess=['ai','looks','makeup'].includes(section)?section:'ai';opening=true;openedSource=image;holdPreview();update();message('Đang mở Makeup V5.90…');
   try{const api=await prepare();if(job!==openEpoch)return false;if(source!==image){close();return false;}window.RaySession?.record();if(gloss){glossBefore=gloss.amountOf(P);api.syncPhotoGloss?.();}
    // A cancelled editor still has the last canvas pixels. Reveal it only once
    // its next source is actually installed, not while image decoding is pending.
@@ -179,8 +183,8 @@
  // RAY v133: khi Makeup mở trong trang chủ RAY, ẩn thanh tiêu đề của trang chủ (Makeup có Quay lại và Xong riêng) để ảnh có thêm chỗ.
  {const immersive=on=>{try{if(window.parent!==window)window.parent.document.body.classList.toggle('ray-lab-immersive',!!on);}catch{/* Trang chủ khác nguồn: bỏ qua. */}};
   if(typeof MutationObserver==='function')new MutationObserver(()=>immersive(dialog.open)).observe(dialog,{attributes:true,attributeFilter:['open']});window.addEventListener?.('pagehide',()=>immersive(false));}
- dialog.addEventListener('cancel',()=>close());dialog.addEventListener('close',()=>{if(pendingCloseEvents){pendingCloseEvents--;return;}if(dialog.open)return;++openEpoch;engine?.cancelEditing?.();openedSource=null;opening=false;releasePreview();update();});
- window.RayMakeupLab={assets,prepare,open,openAI,openLooks,openHair,openFace:()=>chooseSection(false),previewLook:()=>({ready:look.ready,version:look.version,width:look.ref?.width||0,height:look.ref?.height||0}),capture:()=>currentSource===source?current:null,restore,reset,signature(value){return keyOf(arguments.length?value:currentSource===source?current:null);},remap(value,W,H,op){if(!value)return null;if(!engine?.remapDocument)throw Error('Chưa sẵn sàng cắt/xoay Makeup. Chờ tải xong rồi thử lại.');return engine.remapDocument(value,W,H,op);}};
+ dialog.addEventListener('cancel',()=>close());dialog.addEventListener('close',()=>{if(pendingCloseEvents){pendingCloseEvents--;return;}if(dialog.open)return;++openEpoch;engine?.cancelEditing?.();openedSource=null;opening=false;releasePreview();update();restLater();});
+ window.RayMakeupLab={assets,prepare,release,open,openAI,openLooks,openHair,openFace:()=>chooseSection(false),previewLook:()=>({ready:look.ready,version:look.version,width:look.ref?.width||0,height:look.ref?.height||0}),capture:()=>currentSource===source?current:null,restore,reset,signature(value){return keyOf(arguments.length?value:currentSource===source?current:null);},remap(value,W,H,op){if(!value)return null;if(!engine?.remapDocument)throw Error('Chưa sẵn sàng cắt/xoay Makeup. Chờ tải xong rồi thử lại.');return engine.remapDocument(value,W,H,op);}};
  document.querySelector('.editor-tabs [data-tool="beauty"]')?.addEventListener('click',()=>{if(curated){chooseSection(false);void open();}else if(window.RayBrows?.capture?.()?.category!=='hair')void open();});
  if(curated){
   // Tab Nhuộm tóc: mở thẳng phần tóc (nhận diện tóc, màu, nối, kiểu, phồng), không mở Lab.

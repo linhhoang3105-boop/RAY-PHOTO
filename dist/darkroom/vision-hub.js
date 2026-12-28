@@ -136,7 +136,7 @@
   }
   const hub=createHub({run,analysisImage,isCurrent:photo=>current()===photo,idle:()=>{clearTimeout(idleTimer);idleTimer=setTimeout(()=>{if(!waiting.size)stopWorker();},30000);}});
   if(root.addEventListener)root.addEventListener('pagehide',stopWorker);
-  return{...hub,bodyResult,resampleMaps,stop:stopWorker,get workerAlive(){return!!worker;}};
+  return{...hub,bodyResult,resampleMaps,stop:stopWorker,rest(){if(!worker||waiting.size)return false;stopWorker();return true;},get workerAlive(){return!!worker;}};
  }
  return{ALL,createHub,bodyResult,resampleMaps,splitPeople,browser};
 });

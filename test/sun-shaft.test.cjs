@@ -165,7 +165,7 @@ test('wiring: keys, ranges, labels, defaults on restore, scripts, cache and the 
  assert.match(read('dist/darkroom/photo-controls.js'),/\['Nắng chiếu người','Nắng chiếu người'\]/);
  // v220: opening the tab or a kind of light changes nothing; a quick save waits for the person.
  assert.doesNotMatch(read('dist/darkroom/app-bridge.js'),/activateLight/);assert.match(read('dist/darkroom/photo-controls.js'),/b\.onclick=\(\)=>chooseLight\(name\);lightNav/);
- assert.match(read('dist/darkroom/quality-editor.js'),/for\(const light of \[window\.RayRimLight,window\.RaySunShaft,window\.RaySunRays\]\)if\(light\?\.busy\)\{[^}]*await light\.ready\(\)/);
+ assert.match(read('dist/darkroom/quality-editor.js'),/for\(const light of \[window\.RayRimLight,window\.RaySunShaft,window\.RaySunRays\]\)await waitFor\(light,/);
  assert.match(read('dist/sw.js'),/FILES\.push\('darkroom\/sun-shaft-core\.js','darkroom\/sun-shaft\.js'\)/);
  const map=JSON.parse(read('source/module-map.json'));for(const file of ['dist/darkroom/sun-shaft-core.js','dist/darkroom/sun-shaft.js'])assert.ok(map.browserDeclarationOrder.some(m=>m.path===file),file);
  assert.ok(map.modules.some(m=>m.id==='sun-shaft'));

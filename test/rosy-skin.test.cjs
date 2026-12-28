@@ -85,7 +85,7 @@ test('hai khóa được khai báo đủ chỗ: lớp, nháp, công thức, cư�
  assert.ok(read('dist/darkroom/exposure-guard-core.js').includes('rescueFace'));
  const html=read('dist/darkroom/index.html'),i=n=>html.indexOf('<script src="'+n+'"></script>');assert.ok(i('skin-tone.js')>0&&i('skin-tone.js')<i('rosy-skin-core.js')&&i('rosy-skin-core.js')<i('rosy-skin.js')&&i('workspace-dock.js')<i('face-light-ui.js'));
  assert.match(read('dist/sw.js'),/'darkroom\/rosy-skin-core\.js','darkroom\/rosy-skin\.js','darkroom\/face-light-ui\.js'/);
- assert.match(read('dist/darkroom/quality-editor.js'),/RayRosySkin\?\.busy\).*?RayRosySkin\.ready\(\)/,'lưu ảnh chờ tìm xong vùng da');
+ assert.match(read('dist/darkroom/quality-editor.js'),/await waitFor\(window\.RayRosySkin,/,'lưu ảnh chờ tìm xong vùng da');
 });
 
 test('chỗ đặt: một hàng nút ngay dưới Cứu sáng, và nút Mặt & da cạnh dãy màu phim',()=>{
