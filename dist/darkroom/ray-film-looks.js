@@ -55,15 +55,18 @@
   if(look.dense)Lt-=look.dense*.85*Math.max(0,C*cg-.02)*lerpDense(h)*(1-.85*skin)*smooth(.12,.45,L)*(1-.6*smooth(.8,.97,L));
   const rot=(h+lerpHue(look,look.rot,h)*wC)*Math.PI/180,C2=C*cg,a2=C2*Math.cos(rot)+gate*lerpL(look.neutralA,L),b2=C2*Math.sin(rot)+gate*lerpL(look.neutralB,L);
   const Ln=L+(Lt-L)*s,an=a+(a2-a)*s,bn=bb+(b2-bb)*s;
-  // Ra ngoài gam: kéo độ rực về trục xám cùng độ sáng, giữ hue (không cắt kênh gây lệch màu).
+  return settle(Ln,an,bn,out);
+ }
+ // Ra ngoài gam: kéo độ rực về trục xám cùng độ sáng, giữ hue (không cắt kênh gây lệch màu).
+ function settle(Ln,an,bn,out){
   fromOklab(Ln,an,bn,RGB);if(outside()){let lo=0,hi=1;for(let k=0;k<12;k++){const t=(lo+hi)/2;fromOklab(Ln,an*t,bn*t,RGB);if(outside())hi=t;else lo=t;}fromOklab(Ln,an*lo,bn*lo,RGB);}
   out[0]=toSrgb(RGB[0]);out[1]=toSrgb(RGB[1]);out[2]=toSrgb(RGB[2]);return out;
  }
  const SIZE=33,cache=new Map();
  function lut(id,strength){
   const key=id+':'+strength.toFixed(3);const known=cache.get(key);if(known){cache.delete(key);cache.set(key,known);return known;}const look=LOOKS[id];if(!look)throw Error('Không có màu phim '+id);
-  const table=new Float32Array(SIZE*SIZE*SIZE*3),c=new Float64Array(3);let k=0;
-  for(let bi=0;bi<SIZE;bi++)for(let gi=0;gi<SIZE;gi++)for(let ri=0;ri<SIZE;ri++){grade(look,ri/(SIZE-1),gi/(SIZE-1),bi/(SIZE-1),strength,c);table[k++]=c[0]*255;table[k++]=c[1]*255;table[k++]=c[2]*255;}
+  const paint=look.paint||grade,table=new Float32Array(SIZE*SIZE*SIZE*3),c=new Float64Array(3);let k=0;
+  for(let bi=0;bi<SIZE;bi++)for(let gi=0;gi<SIZE;gi++)for(let ri=0;ri<SIZE;ri++){paint(look,ri/(SIZE-1),gi/(SIZE-1),bi/(SIZE-1),strength,c);table[k++]=c[0]*255;table[k++]=c[1]*255;table[k++]=c[2]*255;}
   if(cache.size>=32)cache.delete(cache.keys().next().value);cache.set(key,table);return table;
  }
  function apply(image,{look='nangpho',strength=1}={}){
@@ -77,5 +80,5 @@
   return image;
  }
  function applyToContext(ctx,W,H,options){if(!(Number(options?.strength)>0))return;const image=ctx.getImageData(0,0,W,H);apply(image,options);ctx.putImageData(image,0,0);}
- return{LOOKS,apply,applyToContext,grade};
+ return{LOOKS,apply,applyToContext,grade,toOklab,settle};
 });

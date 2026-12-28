@@ -59,7 +59,7 @@
  // v236: the light on the people and the colour of their skin in one row right under "Cứu sáng", for every style: a button
  // names each and shows its value, the slider of the one chosen stands below. Before, they stood further down or in Nâng cao.
  const rosy=node('label',undefined,'aic-range aic-rosy'),rosyValue=node('output','Tắt'),rosyInput=node('input'),rosyNote=node('p',undefined,'aic-reason');rosyInput.type='range';rosyInput.min='0';rosyInput.max='100';rosyInput.step='1';rosyInput.value='0';rosyInput.setAttribute('aria-label','Da hồng hào');rosy.append(node('span','Da hồng hào'),rosyValue,rosyInput);rosyNote.dataset.rosyStatus='';rosyNote.hidden=true;
- const chips=node('div',undefined,'aic-light-chips'),chipOf={};let picked='lamp',rosyKept=null,rosyPhoto=null,rosyOpened=0,rosyAuto=null,glossKept=null,glossPhoto=null;
+ const chips=node('div',undefined,'aic-light-chips'),chipOf={};let picked='lamp',rosyKept=null,rosyPhoto=null,rosyOpened=0,rosyAuto=null,glossKept=null,glossPhoto=null,shadeKept=null,shadePhoto=null;
  function told(id,output,text){output.textContent=chipOf[id].value.textContent=text;}
  function chip(id,label){const b=button(undefined,()=>pick(id),'aic-chip'),value=node('small','Tắt');b.append(node('span',label),value);b.dataset.light=id;b.setAttribute('aria-pressed','false');chipOf[id]={button:b,value};chips.append(b);}
  chip('lamp','Sáng cả người');chip('flash','Flash mặt');chip('rosy','✦ Da hồng hào');chip('tone','Sắc đèn');chips.setAttribute('role','group');chips.setAttribute('aria-label','Đèn và màu da');
@@ -102,8 +102,8 @@
  const privacy=node('details',undefined,'aic-info');privacy.append(node('summary','Xử lý trên thiết bị'),node('p','Không gửi ảnh lên API AI trả phí. Phối màu và lưu công thức chạy trên máy. Nhận diện dùng mô hình có sẵn của RAY; lần đầu cần tải mô hình. Khi không có mô hình, RAY vẫn cân sáng theo độ sáng tối của ảnh và ghi rõ trạng thái.'));panel.append(privacy);dock.append(panel);
  for(const event of ['input','change','click'])panel.addEventListener(event,e=>e.stopPropagation());
  const overlay=make();overlay.id='rayAIComposerGuide';overlay.className='aic-guide';overlay.hidden=true;overlay.setAttribute('aria-hidden','true');wrap.append(overlay);
- // The date stamp, the rosy skin (v236) and the whole-photo gloss (v239) belong to the user, not to the AI: changing them never drops or repaints the AI result (v220).
- const DATE={stamp:true,dateText:'',stampScale:1,photoGloss:0,rosySkin:0},undated=p=>{const q={...p};for(const k of Object.keys(DATE))if(Object.hasOwn(q,k))q[k]=DATE[k];return q;},dateNow=()=>Object.fromEntries(Object.keys(DATE).filter(k=>Object.hasOwn(P,k)).map(k=>[k,P[k]]));
+ // The date stamp, the rosy skin (v236), the whole-photo gloss (v239) and the colour shade (v250) belong to the user, not to the AI: changing them never drops or repaints the AI result (v220).
+ const DATE={stamp:true,dateText:'',stampScale:1,photoGloss:0,raySacDo:0,rosySkin:0},undated=p=>{const q={...p};for(const k of Object.keys(DATE))if(Object.hasOwn(q,k))q[k]=DATE[k];return q;},dateNow=()=>Object.fromEntries(Object.keys(DATE).filter(k=>Object.hasOwn(P,k)).map(k=>[k,P[k]]));
  const exactP=value=>{const date=dateNow();exact(P,value);for(const [k,v]of Object.entries(date))if(Object.hasOwn(value,k)||v!==DATE[k])P[k]=v;};
  function capture(){return{p:clone(undated(P)),focus:{...F},sun:{...NK},leak:{...LK},layers:clone(RayLayers.capture())};}
  // Read-only view for comparisons: serializes exactly like capture() without copying 16 layers.
@@ -224,6 +224,7 @@
   // The picture before (Giữ xem trước/sau) has no rosy skin either: the value steps aside while comparing.
   if(s.comparing&&rosyKept===null&&P.rosySkin>0){rosyKept=P.rosySkin;rosyPhoto=source;P.rosySkin=0;}else if(!s.comparing&&rosyKept!==null){if(rosyPhoto===source)P.rosySkin=rosyKept;rosyKept=null;queue();}
   if(s.comparing&&glossKept===null&&P.photoGloss>0){glossKept=P.photoGloss;glossPhoto=source;P.photoGloss=0;}else if(!s.comparing&&glossKept!==null){if(glossPhoto===source)P.photoGloss=glossKept;glossKept=null;queue();}
+  if(s.comparing&&shadeKept===null&&P.raySacDo>0){shadeKept=P.raySacDo;shadePhoto=source;P.raySacDo=0;}else if(!s.comparing&&shadeKept!==null){if(shadePhoto===source)P.raySacDo=shadeKept;shadeKept=null;queue();}
   syncLights(s);
   strengthNotice.hidden=!plan||s.intensity>=100;strengthNotice.classList.toggle('is-zero',s.intensity===0);strengthText.textContent=s.intensity===0?'Cường độ 0% · Đang xem ảnh trước khi phối.':'Đang xem ở '+Math.round(s.intensity)+'% cường độ.';fullStrength.disabled=s.busy;
   for(const b of styleButtons)b.disabled=s.busy;

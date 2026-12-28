@@ -149,6 +149,10 @@
       "type": "classic"
     },
     {
+      "path": "dist/darkroom/color-shade.js",
+      "type": "classic"
+    },
+    {
       "path": "dist/darkroom/color-match-core.js",
       "type": "classic"
     },
@@ -230,6 +234,10 @@
     },
     {
       "path": "dist/darkroom/photo-gloss-ui.js",
+      "type": "classic"
+    },
+    {
+      "path": "dist/darkroom/color-shade-ui.js",
       "type": "classic"
     },
     {
@@ -602,6 +610,10 @@
     },
     {
       "path": "dist/darkroom/face-light-ui.js",
+      "type": "classic"
+    },
+    {
+      "path": "dist/darkroom/film-amounts.js",
       "type": "classic"
     },
     {
@@ -1523,6 +1535,21 @@
         "renderer",
         "layers",
         "makeup-lab"
+      ]
+    },
+    {
+      "id": "color-shade",
+      "name": "Sắc độ",
+      "description": "Một thanh 0–100 tô dần sắc hoài cổ lên màu phim đang chọn, chung cho bản 25 và 90 màu: đỏ tươi thành đỏ đô, xanh lam ngả xanh lơ, lá ngả bạc. Da được giữ; mức 0 không đổi điểm ảnh nào. film-amounts.js xếp năm mức chỉnh của màu phim vào một chỗ.",
+      "sourceFiles": [
+        "dist/darkroom/color-shade.js",
+        "dist/darkroom/color-shade-ui.js",
+        "dist/darkroom/film-amounts.js"
+      ],
+      "generatedOutputs": [],
+      "dependencies": [
+        "renderer",
+        "layers"
       ]
     }
   ]

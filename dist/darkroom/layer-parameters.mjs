@@ -7,7 +7,7 @@ group('Cơ bản',[
  ['toneExposure','Phơi sáng',1,' EV'],['toneBrightness','Độ sáng'],['contrast','Tương phản'],['toneHighlights','Vùng sáng'],['toneShadows','Vùng tối'],['toneWhites','Điểm trắng'],['toneBlacks','Điểm đen']
 ]);
 group('Nhóm màu',[
- ['temp','Nhiệt màu'],['tint','Xanh lá · hồng'],['split','Tách tông'],['sat','Độ bão hòa'],['lift','Đen bạc màu']
+ ['temp','Nhiệt màu'],['tint','Xanh lá · hồng'],['split','Tách tông'],['sat','Độ bão hòa'],['raySacDo','Sắc độ hoài cổ'],['lift','Đen bạc màu']
 ]);
 group('Chất phim',[
  ['rayThuNhat','Độ đậm Thu Nhật'],['rayNangPho','Độ đậm Nắng Phố'],['rayMatch','Độ đậm màu ảnh mẫu'],

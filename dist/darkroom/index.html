@@ -2021,6 +2021,9 @@ function render(target, src){
     c.drawImage(hole, 0, 0);
   }
 
+  // 3'. v250 sắc độ (color-shade.js): tô sắc hoài cổ lên màu phim (đỏ tươi thành đỏ đô, lam thành lơ, phủ bạc), da được giữ; trước bóng loáng và hạt phim
+  if(P.raySacDo > 0.001 && typeof RayColorShade !== "undefined") RayColorShade.applyToContext(c, W, H, P);
+
   // 3''. v239 bóng loáng cả ảnh (photo-gloss.js): chỗ đang bắt sáng thành chấm sáng ướt, quanh đó trầm hơn, tỏa mềm; trước hạt phim để không nhặt hạt
   if(P.photoGloss > 0.001 && typeof RayPhotoGloss !== "undefined") RayPhotoGloss.applyToContext(c, W, H, P);
 
@@ -4364,6 +4367,7 @@ syncNangHandle();
 <script src="film-texture.js"></script>
 <script src="photo-gloss.js"></script>
 <script src="ray-film-looks.js"></script>
+<script src="color-shade.js"></script>
 <script src="color-match-core.js"></script>
 <script src="film-looks-adapter.js"></script>
 <script src="filter-set.js"></script>
@@ -4385,6 +4389,7 @@ syncNangHandle();
 <script src="makeup-lab-core.js"></script>
 <script src="makeup-lab-editor.js"></script>
 <script src="photo-gloss-ui.js"></script>
+<script src="color-shade-ui.js"></script>
 <script src="region-paint-core.js"></script>
 <script src="region-shape-core.js"></script>
 <script src="adjust-scope-core.js"></script>
@@ -4480,6 +4485,7 @@ syncNangHandle();
 <script src="highlight-rescue.js"></script>
 <script src="workspace-dock.js"></script>
 <script src="face-light-ui.js"></script>
+<script src="film-amounts.js"></script>
 <script src="shake-fix.js"></script>
 </body>
 </html>

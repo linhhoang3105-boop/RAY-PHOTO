@@ -24,8 +24,6 @@ body[data-editor-tool=film] .ray-fixed-workspace .ray-dock-content>.panel{displa
 .ray-preset-finder{display:flex;flex:none;align-items:center;min-width:0;height:34px}
 .ray-fixed-workspace .ray-preset-finder>.preset-dock-head{display:flex;flex:none;height:34px;width:auto;min-width:0;padding:0 0 0 8px;gap:8px}
 .ray-preset-finder>.preset-search{flex:0 0 150px;width:150px;min-height:30px;margin:0 0 0 6px;padding:4px 9px}
-.ray-preset-tools>.filter-strength{flex:0 0 280px;width:280px;min-height:38px;height:38px;padding:0;gap:8px}
-.ray-preset-tools>.filter-strength>span{white-space:nowrap}
 .ray-preset-tools>.adjust-scope-bar{flex:0 0 auto;width:max-content;max-width:none;height:38px;min-height:38px;margin:0;padding:2px 0;overflow:visible}
 .ray-preset-tools>.adjust-shape-picker{display:flex;flex:0 0 auto;height:38px;min-width:300px;max-width:none;padding:0;gap:6px}
 .ray-preset-tools>.adjust-shape-picker button{flex:0 0 46px;min-height:36px;padding:2px;font-size:10px}
@@ -49,8 +47,6 @@ body.ray-composer-open .ray-fixed-workspace .editor-tabs .aic-trigger{color:#e7c
  .ray-mobile-editor .ray-fixed-workspace .ray-dock-navigation .editor-tabs button{min-width:52px;padding:4px 6px;font-size:12px}
  /* v228: on a phone the three areas stand as two-line buttons, which leaves the strength slider its length in the same row. */
  .ray-preset-tools>.adjust-scope-bar button[data-adjust-region]{width:min-content;min-width:46px;min-height:36px;padding:2px 6px;font-size:11.5px;line-height:1.25;white-space:normal}
- .ray-preset-tools>.filter-strength{flex:1 0 190px;width:auto;min-width:190px;grid-template-columns:auto minmax(64px,1fr);grid-template-rows:auto auto;gap:0 8px;font-size:11px;line-height:1.35}
- .ray-preset-tools>.filter-strength>span{grid-area:1/1;align-self:end}.ray-preset-tools>.filter-strength>output{grid-area:2/1;align-self:start;text-align:left;font-size:11px}.ray-preset-tools>.filter-strength>input{grid-area:1/2/3/3}
 }
 body.ray-composer-open .ray-fixed-workspace .ray-dock-content>.preset-dock{display:block!important;flex:1 1 0;height:100%}
 body.ray-composer-open .ray-fixed-workspace .ray-dock-content>.panel{display:none!important}
@@ -91,33 +87,74 @@ body.ray-composer-open .ray-fixed-workspace .ray-dock-content>.panel{display:non
 .session-more .preview-lite[aria-pressed=true]{color:#e7c778}
 .ray-fixed-workspace .my-save-entry{width:74px}
 @media(min-width:861px){.ray-fixed-workspace .editor-tabs .aic-trigger{flex-direction:row;gap:6px}.ray-fixed-workspace .editor-tabs .aic-trigger::before{width:18px;height:18px;flex:none}}
-/* v236 "Mặt & da": two sliders for the people in the photo, laid over the colour groups so the colours stay in reach. */
-.ray-preset-tools>.ray-face-open{position:relative;flex:0 0 auto;min-height:36px;padding:4px 10px;border:1px solid #bca369;border-radius:7px;background:#2c281f;color:#f4d48a;font:500 12px/1.25 var(--sans);cursor:pointer}
-.ray-preset-tools>.ray-face-open[aria-expanded=true]{background:#e9c977;color:#1e1b15;border-color:#e9c977}
-.ray-preset-tools>.ray-face-open.is-used:not([aria-expanded=true])::after{content:'';position:absolute;top:-3px;right:-3px;width:8px;height:8px;border-radius:50%;background:#f3a59a}
-.ray-face-row{display:grid;flex:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px;box-sizing:border-box;padding:1px 12px 0;color:#e6d4aa;font-size:12px}
-.ray-face-row[hidden],.ray-preset-finder.is-covered{display:none!important}
-.ray-face-cell{min-width:0}.ray-face-head{display:flex;align-items:center;justify-content:space-between;gap:6px;height:22px;white-space:nowrap}
-.ray-face-head output{color:#eed08a;font-variant-numeric:tabular-nums}
-.ray-face-cell input[type=range]{display:block;width:100%;min-height:24px;height:24px;margin:0;accent-color:#e7c778}.ray-face-cell input:disabled{opacity:.4}
-.ray-rosy{position:relative;height:22px;padding:0 9px;border:1px solid #8c5f58;border-radius:11px;background:#2f2321;color:#ffd0c6;font:500 12px/1 var(--sans);cursor:pointer}
+/* v250: the five amounts that go with a film colour (Cường độ, Sắc độ, Sáng mặt, Da hồng, Bóng loáng) stand in one row above the
+   colours, the same in both sets of colours; film-amounts.js puts them here. Nothing takes the place of anything else any more.
+   - Narrow: five names, and one wide slider for the name that is lit.
+   - Wide: the five sliders side by side, next to Toàn ảnh / Trong vùng / Ngoài vùng.
+   - Điều chỉnh, Nắng, Blur: only Cường độ, after the scope buttons. The dock keeps its height: the photo never changes size. */
+.preset-dock>.ray-amounts{display:none;flex:none;box-sizing:border-box;min-width:0;color:#e6d4aa;font-size:12px}
+.ray-face-row,.ray-amounts .ray-face-head{display:contents}
+.ray-amounts>.ray-amount{display:none;flex:1 1 210px;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:0 10px;box-sizing:border-box;width:auto;min-width:0;height:28px;min-height:28px;margin:0;padding:0;border:0;border-radius:0;background:none;font-size:12px}
+.ray-amounts>.ray-amount.is-on{display:grid}
+.ray-amounts>.ray-amount>:is(span,label),.ray-amounts>.ray-face-cell .ray-face-head>span{grid-area:1/1;color:#e6d4aa;font-size:12px;font-weight:500;line-height:1.3;white-space:nowrap}
+.ray-amounts>.ray-amount output{grid-area:1/3;min-width:3.4em;color:#eed08a;font-size:12px;font-weight:500;line-height:1.3;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ray-amounts>.ray-amount>input[type=range]{grid-area:1/2;display:block;width:100%;min-width:0;height:24px;min-height:24px;margin:0;accent-color:#e7c778}.ray-amounts>.ray-amount>input:disabled{opacity:.4}
+.ray-amount-tabs{display:flex;flex:0 1 auto;gap:5px;min-width:0}
+.ray-amount-tabs>button{position:relative;flex:1 1 auto;min-width:0;height:28px;padding:0 9px;border:1px solid #4b4638;border-radius:7px;background:#232226;color:#d9cba6;font:500 12px/1 var(--sans);white-space:nowrap;cursor:pointer}
+.ray-amount-tabs>button::before{content:'';position:absolute;inset:-4px -2px}
+.ray-amount-tabs>button[aria-pressed=true]{border-color:#e7c778;background:#3a3222;color:#ffe3a0}
+.ray-amount-tabs>button.is-used::after{content:'';position:absolute;top:-3px;right:-2px;width:8px;height:8px;border-radius:50%;background:#e7c778;box-shadow:0 0 0 2px #17181c}
+.ray-rosy{position:relative;grid-area:1/1;height:22px;padding:0 9px;border:1px solid #8c5f58;border-radius:11px;background:#2f2321;color:#ffd0c6;font:500 12px/1 var(--sans);white-space:nowrap;cursor:pointer}
 .ray-rosy::before{content:'';position:absolute;inset:-9px -6px}
 .ray-rosy[aria-pressed=true]{background:#f3b3a6;color:#2b1512;border-color:#f3b3a6}.ray-rosy:disabled{opacity:.45;cursor:default}
-.ray-face-cell input[data-face-light=rosySkin]{accent-color:#f3b3a6}
-.ray-face-note{grid-column:1/-1;margin:0 0 2px;font-size:11.5px;line-height:1.35;color:#d7c9aa}.ray-face-note[hidden],.ray-face-note.is-done{display:none}
-@media(max-width:760px){.ray-preset-tools>.ray-face-open{width:min-content;min-width:44px;padding:2px 6px;font-size:11.5px;white-space:normal}.ray-preset-tools:has(>.ray-face-open)>.filter-strength{flex-basis:140px;min-width:140px}}
-/* v240 "Bóng loáng cả ảnh" beside the film colours: one slim row under the colour strength. The dock keeps its height (the photo
-   must not change size), so on a phone the colour strip gives up the free space below it. */
-.preset-dock>.ray-photo-gloss{display:none}
-body[data-editor-tool=film] .ray-fixed-workspace .preset-dock>.ray-photo-gloss{display:grid;flex:none;grid-template-columns:auto minmax(0,1fr) 2.6em;gap:10px;box-sizing:border-box;width:100%;max-width:560px;height:28px;min-height:28px;margin:0;padding:0 12px;border:0;border-radius:0;background:none}
-.preset-dock>.ray-photo-gloss :is(label,output){font-size:12px;font-weight:500;line-height:1.3}
-.preset-dock>.ray-photo-gloss input[type=range]{height:28px;min-height:28px}
+.ray-face-cell input[data-face-light=rosySkin]{accent-color:#f3b3a6!important}
+/* The line that says what is being looked for lies over the group buttons for as long as the search runs, so nothing moves. */
+.preset-dock>.ray-amounts{position:relative}
+.ray-face-note{position:absolute;z-index:3;top:100%;right:0;display:flex;align-items:center;box-sizing:border-box;min-height:32px;margin:0;padding:0 12px;background:#17181c;color:#d7c9aa;font-size:11.5px;line-height:1.35;pointer-events:none}
+.ray-face-note:is([hidden],.is-done,.is-old),.ray-face-note:not([hidden],.is-done,.is-old)~.ray-face-note,.ray-amounts:not([data-on=face],[data-on=rosy]) .ray-face-note{display:none}
+body[data-editor-tool=film] .ray-fixed-workspace .preset-dock>.ray-amounts{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px;padding:0 10px}
+body:is([data-editor-tool=blur],[data-editor-tool=adjust],[data-editor-tool=sun]):not(.ray-composer-open) .ray-fixed-workspace .ray-dock-content>.preset-dock.has-amounts:not(:has(.adjust-scope-settings[open])){display:flex}
+body:is([data-editor-tool=blur],[data-editor-tool=adjust],[data-editor-tool=sun]):not(.ray-composer-open) .ray-fixed-workspace .preset-dock.has-amounts:not(:has(.adjust-scope-settings[open]))>.ray-preset-tools{flex:0 1 auto;min-width:0}
+body:is([data-editor-tool=blur],[data-editor-tool=adjust],[data-editor-tool=sun]):not(.ray-composer-open) .ray-fixed-workspace .preset-dock:not(:has(.adjust-scope-settings[open]))>.ray-amounts{display:flex;flex:1 0 170px;max-width:290px;align-items:center;height:40px;padding:0 10px 0 4px}
+body:is([data-editor-tool=blur],[data-editor-tool=adjust],[data-editor-tool=sun]) .ray-amounts>:not(.filter-strength){display:none}
+body:is([data-editor-tool=blur],[data-editor-tool=adjust],[data-editor-tool=sun]) .ray-amounts>.filter-strength{display:grid}
+/* Wide enough for all five at once. */
+@media(min-width:1000px) and (min-height:521px){
+ body[data-editor-tool=film]:not(.ray-composer-open) .ray-fixed-workspace .ray-dock-content>.preset-dock.has-amounts{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:42px auto minmax(0,1fr)}
+ body[data-editor-tool=film]:not(.ray-composer-open) .preset-dock.has-amounts>*{grid-column:1/-1;min-width:0}
+ body[data-editor-tool=film]:not(.ray-composer-open) .preset-dock.has-amounts>.ray-preset-tools{grid-area:1/1;align-self:center}
+ body[data-editor-tool=film] .ray-fixed-workspace .preset-dock>.ray-amounts{grid-area:1/2;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-content:center;gap:0 18px;padding:0 14px 0 8px}
+ body[data-editor-tool=film] .ray-amount-tabs{display:none}
+ body[data-editor-tool=film] .ray-amounts>.ray-amount,body[data-editor-tool=film] .ray-amounts>.ray-amount.is-on{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:19px 19px;height:38px;gap:0 6px}
+ body[data-editor-tool=film] .ray-amounts>.ray-amount>:is(span,label),body[data-editor-tool=film] .ray-amounts>.ray-face-cell .ray-face-head>span{overflow:hidden;text-overflow:ellipsis}
+ body[data-editor-tool=film] .ray-amounts>.ray-amount output{grid-area:1/2;min-width:0}
+ body[data-editor-tool=film] .ray-amounts>.ray-amount>input[type=range]{grid-area:2/1/3/3;height:19px;min-height:19px}
+ body[data-editor-tool=film] .ray-amounts .ray-rosy{grid-area:1/1;justify-self:start;max-width:100%;height:18px;overflow:hidden;text-overflow:ellipsis}
+}
+/* While an area is being drawn its buttons need the first line: the five sliders take a line of their own, name and slider side by side. */
+@media(min-width:1000px) and (min-height:521px){
+ body[data-editor-tool=film]:not(.ray-composer-open) .ray-fixed-workspace .ray-dock-content>.preset-dock.has-amounts:has(.adjust-shape-picker:not([hidden])){grid-template-rows:40px 28px auto minmax(0,1fr)}
+ body[data-editor-tool=film]:not(.ray-composer-open) .preset-dock.has-amounts:has(.adjust-shape-picker:not([hidden])) .rollhead{display:none}
+ body[data-editor-tool=film]:not(.ray-composer-open) .preset-dock.has-amounts:has(.adjust-shape-picker:not([hidden]))>.ray-preset-tools{grid-area:1/1/2/3;justify-self:stretch}
+ body[data-editor-tool=film]:not(.ray-composer-open) .ray-fixed-workspace .preset-dock.has-amounts:has(.adjust-shape-picker:not([hidden]))>.ray-amounts{grid-area:2/1/3/3;padding:0 14px 0 10px}
+ body[data-editor-tool=film]:not(.ray-composer-open) .preset-dock:has(.adjust-shape-picker:not([hidden]))>.ray-amounts>.ray-amount{grid-template-columns:auto minmax(48px,1fr) auto;grid-template-rows:28px;height:28px;gap:0 8px}
+ body[data-editor-tool=film]:not(.ray-composer-open) .preset-dock:has(.adjust-shape-picker:not([hidden]))>.ray-amounts>.ray-amount>input[type=range]{grid-area:1/2;height:24px;min-height:24px}
+ body[data-editor-tool=film]:not(.ray-composer-open) .preset-dock:has(.adjust-shape-picker:not([hidden]))>.ray-amounts>.ray-amount output{grid-area:1/3}
+}
+/* A phone on its side: the panel is a narrow column beside the photo. */
+@media(min-width:700px) and (max-height:520px){.ray-amount-tabs{flex:1 0 100%;gap:4px}.ray-amount-tabs>button{padding:0 3px}body[data-editor-tool=film] .ray-fixed-workspace .preset-dock>.ray-amounts{padding:0 8px}}
+/* A phone: the names fill the row, the slider has the whole width under them. */
 @media(max-width:760px){
+ body[data-editor-tool=film] .ray-fixed-workspace .preset-dock>.ray-amounts{gap:0;padding:0 8px}
+ .ray-amounts>.ray-amount-tabs{flex:1 0 100%}
+ .ray-amount-tabs>button{padding:0 5px}
+ .ray-face-note{left:0}
+ body[data-editor-tool=film] .ray-amounts>.ray-amount{flex:1 0 100%;height:24px;min-height:24px;padding:0 4px}
+ body[data-editor-tool=film] .ray-amounts>.ray-amount:not(.ray-face-cell)>:is(span,label),body[data-editor-tool=film] .ray-amounts>.ray-face-cell .ray-face-head>span{display:none}
+ body[data-editor-tool=film] .ray-amounts>.ray-amount:not([data-amount=rosy]){grid-template-columns:0 minmax(0,1fr) auto;column-gap:0}
+ body[data-editor-tool=film] .ray-amounts>.ray-amount output{min-width:4.2em}
  .ray-fixed-workspace .ray-dock-content>.preset-dock>.rolls{padding-top:0;padding-bottom:0}
- .preset-dock:has(>.ray-photo-gloss) .roll-group{gap:2px}
- .preset-dock:has(>.ray-photo-gloss) .my-colors-entry{height:60px;line-height:1.35}
- /* With Mặt & da open there are three sliders; the colours stay whole without the small group names. */
- .preset-dock:has(>.ray-face-row:not([hidden])) .rollhead{display:none}
+ .preset-dock.has-amounts .roll-group{gap:2px}
 }
 /* v243: the buttons on the photo stay above the surfaces that take touches while removing, drawing or brushing,
    so Undo, So sánh and Lớp work when a tall photo reaches under them. Elsewhere the handles keep their priority. */
@@ -145,33 +182,18 @@ body[data-editor-tool="remove"] .session-toolbar,.ray-doodle-building .session-t
  .ray-fixed-workspace .editor-tabs .aic-trigger strong i{display:block;height:0;overflow:hidden}
  body.ray-composer-open .ray-fixed-workspace .editor-tabs .aic-trigger{background:#e7c778;color:#1c1912;border-color:#e7c778}
 }
-/* v246: the film panel on a phone. One line for where the colour goes, one line with the two amounts side by side, then the groups
-   and larger pictures. The group names above the pictures said the same as the buttons, so they are gone. */
+/* v246, v250: the film panel on a phone. One line for where the colour goes, one for the names of the amounts, one wide slider, then the
+   groups and the pictures. The group names above the pictures said the same as the buttons, so they are gone. */
 @media(max-width:760px){
- body[data-editor-tool=film]:not(.ray-composer-open) .ray-fixed-workspace .ray-dock-content>.preset-dock:has(.adjust-shape-picker[hidden]){display:grid;grid-template-columns:50% minmax(0,1fr) auto;grid-template-rows:38px auto auto minmax(0,1fr);align-content:start}
- body[data-editor-tool=film]:not(.ray-composer-open) .preset-dock:has(.adjust-shape-picker[hidden])>*{grid-column:1/-1}
- body[data-editor-tool=film]:not(.ray-composer-open) .preset-dock:has(.adjust-shape-picker[hidden])>.ray-preset-tools{display:contents}
- body[data-editor-tool=film]:not(.ray-composer-open) .preset-dock:has(.adjust-shape-picker[hidden])>.ray-preset-tools>.adjust-scope-bar{grid-area:1/1/2/3;width:auto;margin:0;padding:3px 0 0 8px}
- body[data-editor-tool=film]:not(.ray-composer-open) .preset-dock:has(.adjust-shape-picker[hidden])>.ray-preset-tools>.ray-face-open{grid-area:1/3;align-self:end;width:auto;min-height:33px;margin:0 8px 0 0;padding:4px 10px;font-size:12px;white-space:nowrap}
- body[data-editor-tool=film]:not(.ray-composer-open) .preset-dock:has(.adjust-shape-picker[hidden])>.ray-preset-tools>.adjust-scope-bar button[data-adjust-region]{width:auto;min-width:0;min-height:33px;padding:4px 9px;font-size:12px;white-space:nowrap}
- body[data-editor-tool=film]:not(.ray-composer-open) .preset-dock:has(.adjust-shape-picker[hidden])>.ray-preset-tools>.filter-strength{grid-area:2/1;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:18px 22px;gap:0 8px;width:auto;min-width:0;height:42px;padding:2px 10px 0 12px;font-size:12px}
- body[data-editor-tool=film]:not(.ray-composer-open) .preset-dock:has(.adjust-shape-picker[hidden])>.ray-preset-tools>.filter-strength>span{grid-area:1/1;align-self:center}
- body[data-editor-tool=film]:not(.ray-composer-open) .preset-dock:has(.adjust-shape-picker[hidden])>.ray-preset-tools>.filter-strength>output{grid-area:1/2;align-self:center;text-align:right;font-size:12px}
- body[data-editor-tool=film]:not(.ray-composer-open) .preset-dock:has(.adjust-shape-picker[hidden])>.ray-preset-tools>.filter-strength>input{grid-area:2/1/3/3;width:100%;height:22px;min-height:22px}
- body[data-editor-tool=film]:not(.ray-composer-open) .preset-dock:has(.adjust-shape-picker[hidden])>.ray-photo-gloss{grid-area:2/2/3/4;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:18px 22px;gap:0 8px;height:42px;min-height:42px;padding:2px 12px 0 10px}
- body[data-editor-tool=film]:not(.ray-composer-open) .preset-dock:has(.adjust-shape-picker[hidden])>.ray-photo-gloss>label{grid-area:1/1;align-self:center;white-space:nowrap}
- body[data-editor-tool=film]:not(.ray-composer-open) .preset-dock:has(.adjust-shape-picker[hidden])>.ray-photo-gloss>output{grid-area:1/2;align-self:center;text-align:right}
- body[data-editor-tool=film]:not(.ray-composer-open) .preset-dock:has(.adjust-shape-picker[hidden])>.ray-photo-gloss>input[type=range]{grid-area:2/1/3/3;width:100%;height:22px;min-height:22px}
+ body[data-editor-tool=film]:not(.ray-composer-open) .preset-dock>.ray-preset-tools{height:36px;min-height:36px;max-height:36px}
+ body[data-editor-tool=film]:not(.ray-composer-open) .preset-dock>.ray-preset-tools>.adjust-scope-bar{height:36px;min-height:36px}
+ body[data-editor-tool=film]:not(.ray-composer-open) .preset-dock>.ray-preset-tools>.adjust-scope-bar button[data-adjust-region]{min-height:32px}
+ body[data-editor-tool=film]:not(.ray-composer-open) .preset-dock>.ray-preset-tools:has(.adjust-shape-picker[hidden])>.adjust-scope-bar{flex:1 1 auto;width:auto}
+ body[data-editor-tool=film]:not(.ray-composer-open) .preset-dock>.ray-preset-tools:has(.adjust-shape-picker[hidden])>.adjust-scope-bar button[data-adjust-region]{flex:1 1 auto;width:auto;min-width:0;padding:4px 9px;font-size:12px;white-space:nowrap}
+ body[data-editor-tool=film] .ray-preset-finder,body[data-editor-tool=film] .ray-fixed-workspace .ray-preset-finder>:is(.preset-dock-head,.preset-groups){height:32px;min-height:32px;max-height:32px}
  .ray-mobile-editor .preset-dock .rollhead{display:none}
- .ray-mobile-editor .ray-fixed-workspace .preset-dock .roll-thumb{height:clamp(38px,calc(var(--ray-dock-height) - 198px),86px)}
- .preset-dock:has(>.ray-photo-gloss) .my-colors-entry{height:calc(clamp(38px,var(--ray-dock-height) - 198px,86px) + 20px)}
-}
-/* With Mặt & da open its two sliders take the place of the two amounts, so the colours keep their size. */
-@media(max-width:760px){
- body[data-editor-tool=film]:not(.ray-composer-open) .preset-dock:has(.adjust-shape-picker[hidden]):has(>.ray-face-row:not([hidden]))>.ray-photo-gloss,
- body[data-editor-tool=film]:not(.ray-composer-open) .preset-dock:has(.adjust-shape-picker[hidden]):has(>.ray-face-row:not([hidden]))>.ray-preset-tools>.filter-strength{display:none}
- body[data-editor-tool=film]:not(.ray-composer-open) .preset-dock:has(.adjust-shape-picker[hidden])>.ray-face-row:not([hidden]){grid-row:2}
- body[data-editor-tool=film]:not(.ray-composer-open) .preset-dock:has(.adjust-shape-picker[hidden])>.ray-preset-finder.is-covered{display:flex!important}
+ .ray-mobile-editor .ray-fixed-workspace .preset-dock .roll-thumb{height:clamp(38px,calc(var(--ray-dock-height) - 201px),86px)}
+ .preset-dock.has-amounts .my-colors-entry{height:calc(clamp(38px,var(--ray-dock-height) - 201px,86px) + 20px);line-height:1.35}
 }
 /* The tool bar and the row of section buttons already say where you are. */
 .ray-fixed-workspace :is(#grpBackground,#grpPeople)>.lbl:first-child{display:none}
@@ -179,8 +201,4 @@ body[data-editor-tool=adjust][data-adjust-section]:not([data-adjust-section=all]
 /* The main action of the panel is the gold one; the sticker room comes second. */
 .ray-fixed-workspace #grpPeople>.compose-file{background:#e7c778;border-color:#e7c778;color:#1c1912;font-weight:600}
 .ray-fixed-workspace .cutout-launcher{margin:10px 0 0;border-color:#5d5238;background:#222126;color:#ead9ae}
-@media(max-width:360px){
- body[data-editor-tool=film]:not(.ray-composer-open) .preset-dock:has(.adjust-shape-picker[hidden])>.ray-preset-tools>.ray-face-open{padding:4px 6px;font-size:11px}
- body[data-editor-tool=film]:not(.ray-composer-open) .preset-dock:has(.adjust-shape-picker[hidden])>.ray-preset-tools>.adjust-scope-bar{gap:3px}
- body[data-editor-tool=film]:not(.ray-composer-open) .preset-dock:has(.adjust-shape-picker[hidden])>.ray-preset-tools>.adjust-scope-bar button[data-adjust-region]{padding:4px 6px;font-size:11px}
-}
+@media(max-width:360px){.ray-amount-tabs{gap:4px}.ray-amount-tabs>button{padding:0 3px;font-size:11.5px}}

@@ -97,7 +97,8 @@ test('v240: the whole-photo gloss also stands with the film colours, right under
  assert.match(ui,/querySelector\('\.preset-dock'\)[\s\S]*slider\('rayPhotoGlossFilm'\)/);
  assert.ok(dock.indexOf("tools.after(gloss)")>dock.indexOf('presets.prepend(tools,finder)'),'placed between the colour strength and the colour groups');
  // Chỉ hiện ở Bộ lọc; các công cụ khác giữ hàng Toàn ảnh / Trong vùng như cũ.
- assert.match(css,/\.preset-dock>\.ray-photo-gloss\{display:none\}/);assert.match(css,/body\[data-editor-tool=film\] \.ray-fixed-workspace \.preset-dock>\.ray-photo-gloss\{display:grid/);
+ // v250: thanh này đứng chung hàng với Cường độ, Sắc độ, Sáng mặt, Da hồng.
+ assert.match(read('dist/darkroom/film-amounts.js'),/\.ray-photo-gloss\.is-film/);assert.match(css,/\.preset-dock>\.ray-amounts\{display:none/);assert.match(css,/body\[data-editor-tool=film\] \.ray-fixed-workspace \.preset-dock>\.ray-amounts\{display:flex/);
  // Chiều cao khung công cụ không đổi, nên ảnh không đổi cỡ.
  assert.match(css,/--ray-dock-height:clamp\(240px,36dvh,300px\)/);
  // Mọi thanh cùng một giá trị.

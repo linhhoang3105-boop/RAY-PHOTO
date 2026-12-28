@@ -308,6 +308,9 @@ function render(target, src){
     c.drawImage(hole, 0, 0);
   }
 
+  // 3'. v250 sắc độ (color-shade.js): tô sắc hoài cổ lên màu phim (đỏ tươi thành đỏ đô, lam thành lơ, phủ bạc), da được giữ; trước bóng loáng và hạt phim
+  if(P.raySacDo > 0.001 && typeof RayColorShade !== "undefined") RayColorShade.applyToContext(c, W, H, P);
+
   // 3''. v239 bóng loáng cả ảnh (photo-gloss.js): chỗ đang bắt sáng thành chấm sáng ướt, quanh đó trầm hơn, tỏa mềm; trước hạt phim để không nhặt hạt
   if(P.photoGloss > 0.001 && typeof RayPhotoGloss !== "undefined") RayPhotoGloss.applyToContext(c, W, H, P);
 

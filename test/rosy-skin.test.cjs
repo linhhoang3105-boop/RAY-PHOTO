@@ -88,10 +88,10 @@ test('hai khóa được khai báo đủ chỗ: lớp, nháp, công thức, cư�
  assert.match(read('dist/darkroom/quality-editor.js'),/await waitFor\(window\.RayRosySkin,/,'lưu ảnh chờ tìm xong vùng da');
 });
 
-test('chỗ đặt: một hàng nút ngay dưới Cứu sáng, và nút Mặt & da cạnh dãy màu phim',()=>{
+test('chỗ đặt: một hàng nút ngay dưới Cứu sáng, và hai thanh cạnh dãy màu phim',()=>{
  const ui=read('dist/darkroom/ai-composer-ui.js');for(const id of ['lamp','flash','rosy','tone'])assert.match(ui,new RegExp("chip\\('"+id+"'"));
  assert.ok(ui.indexOf("'aic-lights')")<ui.indexOf("'Lên màu theo ảnh','aic-group-label'"),'đứng trước Lên màu theo ảnh');
  assert.match(ui,/rosySkin:0\}/,'mức hồng là của người dùng, không thuộc kết quả AI');assert.match(ui,/s\.comparing&&rosyKept===null/,'xem ảnh trước thì da cũng là ảnh trước');
- const row=read('dist/darkroom/face-light-ui.js');assert.match(row,/ray-face-open','Mặt & da'/);assert.match(row,/data-section|ray-preset-tools/);
- const en=JSON.parse(read('source/i18n/en.json'));for(const k of ['Da hồng hào','✦ Da hồng hào','Sáng mặt & người','Sáng cả người','Flash mặt','Mặt & da','Sắc đèn'])assert.ok(en[k],k);
+ const row=read('dist/darkroom/face-light-ui.js');assert.match(row,/ray-face-cell/);assert.match(row,/ray-preset-tools/);assert.match(read('dist/darkroom/film-amounts.js'),/data-face=rosySkin/,'v250: đứng chung hàng với Cường độ');
+ const en=JSON.parse(read('source/i18n/en.json'));for(const k of ['Da hồng hào','✦ Da hồng hào','Sáng mặt & người','Sáng cả người','Flash mặt','Sắc đèn'])assert.ok(en[k],k);
 });
