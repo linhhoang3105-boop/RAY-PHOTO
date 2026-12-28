@@ -7,7 +7,7 @@ const lch=c=>{const o=Looks.toOklab(c[0],c[1],c[2],[0,0,0]);return{L:o[0],C:Math
 const COLOURS={'đỏ':[224,32,36],'cam':[240,130,40],'vàng':[250,215,40],'lá non':[150,200,60],'lá':[50,120,50],'lục lam':[40,160,150],'lam':[30,80,210],'trời':[70,130,210],'tím':[120,60,180],'hồng':[236,90,140],'hồng nhạt':[232,150,165],'trời nhạt':[150,190,230],'xanh ngọc nhạt':[190,215,195]};
 
 test('mức 0 không đọc điểm ảnh nào; giá trị lạ coi như 0, quá mức thì dừng ở 100',()=>{
- assert.deepEqual(Shade.defaults,{raySacDo:0});for(const v of [undefined,null,'x',NaN,-1])assert.equal(Shade.amountOf({raySacDo:v}),0);assert.equal(Shade.amountOf({raySacDo:9}),1);
+ assert.deepEqual(Shade.defaults,{raySacDo:0,raySacDoPhim:0});for(const v of [undefined,null,'x',NaN,-1])assert.equal(Shade.amountOf({raySacDo:v}),0);assert.equal(Shade.amountOf({raySacDo:9}),1);
  let calls=0;assert.equal(Shade.applyToContext({getImageData(){calls++;}},100,100,{raySacDo:0}),false);assert.equal(calls,0);
  const image={data:new Uint8ClampedArray([200,40,40,255]),width:1,height:1};assert.equal(Shade.apply(image,{amount:0}),false);assert.deepEqual([...image.data],[200,40,40,255]);
 });

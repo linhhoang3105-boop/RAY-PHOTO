@@ -4,14 +4,14 @@
  const keys=['rayThuNhat','rayNangPho','rayMatch','temp','tint','split','contrast','sat','lift','halation','grain','vignette','leak','dust','ca','flash','glow','nang','filmExp','sharp','kinh','bgBlur','motion','spark','paper','gloss','soft','ptex','film','printClear','dehaze','detail','raySkinTone','rosySkin','fill','rayRim','rayShaft','rayTia','rayBlur','rescueLight','rescueFace','rescueDeep','rescueFold','rescueSharp','filmTex','photoGloss','raySacDo','toneExposure','toneBrightness','toneHighlights','toneShadows','toneWhites','toneBlacks','toneLocalEV','toneLocalBrightness','toneLocalWarmth','toneLocalColorAmount'];
  const valueLimits=Object.fromEntries(keys.map(k=>[k,[-1,1]]));
  for(const k of keys)if(!['rescueFace','temp','tint','split','contrast','sat','toneBrightness','toneHighlights','toneShadows','toneWhites','toneBlacks','toneLocalBrightness','toneLocalWarmth'].includes(k))valueLimits[k]=[0,1];
- Object.assign(valueLimits,{rayTiaX:[-.3,1.3],rayTiaY:[-.3,1.3],rayTiaAngle:[-180,180],rayTiaSpread:[0,1],rayTiaLength:[0,1],rayTiaCount:[0,1],rayTiaSoft:[0,1],rayTiaWarm:[0,1],rayTiaFront:[0,1],rayTiaSeed:[0,99],rayShaftAngle:[-180,180],rayShaftWidth:[0,1],rayShaftShift:[-1,1],rayShaftSoft:[0,1],rayShaftDark:[0,1],rayShaftWarm:[0,1],rayShaftShadow:[0,1],rayBlurStyle:[0,5],rayBlurX:[0,1],rayBlurY:[0,1],rayBlurSize:[0,1],rayBlurSoft:[0,1],rayBlurAngle:[-180,180],rayBlurLights:[0,1],rayRimAngle:[-180,180],rayRimWidth:[0,1],rayRimWarm:[0,1],rayRimGlow:[0,1],rayRimFill:[0,1],rayRimHaze:[0,1],rayThuNhat:[0,1.5],rayNangPho:[0,1.5],rayMatch:[0,1.5],toneExposure:[-2,2],toneLocalEV:[-2,2],haltint:[0,1],leakAngle:[-180,180],leakBandWidth:[.04,1],leakHue:[-45,75],leakSat:[0,2],nangSat:[0,2],nangSize:[.15,1.4],nangAspect:[.25,4],nangAngle:[-180,180],leakAspect:[.25,4],motionAngle:[-180,180],toneLocalOpacity:[0,1],toneLocalFeather:[0,1],toneLocalThickness:[.002,.3],toneLocalCurve:[-1,1],toneLocalAngle:[-180,180],brushEV:[-2,2],brushSize:[.015,.5],brushSoftness:[0,1],rayFaceAIAmount:[0,1],rayFrameAIAmount:[0,1]});
+ Object.assign(valueLimits,{raySacDoPhim:[0,1],rayTiaX:[-.3,1.3],rayTiaY:[-.3,1.3],rayTiaAngle:[-180,180],rayTiaSpread:[0,1],rayTiaLength:[0,1],rayTiaCount:[0,1],rayTiaSoft:[0,1],rayTiaWarm:[0,1],rayTiaFront:[0,1],rayTiaSeed:[0,99],rayShaftAngle:[-180,180],rayShaftWidth:[0,1],rayShaftShift:[-1,1],rayShaftSoft:[0,1],rayShaftDark:[0,1],rayShaftWarm:[0,1],rayShaftShadow:[0,1],rayBlurStyle:[0,5],rayBlurX:[0,1],rayBlurY:[0,1],rayBlurSize:[0,1],rayBlurSoft:[0,1],rayBlurAngle:[-180,180],rayBlurLights:[0,1],rayRimAngle:[-180,180],rayRimWidth:[0,1],rayRimWarm:[0,1],rayRimGlow:[0,1],rayRimFill:[0,1],rayRimHaze:[0,1],rayThuNhat:[0,1.5],rayNangPho:[0,1.5],rayMatch:[0,1.5],toneExposure:[-2,2],toneLocalEV:[-2,2],haltint:[0,1],leakAngle:[-180,180],leakBandWidth:[.04,1],leakHue:[-45,75],leakSat:[0,2],nangSat:[0,2],nangSize:[.15,1.4],nangAspect:[.25,4],nangAngle:[-180,180],leakAspect:[.25,4],motionAngle:[-180,180],toneLocalOpacity:[0,1],toneLocalFeather:[0,1],toneLocalThickness:[.002,.3],toneLocalCurve:[-1,1],toneLocalAngle:[-180,180],brushEV:[-2,2],brushSize:[.015,.5],brushSoftness:[0,1],rayFaceAIAmount:[0,1],rayFrameAIAmount:[0,1]});
  function withValues(all,id,values){
   if(!values||typeof values!=='object'||Array.isArray(values))throw Error('Thông số lớp không hợp lệ.');
   for(const [key,v]of Object.entries(values)){const range=valueLimits[key];if(!range||typeof v!=='number'||!Number.isFinite(v)||v<range[0]||v>range[1])throw Error('Thông số lớp nằm ngoài phạm vi hỗ trợ.');}
   const i=all.findIndex(s=>s.id===id);if(i<0||!Object.keys(values).some(k=>values[k]!==all[i].p[k]))return all;
   return all.map((s,k)=>k===i?{...s,p:{...s.p,...values}}:s);
  }
- function cleared(p){const result={...p};if(Object.hasOwn(result,'rayFilterStrength'))result.rayFilterStrength=null;if(Object.hasOwn(result,'rayRecovery'))Object.assign(result,{rayRecovery:null,rayRecoveryAmount:1,rayRecoveryBrightness:0});if(Object.hasOwn(result,'rayFaceAI'))Object.assign(result,{rayFaceAI:null,rayFaceAIAmount:1});if(Object.hasOwn(result,'rayFrameAI'))Object.assign(result,{rayFrameAI:null,rayFrameAIAmount:1});for(const key of keys)result[key]=0;result.brushStrokes=[];result.toneLocalEnabled=true;result.toneLocalOpacity=1;result.rayBasePreset='goc';result.adjustRegion='all';result.adjustRegionShow=false;result.adjustRegionStack=[];result.adjustRegionTargets=[];result.adjustRegionDrawing=false;return result;}
+ function cleared(p){const result={...p};if(Object.hasOwn(result,'rayFilterStrength'))result.rayFilterStrength=null;if(Object.hasOwn(result,'rayRecovery'))Object.assign(result,{rayRecovery:null,rayRecoveryAmount:1,rayRecoveryBrightness:0});if(Object.hasOwn(result,'rayFaceAI'))Object.assign(result,{rayFaceAI:null,rayFaceAIAmount:1});if(Object.hasOwn(result,'rayFrameAI'))Object.assign(result,{rayFrameAI:null,rayFrameAIAmount:1});for(const key of keys)result[key]=0;result.brushStrokes=[];result.toneLocalEnabled=true;result.toneLocalOpacity=1;result.rayBasePreset='goc';result.adjustRegion='all';if(Object.hasOwn(result,'adjustRegionShade'))result.adjustRegionShade=0;result.adjustRegionShow=false;result.adjustRegionStack=[];result.adjustRegionTargets=[];result.adjustRegionDrawing=false;return result;}
  // The selected saved recipe remains the current step until Apply. Its own masks stay
  // intact; the editable parent coverage intersects them without changing color values.
  function scopeTargets(layers,ids,scope){
@@ -45,18 +45,20 @@
   const strip=document.createElement('div');strip.className='effect-layers';strip.setAttribute('aria-label','Các lớp hiệu ứng đã giữ');strip.hidden=true;document.querySelector('.editor-tabs').before(strip);
   const capture=()=>({p:{...P},focus:{...F},sun:{...NK},leak:{...LK}});
   function setState(state){Object.assign(P,{rayNangPho:0,rayMatch:0,rayMatchLook:null,dehaze:0,detail:0,fill:0,rescueLight:0,rescueSharp:0,filmTex:0},window.RayTone?.defaults,window.RayAdjustScope?.defaults,window.RayLightRecovery?.defaults,window.RayFaceAICore?.defaults,window.RayFrameAICore?.defaults,window.RayRimLightCore?.defaults,window.RaySunShaftCore?.defaults,window.RaySunRaysCore?.defaults,window.RayLensBlurCore?.defaults,window.RaySkinTone?.defaults,window.RayRosySkinCore?.defaults,window.RayFilmRescue?.defaults,window.RayPhotoGloss?.defaults,window.RayColorShade?.defaults,state.p);Object.assign(F,state.focus);Object.assign(NK,state.sun);Object.assign(LK,state.leak);}
+  // v252: các lớp nằm dưới lớp đang dựng, để Sắc độ (color-shade.js) biết màu phim nào đang ở dưới nó.
+  let stacked=[];api.under=[];
   function pass(target,src,state,retouch,decorate){
-   const saved=capture(),beautyPeek=BEAUTY.peek,bodyPeek=BODY.peek;
-   try{setState(state);window.RayGuard?.ease?.(P);if(!decorate){P.frame='none';P.stamp=false;}if(!retouch)BEAUTY.peek=BODY.peek=true;return originalRender(target,src);}
-   finally{setState(saved);BEAUTY.peek=beautyPeek;BODY.peek=bodyPeek;}
+   const saved=capture(),beautyPeek=BEAUTY.peek,bodyPeek=BODY.peek,index=stacked.indexOf(state),under=api.under;
+   try{api.under=index<0?stacked:stacked.slice(0,index);setState(state);window.RayGuard?.ease?.(P);if(!decorate){P.frame='none';P.stamp=false;}if(!retouch)BEAUTY.peek=BODY.peek=true;return originalRender(target,src);}
+   finally{api.under=under;setState(saved);BEAUTY.peek=beautyPeek;BODY.peek=bodyPeek;}
   }
   // Read-only insertion-point render: deliberately bypass later composition/UI wrappers.
   api.renderSnapshot=(target,src,snapshot,{retouch=true,decorate=false}={})=>{
    if(!snapshot?.p||!snapshot.focus||!snapshot.sun||!snapshot.leak)throw Error('Thiếu trạng thái ảnh để kiểm tra cứu sáng.');
    const saved=capture(),beautyPeek=BEAUTY.peek,bodyPeek=BODY.peek,stack=Array.isArray(snapshot.layers)?snapshot.layers:[];let base=null;
    const exact=(to,from)=>{for(const key of Object.keys(to))if(!Object.hasOwn(from,key))delete to[key];Object.assign(to,from);};
-   try{base=renderApplied(src,stack,(out,input,state,first)=>pass(out,input,state,retouch&&first,false),makeCanvas);pass(target,base||src,snapshot,retouch&&!base,decorate);return target;}
-   finally{if(base)base.width=base.height=0;exact(P,saved.p);exact(F,saved.focus);exact(NK,saved.sun);exact(LK,saved.leak);BEAUTY.peek=beautyPeek;BODY.peek=bodyPeek;}
+   const kept=stacked;try{stacked=stack;base=renderApplied(src,stack,(out,input,state,first)=>pass(out,input,state,retouch&&first,false),makeCanvas);pass(target,base||src,snapshot,retouch&&!base,decorate);return target;}
+   finally{stacked=kept;if(base)base.width=base.height=0;exact(P,saved.p);exact(F,saved.focus);exact(NK,saved.sun);exact(LK,saved.leak);BEAUTY.peek=beautyPeek;BODY.peek=bodyPeek;}
   };
   function discardCache(){cache.clear();window.RayAdjustScope?.invalidate();}
   api.invalidate=discardCache;
@@ -68,10 +70,10 @@
   api.toggle=id=>edit(id,(all,i)=>all.map((s,k)=>k===i?{...s,enabled:s.enabled===false}:s),'Ẩn / hiện một lớp màu');
   api.inspect=id=>{if(window.RayLayerInspector)return window.RayLayerInspector.open(id);const message='Bảng thông số chưa tải được. Lưu nháp rồi tải lại trang để mở.',host=window.parent!==window?window.parent.BuongToiHost:null;if(host?.toast)host.toast(message,true);else{const notice=document.createElement('div');notice.className='my-creative-notice error';notice.setAttribute('role','status');notice.textContent=message;document.body.append(notice);setTimeout(()=>notice.remove(),7000);}};
   api.remove=id=>edit(id,(all,i)=>all.filter((_,k)=>k!==i),'Bỏ một lớp màu');
-  api.setValues=(id,values)=>{const next=withValues(layers,id,values);return next===layers?false:edit(id,()=>next,'Sửa thông số lớp màu');};
+  api.setValues=(id,values)=>{const layer=layers.find(s=>s.id===id);if(values?.raySacDo>0&&!(layer?.p.raySacDo>0))values={...values,raySacDoPhim:1};const next=withValues(layers,id,values);return next===layers?false:edit(id,()=>next,'Sửa thông số lớp màu');};
   function retouchKey(){return JSON.stringify({body:BODY.parts,bodyProfiles:window.RayBodyPeople?.capture(),bodyContour:window.RayBodyContour?.capture(),bodyLines:window.RayBodyLines?.capture(),bodyPeek:BODY.peek,beautyPeek:BEAUTY.peek,values:BEAUTY.values,people:BEAUTY.people.map(p=>({id:p.id,values:p.values})),ready:BEAUTY.ready,brows:window.RayBrows?.capture(),makeupLab:window.RayMakeupLab?.signature?.()});}
   render=function(target,src){
-   const layers=painted(all()),eased=window.RayGuard?.easing||'';if(!layers.some(s=>s.enabled!==false))return eased?pass(target,src,capture(),true,true):originalRender(target,src);
+   const layers=painted(all()),eased=window.RayGuard?.easing||'';stacked=layers;if(!layers.some(s=>s.enabled!==false))return eased?pass(target,src,capture(),true,true):originalRender(target,src);
    const state=capture();let base,temporary=false;
    if(target===view||previewing){
     // Only what a pass reads: titles and AI Composer recipe metadata never change pixels.

@@ -2,18 +2,21 @@
 (function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./tone-core.js'):root.RayTone,typeof module==='object'&&module.exports?require('./region-paint-core.js'):root.RayRegionPaint);if(typeof module==='object'&&module.exports)module.exports=api;else{root.RayAdjustScope=api;api.init();}})(typeof globalThis!=='undefined'?globalThis:this,(Tone,Paint)=>{
  'use strict';
  const controls={adjustRegion:'all',adjustRegionShape:'ellipse',adjustRegionX:.5,adjustRegionY:.5,adjustRegionRX:.32,adjustRegionRY:.32,adjustRegionAngle:0,adjustRegionFeather:.4,adjustRegionThickness:.06,adjustRegionCurve:.7};
- const defaults={...controls,adjustRegionShow:false,adjustRegionPlaced:false,adjustRegionStack:[],adjustRegionTargets:[],adjustRegionStrokes:[],adjustRegionDrawing:false,adjustRegionPaintMode:'paint',adjustRegionBrushSize:.12};
+ const defaults={...controls,adjustRegionShow:false,adjustRegionPlaced:false,adjustRegionStack:[],adjustRegionTargets:[],adjustRegionStrokes:[],adjustRegionDrawing:false,adjustRegionPaintMode:'paint',adjustRegionBrushSize:.12,adjustRegionShade:0};
  const effects=['rayThuNhat','rayNangPho','rayMatch','temp','tint','split','contrast','sat','lift','halation','grain','vignette','leak','dust','ca','flash','glow','nang','filmExp','sharp','kinh','bgBlur','motion','spark','paper','gloss','soft','ptex','film','printClear','dehaze','detail','raySkinTone','rosySkin','fill','rayRim','rayShaft','rayTia','rayBlur','rescueLight','rescueFace','rescueDeep','rescueFold','rescueSharp','filmTex','photoGloss','raySacDo',...Tone.keys];
  const regional=p=>p?.adjustRegion==='in'||p?.adjustRegion==='out';
- const scoped=p=>regional(p)||(p.adjustRegionStack||[]).some(regional);
- const settings=p=>({...Object.fromEntries(Object.entries(controls).map(([key,value])=>[key,p[key]??value])),...(p.adjustRegionShape==='freehand'?{adjustRegionStrokes:p.adjustRegionStrokes||[]}:{} )});
+ // v252: adjustRegionShade = 1 thì vùng chỉ dành cho thanh Sắc độ: màu phim và mọi thanh khác của lớp vẫn ở cả ảnh, chỉ không khí cũ nằm trong
+ // (hoặc ngoài) vùng. Bước vẽ Sắc độ (color-shade.js) tự đọc shadeWeight(). Không có khóa này (mặc định 0): vùng ôm cả lớp như trước.
+ const only=p=>regional(p)&&Number(p.adjustRegionShade)>.5;
+ const scoped=p=>regional(p)&&!only(p)||(p.adjustRegionStack||[]).some(regional);
+ const settings=p=>({...Object.fromEntries(Object.entries(controls).map(([key,value])=>[key,p[key]??value])),...(only(p)?{adjustRegion:'all'}:{}),...(p.adjustRegionShape==='freehand'?{adjustRegionStrokes:p.adjustRegionStrokes||[]}:{} )});
  const geometry=p=>({cx:Number(p.adjustRegionX??.5),cy:Number(p.adjustRegionY??.5),rx:Number(p.adjustRegionRX??.32),ry:Number(p.adjustRegionRY??.32)});
  function neutral(p){const out={...p,adjustRegion:'all',adjustRegionStack:[],brushStrokes:[]};if(Object.hasOwn(out,'rayRecovery'))Object.assign(out,{rayRecovery:null,rayRecoveryAmount:1,rayRecoveryBrightness:0});if(Object.hasOwn(out,'rayFaceAI'))Object.assign(out,{rayFaceAI:null,rayFaceAIAmount:1});if(Object.hasOwn(out,'rayFrameAI'))Object.assign(out,{rayFrameAI:null,rayFrameAIAmount:1});for(const key of effects)out[key]=0;return out;}
  function restore(p,saved){for(const key of Object.keys(p))if(!Object.hasOwn(saved,key))delete p[key];Object.assign(p,saved);}
  function weight(p,W,H){
   // Each coverage reads per pixel; rows(y,count,out) fills whole rows with the same values.
   const perPixel=f=>{f.rows=(y0,count,out)=>{for(let r=0;r<count;r++)for(let x=0;x<W;x++)out[r*W+x]=f(x,y0+r);return out;};return f;},empty={x0:0,y0:0,x1:-1,y1:-1};
-  const masks=[p,...(p.adjustRegionStack||[])].filter(regional).map(s=>{
+  const masks=[...(only(p)?[]:[p]),...(p.adjustRegionStack||[])].filter(regional).map(s=>{
    if(s.adjustRegionShape==='freehand'){
     if(!Paint?.hasPaint(s.adjustRegionStrokes)){const none=perPixel(()=>0);none.bounds=empty;return none;}
     const mask=Paint.raster(s.adjustRegionStrokes,W,H,{cap:Paint.interactive?512:1536,feather:s.adjustRegionFeather??.4}),invert=s.adjustRegion==='out';
@@ -31,6 +34,7 @@
   all.bounds=known.length?known.reduce((a,b)=>({x0:Math.max(a.x0,b.x0),y0:Math.max(a.y0,b.y0),x1:Math.min(a.x1,b.x1),y1:Math.min(a.y1,b.y1)})):null;
   return all;
  }
+ const shadeWeight=(p,W,H)=>only(p)?weight({...p,adjustRegionShade:0,adjustRegionStack:[]},W,H):null;
  function blendPixels(before,after,W,H,at,yOffset=0){
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){
    const i=(y*W+x)*4,w=at(x,y+yOffset);if(w>=1)continue;if(w<=0){after.set(before.subarray(i,i+4),i);continue;}
@@ -115,7 +119,7 @@
    render(target,src);return blendCanvas(target,base,src,saved,border,coverage);
   }finally{restore(p,saved);if(owned&&base)base.width=base.height=0;}
  }
- const api={controls,defaults,effects,regional,scoped,settings,geometry,neutral,weight,blendPixels,blendCanvas,renderScoped,pointwise};
+ const api={controls,defaults,effects,regional,only,scoped,settings,geometry,neutral,weight,shadeWeight,mix,blendPixels,blendCanvas,renderScoped,pointwise};
  api.init=()=>{
   Object.assign(P,defaults);const previous=render;let cached=null;
   function invalidate(){if(cached)cached.canvas.width=cached.canvas.height=0;cached=null;}

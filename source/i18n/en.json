@@ -5880,5 +5880,14 @@
  "Cần giúp hoặc muốn báo lỗi, gửi thư tới": "For help or to report a bug, write to",
  "Kèm tên máy và phiên bản ở cuối trang Khám phá thì xử lý nhanh hơn.": "Adding your device name and the version shown at the bottom of Explore helps us fix it faster.",
  "Hoặc viết thẳng tới": "Or write to",
- "Đã mở thư. Bấm Gửi trong ứng dụng thư để hoàn tất. Thư không mở thì viết tới địa chỉ bên dưới.": "Your mail app is open. Tap Send there to finish. If it did not open, write to the address below."
+ "Đã mở thư. Bấm Gửi trong ứng dụng thư để hoàn tất. Thư không mở thì viết tới địa chỉ bên dưới.": "Your mail app is open. Tap Send there to finish. If it did not open, write to the address below.",
+ "Chỉ Sắc độ": "Tones only",
+ "Vùng này chỉ dành cho Sắc độ, màu phim vẫn ở cả ảnh. Chạm lần nữa để vùng ôm cả màu phim.": "This area is for Tones only; the film color stays on the whole photo. Tap again to include the film color in the area.",
+ "Vùng chỉ cho Sắc độ": "Area for Tones only",
+ "Sắc độ trong vùng": "Tones inside area",
+ "Sắc độ ngoài vùng": "Tones outside area",
+ "Sắc độ trong vùng vẽ": "Tones inside the drawn area",
+ "Sắc độ ngoài vùng vẽ": "Tones outside the drawn area",
+ "Sắc độ theo màu phim": "Tones follow the film color",
+ "RAY PHOTO · xưởng ảnh phim · Gọn màu": "RAY PHOTO · film photo studio · Compact"
 }

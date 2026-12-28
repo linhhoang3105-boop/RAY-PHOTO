@@ -5,10 +5,14 @@
    - lá ngả rêu bạc, lục lam thành lơ xám, xanh lam thành xanh lơ, tím thành tím khói;
    - trắng ngả ngà và dịu xuống như giấy ảnh cũ, xám ấm lại, bóng tối ngả lơ rất nhẹ; vùng đen vẫn đen.
    Da giữ độ sáng và sắc hồng, để mặt không bệch, không xỉn vàng. Tính trong OKLab, dựng thành bảng tra 33³ của RayFilmLooks nên xem trước
-   và ảnh lưu giống nhau. Vẽ theo dải ngang để lúc lưu không phải giữ thêm một bản đủ cỡ trong bộ nhớ. Mức 0: không đọc điểm ảnh nào. */
+   và ảnh lưu giống nhau. Vẽ theo dải ngang để lúc lưu không phải giữ thêm một bản đủ cỡ trong bộ nhớ. Mức 0: không đọc điểm ảnh nào.
+   v252, khóa raySacDoPhim = 1 (thanh kéo tự đặt): màu nào cũ đi theo sắc của màu đó. Lớp ngà chung của v251 làm 25 màu trông giống nhau ở
+   mức 100. Nay đo sắc riêng của màu phim trên dải xám, tách nó khỏi màu của cảnh: màu cảnh cũ đi như trên, sắc riêng đậm lên theo tuổi
+   (Cinestill ngả lam, Fuji ngả lục, Portra ngả hổ phách). Không có khóa này (công thức, bản nháp cũ): đúng từng điểm ảnh như v251.
+   Vùng riêng cho Sắc độ (adjustRegionShade, xem adjust-scope-core.js): chỉ phần được chọn đổi, phần còn lại giữ màu phim. */
 (function(root,factory){
  const node=typeof module==='object'&&module.exports,api=factory(node?require('./ray-film-looks.js'):root.RayFilmLooks);
- if(node)module.exports=api;else{root.RayColorShade=api;if(typeof P==='object'&&P&&!Number.isFinite(Number(P.raySacDo)))P.raySacDo=0;}
+ if(node)module.exports=api;else{root.RayColorShade=api;if(typeof P==='object'&&P&&!Number.isFinite(Number(P.raySacDo)))P.raySacDo=0;api.init(root);}
 })(typeof globalThis!=='undefined'?globalThis:this,looks=>{
  'use strict';
  const ID='sac-do',BAND=256,clamp=(v,a,b)=>v<a?a:v>b?b:v,smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
@@ -34,12 +38,81 @@
   return looks.settle(L+(deep-.08*paper*smooth(.62,1,L))*s,C2*Math.cos(w)+(.010*paper-.009*shade+.006*skin)*s,C2*Math.sin(w)+(.066*paper-.008*shade)*s,out);
  }
  looks.LOOKS[ID]={name:'Sắc độ hoài cổ',paint};
- const optionsOf=v=>({look:ID,strength:Math.round(v*100)/100});
- function apply(image,{amount=0}={}){const v=clamp(Number(amount)||0,0,1);if(!(v>.001)||!image?.data)return false;looks.apply(image,optionsOf(v));return true;}
+ // v252: không khí cũ mang sắc của đúng màu phim đang chọn. Phim ám gì lên màu xám (cast: các mốc độ sáng [L, a, b], đo bằng chính màu đó)
+ // thì phần đó được giữ và đậm lên theo tuổi; phần màu của cảnh mới ngả cũ và bạc đi. Phim lạnh cũ thì ra lam bạc, phim lục ra lục úa,
+ // phim ấm ra hổ phách; phim trung tính mới ra giấy ngà. Trước đó mọi màu cùng dồn về một lớp ngà vàng.
+ const KNOTS=4;
+ function castAt(cast,L,out){
+  if(L<=cast[0][0]){const t=smooth(.04,cast[0][0],L);out[0]=cast[0][1]*t;out[1]=cast[0][2]*t;return out;}
+  for(let i=1;i<cast.length;i++)if(L<=cast[i][0]){const p=cast[i-1],q=cast[i],t=(L-p[0])/Math.max(1e-6,q[0]-p[0]);out[0]=p[1]+(q[1]-p[1])*t;out[1]=p[2]+(q[2]-p[2])*t;return out;}
+  const e=cast[cast.length-1];out[0]=e[1];out[1]=e[2];return out;
+ }
+ // Phim càng có sắc riêng thì lớp ngà chung càng ít: phim lạnh gần như không ngà, phim lục/hồng một nửa, phim đã rất ấm thì ấm thêm vừa phải.
+ function ageing(cast){
+  const n=cast.length,hi=cast[n-1],mid=cast[Math.max(0,n-3)],a=(hi[1]+mid[1])/2,b=(hi[2]+mid[2])/2,m=Math.hypot(a,b);
+  const cream=(1-.94*smooth(.001,.012,-b))*(1-.5*smooth(.005,.026,Math.abs(a)))*(1-.5*smooth(.012,.05,b));
+  return{cream,gain:2.1-.85*smooth(.008,.04,m),cap:Math.max(.076,1.1*Math.max(...cast.map(k=>Math.hypot(k[1],k[2]))))};
+ }
+ const K=[0,0];
+ function paintFilm(look,r,g,b,amount,out=[0,0,0]){
+  const s=1-Math.pow(1-amount,1.8),o=looks.toOklab(r,g,b,LAB),L=o[0],k=castAt(look.cast,L,K),ka=k[0],kb=k[1],a=o[1]-ka,q=o[2]-kb,C=Math.hypot(a,q),h=(Math.atan2(q,a)*180/Math.PI+360)%360,age=look.age;
+  const dh=((h-50+540)%360)-180,skin=Math.exp(-.5*(dh/17)*(dh/17))*(1-smooth(.115,.17,C))*smooth(.28,.46,L)*smooth(.008,.026,C),rise=at(DEEP,h);
+  // Đỏ (son môi, áo đỏ) giữ nhiều sắc hơn và trầm ít hơn: ra đỏ đô, không ra nâu. Phim lục không kéo da ngả xanh.
+  const red=Math.max(0,1-Math.abs(((h-24+540)%360)-180)/30),dark=rise<0?.45+.55*smooth(.34,.52,L):1,rich=1-(1-at(RICH,h))*dark*(1-.78*skin)*(1-.34*red),turn=at(TURN,h)*smooth(.004,.03,C)*(1-.7*skin);
+  const deep=rise*(1-.42*red)*(1-skin)*smooth(.05,.19,C)*(rise<0?smooth(.16,.5,L):1-smooth(.7,.95,L));
+  const air=1-.8*skin,own=1-.72*smooth(.03,.09,C),cool=1-.62*smooth(.010,.035,C)*smooth(112,160,h)*(1-smooth(275,315,h)),paper=smooth(.24,.88,L)*air*own*cool,shade=smooth(.06,.24,L)*(1-smooth(.34,.58,L))*air*(1-.7*smooth(.004,.02,kb));
+  const w=(h+turn*s)*Math.PI/180,C2=C*(1+(rich-1)*s),more=1+(age.gain-1)*air*own*s;
+  let ta=ka*(ka<0?more*(1-.55*skin*s):more)+(.010*paper*age.cream-.009*shade+.006*skin)*s,tb=kb*(kb>0?more*(1-.55*red*smooth(.09,.17,C)*s):more)+(.066*paper*age.cream-.008*shade)*s;const t=Math.hypot(ta,tb);if(t>age.cap){const f=age.cap/t;ta*=f;tb*=f;}
+  return looks.settle(L+(deep-.08*paper*smooth(.62,1,L)*(.4+.6*age.cream))*s,C2*Math.cos(w)+ta,C2*Math.sin(w)+tb,out);
+ }
+ // cast hợp lệ → mã công thức riêng; không có màu phim (cast bằng 0) thì trùng công thức v251.
+ const made=[];
+ function lookFor(cast){
+  if(!Array.isArray(cast)||cast.length!==KNOTS||!cast.every((k,i)=>Array.isArray(k)&&k.length===3&&k.every(Number.isFinite)&&(!i||k[0]>=cast[i-1][0])))return ID;
+  const kept=cast.map(k=>[Math.round(k[0]*50)/50,Math.round(k[1]*1000)/1000,Math.round(k[2]*1000)/1000]);if(kept.every(k=>!k[1]&&!k[2]))return ID;
+  const id=ID+':'+kept.map(k=>k.join(',')).join(';');if(!looks.LOOKS[id]){looks.LOOKS[id]={name:'Sắc độ hoài cổ',cast:kept,age:ageing(kept),paint:paintFilm};made.push(id);if(made.length>64)delete looks.LOOKS[made.shift()];}
+  return id;
+ }
+ const optionsOf=(v,look=ID)=>({look,strength:Math.round(v*100)/100});
+ function apply(image,{amount=0,cast=null}={}){const v=clamp(Number(amount)||0,0,1);if(!(v>.001)||!image?.data)return false;looks.apply(image,optionsOf(v,lookFor(cast)));return true;}
+ const filmed=p=>active(p)&&Number(p?.raySacDoPhim)>.001;
  function applyToContext(ctx,W,H,p){
   const v=amountOf(p);if(!(v>.001)||!(W>0&&H>0))return false;
-  for(let y=0;y<H;y+=BAND){const h=Math.min(BAND,H-y),image=ctx.getImageData(0,y,W,h);looks.apply(image,optionsOf(v));ctx.putImageData(image,0,y);}
+  const options=optionsOf(v,filmed(p)?lookFor(api.cast?.(p)):ID);
+  // Trong vùng / Ngoài vùng dành riêng cho Sắc độ: chỉ phần được chọn đổi không khí, phần còn lại giữ đúng màu phim đang có.
+  const scope=globalThis.RayAdjustScope,at=scope?.shadeWeight?.(p,W,H)||null,weights=at?new Float64Array(W*BAND):null;
+  for(let y=0;y<H;y+=BAND){
+   const h=Math.min(BAND,H-y),n=W*h;if(at){at.rows(y,h,weights);let reached=false;for(let i=0;i<n&&!reached;i++)reached=weights[i]>0;if(!reached)continue;}
+   const image=ctx.getImageData(0,y,W,h),before=at?new Uint8ClampedArray(image.data):null;looks.apply(image,options);if(at)scope.mix(before,image.data,weights,W,0,W,h);ctx.putImageData(image,0,y);
+  }
   return true;
  }
- return{VERSION:2,defaults:{raySacDo:0},amountOf,active,paint,apply,applyToContext};
+ // Đo sắc của màu phim: vẽ một dải xám nhỏ qua đúng các bước màu của lớp đang dựng và các lớp màu nằm dưới nó (màu đã Áp dụng, "Màu của tôi").
+ // Chỉ đọc khóa màu, không đọc ảnh, nên xem trước và ảnh lưu ra cùng một số. Nhớ lại theo thông số: kéo Sắc độ không phải đo lại.
+ const TINT=['rayThuNhat','rayNangPho','rayMatch','rayMatchLook','temp','tint','split','contrast','sat','lift','filmExp','film','paper','toneExposure','toneBrightness','toneHighlights','toneShadows','toneWhites','toneBlacks'],GREYS=[.2,.42,.68,.92],RAMP=66;
+ const tinted=p=>TINT.some(k=>k!=='rayMatchLook'&&Math.abs(Number(p?.[k])||0)>.001);
+ function init(root){
+  if(typeof render!=='function'||typeof document==='undefined')return;
+  const previous=render,known=new Map();let current=null;
+  const pick=p=>Object.fromEntries(TINT.map(k=>[k,p[k]??(k==='rayMatchLook'?null:0)]));
+  function measure(steps){
+   const saved={...P},faces=BEAUTY.peek,body=BODY.peek,canvases=[],make=()=>{const c=document.createElement('canvas');canvases.push(c);return c;};let now=make();
+   try{
+    now.width=RAMP;now.height=2;const g=now.getContext('2d',{willReadFrequently:true}),im=g.createImageData(RAMP,2);for(let i=0;i<im.data.length;i+=4){im.data[i]=im.data[i+1]=im.data[i+2]=Math.round((i/4%RAMP)/(RAMP-1)*255);im.data[i+3]=255;}g.putImageData(im,0,0);
+    BEAUTY.peek=BODY.peek=true;const plain={...(root.RayAdjustScope?.neutral?.(saved)||saved),frame:'none',stamp:false,rgAtmos:'off',raySacDo:0};
+    for(const step of steps){Object.assign(P,plain,step);const next=make();previous(next,now);now=next;}
+    const d=now.getContext('2d',{willReadFrequently:true}).getImageData(0,0,RAMP,1).data;
+    return GREYS.map(v=>{const x=Math.round(v*(RAMP-1)),sum=[0,0,0];for(let j=-2;j<=2;j++){const i=(x+j)*4,o=looks.toOklab(d[i]/255,d[i+1]/255,d[i+2]/255,LAB);for(let c=0;c<3;c++)sum[c]+=o[c]/5;}return sum;}).sort((a,b)=>a[0]-b[0]);
+   }catch{return null;}finally{for(const key of Object.keys(P))if(!Object.hasOwn(saved,key))delete P[key];Object.assign(P,saved);BEAUTY.peek=faces;BODY.peek=body;for(const c of canvases)c.width=c.height=0;}
+  }
+  function read(){
+   const under=(root.RayLayers?.under||[]).filter(l=>l&&l.enabled!==false&&tinted(l.p)&&!root.RayAdjustScope?.scoped?.(l.p)).map(l=>pick(l.p)),steps=[...under,...(tinted(P)?[pick(P)]:[])];if(!steps.length)return null;
+   const key=JSON.stringify(steps);if(known.has(key)){const v=known.get(key);known.delete(key);known.set(key,v);return v;}
+   const value=measure(steps);if(known.size>=40)known.delete(known.keys().next().value);known.set(key,value);return value;
+  }
+  api.cast=()=>current;
+  render=function(target,src){if(!filmed(P))return previous(target,src);const outer=current;current=read();try{return previous(target,src);}finally{current=outer;}};
+ }
+ const api={VERSION:3,defaults:{raySacDo:0,raySacDoPhim:0},amountOf,active,filmed,paint,lookFor,apply,applyToContext,cast:null,init};
+ return api;
 });

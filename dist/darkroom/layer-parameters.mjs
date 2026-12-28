@@ -29,7 +29,7 @@ export function formatValue(value,field){const n=Number((value*field.scale).toFi
 export const layerTitle=title=>{const value=displayName(title)||'Điều chỉnh';return value==='Tất cả'?'Điều chỉnh':value;};
 const shapeNames={ellipse:'Oval',rect:'Chữ nhật',beam:'Tia sáng',line:'Đường thẳng',curve:'Đường cong',freehand:'Vẽ tự do'},sideNames={all:'Toàn ảnh',in:'Trong vùng',out:'Ngoài vùng',off:'Tắt'};
 export function regionDescription(p={}){
- const side=sideNames[p.adjustRegion]||'Toàn ảnh',parts=[side];
+ const scoped=p.adjustRegion==='in'||p.adjustRegion==='out',side=scoped&&p.adjustRegionShade>.5?(p.adjustRegion==='in'?'Sắc độ trong vùng':'Sắc độ ngoài vùng'):sideNames[p.adjustRegion]||'Toàn ảnh',parts=[side];
  if(p.adjustRegion==='in'||p.adjustRegion==='out'){parts.push(shapeNames[p.adjustRegionShape]||'Oval');if(p.adjustRegionShape==='freehand')parts.push((p.adjustRegionStrokes?.length||0)+' nét');parts.push('Mềm viền '+Math.round((p.adjustRegionFeather??.4)*100));}
  for(const s of p.adjustRegionStack||[])if(s.adjustRegion==='in'||s.adjustRegion==='out')parts.push('Giới hạn thêm: '+(sideNames[s.adjustRegion]||s.adjustRegion)+' · '+(shapeNames[s.adjustRegionShape]||'Oval')+(s.adjustRegionShape==='freehand'?' · '+(s.adjustRegionStrokes?.length||0)+' nét':''));
  return parts.join(' · ');

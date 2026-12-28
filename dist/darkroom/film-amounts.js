@@ -31,7 +31,7 @@
    let timer=0;new MutationObserver(()=>{clearTimeout(timer);line.classList.remove('is-old');if(line.textContent&&!line.textContent.includes('…'))timer=setTimeout(()=>line.classList.add('is-old'),6000);}).observe(line,{childList:true,characterData:true,subtree:true});
   }
  }
- function show(id){if(!parts.some(p=>p.id===id))return false;current=id;row.dataset.on=id;for(const p of parts){p.el.classList.toggle('is-on',p.id===id);p.button.setAttribute('aria-pressed',String(p.id===id));}return true;}
+ function show(id){if(!parts.some(p=>p.id===id))return false;current=id;row.dataset.on=id;for(const p of parts){p.el.classList.toggle('is-on',p.id===id);p.button.setAttribute('aria-pressed',String(p.id===id));}window.RayAdjustScopeUI?.sync();return true;}
  function sync(){for(const p of parts)p.button.classList.toggle('is-used',!!p.used());}
  tools.after(row);dock.classList.add('has-amounts');show(parts[0].id);
  const original=syncControls;syncControls=function(...args){const result=original.apply(this,args);sync();return result;};

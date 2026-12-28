@@ -42,7 +42,7 @@ export async function buildStore({root=projectRoot,output=join(root,STORE_DIRECT
  if(prepare)prepareSources(root);
  const {files}=await copyPublicAssets(join(root,'dist'),output),at=file=>join(output,file),edit=async(file,change)=>writeFile(at(file),change(await readFile(at(file),'utf8')));
  // Phần chỉ dành cho bản web, và bản AI dự phòng cho WebView quá cũ (app đòi WebView 105 trở lên, xem capacitor.config.json).
- for(const path of ['vendor/face-ai','sw.js','manifest.webmanifest','manifest-gon-mau.webmanifest','vendor/mediapipe/wasm/vision_wasm_nosimd_internal.js','vendor/mediapipe/wasm/vision_wasm_nosimd_internal.wasm'])await rm(at(path),{recursive:true,force:true});
+ for(const path of ['vendor/face-ai','sw.js','manifest.webmanifest','manifest-gon-mau.webmanifest','gon.html','vendor/mediapipe/wasm/vision_wasm_nosimd_internal.js','vendor/mediapipe/wasm/vision_wasm_nosimd_internal.wasm'])await rm(at(path),{recursive:true,force:true});
  await edit('darkroom/filter-set.js',text=>"/* Bản app cửa hàng: bộ 25 màu, dựng bởi scripts/build-store-web.mjs. */\n(function(root){root.RAY_STORE_APP=true;root.RAY_FILTER_SET='curated';})(typeof globalThis!=='undefined'?globalThis:this);\n"+text);
  await writeFile(at('presets.json'),await readFile(at('presets-gon-mau.json'),'utf8'));
  await edit('index.html',text=>{

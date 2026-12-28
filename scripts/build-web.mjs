@@ -9,7 +9,7 @@ const privateNames=new Set(['client','server','node_modules','__qa']);
 export const publicPath=parts=>parts.length>0&&parts.every(part=>part&&!part.startsWith('.')&&!part.startsWith('__qa')&&!privateNames.has(part));
 
 export function prepareSources(root=projectRoot,{stdio='inherit'}={}){
- for(const name of ['assemble-source.mjs','build-preset-bases.mjs','build-layer-inspector.mjs']){
+ for(const name of ['assemble-source.mjs','build-preset-bases.mjs','build-layer-inspector.mjs','build-gon-page.mjs']){
   execFileSync(process.execPath,[join(root,'scripts',name)],{cwd:root,stdio});
  }
 }

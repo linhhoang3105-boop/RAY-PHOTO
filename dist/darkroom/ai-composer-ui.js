@@ -103,7 +103,7 @@
  for(const event of ['input','change','click'])panel.addEventListener(event,e=>e.stopPropagation());
  const overlay=make();overlay.id='rayAIComposerGuide';overlay.className='aic-guide';overlay.hidden=true;overlay.setAttribute('aria-hidden','true');wrap.append(overlay);
  // The date stamp, the rosy skin (v236), the whole-photo gloss (v239) and the colour shade (v250) belong to the user, not to the AI: changing them never drops or repaints the AI result (v220).
- const DATE={stamp:true,dateText:'',stampScale:1,photoGloss:0,raySacDo:0,rosySkin:0},undated=p=>{const q={...p};for(const k of Object.keys(DATE))if(Object.hasOwn(q,k))q[k]=DATE[k];return q;},dateNow=()=>Object.fromEntries(Object.keys(DATE).filter(k=>Object.hasOwn(P,k)).map(k=>[k,P[k]]));
+ const DATE={stamp:true,dateText:'',stampScale:1,photoGloss:0,raySacDo:0,raySacDoPhim:0,rosySkin:0},undated=p=>{const q={...p};for(const k of Object.keys(DATE))if(Object.hasOwn(q,k))q[k]=DATE[k];return q;},dateNow=()=>Object.fromEntries([...Object.keys(DATE),...(window.RayAdjustScope?.only?.(P)&&P.raySacDo>0?Object.keys(P).filter(k=>/^adjustRegion(?!Stack|Targets|Drawing|Show)/.test(k)):[])].filter(k=>Object.hasOwn(P,k)).map(k=>[k,P[k]]));
  const exactP=value=>{const date=dateNow();exact(P,value);for(const [k,v]of Object.entries(date))if(Object.hasOwn(value,k)||v!==DATE[k])P[k]=v;};
  function capture(){return{p:clone(undated(P)),focus:{...F},sun:{...NK},leak:{...LK},layers:clone(RayLayers.capture())};}
  // Read-only view for comparisons: serializes exactly like capture() without copying 16 layers.

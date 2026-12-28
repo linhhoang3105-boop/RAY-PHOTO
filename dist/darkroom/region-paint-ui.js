@@ -10,7 +10,7 @@
  const toolbar=document.createElement('div');toolbar.id='regionPaintToolbar';toolbar.setAttribute('role','toolbar');toolbar.setAttribute('aria-label','Bút vẽ vùng trên ảnh');toolbar.hidden=true;wrap.append(toolbar);
  const title=document.createElement('span');title.className='region-paint-label';toolbar.append(title);
  function act(label,fn){scope.act(label,fn);}
- function start(){act('Bút vẽ vùng',()=>{P.adjustRegionShape='freehand';if(P.adjustRegion==='all')P.adjustRegion='in';P.adjustRegionPlaced=true;P.adjustRegionShow=true;P.adjustRegionDrawing=true;});}
+ function start(){act('Bút vẽ vùng',()=>{P.adjustRegionShape='freehand';scope.enter();P.adjustRegionPlaced=true;P.adjustRegionShow=true;P.adjustRegionDrawing=true;});}
  for(const row of document.querySelectorAll('.adjust-scope-bar')){const b=document.createElement('button');b.type='button';b.className='adjust-region-paint';b.textContent='✎ Vẽ vùng';b.setAttribute('aria-label','Bút vẽ vùng');b.onclick=start;row.insertBefore(b,row.querySelector('.adjust-scope-edit'));}
  function modeBar(host,label){const row=document.createElement('div');row.className='region-paint-modes';row.setAttribute('role','group');row.setAttribute('aria-label',label);for(const [mode,text]of modes){const b=document.createElement('button');b.type='button';b.dataset.regionPaintMode=mode;b.textContent=text;b.onclick=()=>{P.adjustRegionPaintMode=mode;P.adjustRegionDrawing=true;P.adjustRegionShow=true;sync();window.RaySession?.contextChanged();};row.append(b);}host.append(row);modeRows.push(row);}
  modeBar(pane,'Cách vẽ vùng');modeBar(toolbar,'Cách vẽ trên ảnh');
@@ -32,7 +32,7 @@
   for(const row of modeRows)for(const b of row.querySelectorAll('button')){b.disabled=disabled;b.setAttribute('aria-pressed',String(b.dataset.regionPaintMode===P.adjustRegionPaintMode&&drawing));}
   input.value=P.adjustRegionBrushSize??.12;input.disabled=disabled;sizeValue.textContent=(Number(input.value)*100).toFixed(1)+'%';undo.disabled=clear.disabled=disabled||!strokes.length;
   help.textContent=strokes.length?strokes.length+' nét · Đổi Trong/Ngoài để chọn phía áp dụng.':(P.adjustRegionPaintMode==='lasso'?'Khoanh một đường bao bất kỳ; khi thả tay vùng sẽ khép kín.':'Chọn cỡ bút rồi tô lên ảnh. Chạm để tạo đốm, kéo để vẽ nét liên tục.');
-  title.textContent=P.adjustRegion==='out'?'Ngoài vùng vẽ':'Trong vùng vẽ';done.hidden=!drawing;
+  title.textContent=RayAdjustScope.only(P)?(P.adjustRegion==='out'?'Sắc độ ngoài vùng vẽ':'Sắc độ trong vùng vẽ'):P.adjustRegion==='out'?'Ngoài vùng vẽ':'Trong vùng vẽ';done.hidden=!drawing;
   window.RayRegionShapeUI?.sync();if(!on){cursor.hidden=true;core.interactive=false;return;}const g=bodyGeo();if(!g)return;const wr=wrap.getBoundingClientRect();Object.assign(layer.style,{left:g.ox-wr.left+'px',top:g.oy-wr.top+'px',width:g.W*g.k+'px',height:g.H*g.k+'px'});const diameter=(P.adjustRegionBrushSize||.12)*Math.min(g.W,g.H)*g.k;cursor.style.width=cursor.style.height=diameter+'px';cursor.classList.toggle('is-erasing',P.adjustRegionPaintMode==='erase');guide(g);
  }
  function point(g,x,y){return[clamp((x-g.ox)/(g.W*g.k),0,1),clamp((y-g.oy)/(g.H*g.k),0,1)];}
