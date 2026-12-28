@@ -1359,6 +1359,7 @@
  "Vùng tối chưa đủ tín hiệu để bù mạnh. Có thể chọn lại vùng và chỉnh sáng thận trọng.": "The shadows do not hold enough signal for a strong lift. You can choose the area again and brighten carefully.",
  "Tác động hiện rất nhẹ; chưa tạo được thay đổi rõ ở vùng cần cứu. Có thể tăng độ sáng hoặc chọn lại vùng.": "The effect is very light; no clear change was made where it is needed. You can raise the brightness or choose the area again.",
  "Ảnh hiện chưa cần bù sáng hoặc phục hồi thêm; thay đổi tự động ở mức nhẹ.": "This photo does not need more fill light or recovery; the automatic change is light.",
+ "Mặt chìm hơn xung quanh nên AI bật thêm Da hồng hào; kéo thanh để đổi hoặc tắt.": "The face was dimmer than its surroundings, so the AI also turned on Rosy skin; drag the slider to change it or switch it off.",
  "Đã kiểm tra vùng sáng, nhiễu và biên trên bản xem trước.": "Highlights, noise and edges checked on the preview.",
  "Đã bỏ bước chưa an toàn; giữ phương án thận trọng để bạn kiểm tra.": "An unsafe step was dropped; a careful option is kept for you to check.",
  "Đang giảm đúng bước có nguy cơ và kiểm tra lại.": "Reducing only the risky step and checking again.",

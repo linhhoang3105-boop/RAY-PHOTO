@@ -251,6 +251,23 @@
  // and colour pass, only when the photo needs it (need) and the measure is sure of it (confidence). Strength follows
  // the need; only the people when the focus landed behind them.
  const FILL_SHADE=[.8,1.6],FILL_MAX=.6,FILL_EV=.45;
+ // v248: how much the skin of the metered faces lost its pink (0 = rosy, 1 = grey or yellow), from the red-green lean of
+ // each face weighted by its size: .02-.04 on dull portraits, .05 and more on healthy skin, fair or deep.
+ function dullSkin(lr){let s=0,n=0;for(const m of lr?.measurements||[]){if(!(m.confidence>.6)||!Number.isFinite(m.tintCast)||!m.focus)continue;const w=m.focus.rx*m.focus.ry;s+=w*(1-smooth(.035,.06,m.tintCast));n+=w;}return n?s/n:0;}
+ // The soft lamp each sunk face asks for (person id -> EV); see 'đèn dịu' in generate().
+ function sunkFaces(lr,a){
+  const out=new Map(),around=Math.max(Number(lr.metrics?.p50)||0,Number(a?.backgroundBrightness)||0,.72*(Number(lr.metrics?.p90)||0));
+  for(const r of lr.measurements||[]){if(!(r.confidence>.6)||!Number.isFinite(r.p50)||r.deep===1)continue;
+   const sunk=smooth(SINK[0],SINK[1],around-r.p50)*smooth(.10,.34,r.p50)*(1-.5*(lr.scores?.lowLightNoise||0));if(!(sunk>.05))continue;
+   out.set(r.id,+(clamp(Math.log2(linear(Math.min(SOFT_LEVEL,around*1.05))/linear(r.p50)),0,SOFT_EV)*sunk).toFixed(4));}
+  return out;
+ }
+ // The rosy skin ("Da hồng hào", 0-1) that goes with the soft lamp of a fresh "AI tự cứu sáng" plan; 0 = leave the skin.
+ function rosyFor(plan){
+  const lr=plan?.analysis?.lightRecovery,lamp=plan?.style==='recovery-auto-v2'&&plan.components?.find(c=>c.id==='recovery-light'&&c.enabled!==false)?.p?.rayRecovery;if(!lr||!lamp)return 0;
+  const lit=Math.max(0,...sunkFaces(lr,plan.analysis).values());if(!(lit>.15)||!lamp.people.some(p=>p.ev>.1))return 0;const v=ROSY*dullSkin(lr)*clamp(lit/.45);return v>.08?+v.toFixed(2):0;
+ }
+ const SINK=[.04,.14],SOFT_LEVEL=.73,SOFT_EV=.9,ROSY=.5;
  // v213: a face metered this dark (display level) has next to no colour left to tell skin from hair by; the light stage
  // then uses the whole-body lamp (light-recovery-core 'deep').
  const DEEP_FACE=.17,DIM_FACE=.27;
@@ -319,6 +336,15 @@
     if(style==='recovery-flash-v2'){const cool=bl*(1-dark);key=clamp(key*(1-cool)-.7*cool,-.3,.3);}if(Math.abs(key)>.001)d.keyWarmth=+key.toFixed(3);
    }
   }
+  // v248 đèn dịu (AI tự cứu sáng): a face that is not dark by itself still sinks when the drapes, the wall or the sky
+  // round it are brighter ("Tác động hiện rất nhẹ" on a portrait anyone would call dull). The gap between the face's
+  // middle and the light round it (SINK) says so; a soft lamp on the whole person takes the face most of the way there,
+  // never past SOFT_LEVEL and never by more than SOFT_EV. A face already as bright as its surroundings, or bright in a
+  // dark scene, keeps its light. It is one exposure for the person, not a skin tone: the same rule for every complexion.
+  let softly=0;if(adaptive&&faced.length){const sunk=sunkFaces(lr,a);for(const p of faced){const ev=sunk.get(p.id)||0;if(ev>p.ev){p.ev=ev;softly=Math.max(softly,ev);}}}
+  // Skin that lost its pink gets a white lamp: the scene's warm key on top of warm room light turns it yellow. No hair
+  // shine: dark hair lifted this little shows its noise as bright specks.
+  if(softly){d.hairLight=undefined;const key=+((d.keyWarmth||0)*.5*(1-dullSkin(lr))).toFixed(3);d.keyWarmth=Math.abs(key)>.001?key:undefined;}
   // v180 đèn bù nắng gắt (AI tự cứu sáng): a face in hard sun meters bright on average (no lamp needed) while one side
   // sits in deep shade, and the old auto plan left such a photo unchanged ("Tác động hiện rất nhẹ"). The gap between the
   // skin of the face's two halves (faceShade, in stops) measures it. A reflector's fill takes the shade part of the way
@@ -427,5 +453,5 @@
   const list=ordered?next.components.map(c=>saved.has(c.id)?transfer(saved.get(c.id),c):oldProposal&&!oldProposal.has(c.id)?copy(c):null).filter(Boolean):recipe.components.flatMap(old=>fresh.has(old.id)?[transfer(old,fresh.get(old.id))]:old.targetIntent?.adaptive===false||!known.includes(old.id)?[copy(old)]:[]);
   if(ordered)for(const old of recipe.components)if(!fresh.has(old.id)&&(old.targetIntent?.adaptive===false||!known.includes(old.id)))list.push(copy(old));next.components=list;return next;
  }
- return{VERSION:2,styles:styles.map(s=>({...s})),visibleStyles,isStyle,metrics,focusMeasure,focusPlan,figureFocus,focusComponent,analyze,generate,scale,adapt};
+ return{VERSION:2,styles:styles.map(s=>({...s})),visibleStyles,isStyle,metrics,focusMeasure,focusPlan,figureFocus,focusComponent,analyze,generate,scale,adapt,rosyFor};
 });
