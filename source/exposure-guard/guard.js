@@ -46,7 +46,9 @@
  // ==== Khóa: những gì làm đổi màu và ánh sáng. "Áp dụng" chỉ chuyển bước đang chỉnh thành lớp nên khóa không đổi. ====
  const light=p=>{const {frame,stamp,dateText,stampScale,rayFilterStrength,adjustRegionShow,adjustRegionTargets,adjustRegionPlaced,adjustRegionDrawing,toneLocalShow,brushShowMask,lightGuide,...use}=p;for(const k of ['rayRecovery','rayFaceAI','rayFrameAI'])if(use[k]?.id)use[k]=use[k].id;return use;};
  function steps(){const list=Layers.capture().filter(l=>!isGuard(l)&&l.enabled!==false&&!l.p.rayFrameAI);if(Layers.active(P))list.push({p:{...P},focus:{...F},sun:{...NK},leak:{...LK}});return list;}
- function keyNow(list=steps()){const s=root.RaySession?.snapshot?.()||{},{p,layers,focus,sun,leak,key,preset,presetTitle,exportLong,beautySelected,bodySelected,beauty,...others}=s;return JSON.stringify([list.map(l=>[light(l.p),l.focus,l.sun,l.leak]),others,beauty?.people?.map(b=>b.values)||null,beauty?.ready||null,(Layers.capture().find(l=>l.p.rayFrameAI&&l.enabled!==false)||{}).id||0]);}
+ // v256: tài liệu makeup, vùng xóa và cảnh ghép vào khóa bằng mã ngắn (như khóa hoàn tác). Viết cả mặt nạ ra chữ là 64 MB
+ // cho một ảnh có makeup, mỗi lần vẽ lại viết một lần, và khóa đã đo được giữ tới 24 bản: iPhone hết bộ nhớ khi lưu.
+ function keyNow(list=steps()){const s=root.RaySession?.snapshot?.()||{},{p,layers,focus,sun,leak,key,preset,presetTitle,exportLong,beautySelected,bodySelected,beauty,...others}=s;for(const [k,api]of [['makeupLab',root.RayMakeupLab],['removal',root.RayRemove],['compose',root.RayCompose]])if(others[k]&&api?.signature)others[k]=api.signature(others[k]);return JSON.stringify([list.map(l=>[light(l.p),l.focus,l.sun,l.leak]),others,beauty?.people?.map(b=>b.values)||null,beauty?.ready||null,(Layers.capture().find(l=>l.p.rayFrameAI&&l.enabled!==false)||{}).id||0]);}
 
  // ==== Đo ====
  // Cảnh đang xem ở cỡ nhỏ, kèm mức cháy khi chưa chỉnh màu, bản đồ da và mặt.

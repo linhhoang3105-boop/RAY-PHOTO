@@ -22,6 +22,12 @@
   for(let y=0;y<h;y++){const row=y*w;let s=0;for(let x=-r;x<=r;x++)s+=a[row+clamp(x,0,w-1)];for(let x=0;x<w;x++){t[row+x]=s/n;s+=a[row+Math.min(w-1,x+r+1)]-a[row+Math.max(0,x-r)];}}
   for(let x=0;x<w;x++){let s=0;for(let y=-r;y<=r;y++)s+=t[clamp(y,0,h-1)*w+x];for(let y=0;y<h;y++){o[y*w+x]=s/n;s+=t[Math.min(h-1,y+r+1)*w+x]-t[Math.max(0,y-r)*w+x];}}
   return o;}
+ // v256: the same blur on bytes (r >= 1) over a itself, with one spare plane t shared between them: a full-size photo used to
+ // hold nine planes here.
+ function blurOver(a,w,h,r,t){const n=2*r+1;
+  for(let y=0;y<h;y++){const row=y*w;let s=0;for(let x=-r;x<=r;x++)s+=a[row+clamp(x,0,w-1)];for(let x=0;x<w;x++){t[row+x]=s/n;s+=a[row+Math.min(w-1,x+r+1)]-a[row+Math.max(0,x-r)];}}
+  for(let x=0;x<w;x++){let s=0;for(let y=-r;y<=r;y++)s+=t[clamp(y,0,h-1)*w+x];for(let y=0;y<h;y++){a[y*w+x]=s/n;s+=t[Math.min(h-1,y+r+1)*w+x]-t[Math.max(0,y-r)*w+x];}}
+  return a;}
  function morph(a,w,h,r,grow){const t=new Float32Array(w*h),o=new Float32Array(w*h),pick=grow?Math.max:Math.min,init=grow?0:1;
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){let m=init;for(let k=Math.max(0,x-r);k<=Math.min(w-1,x+r);k++)m=pick(m,a[y*w+k]);t[y*w+x]=m;}
   for(let x=0;x<w;x++)for(let y=0;y<h;y++){let m=init;for(let k=Math.max(0,y-r);k<=Math.min(h-1,y+r);k++)m=pick(m,t[k*w+x]);o[y*w+x]=m;}return o;}
@@ -135,12 +141,12 @@
   const inverse=(b,rq)=>{if(!hi[b])return rq;if(rq>=hi[b])return rq-amp[b];const s=(rq-R0)/(hi[b]-R0)*(STEPS-1),i=Math.min(STEPS-2,Math.floor(s)),t=s-i;return table[b*STEPS+i]*(1-t)+table[b*STEPS+i+1]*t;};
   // 5) strand detail (luminance minus its local mean) for the stretched roots
   const DR=Math.max(1,Math.round(.012*ax)),luma=new Uint8Array(BW*BH);for(let k=0;k<BW*BH;k++)luma[k]=.299*src[k*4]+.587*src[k*4+1]+.114*src[k*4+2]+.5;
-  const low=boxBlur(boxBlur(luma,BW,BH,DR,Uint8ClampedArray),BW,BH,DR,Uint8ClampedArray);
+  const spare=new Uint8ClampedArray(BW*BH),low=blurOver(blurOver(new Uint8ClampedArray(luma),BW,BH,DR,spare),BW,BH,DR,spare);
   const detail=(px,py)=>{const u=clamp(px-x0,0,BW-1),w=clamp(py-y0,0,BH-1),xa=Math.floor(u),ya=Math.floor(w),xb=Math.min(BW-1,xa+1),yb=Math.min(BH-1,ya+1),fx=u-xa,fy=w-ya,at=k=>luma[k]-low[k];
    return(at(ya*BW+xa)*(1-fx)+at(ya*BW+xb)*fx)*(1-fy)+(at(yb*BW+xa)*(1-fx)+at(yb*BW+xb)*fx)*fy;};
   // only the faint part of it: a bright flyaway or the old outline of the hair would show twice. How much there is near a
   // spot (busy) decides, so a strong strand is left out whole, not cut where it crosses zero
-  const busy=new Uint8Array(BW*BH);for(let k=0;k<BW*BH;k++)busy[k]=Math.min(255,8*Math.abs(luma[k]-low[k]));const near=boxBlur(busy,BW,BH,Math.max(1,Math.round(.02*ax)),Uint8ClampedArray);
+  const near=new Uint8ClampedArray(BW*BH);for(let k=0;k<BW*BH;k++)near[k]=Math.min(255,8*Math.abs(luma[k]-low[k]));blurOver(near,BW,BH,Math.max(1,Math.round(.02*ax)),spare);
   const fine=(px,py)=>{const k=(clamp(Math.round(py)-y0,0,BH-1))*BW+clamp(Math.round(px)-x0,0,BW-1),t=1-smooth(16,32,near[k]);return t>0?detail(px,py)*t:0;};
   let changed=false;
   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){

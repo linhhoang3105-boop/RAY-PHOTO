@@ -146,7 +146,7 @@ test('skin blurs read memory row by row and stay bit-identical to the supplied V
  const pick=(src,name)=>{const i=src.indexOf('function '+name+'(');assert.ok(i>=0,name);return src.slice(i,src.indexOf('\n}\n',i)+3);};
  const ref=read('source/makeup-lab/reference-V5.90.html'),lab=read('source/makeup-lab/lab.js'),A={},B={};
  vm.runInNewContext(pick(ref,'v41AgeBoxBlur')+pick(ref,'skinFinishBlur')+'this.a=v41AgeBoxBlur;this.f=skinFinishBlur;',A);
- vm.runInNewContext(pick(lab,'rayBoxColumns')+pick(lab,'v41AgeBoxBlur')+pick(lab,'skinFinishBlur')+'this.a=v41AgeBoxBlur;this.f=skinFinishBlur;',B);
+ vm.runInNewContext(lab.slice(lab.indexOf('let BOX_TEMP=null;'),lab.indexOf('function v41AgeBoxBlur('))+pick(lab,'v41AgeBoxBlur')+pick(lab,'skinFinishBlur')+'this.a=v41AgeBoxBlur;this.f=skinFinishBlur;',B);
  let seed=5;const rnd=()=>{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648;};
  for(const [w,h,r] of [[1,1,1],[5,9,4],[64,48,3],[123,77,30],[300,200,150]]){const input=new Float32Array(w*h).map(()=>rnd()*255);
   for(const k of ['a','f'])assert.deepEqual(Buffer.from(B[k](input,w,h,r).buffer),Buffer.from(A[k](input,w,h,r).buffer),k+' '+w+'x'+h+' r'+r);}

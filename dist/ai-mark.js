@@ -59,16 +59,19 @@
  function packet(mark){return'<?xpacket begin="\uFEFF" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:Iptc4xmpExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/" xmlns:ray="urn:rayphoto:ns:1.0/" xmp:CreatorTool="RAY PHOTO" Iptc4xmpExt:DigitalSourceType="'+URI+mark.source+'" ray:AiEdited="True" ray:AiTools="'+mark.tools.join(' ')+'"/></rdf:RDF></x:xmpmeta><?xpacket end="w"?>';}
  let table=null;function crc(...parts){if(!table){table=new Uint32Array(256);for(let i=0;i<256;i++){let c=i;for(let k=0;k<8;k++)c=c&1?0xEDB88320^c>>>1:c>>>1;table[i]=c>>>0;}}let c=0xFFFFFFFF;for(const part of parts)for(const b of part)c=table[(c^b)&255]^c>>>8;return(c^0xFFFFFFFF)>>>0;}
  const u32=n=>new Uint8Array([n>>>24&255,n>>>16&255,n>>>8&255,n&255]);
+ // v256: ảnh có dấu AI từng là tệp ghép từ năm mảnh, trong đó hai mảnh trỏ về tệp cũ; ảnh không dùng AI thì là một khối. iPhone
+ // phải giữ cả tệp cũ rồi nối lại mỗi lần xem, cất vào kho, chia sẻ. Nay chép thành một khối liền, từng byte như trước.
+ const solid=async(parts,type)=>{const all=await Promise.all(parts.map(async part=>part instanceof Uint8Array?part:new Uint8Array(await part.arrayBuffer()))),out=new Uint8Array(all.reduce((n,part)=>n+part.length,0));let at=0;for(const part of all){out.set(part,at);at+=part.length;}return new Blob([out],{type});};
  /** Chèn dấu vào đầu tệp. Không giải nén lại ảnh; loại tệp khác thì trả lại nguyên tệp. */
  async function write(blob,mark){
   if(!mark||!blob?.size)return blob;const head=new Uint8Array(await blob.slice(0,64).arrayBuffer()),body=bytes(packet(mark));
   if(head[0]===0xFF&&head[1]===0xD8){
    const at=head[2]===0xFF&&head[3]===0xE0?4+(head[4]<<8|head[5]):2,name=bytes('http://ns.adobe.com/xap/1.0/\0'),length=2+name.length+body.length;if(length>65535||at>=blob.size)return blob;
-   return new Blob([blob.slice(0,at),new Uint8Array([0xFF,0xE1,length>>8,length&255]),name,body,blob.slice(at)],{type:blob.type||'image/jpeg'});
+   return solid([blob.slice(0,at),new Uint8Array([0xFF,0xE1,length>>8,length&255]),name,body,blob.slice(at)],blob.type||'image/jpeg');
   }
   if(head[0]===0x89&&head[1]===0x50&&head[2]===0x4E&&head[3]===0x47){
    const type=bytes('iTXt'),data=new Uint8Array([...bytes('XML:com.adobe.xmp'),0,0,0,0,0,...body]);
-   return new Blob([blob.slice(0,33),u32(data.length),type,data,u32(crc(type,data)),blob.slice(33)],{type:blob.type||'image/png'});
+   return solid([blob.slice(0,33),u32(data.length),type,data,u32(crc(type,data)),blob.slice(33)],blob.type||'image/png');
   }
   return blob;
  }

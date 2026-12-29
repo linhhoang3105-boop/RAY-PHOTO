@@ -120,12 +120,14 @@
     const i=(y*W+x)*4;if(q.keep[x]<.01||!d[i+3])continue;
     // The recognition says where; the photo's own edge says where exactly.
     const edge=smooth(.12,.7,(q.c0[x]*d[i]+q.c1[x]*d[i+1]+q.c2[x]*d[i+2])/255+q.c3[x]),own=Math.max(edge*q.keep[x],smooth(.8,1,q.skin[x]));if(own<.01)continue;
-    const [L,a,b]=Skin.toLab(LIN[d[i]],LIN[d[i+1]],LIN[d[i+2]]);
+    // OKLab written out (v256): skin-tone-core's toLab/fromLab return a new array each, hundreds of MB of them on a full-size photo.
+    const lr=LIN[d[i]],lg=LIN[d[i+1]],lb=LIN[d[i+2]],cl=Math.cbrt(.4122214708*lr+.5363325363*lg+.0514459929*lb),cm=Math.cbrt(.2119034982*lr+.6806995451*lg+.1073969566*lb),cs=Math.cbrt(.0883024619*lr+.2817188376*lg+.6299787005*lb);
+    const L=.2104542553*cl+.7936177850*cm-.0040720468*cs,a=1.9779984951*cl-2.4285922050*cm+.4505937099*cs,b=.0259040371*cl+.7827717662*cm-.8086757660*cs;
     // Something of a very different colour lying on the skin (a strap, a ring, green leaves) is not skin; red lips stay red.
     const l=Math.max(.06,L),da=a/l-q.a[x],db=b/l-q.b[x],far=Math.hypot(da,db),patch=q.inner?q.inner[x]*smooth(.01,.04,da)*(1-smooth(.22,.32,far)):0,like=Math.max(1-smooth(.07,.16,far),patch),even=patch&&far>.03?patch*(1-(.03+(far-.03)*.2)/far):0,tone=smooth(.1,.3,L)*(1-.75*smooth(.88,.985,L)),m=s*own*like*tone;if(m<.004)continue;
     // One smooth curve for all skin: black and white stay where they are, the dull middle clears up.
-    const t=q.blush[x],N=L+glow*m*smooth(.28,.58,L)*(1-smooth(.72,.95,L)),o=toneAt(N),tA=TONES[o],tB=TONES[o+1],pink=t*(tA*tA+tB*tB)/(RATIO*RATIO),out=Skin.fromLab(N,a*N/L+N*(tA+BLUSH[0]*pink-q.a[x]-even*da)*m,b*N/L+N*(tB+BLUSH[1]*pink-q.b[x]-even*db)*m);
-    let R=out[0],G=out[1],B=out[2];const top=Math.max(R,G,B);if(top>1||Math.min(R,G,B)<0){// out of range: towards grey at the same lightness, never a clipped channel
+    const t=q.blush[x],N=L+glow*m*smooth(.28,.58,L)*(1-smooth(.72,.95,L)),o=toneAt(N),tA=TONES[o],tB=TONES[o+1],pink=t*(tA*tA+tB*tB)/(RATIO*RATIO),nA=a*N/L+N*(tA+BLUSH[0]*pink-q.a[x]-even*da)*m,nB=b*N/L+N*(tB+BLUSH[1]*pink-q.b[x]-even*db)*m,l3=(N+.3963377774*nA+.2158037573*nB)**3,m3=(N-.1055613458*nA-.0638541728*nB)**3,s3=(N-.0894841775*nA-1.2914855480*nB)**3;
+    let R=4.0767416621*l3-3.3077115913*m3+.2309699292*s3,G=-1.2684380046*l3+2.6097574011*m3-.3413193965*s3,B=-.0041960863*l3-.7034186147*m3+1.7076147010*s3;const top=Math.max(R,G,B);if(top>1||Math.min(R,G,B)<0){// out of range: towards grey at the same lightness, never a clipped channel
      const g=N*N*N,lo=Math.min(R,G,B),z=clamp(Math.min(top>1?(1-g)/Math.max(1e-6,top-g):1,lo<0?g/Math.max(1e-6,g-lo):1));R=g+(R-g)*z;G=g+(G-g)*z;B=g+(B-g)*z;}
     const dn=((52.9829189*((.06711056*(x+X0)+.00583715*(y+Y0))%1))%1);const r1=encode(R)+dn|0,g1=encode(G)+dn|0,b1=encode(B)+dn|0;
     if(r1!==d[i]||g1!==d[i+1]||b1!==d[i+2]){d[i]=r1;d[i+1]=g1;d[i+2]=b1;changed++;}

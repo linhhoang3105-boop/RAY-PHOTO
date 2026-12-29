@@ -221,10 +221,11 @@
   return(x,y,out)=>{if(y!==previous){const v=clamp((y+.5)*h/H-.5,0,h-1);top=Math.floor(v)*w;bottom=Math.min(h-1,Math.floor(v)+1)*w;fy=v-Math.floor(v);previous=y;}const a=(top+A[x])*4,b=(top+B[x])*4,c=(bottom+A[x])*4,d=(bottom+B[x])*4,fx=F[x];for(let k=0;k<3;k++)out[k]=(data[a+k]*(1-fx)+data[b+k]*fx)*(1-fy)+(data[c+k]*(1-fx)+data[d+k]*fx)*fy;return out;};
  }
  function guideColor(guide,x,y,average=false){
-  const {width:W,height:H,rgb}=guide,ix=clamp(Math.round(x),0,W-1),iy=clamp(Math.round(y),0,H-1),i=(iy*W+ix)*3;
+  const W=guide.width,H=guide.height,rgb=guide.rgb,ix=clamp(Math.round(x),0,W-1),iy=clamp(Math.round(y),0,H-1),i=(iy*W+ix)*3;
   if(!average)return[rgb[i],rgb[i+1],rgb[i+2]];
   let r=rgb[i]*2,g=rgb[i+1]*2,b=rgb[i+2]*2,n=2;
-  for(const [xx,yy]of [[ix-1,iy],[ix+1,iy],[ix,iy-1],[ix,iy+1]])if(xx>=0&&xx<W&&yy>=0&&yy<H){const k=(yy*W+xx)*3;r+=rgb[k];g+=rgb[k+1];b+=rgb[k+2];n++;}
+  if(ix>0){r+=rgb[i-3];g+=rgb[i-2];b+=rgb[i-1];n++;}if(ix+1<W){r+=rgb[i+3];g+=rgb[i+4];b+=rgb[i+5];n++;}
+  if(iy>0){const k=i-W*3;r+=rgb[k];g+=rgb[k+1];b+=rgb[k+2];n++;}if(iy+1<H){const k=i+W*3;r+=rgb[k];g+=rgb[k+1];b+=rgb[k+2];n++;}
   return[r/n,g/n,b/n];
  }
  function gridSampler(data,w,h,W,H,bounds){
@@ -501,6 +502,8 @@
    }
   }
   const Lr=new Float32Array(n),Lb=new Float32Array(n),V=new Float32Array(n),G=new Float32Array(n),Wt=new Float32Array(n),Wc=new Float32Array(n),Q=new Float32Array(n),buffers=Array.from({length:6},()=>new Float32Array(n));
+  // v256: working grids that are done with are handed to the next step instead of making new ones each time.
+  const spare=[],take=()=>{const a=spare.pop();return a?a.fill(0):new Float32Array(n);},give=(...list)=>{spare.push(...list);};
   // Grid samples: block means of linear RGB; v is the cube root of luminance (perceptual steps, as the eye sees blocks).
   for(let gy=0;gy<h;gy++)for(let gx=0;gx<w;gx++){
    let r=0,g=0,b=0,c=0;const ya=box.y0+gy*step,xa=box.x0+gx*step;
@@ -527,11 +530,11 @@
    // strands, which the mask half owns) is smoothed as before, so the lamp never lifts it into a bright rim.
    const keep=plan.edge>0?clamp(plan.edge):0;
    if(keep){
-    const Ai=A,Ao=buffers[2],Bi=buffers[3],Bo=new Float32Array(n),M=new Float32Array(n),rr=Math.max(2,3*cell,2*r1);for(let k=0;k<n;k++)M[k]=Math.min(o[k],B[k]);
-    const I=new Float32Array(n),O=new Float32Array(n),QI=new Float32Array(n),QO=new Float32Array(n);for(let k=0;k<n;k++){I[k]=o[k]>=.98?1:0;O[k]=o[k]<=.02?1:0;QI[k]=Q[k]*I[k];QO[k]=Q[k]*O[k];}
+    const Ai=A,Ao=buffers[2],Bi=buffers[3],Bo=take(),M=take(),rr=Math.max(2,3*cell,2*r1);for(let k=0;k<n;k++)M[k]=Math.min(o[k],B[k]);
+    const I=take(),O=take(),QI=take(),QO=take();for(let k=0;k<n;k++){I[k]=o[k]>=.98?1:0;O[k]=o[k]<=.02?1:0;QI[k]=Q[k]*I[k];QO[k]=Q[k]*O[k];}
     boxMean(I,w,h,rr,Ai,tmp);boxMean(QI,w,h,rr,Bi,tmp);boxMean(O,w,h,rr,Ao,tmp);boxMean(QO,w,h,rr,Bo,tmp);
     for(let k=0;k<n;k++){const m=M[k];if(!(o[k]>m)||Ai[k]<.02||Ao[k]<.02){o[k]=m;continue;}const mi=Bi[k]/Ai[k],mo=Bo[k]/Ao[k],di=Math.abs(Q[k]-mi),dq=Math.abs(Q[k]-mo),like=dq/(di+dq+1e-6),trust=smooth(.6,1.5,3*Math.abs(Math.log2((mo+1e-4)/(mi+1e-4))));o[k]=m+(o[k]-m)*keep*smooth(.55,.85,like)*trust;}
-    return o;
+    give(Bo,M,I,O,QI,QO);return o;
    }
    for(let k=0;k<n;k++)o[k]=Math.min(o[k],B[k]);return o;
   });
@@ -542,13 +545,13 @@
   // v174 edge: a neighbour counts by how much the lit subject owns it (the pixel itself always counts), so a bright
   // background next to the subject no longer gates the subject's dark rim. The plain dilation is kept without edge.
   const edge=clamp(plan.edge||0);let Qn=Q,At=null;
-  if(edge>.001){At=new Float32Array(n);for(const o of own)if(o)for(let k=0;k<n;k++)At[k]=Math.max(At[k],o[k]);Qn=new Float32Array(n);for(let k=0;k<n;k++)Qn[k]=Q[k]*(1-edge+edge*smooth(.25,.6,At[k]));}
+  if(edge>.001){At=take();for(const o of own)if(o)for(let k=0;k<n;k++)At[k]=Math.max(At[k],o[k]);Qn=take();for(let k=0;k<n;k++)Qn[k]=Q[k]*(1-edge+edge*smooth(.25,.6,At[k]));}
   for(let y=0;y<h;y++){const o=y*w;for(let x=0;x<w;x++){let m=Q[o+x];for(let k=Math.max(0,x-rd);k<=Math.min(w-1,x+rd);k++)m=Math.max(m,Qn[o+k]);T0[o+x]=m;}}
   for(let x=0;x<w;x++)for(let y=0;y<h;y++){let m=T0[y*w+x];for(let k=Math.max(0,y-rd);k<=Math.min(h-1,y+rd);k++)m=Math.max(m,At?T0[k*w+x]*(1-edge+edge*smooth(.25,.6,At[k*w+x])):T0[k*w+x]);T1[y*w+x]=m;}
   if(At){
    // The softening is weighted the same way, so it does not carry the background back in.
-   const Wn=new Float32Array(n),P=new Float32Array(n),S=new Float32Array(n);for(let k=0;k<n;k++){Wn[k]=1-edge+edge*smooth(.25,.6,At[k]);P[k]=T1[k]*Wn[k];}
-   boxMean(P,w,h,rd,G,T0);boxMean(Wn,w,h,rd,S,T0);for(let k=0;k<n;k++){const q=Math.max(Q[k],S[k]>.02?G[k]/S[k]:T1[k]);G[k]=q*q*q;}
+   const Wn=take(),P=take(),S=take();for(let k=0;k<n;k++){Wn[k]=1-edge+edge*smooth(.25,.6,At[k]);P[k]=T1[k]*Wn[k];}
+   boxMean(P,w,h,rd,G,T0);boxMean(Wn,w,h,rd,S,T0);for(let k=0;k<n;k++){const q=Math.max(Q[k],S[k]>.02?G[k]/S[k]:T1[k]);G[k]=q*q*q;}give(Wn,P,S,At,Qn);
   }else{boxMean(T1,w,h,rd,G,T0);for(let k=0;k<n;k++){const q=Math.max(Q[k],G[k]);G[k]=q*q*q;}}
   // v169 retouch: the AI person mask has pinholes and torn patches where skin is dark and close to the background (an arm
   // in shade over grass). Each one was a spot the lamp skipped: a lifted arm came out mottled with dark specks. A closing
@@ -556,7 +559,7 @@
   // already half-owns, so a real gap of background (owned ≈ 0) between arm and body stays unlit. Outer edges are unchanged.
   const retouch=(plan.retouch||0)*amount,rf=Math.round(clamp(face*.15,2,24)),fills=retouch>.001?own.map(o=>{
    if(!o)return null;const [A,B]=buffers;slide(o,A,w,h,rf,false,true);slide(A,B,w,h,rf,true,true);slide(B,A,w,h,rf,false,false);slide(A,B,w,h,rf,true,false);
-   const U=new Float32Array(n);let some=false;for(let k=0;k<n;k++)if(B[k]>o[k]+1e-3){U[k]=retouch*(B[k]-o[k])*smooth(.08,.35,o[k]);if(U[k]>1e-3)some=true;}return some?U:null;
+   const U=take();let some=false;for(let k=0;k<n;k++)if(B[k]>o[k]+1e-3){U[k]=retouch*(B[k]-o[k])*smooth(.08,.35,o[k]);if(U[k]>1e-3)some=true;}if(some)return U;give(U);return null;
   }):null;
   // Weight: the lift the lamp is about to give (smooth light map × field × permission), gated like the lamp, minus hair.
   const lamp=fieldSampler(plan,W,H),hair=people.map(p=>lit.includes(p)&&p.hairRegion?sampling(p.hairRegion,W,H):null),keys=keyLights(plan,W,H);let any=false;
@@ -564,10 +567,10 @@
   // toe kept the darkest specks dark, so a lifted arm came out mottled. Like a retoucher's dust & scratches on lifted body
   // skin, those pixels get a speck clean; faces (eyes, brows, lips: within 1.5× the measured face) and hair keep the
   // gentle one. Only when every lit person's face is known, so an unmeasured face is never treated as body skin.
-  const faces=lit.map(p=>p.face).filter(Boolean),Body=retouch>.001&&faces.length===lit.length?new Float32Array(n):null;
+  const faces=lit.map(p=>p.face).filter(Boolean),Body=retouch>.001&&faces.length===lit.length?take():null;
   const near=(x,y)=>{let m=0;for(const f of faces){const u=((x+.5)/W-f.cx)/(f.rx*1.15),v=((y+.5)/H-f.cy)/(f.ry*1.15);m=Math.max(m,1-smooth(1,1.5,Math.hypot(u,v)));}return m;};
   // v168 pop: clothes and hair of the subject get local contrast (clarity); skin never does.
-  const skinOf=popAmount>.001?people.map(p=>lit.includes(p)&&p.skinRegion?sampling(p.skinRegion,W,H):null):null,Wp=skinOf?new Float32Array(n):null;
+  const skinOf=popAmount>.001?people.map(p=>lit.includes(p)&&p.skinRegion?sampling(p.skinRegion,W,H):null):null,Wp=skinOf?take():null;
   for(let gy=0;gy<h;gy++)for(let gx=0;gx<w;gx++){
    const k=gy*w+gx,x=Math.min(box.x1-1,box.x0+Math.floor((gx+.5)*step)),y=Math.min(box.y1-1,box.y0+Math.floor((gy+.5)*step)),field=lamp(x,y),Y=G[k];let toe=smooth(.008,.06,gamma(Q[k]*Q[k]*Q[k])),est=0,hairy=0;
    let subject=0,skinny=0;
@@ -609,20 +612,20 @@
   if(Body&&Body.some(v=>v>.01)){
    // Dust & scratches on lifted body skin: a small median takes out the specks (an edge-aware filter keeps them, they
    // are high-contrast), then the usual de-block on top. Weighted by the coming lift; never on faces or hair.
-   const rm=Math.round(clamp(Math.max(face*.045,native?2/step:0),1,3)),M=new Float32Array(n),win=new Float32Array((2*rm+1)**2);M.set(V);
+   const rm=Math.round(clamp(Math.max(face*.045,native?2/step:0),1,3)),M=take(),win=new Float32Array((2*rm+1)**2);M.set(V);
    for(let gy=0;gy<h;gy++)for(let gx=0;gx<w;gx++){const k=gy*w+gx;if(Body[k]<.01)continue;let c=0;
     for(let y=Math.max(0,gy-rm);y<=Math.min(h-1,gy+rm);y++)for(let x=Math.max(0,gx-rm);x<=Math.min(w-1,gx+rm);x++){const v=V[y*w+x];let i=c++;while(i>0&&win[i-1]>v){win[i]=win[i-1];i--;}win[i]=v;}
     M[k]=c&1?win[c>>1]:.5*(win[(c>>1)-1]+win[c>>1]);}
-   const strong=guidedSelf(M,w,h,r1,Math.max(eps,blockEps),new Float32Array(n),buffers);for(let k=0;k<n;k++)if(Body[k]>0)Q[k]+=(strong[k]-Q[k])*Body[k];
+   const strong=guidedSelf(M,w,h,r1,Math.max(eps,blockEps),take(),buffers);for(let k=0;k<n;k++)if(Body[k]>0)Q[k]+=(strong[k]-Q[k])*Body[k];give(M,strong);
   }
   const base=guidedSelf(Q,w,h,r2,Math.max(eps*4,.045*.045),buffers[5],buffers);
   // The edge-aware base is kept: the hair light reads each strand against it.
-  const local=new Float32Array(n);local.set(base);
+  const local=take();local.set(base);
   for(let k=0;k<n;k++){const boost=.55*Wt[k]+(Wp?.7*Wp[k]:0);Q[k]=Math.max(0,base[k]+(Q[k]-base[k])*(1+boost));}
   // 3. Chroma (cube-root differences) filtered with the luminance as guide: speckle goes, colour stops at real edges.
   const [M,S,T,U,X,tmp]=buffers;boxMean(V,w,h,rc,M,tmp);for(let k=0;k<n;k++)T[k]=V[k]*V[k];boxMean(T,w,h,rc,S,tmp);for(let k=0;k<n;k++)S[k]=Math.max(0,S[k]-M[k]*M[k]);
-  const cR=new Float32Array(n),cB=new Float32Array(n);for(let k=0;k<n;k++){cR[k]=Math.cbrt(Lr[k])-V[k];cB[k]=Math.cbrt(Lb[k])-V[k];}
-  const fR=guidedBy(V,M,S,cR,w,h,rc,eps,new Float32Array(n),[T,U,X,tmp]),fB=guidedBy(V,M,S,cB,w,h,rc,eps,cR,[T,U,X,tmp]);
+  const cR=take(),cB=take();for(let k=0;k<n;k++){cR[k]=Math.cbrt(Lr[k])-V[k];cB[k]=Math.cbrt(Lb[k])-V[k];}
+  const fR=guidedBy(V,M,S,cR,w,h,rc,eps,take(),[T,U,X,tmp]),fB=guidedBy(V,M,S,cB,w,h,rc,eps,cR,[T,U,X,tmp]);
   // Rebuild linear RGB with the clean luminance; the correction is weighted by the coming lift.
   const dr=Lr,dg=V,db=Lb;
   for(let k=0;k<n;k++){
@@ -714,7 +717,7 @@
   let X0=0,X1=W-1,Y0=0,Y1=H-1;
   if(!sceneEV&&!ambientEV&&!maps&&people.length&&people.every(p=>p.at.bounds)){X0=W;X1=-1;Y0=H;Y1=-1;for(const p of people){const b=p.at.bounds;X0=Math.min(X0,Math.max(0,Math.floor(b.x0)));X1=Math.max(X1,Math.min(W-1,Math.ceil(b.x1)));Y0=Math.min(Y0,Math.max(0,Math.floor(b.y0)));Y1=Math.max(Y1,Math.min(H-1,Math.ceil(b.y1)));}}
   // v167: the pixels this lamp lifts are cleaned and re-contrasted in float first (restoreFirst); absent = as before.
-  const clean=plan.restoreFirst||plan.pop?clarify(d,W,H,plan,people,{amount,shift:brightnessShift,smoothMaterial,debug}):null,cleanRGB=new Float64Array(3);
+  const clean=plan.restoreFirst||plan.pop?clarify(d,W,H,plan,people,{amount,shift:brightnessShift,smoothMaterial,debug}):null,cleanRGB=new Float64Array(3),shaded=new Float64Array(3);
   // v168 hair light: like a retoucher's hair light, the strands that already catch light (brighter than their clean local
   // mean) get most of it, the gaps between them little and pure black none, so hair shines instead of turning grey.
   const keys=keyLights(plan,W,H),hairLight=(plan.hairLight||0)*amount,hairAt=hairLight>.001?plan.people.map(p=>p.hairRegion?sampling(p.hairRegion,W,H):null):null,strands=clamp(plan.hairTone||0);
@@ -787,7 +790,7 @@
     const before=R*.2126+G*.7152+B*.0722,after=rr*.2126+gg*.7152+bb*.0722,lift=Math.log2((after+1e-5)/(before+1e-5));
     if(lift>.15){const sum=mr+mg+mb,cr=sum?mr/sum:1/3,cg=sum?mg/sum:1/3,cb=sum?mb/sum:1/3,observed=materialLuminance(mr,mg,mb);let w=0;
      for(let j=0;j<people.length;j++)if(alpha[j]){const p=people[j],at=skinAt[j],region=at.skin?clamp(at.skin(x,y)*1.6):0,colour=p.skinColor?similarity(cr,cg,cb,p.skinColor)*intensityLikelihood(observed,p.skinColor):0,hair=at.hair?clamp(at.hair(x,y)):0;w=Math.max(w,alpha[j]/divisor*Math.max(region,colour)*(1-.8*hair));}
-     const k=w*smooth(.15,1.1,lift)*(1-smooth(.72,.95,luma));if(k>.002){const o=Skin.shade(rr,gg,bb,k,Math.max(0,plan.warmth||0)+1.5*Math.max(0,plan.keyWarmth||0));rr=o[0];gg=o[1];bb=o[2];}}
+     const k=w*smooth(.15,1.1,lift)*(1-smooth(.72,.95,luma));if(k>.002){Skin.shadeTo(shaded,rr,gg,bb,k,Math.max(0,plan.warmth||0)+1.5*Math.max(0,plan.keyWarmth||0));rr=shaded[0];gg=shaded[1];bb=shaded[2];}}
    }
    if(hairAt&&coverage){
     let hw=0;for(let j=0;j<people.length;j++)if(alpha[j]&&hairAt[j])hw=Math.max(hw,alpha[j]/divisor*clamp(hairAt[j](x,y)*1.4));

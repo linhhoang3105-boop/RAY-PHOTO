@@ -27,23 +27,31 @@
  // chroma ∝ L, a touch richer where skin turns into shadow, paler towards a sheen.
  function target(L,warm=0){const ratio=(.085+.015*warm)*(1+.15*(1-smooth(.25,.6,L)))*(1-.4*smooth(.75,.95,L)),h=(45+6*warm)*DEG;return[L*ratio*Math.cos(h),L*ratio*Math.sin(h)];}
  // How far this colour should move to skin (0–1), before lighting/region weight. d: hue/chroma decision, tone: lightness guard.
- function decide(L,a,bb,warm=0){
-  const C=Math.hypot(a,bb),[ta,tb]=target(L,warm),Ct=Math.hypot(ta,tb);
+ // v256: judge() leaves its answer (d, tone, ta, tb) in J. decide() and shade() used to hand small new arrays from step to
+ // step for every pixel, several hundred MB of garbage on a full-size photo; the arithmetic is the same.
+ const J=new Float64Array(4),SHADED=new Float64Array(3),turn=(h,x)=>Math.abs(((h-x)%360+540)%360-180);
+ function judge(L,a,bb,warm){
+  const ratio=(.085+.015*warm)*(1+.15*(1-smooth(.25,.6,L)))*(1-.4*smooth(.75,.95,L)),lean=(45+6*warm)*DEG,ta=L*ratio*Math.cos(lean),tb=L*ratio*Math.sin(lean),C=Math.hypot(a,bb),Ct=Math.hypot(ta,tb);
   // Reliable own colour (as rich as skin) stays: lips, blush, a tan. Only washed-out colour is replaced.
   const own=smooth(.55,.95,C/Math.max(1e-6,Ct));
   // A clearly coloured pixel must look like skin to be treated as skin (grass, a red bag are not). A weak blue or
   // purple cast on lit skin is the grade's or the shadow's, never the skin's own: it is replaced too. Green never is.
-  const h=Math.atan2(bb,a)/DEG,ang=x=>Math.abs(((h-x)%360+540)%360-180),hueOK=1-smooth(30,60,ang(40)),cast=(1-smooth(.08,.12,C))*smooth(40,70,ang(140)),gate=1+(Math.max(hueOK,cast)-1)*smooth(.025,.06,C);
+  const h=Math.atan2(bb,a)/DEG,hueOK=1-smooth(30,60,turn(h,40)),cast=(1-smooth(.08,.12,C))*smooth(40,70,turn(h,140)),gate=1+(Math.max(hueOK,cast)-1)*smooth(.025,.06,C);
   // Deep shadow (eyes, nostrils, dark hair) and near-white (shirt, sheen) keep their colour; a cast is followed a little deeper.
   const lo=.22-.08*Math.max(0,cast-hueOK),tone=smooth(lo,lo+.14,L)*(1-smooth(.86,.97,L));
-  return{d:gate*(1-own),tone,ta,tb};
+  J[0]=gate*(1-own);J[1]=tone;J[2]=ta;J[3]=tb;
  }
- // Linear RGB in, linear RGB out. k: how much this pixel was lit / is skin (0–1).
- function shade(r,g,b,k,warm=0,d=null){
-  if(!(k>1e-4))return[r,g,b];
-  const [L,a,bb]=toLab(Math.max(0,r),Math.max(0,g),Math.max(0,b)),q=decide(L,a,bb,warm),m=clamp(k)*q.tone*(d??q.d);if(m<1e-4)return[r,g,b];
-  const out=fromLab(L,a+(q.ta-a)*m,bb+(q.tb-bb)*m);return[Math.max(0,out[0]),Math.max(0,out[1]),Math.max(0,out[2])];
+ function decide(L,a,bb,warm=0){judge(L,a,bb,warm);return{d:J[0],tone:J[1],ta:J[2],tb:J[3]};}
+ // Linear RGB in, linear RGB out. k: how much this pixel was lit / is skin (0–1). shadeTo() writes into out[0..2].
+ function shadeTo(out,r,g,b,k,warm=0,d=null){
+  out[0]=r;out[1]=g;out[2]=b;if(!(k>1e-4))return out;
+  const R=Math.max(0,r),G=Math.max(0,g),B=Math.max(0,b),l=Math.cbrt(.4122214708*R+.5363325363*G+.0514459929*B),m=Math.cbrt(.2119034982*R+.6806995451*G+.1073969566*B),s=Math.cbrt(.0883024619*R+.2817188376*G+.6299787005*B);
+  const L=.2104542553*l+.7936177850*m-.0040720468*s,a=1.9779984951*l-2.4285922050*m+.4505937099*s,bb=.0259040371*l+.7827717662*m-.8086757660*s;judge(L,a,bb,warm);
+  const move=clamp(k)*J[1]*(d??J[0]);if(move<1e-4)return out;
+  const A=a+(J[2]-a)*move,Bb=bb+(J[3]-bb)*move,l3=(L+.3963377774*A+.2158037573*Bb)**3,m3=(L-.1055613458*A-.0638541728*Bb)**3,s3=(L-.0894841775*A-1.2914855480*Bb)**3;
+  out[0]=Math.max(0,4.0767416621*l3-3.3077115913*m3+.2309699292*s3);out[1]=Math.max(0,-1.2684380046*l3+2.6097574011*m3-.3413193965*s3);out[2]=Math.max(0,-.0041960863*l3-.7034186147*m3+1.7076147010*s3);return out;
  }
+ const shade=(r,g,b,k,warm=0,d=null)=>Array.from(shadeTo(SHADED,r,g,b,k,warm,d));
  // Box blur in place (separable, two passes ≈ Gaussian): the skin decision follows areas, not single pixels, so a few
  // speckles of a grade's colour inside lit skin cannot stay behind as blue dots.
  function blur(v,w,h,R){
@@ -58,16 +66,16 @@
   amount=clamp(Number(amount)||0);if(!(amount>.001))return 0;
   const W=image.width,H=image.height,d=image.data,X0=Math.max(0,x0),Y0=Math.max(0,y0),X1=Math.min(W,x1??W),Y1=Math.min(H,y1??H),w=X1-X0,h=Y1-Y0;if(w<=0||h<=0)return 0;
   const decision=new Float32Array(w*h),R=Math.round(Math.min(w,h)*.02);
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=((y+Y0)*W+x+X0)*4,[L,a,b]=toLab(TO_LINEAR[d[i]],TO_LINEAR[d[i+1]],TO_LINEAR[d[i+2]]);decision[y*w+x]=decide(L,a,b,warm).d;}
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=((y+Y0)*W+x+X0)*4,r=TO_LINEAR[d[i]],g=TO_LINEAR[d[i+1]],b=TO_LINEAR[d[i+2]],l=Math.cbrt(.4122214708*r+.5363325363*g+.0514459929*b),m=Math.cbrt(.2119034982*r+.6806995451*g+.1073969566*b),s=Math.cbrt(.0883024619*r+.2817188376*g+.6299787005*b);judge(.2104542553*l+.7936177850*m-.0040720468*s,1.9779984951*l-2.4285922050*m+.4505937099*s,.0259040371*l+.7827717662*m-.8086757660*s,warm);decision[y*w+x]=J[0];}
   if(R>=1)blur(decision,w,h,R);
   let changed=0;
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
    const i=((y+Y0)*W+x+X0)*4;if(!d[i+3])continue;const k=amount*(weight?clamp(weight(x+X0,y+Y0)):1);if(k<.002)continue;
-   const r=TO_LINEAR[d[i]],g=TO_LINEAR[d[i+1]],b=TO_LINEAR[d[i+2]],o=shade(r,g,b,k,warm,decision[y*w+x]);
+   const r=TO_LINEAR[d[i]],g=TO_LINEAR[d[i+1]],b=TO_LINEAR[d[i+2]],o=shadeTo(SHADED,r,g,b,k,warm,decision[y*w+x]);
    const Rr=o[0]>=1?255:TO_SRGB[Math.round(o[0]*STEPS)],G=o[1]>=1?255:TO_SRGB[Math.round(o[1]*STEPS)],B=o[2]>=1?255:TO_SRGB[Math.round(o[2]*STEPS)];
    if(Rr!==d[i]||G!==d[i+1]||B!==d[i+2]){d[i]=Rr;d[i+1]=G;d[i+2]=B;changed++;}
   }
   return changed;
  }
- return{VERSION,toLab,fromLab,target,decide,shade,apply};
+ return{VERSION,toLab,fromLab,target,decide,shade,shadeTo,apply};
 });

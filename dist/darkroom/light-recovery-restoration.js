@@ -136,6 +136,9 @@
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*4;if(!d[i+3])continue;const allowed=coverage(area,x,y);if(!allowed)continue;
    putLinear(d,i,d[i],d[i+1],d[i+2],knee[d[i]],knee[d[i+1]],knee[d[i+2]],allowed,debug);}
  }
+ // smallest and largest of three neighbours in a row. v256: written once here; made anew for every pixel they left some 250 MB
+ // of garbage on a full-size photo in Safari, on top of the picture itself.
+ const least=(a,p,x,q)=>{const u=a[p],v=a[x],w=a[q];return u<v?(u<w?u:w):(v<w?v:w);},most=(a,p,x,q)=>{const u=a[p],v=a[x],w=a[q];return u>v?(u>w?u:w):(v>w?v:w);};
  function detail(image,o,amount,area,debug){
   if(!Clarity?.apply)throw new Error('Chưa tải bộ chi tiết RAY.');const noiseScore=smooth(.006,.04,o.lumaNoise+o.chromaNoise);
   if(o.blur>=.85||noiseScore>=.995){if(debug)debug.skippedReason=o.blur>=.85?'blur-data-not-reliable':'noise-data-not-reliable';return;}
@@ -157,8 +160,8 @@
     }};
    for(let x=0,i=y*stride;x<W;x++,i+=4){
     const r=original[i],g=original[i+1],b=original[i+2],e=(d[i]-r)+(d[i+1]-g)+(d[i+2]-b);d[i]=r;d[i+1]=g;d[i+2]=b;if(e===0||!original[i+3])continue;const allowed=coverage(area,x,y);if(!allowed)continue;
-    if(!gathered)gather();const p=x?x-1:0,q=x<W-1?x+1:x,low=(a)=>{const u=a[p],v=a[x],w=a[q];return u<v?(u<w?u:w):(v<w?v:w);},top=(a)=>{const u=a[p],v=a[x],w=a[q];return u>v?(u>w?u:w):(v>w?v:w);};
-    const lower=Math.max(low(lR)-r,low(lG)-g,low(lB)-b),upper=Math.min(top(hR)-r,top(hG)-g,top(hB)-b),structure=smooth(n*2.5,n*6,top(hY)-low(lY)),delta=clamp(e/3,lower,upper)*structure;
+    if(!gathered)gather();const p=x?x-1:0,q=x<W-1?x+1:x;
+    const lower=Math.max(least(lR,p,x,q)-r,least(lG,p,x,q)-g,least(lB,p,x,q)-b),upper=Math.min(most(hR,p,x,q)-r,most(hG,p,x,q)-g,most(hB,p,x,q)-b),structure=smooth(n*2.5,n*6,most(hY,p,x,q)-least(lY,p,x,q)),delta=clamp(e/3,lower,upper)*structure;
     if(delta===0)continue;put(d,i,r,g,b,clamp((r+delta)/255),clamp((g+delta)/255),clamp((b+delta)/255),allowed,debug);
    }
   }

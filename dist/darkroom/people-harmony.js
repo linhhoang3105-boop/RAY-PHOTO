@@ -16,8 +16,8 @@
  const clamp=(x,a,b)=>x<a?a:x>b?b:x;
  const LIN=new Float32Array(256);for(let i=0;i<256;i++){const v=i/255;LIN[i]=v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4);}
  const toSrgb=v=>v<=0?0:v>=1?1:v<=.0031308?v*12.92:1.055*Math.pow(v,1/2.4)-.055;
- function oklab(r,g,b){const lr=LIN[r],lg=LIN[g],lb=LIN[b],l=Math.cbrt(.4122214708*lr+.5363325363*lg+.0514459929*lb),m=Math.cbrt(.2119034982*lr+.6806995451*lg+.1073969566*lb),s=Math.cbrt(.0883024619*lr+.2817188376*lg+.6299787005*lb);return[.2104542553*l+.7936177850*m-.0040720468*s,1.9779984951*l-2.4285922050*m+.4505937099*s,.0259040371*l+.7827717662*m-.8086757660*s];}
- function fromOklab(L,a,b){let l=L+.3963377774*a+.2158037573*b,m=L-.1055613458*a-.0638541728*b,s=L-.0894841775*a-1.2914855480*b;l*=l*l;m*=m*m;s*=s*s;return[toSrgb(4.0767416621*l-3.3077115913*m+.2309699292*s)*255,toSrgb(-1.2684380046*l+2.6097574011*m-.3413193965*s)*255,toSrgb(-.0041960863*l-.7034186147*m+1.7076147010*s)*255];}
+ function oklab(r,g,b,out=[0,0,0]){const lr=LIN[r],lg=LIN[g],lb=LIN[b],l=Math.cbrt(.4122214708*lr+.5363325363*lg+.0514459929*lb),m=Math.cbrt(.2119034982*lr+.6806995451*lg+.1073969566*lb),s=Math.cbrt(.0883024619*lr+.2817188376*lg+.6299787005*lb);out[0]=.2104542553*l+.7936177850*m-.0040720468*s;out[1]=1.9779984951*l-2.4285922050*m+.4505937099*s;out[2]=.0259040371*l+.7827717662*m-.8086757660*s;return out;}
+ function fromOklab(L,a,b,out=[0,0,0]){let l=L+.3963377774*a+.2158037573*b,m=L-.1055613458*a-.0638541728*b,s=L-.0894841775*a-1.2914855480*b;l*=l*l;m*=m*m;s*=s*s;out[0]=toSrgb(4.0767416621*l-3.3077115913*m+.2309699292*s)*255;out[1]=toSrgb(-1.2684380046*l+2.6097574011*m-.3413193965*s)*255;out[2]=toSrgb(-.0041960863*l-.7034186147*m+1.7076147010*s)*255;return out;}
 
  /* ---------- 1. Mép người ghép ---------- */
  // Chiều dọc cộng dồn cả hàng một lượt (bộ nhớ đi thẳng hàng, nhanh hơn nhiều); thứ tự cộng trừ của từng cột vẫn như cũ.
@@ -86,12 +86,12 @@
   };
  }
  function apply(data,W,H,p,{seed=1}={}){
-  if(!p)return data;let s=(seed>>>0)||1;const rnd=()=>{s^=s<<13;s^=s>>>17;s^=s<<5;return(s>>>0)/4294967296;};
+  if(!p)return data;let s=(seed>>>0)||1;const rnd=()=>{s^=s<<13;s^=s>>>17;s^=s<<5;return(s>>>0)/4294967296;},lab=[0,0,0],rgb=[0,0,0]; // v256: hai mảng dùng lại, không tạo mảng mới cho từng điểm ảnh
   for(let i=0;i<W*H*4;i+=4){if(!data[i+3])continue;
-   let [L,a,b]=oklab(data[i],data[i+1],data[i+2]);
+   oklab(data[i],data[i+1],data[i+2],lab);let L=lab[0],a=lab[1],b=lab[2];
    // Kéo sáng tối ở vùng giữa; tóc, váy đen giữ đen (không bợt thành nâu, không lộ ô nén ảnh).
    const t0=clamp((L-.06)/.32,0,1),mid=t0*t0*(3-2*t0);L=(L-p.pivot)*(1+(p.contrast-1)*mid)+p.pivot+p.shift*mid;if(p.fill){const t=clamp(L,0,1);L+=p.fill*16*t*t*(1-t)*(1-t);}L=p.lift+L*(1-p.lift);a=a*p.sat+p.da;b=b*p.sat+p.db;
-   const rgb=fromOklab(clamp(L,0,1),a,b),g=p.grain?(rnd()+rnd()+rnd()-1.5)*p.grain*1.4:0;
+   fromOklab(clamp(L,0,1),a,b,rgb);const g=p.grain?(rnd()+rnd()+rnd()-1.5)*p.grain*1.4:0;
    data[i]=rgb[0]+g;data[i+1]=rgb[1]+g;data[i+2]=rgb[2]+g;
   }
   return data;

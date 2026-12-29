@@ -44,7 +44,7 @@
    0,1,2… (the way the hair parts into locks), lockStep 0-1 (Ra vào: .5 by default)}]. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.RayHairStyle=api;})(typeof globalThis!=='undefined'?globalThis:this,()=>{
  'use strict';
- const CELLS=56,TAPS1=5,TAPS2=4,GRAIN=3.5,SHARP=.8;
+ const OUT=[1,1.6,2.4],CELLS=56,TAPS1=5,TAPS2=4,GRAIN=3.5,SHARP=.8;
  const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
  const linear=new Float32Array(256);for(let i=0;i<256;i++){const x=i/255;linear[i]=x<=.04045?x/12.92:((x+.055)/1.055)**2.4;}
  function bilinear(m,w,h,u,v){u=u<0?0:u>w-1?w-1:u;v=v<0?0:v>h-1?h-1:v;const x0=u|0,y0=v|0,x1=x0<w-1?x0+1:x0,y1=y0<h-1?y0+1:y0,fx=u-x0,fy=v-y0;
@@ -54,6 +54,13 @@
   for(let x=0;x<w;x++){let s=0;for(let y=-r;y<=r;y++)s+=t[clamp(y,0,h-1)*w+x];for(let y=0;y<h;y++){o[y*w+x]=s/n;s+=t[Math.min(h-1,y+r+1)*w+x]-t[Math.max(0,y-r)*w+x];}}
   return o;}
  const blur2=(a,w,h,r)=>boxBlur(boxBlur(a,w,h,r),w,h,r);
+ // v256: the same box blur (r >= 1), handed out one row at a time from the top, for full-size pictures: only the rows it
+ // reaches across are kept. load(y,to) writes row y of the picture into to. Same sums in the same order: same values.
+ function rowBlur(w,h,r,load){
+  const n=2*r+1,K=2*r+2,line=new Float32Array(w),T=Array.from({length:K},()=>new Float32Array(w)),sums=new Float64Array(w),o=new Float32Array(w);let got=0,at=0;
+  const need=y=>{for(;got<=y;got++){load(got,line);const t=T[got%K];let s=0;for(let x=-r;x<=r;x++)s+=line[x<0?0:x>w-1?w-1:x];for(let x=0;x<w;x++){t[x]=s/n;s+=line[x+r+1>w-1?w-1:x+r+1]-line[x-r<0?0:x-r];}}return T[y%K];};
+  return()=>{const y=at++;if(!y)for(let k=-r;k<=r;k++){const t=need(k<0?0:k>h-1?h-1:k);for(let x=0;x<w;x++)sums[x]+=t[x];}
+   for(let x=0;x<w;x++)o[x]=sums[x]/n;const a=need(Math.min(h-1,y+r+1)),b=T[Math.max(0,y-r)%K];for(let x=0;x<w;x++)sums[x]+=a[x]-b[x];return o;};}
  function morph(a,w,h,r,grow){const t=new Float32Array(w*h),o=new Float32Array(w*h);
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){let m=grow?0:1;const e=Math.min(w-1,x+r);for(let k=Math.max(0,x-r);k<=e;k++){const q=a[y*w+k];if(grow?q>m:q<m)m=q;}t[y*w+x]=m;}
   for(let x=0;x<w;x++)for(let y=0;y<h;y++){let m=grow?0:1;const e=Math.min(h-1,y+r);for(let k=Math.max(0,y-r);k<=e;k++){const q=t[k*w+x];if(grow?q>m:q<m)m=q;}o[y*w+x]=m;}return o;}
@@ -233,7 +240,7 @@
  // RGB, the source elsewhere. KD: how much of the photo's own fine strands is put back (more where the bends are
  // tighter, as for the hippy waves: their resampling softens the strands more)
  function combed(src,BW,BH,an,wgt,curl,KD=1.2){
-  const{f,AW,AH,N,fh,D,dx,dy,qx,qy,ox,oy,coh,carry}=an,keep=an.front,{across}=acrossOf(an),BN=BW*BH,out=new Uint8ClampedArray(BN*3),Al=new Uint8Array(BN),Wl=new Float32Array(BN);
+  const{f,AW,AH,N,fh,D,dx,dy,qx,qy,ox,oy,coh,carry}=an,keep=an.front,{across}=acrossOf(an),BN=BW*BH,out=new Uint8ClampedArray(BN*3);
   // only where the strands run one way (soft, streaky hair): hair with crimps or curls of its own keeps them
   // (v222) combed along the strands themselves where they are clear: the broad flow cuts across them where the hair turns
   // in, and the combing would smear them into stripes. Where the strands still lie across it, it is not combed
@@ -241,31 +248,47 @@
    for(let k=0;k<N;k++){const s=ox[k]*dx[k]+oy[k]*dy[k]<0?-1:1,t=smooth(.2,.5,coh[k]);hx[k]=qx[k]+(s*ox[k]-qx[k])*t;hy[k]=qy[k]+(s*oy[k]-qy[k])*t;fw[k]=Math.max(.02,an.mine[k]);}
    hx=nblur(hx,fw,AW,AH,r).v;hy=nblur(hy,fw,AW,AH,r).v;for(let k=0;k<N;k++){const l=Math.hypot(hx[k],hy[k])||1;hx[k]/=l;hy[k]/=l;c[k]=smooth(.35,.75,coh[k])*smooth(.85,.97,Math.abs(ox[k]*hx[k]+oy[k]*hy[k]));}
    an.combX=hx;an.combY=hy;an.combW=blur2(c,AW,AH,Math.max(1,Math.round(.04*fh)));}
-  const amt=smooth(0,.35,curl),cw=an.combW,hx=an.combX,hy=an.combY;let any=false;
-  for(let by=0;by<BH;by++){const v=(by+.5)*f-.5;for(let bx=0;bx<BW;bx++){const bi=by*BW+bx,u=(bx+.5)*f-.5;for(let c=0;c<3;c++)out[bi*3+c]=src[bi*4+c];
-   const w=bilinear(wgt,AW,AH,u,v)*bilinear(cw,AW,AH,u,v);if(w<.01)continue;Al[bi]=Math.round(255*bilinear(carry,AW,AH,u,v)*(1-bilinear(keep,AW,AH,u,v)));Wl[bi]=w*amt;any=true;}}
-  if(!any)return out;
+  const amt=smooth(0,.35,curl),cw=an.combW,hx=an.combX,hy=an.combY;for(let k=0,q=0;k<BN;k++,q+=3){out[q]=src[k*4];out[q+1]=src[k*4+1];out[q+2]=src[k*4+2];}
+  // v256: the combing goes down the photo a row at a time. Two smoothings along the flow (step, then three times as far)
+  // and the finished row, from rings that hold only the rows the two reach across. It used to hold eight pictures of
+  // the hair's box at once (some 700 MB on a 12 MP photo, more than a phone gives the page), and to make four small
+  // arrays at every sample. The sums are the same ones in the same order, so every byte is as before.
+  const step=Math.max(.7,.0042*fh/f),R1=Math.ceil(step*5)+2,R2=Math.ceil(step*12)+2,KW=2*R2+R1+3,K0=2*R1+2,K1=2*R2+2,row3=BW*3;
+  const Al=new Uint8Array(BW*KW),Wl=new Float32Array(BW*KW),busy=new Uint8Array(KW),S0=new Float32Array(row3*K0),S1=new Float32Array(row3*K1),c2=new Float32Array(row3);let weighed=0,read=0,first=0;
+  // how much of a pixel is combed (Wl) and how much hair it holds (Al)
+  const weigh=y=>{const o=(y%KW)*BW,v=(y+.5)*f-.5;let any=0;Al.fill(0,o,o+BW);Wl.fill(0,o,o+BW);
+   for(let bx=0;bx<BW;bx++){const u=(bx+.5)*f-.5,w=bilinear(wgt,AW,AH,u,v)*bilinear(cw,AW,AH,u,v);if(w<.01)continue;Al[o+bx]=Math.round(255*bilinear(carry,AW,AH,u,v)*(1-bilinear(keep,AW,AH,u,v)));Wl[o+bx]=w*amt;any=1;}
+   busy[y%KW]=any;};
+  // one smoothed row: from (a ring of K rows) into to at o
+  const pass=(from,K,to,o,by,st,taps)=>{const wo=(by%KW)*BW,v=(by+.5)*f-.5;
+   for(let bx=0;bx<BW;bx++){if(Wl[wo+bx]<.01||Al[wo+bx]<3)continue;
+    const u=(bx+.5)*f-.5,Sx=bilinear(hx,AW,AH,u,v),Sy=bilinear(hy,AW,AH,u,v);let sw=0,r=0,g=0,b=0;
+    for(let j=-taps;j<=taps;j++){let x=bx+Sx*st*j,y=by+Sy*st*j;x=x<0?0:x>BW-1?BW-1:x;y=y<0?0:y>BH-1?BH-1:y;const xa=x|0,ya=y|0,xb=xa<BW-1?xa+1:xa,yb=ya<BH-1?ya+1:ya,fx=x-xa,fy=y-ya,tw=1-Math.abs(j)/(taps+1),
+      wa=(ya%KW)*BW,wb=(yb%KW)*BW,pa=(ya%K)*row3,pb=(yb%K)*row3;let ww=(1-fx)*(1-fy)*tw*Al[wa+xa],q=pa+xa*3;
+     if(ww>0){sw+=ww;r+=from[q]*ww;g+=from[q+1]*ww;b+=from[q+2]*ww;}
+     ww=fx*(1-fy)*tw*Al[wa+xb];if(ww>0){q=pa+xb*3;sw+=ww;r+=from[q]*ww;g+=from[q+1]*ww;b+=from[q+2]*ww;}
+     ww=(1-fx)*fy*tw*Al[wb+xa];if(ww>0){q=pb+xa*3;sw+=ww;r+=from[q]*ww;g+=from[q+1]*ww;b+=from[q+2]*ww;}
+     ww=fx*fy*tw*Al[wb+xb];if(ww>0){q=pb+xb*3;sw+=ww;r+=from[q]*ww;g+=from[q+1]*ww;b+=from[q+2]*ww;}}
+    if(sw>1e-3){const q=o+bx*3;to[q]=r/sw;to[q+1]=g/sw;to[q+2]=b/sw;}}};
+  // the first smoothing down to row y, and what it reads: the photo's own rows are taken before the finished ones replace them
+  const down=y=>{for(;first<=y;first++){for(const end=Math.min(BH-1,first+R1);read<=end;read++){weigh(read);S0.set(out.subarray(read*row3,(read+1)*row3),(read%K0)*row3);}
+   const a=(first%K0)*row3,o=(first%K1)*row3;S1.set(S0.subarray(a,a+row3),o);if(busy[first%KW])pass(S0,K0,S1,o,first,step,5);}};
   // the photo's own fine strands (what a blur of a pixel or two takes away): put back after the combing, so it only
   // smooths the blotches and the hair stays as sharp as the photo instead of smeared
-  const L0=new Float32Array(BN);for(let bi=0;bi<BN;bi++)L0[bi]=.299*src[bi*4]+.587*src[bi*4+1]+.114*src[bi*4+2];const lb=boxBlur(L0,BW,BH,Math.max(1,Math.round(.0025*fh/f)));
-  const tmp=new Float32Array(BN*3),step=Math.max(.7,.0042*fh/f);
-  const pass=(from,st,taps)=>{for(let by=0;by<BH;by++){const v=(by+.5)*f-.5;for(let bx=0;bx<BW;bx++){const bi=by*BW+bx;tmp[bi*3]=from[bi*3];tmp[bi*3+1]=from[bi*3+1];tmp[bi*3+2]=from[bi*3+2];if(Wl[bi]<.01||Al[bi]<3)continue;
-    const u=(bx+.5)*f-.5,Sx=bilinear(hx,AW,AH,u,v),Sy=bilinear(hy,AW,AH,u,v);let sw=0,r=0,g=0,b=0;
-    for(let j=-taps;j<=taps;j++){let x=bx+Sx*st*j,y=by+Sy*st*j;x=x<0?0:x>BW-1?BW-1:x;y=y<0?0:y>BH-1?BH-1:y;const xa=x|0,ya=y|0,xb=xa<BW-1?xa+1:xa,yb=ya<BH-1?ya+1:ya,fx=x-xa,fy=y-ya,tw=1-Math.abs(j)/(taps+1);
-     for(const[q,w]of[[ya*BW+xa,(1-fx)*(1-fy)],[ya*BW+xb,fx*(1-fy)],[yb*BW+xa,(1-fx)*fy],[yb*BW+xb,fx*fy]]){const ww=w*tw*Al[q];if(ww<=0)continue;sw+=ww;r+=from[q*3]*ww;g+=from[q*3+1]*ww;b+=from[q*3+2]*ww;}}
-    if(sw>1e-3){tmp[bi*3]=r/sw;tmp[bi*3+1]=g/sw;tmp[bi*3+2]=b/sw;}}}
-   return Float32Array.from(tmp);};
+  const light=(y,to)=>{for(let x=0,i=y*BW*4;x<BW;x++,i+=4)to[x]=.299*src[i]+.587*src[i+1]+.114*src[i+2];},soften=rowBlur(BW,BH,Math.max(1,Math.round(.0025*fh/f)),light),L0=new Float32Array(BW);
   // strands fade where the across coordinate folds or tears (where carried locks meet)
-  const c2=pass(pass(out,step,5),step*3,4),w0=Math.max(.5,.0035*fh/f),Dz=new Float32Array(D.length),sg=new Float32Array(D.length);for(let k=0;k<D.length;k++)Dz[k]=isFinite(D[k])?D[k]:0;
+  const w0=Math.max(.5,.0035*fh/f),Dz=new Float32Array(D.length),sg=new Float32Array(D.length);for(let k=0;k<D.length;k++)Dz[k]=isFinite(D[k])?D[k]:0;
   for(let v=0;v<AH;v++)for(let u=0;u<AW;u++){const k=v*AW+u,gx=(across[v*AW+Math.min(AW-1,u+1)]-across[v*AW+Math.max(0,u-1)])/2,gy=(across[Math.min(AH-1,v+1)*AW+u]-across[Math.max(0,v-1)*AW+u])/2,g=Math.hypot(gx,gy);
    // v222: and where that coordinate does not follow the hair (round the crown it is set by the angle round the face): the
    // strands would be drawn as stripes across the real ones. It must run along the flow, and along the clear strands
    const al=Math.abs(gx*qy[k]-gy*qx[k])/Math.max(1e-4,g),ao=Math.abs(gx*oy[k]-gy*ox[k])/Math.max(1e-4,g);
    sg[k]=smooth(.25,.6,g)*(1-smooth(1.8,3.5,g))*smooth(.8,.96,al)*(1-smooth(.2,.5,coh[k])*(1-smooth(.95,.995,ao)));}
   const sgb=blur2(sg,AW,AH,1);
-  for(let by=0;by<BH;by++){const v=(by+.5)*f-.5;for(let bx=0;bx<BW;bx++){const bi=by*BW+bx;if(Wl[bi]<.01||Al[bi]<3)continue;const u=(bx+.5)*f-.5,m=Math.min(1,Wl[bi])*.8*Al[bi]/255;
-   const t=1+.32*Math.min(1,Wl[bi])*bilinear(sgb,AW,AH,u,v)*strands(bilinear(across,AW,AH,u,v)/f,bilinear(Dz,AW,AH,u,v)/f,w0);
-   const hd=KD*m*(L0[bi]-lb[bi]);for(let c=0;c<3;c++){const o=out[bi*3+c];out[bi*3+c]=(o+(c2[bi*3+c]-o)*m)*t+hd;}}}
+  for(let by=0;by<BH;by++){const v=(by+.5)*f-.5,wo=(by%KW)*BW,to=by*row3,lb=soften();down(Math.min(BH-1,by+R2));if(!busy[by%KW])continue;
+   const a=(by%K1)*row3;c2.set(S1.subarray(a,a+row3));pass(S1,K1,c2,0,by,step*3,4);light(by,L0);
+   for(let bx=0;bx<BW;bx++){const wl=Wl[wo+bx],al=Al[wo+bx];if(wl<.01||al<3)continue;const u=(bx+.5)*f-.5,m=Math.min(1,wl)*.8*al/255;
+    const t=1+.32*Math.min(1,wl)*bilinear(sgb,AW,AH,u,v)*strands(bilinear(across,AW,AH,u,v)/f,bilinear(Dz,AW,AH,u,v)/f,w0);
+    const hd=KD*m*(L0[bx]-lb[bx]);for(let c=0;c<3;c++){const q=to+bx*3+c,o=out[q];out[q]=(o+(c2[bx*3+c]-o)*m)*t+hd;}}}
   return out;}
  // the parting: the line down the top of the head that best parts the strands running down to the left from those
  // running down to the right (by the clear strands only: dark hair at the crown often shows none), kept smooth, from
@@ -448,7 +471,7 @@
    const fp=bilinear(keep,AW,AH,u,v),h0=bilinear(carry,AW,AH,u,v)*(1-fp),a=bilinear(carry,AW,AH,u-sx*f,v-sy*f)*(1-fp);if(a<.002&&h0<.002)return false;
    px.a=a;px.wl=wl;px.sx=sx;px.sy=sy;px.r=clamp((h0-a)/Math.max(h0,.05));px.g=sleek>0?1:1+bilinear(gain,AW,AH,u-sx*f,v-sy*f);
    // the mirrored spot, a little further out when it still falls in hair (where two edges meet)
-   if(px.r>.002){const mx=bilinear(mvx,AW,AH,u,v),my=bilinear(mvy,AW,AH,u,v);for(const s of[1,1.6,2.4]){const ok=1-smooth(.15,.4,bilinear(carry,AW,AH,u+mx*s,v+my*s));if(ok>.5||s>2){px.mx=mx*s/f;px.my=my*s/f;px.ok=ok;break;}}}return true;};
+   if(px.r>.002){const mx=bilinear(mvx,AW,AH,u,v),my=bilinear(mvy,AW,AH,u,v);for(let q=0;q<3;q++){const s=OUT[q],ok=1-smooth(.15,.4,bilinear(carry,AW,AH,u+mx*s,v+my*s));if(ok>.5||s>2){px.mx=mx*s/f;px.my=my*s/f;px.ok=ok;break;}}}return true;};
   const behind=(bx,by,c,i)=>{let B=src[i+c];if(px.r>.002){const u=(bx+.5)*f-.5,v=(by+.5)*f-.5,fill=px.ok*sample(bx+px.mx,by+px.my,c)+(1-px.ok)*bilinear(col[c],AW,AH,u,v);B+=(fill-B)*px.r;}return B;};
   let changed=false;
   if(!sleek){
@@ -467,30 +490,35 @@
   const BN=BW*BH,Lw=new Uint8ClampedArray(BN*3),Al=new Uint8Array(BN),Wl=new Uint8Array(BN);
   for(let by=0;by<BH;by++)for(let bx=0;bx<BW;bx++){const bi=by*BW+bx;if(at(bx,by)){Al[bi]=Math.round(px.a*255);Wl[bi]=Math.round(px.wl*255);for(let c=0;c<3;c++)Lw[bi*3+c]=sample(bx-px.sx,by-px.sy,c);}
    else for(let c=0;c<3;c++)Lw[bi*3+c]=src[bi*4+c];}
-  const dr=Math.max(1,Math.round(.0025*fh/f)),L1=new Float32Array(BN);for(let bi=0;bi<BN;bi++)L1[bi]=.299*Lw[bi*3]+.587*Lw[bi*3+1]+.114*Lw[bi*3+2];
-  const low=boxBlur(L1,BW,BH,dr),hp=new Int16Array(BN);for(let bi=0;bi<BN;bi++)hp[bi]=Math.round((L1[bi]-low[bi])*8);
-  const base=Math.max(.7,.0042*fh/f),hs=Math.max(1,.004*fh/f),acc=[0,0,0,0];
-  const gather=(cb,gb,x,y,tw)=>{x=x<0?0:x>BW-1?BW-1:x;y=y<0?0:y>BH-1?BH-1:y;const xa=x|0,ya=y|0,xb=xa<BW-1?xa+1:xa,yb=ya<BH-1?ya+1:ya,fx=x-xa,fy=y-ya;
-   const i00=ya*BW+xa,i10=ya*BW+xb,i01=yb*BW+xa,i11=yb*BW+xb,w00=(1-fx)*(1-fy)*Al[i00],w10=fx*(1-fy)*Al[i10],w01=(1-fx)*fy*Al[i01],w11=fx*fy*Al[i11],sw=w00+w10+w01+w11;
+  // v256: the two smoothings go down the photo a row at a time too (the first is kept only as far as the second reaches),
+  // and the fine texture is measured row by row: the same bytes with a third of the memory.
+  const dr=Math.max(1,Math.round(.0025*fh/f)),L1=new Float32Array(BW),hp=new Int16Array(BN);
+  {const light=(y,to)=>{for(let x=0,q=y*BW*3;x<BW;x++,q+=3)to[x]=.299*Lw[q]+.587*Lw[q+1]+.114*Lw[q+2];},soften=rowBlur(BW,BH,dr,light);for(let by=0,bi=0;by<BH;by++){const low=soften();light(by,L1);for(let x=0;x<BW;x++,bi++)hp[bi]=Math.round((L1[x]-low[x])*8);}}
+  const base=Math.max(.7,.0042*fh/f),hs=Math.max(1,.004*fh/f),acc=[0,0,0,0],R2=Math.ceil(base*6*TAPS2)+2,K1=2*R2+2,row3=BW*3;
+  // reads from a picture kept as a ring of K rows (K = BH: the whole of it)
+  const gather=(cb,gb,K,x,y,tw)=>{x=x<0?0:x>BW-1?BW-1:x;y=y<0?0:y>BH-1?BH-1:y;const xa=x|0,ya=y|0,xb=xa<BW-1?xa+1:xa,yb=ya<BH-1?ya+1:ya,fx=x-xa,fy=y-ya,ra=(ya%K)*BW,rb=(yb%K)*BW;
+   const i00=ra+xa,i10=ra+xb,i01=rb+xa,i11=rb+xb,w00=(1-fx)*(1-fy)*Al[ya*BW+xa],w10=fx*(1-fy)*Al[ya*BW+xb],w01=(1-fx)*fy*Al[yb*BW+xa],w11=fx*fy*Al[yb*BW+xb],sw=w00+w10+w01+w11;
    if(sw<=0)return 0;const k=tw/255;for(let c=0;c<3;c++)acc[c]+=k*(cb[i00*3+c]*w00+cb[i10*3+c]*w10+cb[i01*3+c]*w01+cb[i11*3+c]*w11);acc[3]+=k*(gb[i00]*w00+gb[i10]*w10+gb[i01]*w01+gb[i11]*w11);return sw*k;};
-  const pass=(cb,gb,step,taps)=>{const co=new Uint8ClampedArray(cb),go=new Int16Array(gb);
-   for(let by=0;by<BH;by++){const v=(by+.5)*f-.5;for(let bx=0;bx<BW;bx++){const bi=by*BW+bx;if(Wl[bi]<3||Al[bi]<3)continue;
+  // one smoothed row of cb and gb (rings of K rows) into co and go at row o
+  const pass=(cb,gb,K,co,go,o,by,step,taps)=>{const v=(by+.5)*f-.5;for(let bx=0;bx<BW;bx++){const bi=by*BW+bx;if(Wl[bi]<3||Al[bi]<3)continue;
     const u=(bx+.5)*f-.5,Sx=bilinear(qx,AW,AH,u,v),Sy=bilinear(qy,AW,AH,u,v),st=step*Wl[bi]/255;let sw=0;acc[0]=acc[1]=acc[2]=acc[3]=0;
-    for(let j=-taps;j<=taps;j++)sw+=gather(cb,gb,bx+Sx*st*j,by+Sy*st*j,1-Math.abs(j)/(taps+1));
-    if(sw>1e-4){for(let c=0;c<3;c++)co[bi*3+c]=acc[c]/sw;go[bi]=Math.round(acc[3]/sw);}}}
-   return[co,go];};
-  const[c1,g1]=pass(Lw,hp,base,TAPS1),[c2,g2]=pass(c1,g1,base*6,TAPS2),ta=[0,0,0],tb=[0,0,0];
+    for(let j=-taps;j<=taps;j++)sw+=gather(cb,gb,K,bx+Sx*st*j,by+Sy*st*j,1-Math.abs(j)/(taps+1));
+    if(sw>1e-4){for(let c=0;c<3;c++)co[(o+bx)*3+c]=acc[c]/sw;go[o+bx]=Math.round(acc[3]/sw);}}};
+  const c2=new Uint8ClampedArray(BN*3),g2=new Int16Array(BN),ta=[0,0,0],tb=[0,0,0];
+  {const c1=new Uint8ClampedArray(row3*K1),g1=new Int16Array(BW*K1);let first=0;
+   for(let by=0;by<BH;by++){for(const end=Math.min(BH-1,by+R2);first<=end;first++){const o=(first%K1)*BW,a=first*BW;c1.set(Lw.subarray(a*3,(a+BW)*3),o*3);g1.set(hp.subarray(a,a+BW),o);pass(Lw,hp,BH,c1,g1,o,first,base,TAPS1);}
+    const o=(by%K1)*BW,a=by*BW;c2.set(c1.subarray(o*3,(o+BW)*3),a*3);g2.set(g1.subarray(o,o+BW),a);pass(c1,g1,K1,c2,g2,a,by,base*6,TAPS2);}}
   // put back only the fine texture the smoothing took away: per analysis cell, the grain gain k that brings the
   // smoothed hair's fine-detail energy back to the source's, and a sharpening that fades where nothing was lost
   // (hair that is already straight keeps its look instead of getting the grain twice)
   const kc=new Float32Array(N),sc=new Float32Array(N);
-  {for(let bi=0;bi<BN;bi++)L1[bi]=.299*c2[bi*3]+.587*c2[bi*3+1]+.114*c2[bi*3+2];const lc=boxBlur(L1,BW,BH,dr),E=[0,1,2,3].map(()=>new Float32Array(N));
-   for(let by=0;by<BH;by++){const ay=Math.min(AH-1,((by+.5)*f)|0);for(let bx=0;bx<BW;bx++){const bi=by*BW+bx;if(Wl[bi]<3||Al[bi]<3)continue;const k=ay*AW+Math.min(AW-1,((bx+.5)*f)|0),h=hp[bi]/8,h2=L1[bi]-lc[bi],g=g2[bi]/8;
-    E[0][k]+=h*h;E[1][k]+=h2*h2;E[2][k]+=g*g;E[3][k]+=h2*g;}}
+  {const light=(y,to)=>{for(let x=0,q=y*BW*3;x<BW;x++,q+=3)to[x]=.299*c2[q]+.587*c2[q+1]+.114*c2[q+2];},soften=rowBlur(BW,BH,dr,light),E=[0,1,2,3].map(()=>new Float32Array(N)),[E0,E1,E2,E3]=E;
+   for(let by=0;by<BH;by++){const ay=Math.min(AH-1,((by+.5)*f)|0),lc=soften();light(by,L1);for(let bx=0;bx<BW;bx++){const bi=by*BW+bx;if(Wl[bi]<3||Al[bi]<3)continue;const k=ay*AW+Math.min(AW-1,((bx+.5)*f)|0),h=hp[bi]/8,h2=L1[bx]-lc[bx],g=g2[bi]/8;
+    E0[k]+=h*h;E1[k]+=h2*h2;E2[k]+=g*g;E3[k]+=h2*g;}}
    const[e0,ec,eg,ecg]=E.map(e=>blur2(e,AW,AH,1));
    for(let k=0;k<N;k++){const lost=e0[k]-ec[k];if(!(lost>0)||!(eg[k]>1e-6))continue;sc[k]=SHARP*clamp(lost/e0[k]);kc[k]=clamp((Math.sqrt(ecg[k]*ecg[k]+eg[k]*lost)-ecg[k])/eg[k],0,GRAIN);}}
   let kg=0;
-  const smp=(x,y,out)=>{acc[0]=acc[1]=acc[2]=acc[3]=0;const w=gather(c2,g2,x,y,1);if(w>0)for(let c=0;c<3;c++)out[c]=(acc[c]+kg*acc[3]/8)/w;return w;};
+  const smp=(x,y,out)=>{acc[0]=acc[1]=acc[2]=acc[3]=0;const w=gather(c2,g2,BH,x,y,1);if(w>0)for(let c=0;c<3;c++)out[c]=(acc[c]+kg*acc[3]/8)/w;return w;};
   for(let by=0;by<BH;by++){const v=(by+.5)*f-.5;for(let bx=0;bx<BW;bx++){if(!at(bx,by))continue;const bi=by*BW+bx,i=bi*4,o=((by+y0)*W+bx+x0)*4,a=px.a;
    let m=0,wa=0,wb=0;
    let sh=0;if(Wl[bi]>=3&&Al[bi]>=3){const u=(bx+.5)*f-.5,Sx=bilinear(qx,AW,AH,u,v),Sy=bilinear(qy,AW,AH,u,v);m=Math.min(1,px.wl*3);kg=bilinear(kc,AW,AH,u,v);sh=bilinear(sc,AW,AH,u,v);wa=smp(bx-Sy*hs,by+Sx*hs,ta);wb=smp(bx+Sy*hs,by-Sx*hs,tb);}

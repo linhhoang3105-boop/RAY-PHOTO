@@ -599,7 +599,9 @@ function hideRecognitionOverlays(){
 const RENDER_TEMP={depth:0,list:[]},KEEP_CANVAS=new WeakSet();
 function newCanvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;if(RENDER_TEMP.depth)RENDER_TEMP.list.push(c);return c;}
 function keepCanvas(c){if(c&&typeof c==='object')KEEP_CANVAS.add(c);return c;}
-function releaseRenderCanvases(){const list=RENDER_TEMP.list;RENDER_TEMP.list=[];for(const c of list)if(!KEEP_CANVAS.has(c)){c.width=0;c.height=0;}}
+// v256: from = how many were there before a layer: only that layer's own canvases go, as soon as it is drawn. A full-size
+// photo with a whole look used to hold all of them (some 580 MB) until the last layer, more than an iPhone gives a page.
+function releaseRenderCanvases(from=0){const list=RENDER_TEMP.list.splice(from);for(const c of list)if(c===RENDER_BASE?.c&&from)RENDER_TEMP.list.push(c);else if(!KEEP_CANVAS.has(c)){c.width=0;c.height=0;}}
 // V5.91 THE PHOTO MUST NEVER BE READ AS BLACK. On an iPhone a sample of the photo can come back with no pixels at all
 // (fully transparent, which reads as 0,0,0). The AI makeup then measured "black skin" and mixed black lipstick, olive
 // lids and grey blush, and the caches kept that for the whole photo. Every sample goes through drawPhoto: it is drawn as
@@ -2205,10 +2207,10 @@ function canvasBlurWorks(){
  return CANVAS_BLUR_OK;
 }
 function boxBlurRGBA(data,w,h,sigma){
- if(!(sigma>.2))return data;const r=Math.max(1,Math.round(Math.sqrt(sigma*sigma+.25)-.5)),n=w*h,A=new Float32Array(n),C=[new Float32Array(n),new Float32Array(n),new Float32Array(n)];
- for(let i=0;i<n;i++){const a=data[i*4+3]/255;A[i]=a;for(let c=0;c<3;c++)C[c][i]=data[i*4+c]*a;}
- const pass=v=>skinFinishBlur(skinFinishBlur(skinFinishBlur(v,w,h,r),w,h,r),w,h,r),Ab=pass(A),Cb=C.map(pass),out=new Uint8ClampedArray(data.length);
- for(let i=0;i<n;i++){const a=Ab[i];out[i*4+3]=Math.round(a*255);for(let c=0;c<3;c++)out[i*4+c]=a>.002?Math.round(Cb[c][i]/a):data[i*4+c];}
+ if(!(sigma>.2))return data;const r=Math.max(1,Math.round(Math.sqrt(sigma*sigma+.25)-.5)),n=w*h,A=new Float32Array(n),C=new Float32Array(n),out=new Uint8ClampedArray(data.length);
+ const pass=v=>boxOver(boxOver(boxOver(v,w,h,r),w,h,r),w,h,r);
+ for(let i=0;i<n;i++)A[i]=data[i*4+3]/255;pass(A);for(let i=0;i<n;i++)out[i*4+3]=Math.round(A[i]*255);
+ for(let c=0;c<3;c++){for(let i=0;i<n;i++)C[i]=data[i*4+c]*(data[i*4+3]/255);pass(C);for(let i=0;i<n;i++){const a=A[i];out[i*4+c]=a>.002?Math.round(C[i]/a):data[i*4+c];}}
  return out;
 }
 // Returns a new canvas: `src` (any drawable, optional source rect) blurred by `sigma` px (CSS blur radius).
@@ -3217,7 +3219,7 @@ function lipTextureRef(c,W,H,face){
 }
 function lipRelief(c,x,y,w,h,sigma){
  const d=c.getImageData(x,y,w,h).data,n=w*h,L=new Float32Array(n);for(let i=0,k=0;i<n;i++,k+=4)L[i]=Math.log(18+.2126*d[k]+.7152*d[k+1]+.0722*d[k+2]);
- const b=v41AgeBoxBlur(v41AgeBoxBlur(L,w,h,sigma),w,h,sigma*.7),f=sigma>3?v41AgeBoxBlur(L,w,h,sigma*.22):L;/* single-pixel noise is not a lip line */for(let i=0;i<n;i++)L[i]=f[i]-b[i];return {relief:L};
+ const b=boxOver(v41AgeBoxBlur(L,w,h,sigma),w,h,sigma*.7),f=sigma>3?v41AgeBoxBlur(L,w,h,sigma*.22):L;/* single-pixel noise is not a lip line */for(let i=0;i<n;i++)L[i]=f[i]-b[i];return {relief:L};
 }
 function restoreLipTexture(c,W,H,face,ref,s,finish){
  const tex=clamp(Number(s.texture??85)/100,0,1),want=tex>=.85?.8+(tex-.85)/.15*.2:tex>=.65?.4+(tex-.65)/.2*.4:Math.max(0,(tex-.4)/.25*.4);if(!ref||!(want>.01))return;
@@ -4970,7 +4972,7 @@ function hairlineGuard(face){
   // hair and skin colour nearby, on a coarse grid (light: log luminance; colour: red over green)
   const cw=Math.max(8,Math.round(w/4)),ch=Math.max(8,Math.round(h/4)),n=cw*ch,cu=u*cw/w,dc=tile(state.img,SW,SH,cw,ch),hc=tile(seg.hairSoft,seg.width,seg.height,cw,ch),fc=tile(seg.face,seg.width,seg.height,cw,ch);
   const Hc=new Float32Array(n);let area=0;for(let i=0;i<n;i++){Hc[i]=hc[i*4+3]/255;area+=Hc[i];}if(area<n*.01)throw 0;
-  const blur=(a,r)=>v41AgeBoxBlur(v41AgeBoxBlur(a,cw,ch,Math.max(1,r)),cw,ch,Math.max(1,r)),core=blur(Hc,cu*.02),near=blur(Hc,cu*.07);
+  const blur=(a,r)=>boxOver(v41AgeBoxBlur(a,cw,ch,Math.max(1,r)),cw,ch,Math.max(1,r)),core=blur(Hc,cu*.02),near=blur(Hc,cu*.07);
   const light=(d,i)=>Math.log(d[i]*.2126+d[i+1]*.7152+d[i+2]*.0722+8),tint=(d,i)=>4*(d[i]-d[i+1])/(d[i]*.2126+d[i+1]*.7152+d[i+2]*.0722+8);
   const ref=pick=>{const q=new Float32Array(n),A=new Float32Array(n),B=new Float32Array(n);for(let i=0;i<n;i++)if(pick(i)){q[i]=1;A[i]=light(dc,i*4);B[i]=tint(dc,i*4);}const r=cu*.11,Q=blur(q,r),X=blur(A,r),Y=blur(B,r);return i=>Q[i]>.004?[X[i]/Q[i],Y[i]/Q[i]]:null;};
   const hairRef=ref(i=>core[i]>.97),skinRef=ref(i=>core[i]<.02&&fc[i*4+3]>200);
@@ -4980,10 +4982,10 @@ function hairlineGuard(face){
   const S=P.map(a=>v41AgeBoxBlur(a,cw,ch,1)),d=tile(state.img,SW,SH,w,h),G=new Float32Array(N);
   const at=(a,x,y)=>{const fx=clamp((x+.5)*cw/w-.5,0,cw-1),fy=clamp((y+.5)*ch/h-.5,0,ch-1),ix=Math.floor(fx),iy=Math.floor(fy),jx=Math.min(cw-1,ix+1),jy=Math.min(ch-1,iy+1),tx=fx-ix,ty=fy-iy;return(a[iy*cw+ix]*(1-tx)+a[iy*cw+jx]*tx)*(1-ty)+(a[jy*cw+ix]*(1-tx)+a[jy*cw+jx]*tx)*ty;};
   // colour is read a few pixels wide (JPEG keeps it in blocks); a baby hair is a thin line above the brows, darker than the skin round it
-  const Tc=new Float32Array(n);for(let i=0;i<n;i++)Tc[i]=tint(dc,i*4);const Ts=v41AgeBoxBlur(v41AgeBoxBlur(Tc,cw,ch,2),cw,ch,2),L=new Float32Array(N);for(let i=0;i<N;i++)L[i]=light(d,i*4);const L1=v41AgeBoxBlur(L,w,h,Math.max(1,u*.005)),L2=v41AgeBoxBlur(L,w,h,Math.max(2,u*.014)),strip=near.map(q=>ease(.01,.12,q)),line=new Float32Array(N),dark=new Float32Array(N),R=Math.max(3,Math.round(u*.018)),dirs=[0,1,2,3,4,5,6,7].map(j=>{const c=Math.cos(j*Math.PI/8),q=Math.sin(j*Math.PI/8);return[-4,-3,-2,-1,0,1,2,3,4].map(m=>Math.round(m*R/4*q)*w+Math.round(m*R/4*c));});
+  const Tc=new Float32Array(n);for(let i=0;i<n;i++)Tc[i]=tint(dc,i*4);const Ts=boxOver(v41AgeBoxBlur(Tc,cw,ch,2),cw,ch,2),L=new Float32Array(N);for(let i=0;i<N;i++)L[i]=light(d,i*4);const L1=v41AgeBoxBlur(L,w,h,Math.max(1,u*.005)),L2=v41AgeBoxBlur(L,w,h,Math.max(2,u*.014)),strip=near.map(q=>ease(.01,.12,q)),line=new Float32Array(N),dark=new Float32Array(N),R=Math.max(3,Math.round(u*.018)),dirs=[0,1,2,3,4,5,6,7].map(j=>{const c=Math.cos(j*Math.PI/8),q=Math.sin(j*Math.PI/8);return[-4,-3,-2,-1,0,1,2,3,4].map(m=>Math.round(m*R/4*q)*w+Math.round(m*R/4*c));});
   for(let i=0;i<N;i++)dark[i]=clamp(L2[i]-L[i],-.05,.15);
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,band=at(strip,x,y);if(band<.01)continue;if(x>=R&&y>=R&&x<w-R&&y<h-R&&toF(F,{x:x0+x/k,y:y0+y/k}).s>brow){let best=0;for(const o of dirs){let q=0;for(const j of o)q+=dark[i+j];if(q>best)best=q;}line[i]=.6*band*ease(.012,.034,best/9);}const use=at(S[4],x,y);if(use<.01)continue;const t=((L1[i]-at(S[0],x,y)/use)*at(S[2],x,y)+(at(Ts,x,y)-at(S[1],x,y)/use)*at(S[3],x,y))/use;G[i]=(1-ease(.25,.8,t))*use;}
-  const Gs=v41AgeBoxBlur(v41AgeBoxBlur(G,w,h,Math.max(1,u*.012)),w,h,Math.max(1,u*.012)),Ls=v41AgeBoxBlur(line,w,h,1),out=newCanvas(w,h),ox=out.getContext('2d'),od=ox.createImageData(w,h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,band=at(strip,x,y);if(band<.01)continue;if(x>=R&&y>=R&&x<w-R&&y<h-R&&(x0+x/k-F.o.x)*F.ux+(y0+y/k-F.o.y)*F.uy>brow){let best=0;for(let a=0;a<8;a++){const o=dirs[a];let q=0;for(let j=0;j<9;j++)q+=dark[i+o[j]];if(q>best)best=q;}line[i]=.6*band*ease(.012,.034,best/9);}const use=at(S[4],x,y);if(use<.01)continue;const t=((L1[i]-at(S[0],x,y)/use)*at(S[2],x,y)+(at(Ts,x,y)-at(S[1],x,y)/use)*at(S[3],x,y))/use;G[i]=(1-ease(.25,.8,t))*use;}
+  const Gs=boxOver(v41AgeBoxBlur(G,w,h,Math.max(1,u*.012)),w,h,Math.max(1,u*.012)),Ls=v41AgeBoxBlur(line,w,h,1),out=newCanvas(w,h),ox=out.getContext('2d'),od=ox.createImageData(w,h);
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;od.data[i*4]=od.data[i*4+1]=od.data[i*4+2]=255;od.data[i*4+3]=Math.round(clamp(1-(1-Math.max(Gs[i],at(fade,x,y)))*(1-clamp(Math.max(line[i],1.3*Ls[i]),0,1)),0,1)*255);}ox.putImageData(od,0,0);
   v={c:keepCanvas(out),x:x0/SW,y:y0/SH,w:(x1-x0)/SW,h:(y1-y0)/SH};
  }catch(e){v=null;}
@@ -5192,7 +5194,7 @@ function renderConcealerSpots(c,W,H,face,s,touchUp=false){
   let med=0;for(let acc=0;med<255&&acc+hist[med]<hn/2;med++)acc+=hist[med];const darkCut=hn>20?med*.78:0;
   for(let i=0;i<N;i++){const a=M[i*4+3]/255;if(a>.004)any=true;const Y=d[i*4]*.2126+d[i*4+1]*.7152+d[i*4+2]*.0722,v=skin[i*4+3]/255*Math.pow(1-a,3)*(Y<darkCut?Math.max(0,1-(darkCut-Y)/(med*.08)):1);wt[i]=v;for(let ch=0;ch<3;ch++){P[ch][i]=d[i*4+ch];Wp[ch][i]=d[i*4+ch]*v;}}
   if(!any)continue;
-  const blur2=(pl,r)=>skinFinishBlur(skinFinishBlur(pl,w,h,r),w,h,r),r1=Math.max(2,rm*.9),r2=Math.max(4,rm*3.2);
+  const blur2=(pl,r)=>boxOver(skinFinishBlur(pl,w,h,r),w,h,r),r1=Math.max(2,rm*.9),r2=Math.max(4,rm*3.2);
   // V5.54 THE CLEAN SKIN IS READ FROM THE PHOTO'S OWN LIGHT, without the blemishes: brown marks, red marks and white
   // bumps that were not dabbed are left out of the sample (they made a concealed patch darker – "đen loang" – or lighter
   // – "trắng loang" – than the skin around it). The reference is the local light of the skin (a wide blur), so a cheek
@@ -5213,12 +5215,12 @@ function renderConcealerSpots(c,W,H,face,s,touchUp=false){
    let kb=blur2(Kf,rl),yb=blur2(Yf,rl);for(let i=0;i<N;i++){if(!(Kf[i]>0)||kb[i]<.02)continue;const Y=P[0][i]*.2126+P[1][i]*.7152+P[2][i]*.0722,ly=yb[i]/kb[i];if(Y<ly-Math.max(7,ly*.07)){Kf[i]=0;Yf[i]=0;}}
    kb=blur2(Kf,rl);yb=blur2(Yf,rl);YB=new Float32Array(N);for(let i=0;i<N;i++)YB[i]=kb[i]>.02?yb[i]/kb[i]:-1;}/* V5.34 pore-scale texture, whatever the dab size */
   let skinRef=null,skinRefY=1;if(!touchUp)try{const A=proFaceAnalysis(face)?.A;if(A?.skin?.length===3){skinRef=A.skin;skinRefY=Math.max(1,lumRGB(A.skin));}}catch(e){}
-  const hairCut=hn>20?med*.76:0;/* V5.38 a hair strand crossing a dab keeps its own colour (no light blot over the hair) */
+  const cl=[0,0,0],hairCut=hn>20?med*.76:0;/* V5.38 a hair strand crossing a dab keeps its own colour (no light blot over the hair) */
   for(let i=0;i<N;i++){const Yp=d[i*4]*.2126+d[i*4+1]*.7152+d[i*4+2]*.0722,a=M[i*4+3]/255*q*(Yp<hairCut?Math.max(0,1-(hairCut-Yp)/(med*.08)):1);if(a<.004)continue;const t=clamp((den1[i]-.04)/.20,0,1),ok2=den2[i]>.01;if(t<=0&&!ok2)continue;
    // V5.54 only PORE-scale texture is kept inside a dab (soft-limited, symmetric): the white top of a bump or a dark
    // speck at the core is not "texture" and no longer shows through; a still-red or dark pixel near the dab's edge is
    // covered a little more, so no red ring is left
-   const cl=[0,1,2].map(ch=>{const far=ok2?c2[ch][i]/den2[i]:c1[ch][i]/den1[i],near=den1[i]>.01?c1[ch][i]/den1[i]:far;return far+(near-far)*t;});
+   for(let ch=0;ch<3;ch++){const far=ok2?c2[ch][i]/den2[i]:c1[ch][i]/den1[i],near=den1[i]>.01?c1[ch][i]/den1[i]:far;cl[ch]=far+(near-far)*t;}
    if(YB&&YB[i]>8){const cY1=cl[0]*.2126+cl[1]*.7152+cl[2]*.0722,tY=YB[i]+(cY1-YB[i])*.30;if(cY1>8)for(let ch=0;ch<3;ch++)cl[ch]*=tY/cY1;}
    {const cY0=cl[0]*.2126+cl[1]*.7152+cl[2]*.0722;if(skinRef&&cY0>8){const k=cY0/skinRefY;for(let ch=0;ch<3;ch++)cl[ch]=cl[ch]*.84+skinRef[ch]*k*.16;}}/* the face's own skin colour at this light: no grey-brown or pink cast */
    const cY=cl[0]*.2126+cl[1]*.7152+cl[2]*.0722,dev=Math.max((cY-Yp)/Math.max(6,cY*.05),((P[0][i]-P[1][i])-(cl[0]-cl[1]))/8,(Yp-cY)/Math.max(7,cY*.07)),aa=Math.min(1,a*(1+.4*clamp(dev-1,0,1)));/* V5.55 a mark wider than its dab: its darker / redder rim in the soft edge is covered too (no dark ring) */
@@ -5246,7 +5248,7 @@ function evenSkinRedness(c,W,H,face,k,kMark=0){
  if(!(k>0)&&!(kMark>0))return;const fw=faceSizePx(face,W,H).w,box=boundsPx(faceRegionPoints(face,W,H),W,H,fw*.04+3);if(!box)return;const x=box.x0,y=box.y0,w=box.x1-x,h=box.y1-y;if(w<8||h<8||w*h>12e6)return;
  const fm=newCanvas(w,h),fc=fm.getContext('2d',{willReadFrequently:true});paintSkinMaskInto(fc,face,W,H,x,y,'face');const mk=fc.getImageData(0,0,w,h).data,raw=c.getImageData(x,y,w,h),d=raw.data,N=w*h;
  const Mw=new Float32Array(N),R=new Float32Array(N),G=new Float32Array(N),B=new Float32Array(N);for(let i=0;i<N;i++){const m=mk[i*4+3]/255;Mw[i]=m;R[i]=d[i*4]*m;G[i]=d[i*4+1]*m;B[i]=d[i*4+2]*m;}
- const nb=(a,r,bw)=>{const b=v41AgeBoxBlur(a,w,h,r),o=new Float32Array(N);for(let i=0;i<N;i++)o[i]=bw[i]>.02?b[i]/bw[i]:0;return o;};
+ const nb=(a,r,bw)=>{const b=v41AgeBoxBlur(a,w,h,r);for(let i=0;i<N;i++)b[i]=bw[i]>.02?b[i]/bw[i]:0;return b;};
  const rm=Math.max(1,fw*.012),rb=Math.max(3,fw*.09),wm=v41AgeBoxBlur(Mw,w,h,rm),wb=v41AgeBoxBlur(Mw,w,h,rb);
  /* a mole (much darker than the skin around it, not red) is guarded – measured on the photo before the redness is evened */
  const rr=Math.max(3,fw*.06),wr=v41AgeBoxBlur(Mw,w,h,rr),Yw=new Float32Array(N),Cw=new Float32Array(N);for(let i=0;i<N;i++){Yw[i]=(R[i]*.2126+G[i]*.7152+B[i]*.0722);Cw[i]=R[i]-G[i];}
@@ -5254,13 +5256,13 @@ function evenSkinRedness(c,W,H,face,k,kMark=0){
  const moleG=v41AgeBoxBlur(mole,w,h,Math.max(1.5,fw*.012));
  /* V5.71 thin dark lines (glasses frames, hair strands, lash lines) are not marks, and the face outline keeps its shade (a lifted edge read as a mask): both stay out of the evening */
  const rs0=Math.max(1,fw*.008),ws0=v41AgeBoxBlur(Mw,w,h,rs0),sY0=nb(Yw,rs0,ws0),dk0=new Float32Array(N);for(let i=0;i<N;i++)dk0[i]=qY0[i]>8&&sY0[i]>0?(qY0[i]-sY0[i])/qY0[i]:0;
- const lineM=new Float32Array(N),ld=Math.max(2,Math.round(rs0*3)),DK=(xx,yy)=>xx<0||yy<0||xx>=w||yy>=h?0:dk0[yy*w+xx];
- for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){const i=yy*w+xx,pk=dk0[i];if(pk<=.015||Mw[i]<.05)continue;for(const [ax,ay] of [[1,0],[0,1],[.707,.707],[.707,-.707]]){const dx=Math.round(ax*ld),dy=Math.round(ay*ld),along=Math.min(DK(xx+dx,yy+dy),DK(xx-dx,yy-dy)),across=Math.max(DK(xx-dy,yy+dx),DK(xx+dy,yy-dx));if(along>pk*.55&&across<pk*.40){lineM[i]=1;break;}}}
+ const lineM=new Float32Array(N),ld=Math.max(2,Math.round(rs0*3)),DK=(xx,yy)=>xx<0||yy<0||xx>=w||yy>=h?0:dk0[yy*w+xx],lx=[1,0,.707,.707].map(v=>Math.round(v*ld)),ly=[0,1,.707,-.707].map(v=>Math.round(v*ld));
+ for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){const i=yy*w+xx,pk=dk0[i];if(pk<=.015||Mw[i]<.05)continue;for(let q=0;q<4;q++){const dx=lx[q],dy=ly[q],along=Math.min(DK(xx+dx,yy+dy),DK(xx-dx,yy-dy)),across=Math.max(DK(xx-dy,yy+dx),DK(xx+dy,yy-dx));if(along>pk*.55&&across<pk*.40){lineM[i]=1;break;}}}
  const lineG=v41AgeBoxBlur(lineM,w,h,Math.max(1.5,rs0*1.5)),Me=v41AgeBoxBlur(Mw,w,h,Math.max(3,fw*.05)),keepP=new Float32Array(N),lineK=new Float32Array(N),edgeK=new Float32Array(N);for(let i=0;i<N;i++){lineK[i]=1-clamp(lineG[i]*2.5,0,1);edgeK[i]=clamp((Me[i]-.55)/.35,0,1);keepP[i]=lineK[i]*edgeK[i];}
  const mR=nb(R,rm,wm),mG=nb(G,rm,wm),mB=nb(B,rm,wm),bR=nb(R,rb,wb),bG=nb(G,rb,wb),bB=nb(B,rb,wb);
- if(k>0)for(let i=0;i<N;i++){const m=Mw[i];if(m<.05)continue;const mY=mR[i]*.2126+mG[i]*.7152+mB[i]*.0722,bY=bR[i]*.2126+bG[i]*.7152+bB[i]*.0722;if(mY<8||bY<8)continue;
+ const mP=[mR,mG,mB],bP=[bR,bG,bB];if(k>0)for(let i=0;i<N;i++){const m=Mw[i];if(m<.05)continue;const mY=mR[i]*.2126+mG[i]*.7152+mB[i]*.0722,bY=bR[i]*.2126+bG[i]*.7152+bB[i]*.0722;if(mY<8||bY<8)continue;
   const exM=(mR[i]-mG[i])/mY,exB=(bR[i]-bG[i])/bY,red=exM-exB;if(red<=.008)continue;const t=clamp(red/.06,0,1)*k*m*.85*keepP[i],sc=mY/bY;
-  for(const [o,mc,bc] of [[0,mR[i],bR[i]],[1,mG[i],bG[i]],[2,mB[i],bB[i]]])d[i*4+o]=clamp(d[i*4+o]+(bc*sc-mc)*t,0,255);}
+  for(let o=0;o<3;o++)d[i*4+o]=clamp(d[i*4+o]+(bP[o][i]*sc-mP[o][i])*t,0,255);}
  /* V5.66 post-acne marks: small spots darker than the skin around them are lifted to it (pores stay – only the spot's mid tone moves); the nose sides and smile lines keep their shade */
  const ex=newCanvas(w,h),eg=ex.getContext('2d',{willReadFrequently:true}),P=i=>{const q=pxy(face.landmarks[i],W,H);return {x:q.x-x,y:q.y-y};};eg.strokeStyle='#fff';eg.lineCap='round';
  const aw=Math.hypot(P(129).x-P(358).x,P(129).y-P(358).y);for(const [a,b,lw] of [[168,4,aw*.62],[4,2,aw*1.30],[129,61,fw*.05],[358,291,fw*.05]]){eg.lineWidth=lw;eg.beginPath();eg.moveTo(P(a).x,P(a).y);eg.lineTo(P(b).x,P(b).y);eg.stroke();}
@@ -5271,10 +5273,10 @@ function evenSkinRedness(c,W,H,face,k,kMark=0){
  let Dm=null;if(kMark>0){const B=analyzeSkinBlemishes(face,true),sx=W/Math.max(1,state.width);if(B?.spots?.length){const dc=newCanvas(w,h),dg=dc.getContext('2d',{willReadFrequently:true});
   for(const sp of B.spots){const cx=sp.x*sx-x,cy=sp.y*sx-y,R=Math.max(sp.r*2.4,fw*.022/sx)*sx;if(cx<-R||cy<-R||cx>w+R||cy>h+R)continue;const g=dg.createRadialGradient(cx,cy,0,cx,cy,R);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.55,'rgba(255,255,255,1)');g.addColorStop(1,'rgba(255,255,255,0)');dg.fillStyle=g;dg.beginPath();dg.arc(cx,cy,R,0,7);dg.fill();}
   const da=dg.getImageData(0,0,w,h).data;Dm=new Float32Array(N);for(let i=0;i<N;i++)Dm[i]=da[i*4+3]/255;}}
- const rs=Math.max(1,fw*.008),ws=v41AgeBoxBlur(Mw,w,h,rs),sR=nb(R,rs,ws),sG=nb(G,rs,ws),sB=nb(B,rs,ws),qR=nb(R,rr,wr),qG=nb(G,rr,wr),qB=nb(B,rr,wr);
+ const rs=Math.max(1,fw*.008),ws=v41AgeBoxBlur(Mw,w,h,rs),sR=nb(R,rs,ws),sG=nb(G,rs,ws),sB=nb(B,rs,ws),qR=nb(R,rr,wr),qG=nb(G,rr,wr),qB=nb(B,rr,wr),sP=[sR,sG,sB],qP=[qR,qG,qB];
  for(let i=0;i<N;i++){const m=Mw[i]*(1-clamp(Ex[i]*1.4,0,1))*(1-clamp(moleG[i]*4,0,1))*lineK[i];if(m<.05)continue;const sY=sR[i]*.2126+sG[i]*.7152+sB[i]*.0722,qY=qR[i]*.2126+qG[i]*.7152+qB[i]*.0722;if(sY<8||qY<8)continue;
   const kk=Math.max((k>0?k:0)*edgeK[i],kMark*(.25+.40*kMark)*edgeK[i],Dm?kMark*Dm[i]:0);/* V5.71 gentler over the whole face (the face's own shade is form), full on the marks *//* V5.69 stronger: blotches too wide or faint to be listed fade with the slider (100 → 80%), listed marks fully */if(kk<=0)continue;const dk=(qY-sY)/qY;if(dk<=.010||dk>.30)continue;const t=clamp((dk-.010)/.035,0,1)*(1-clamp((dk-.20)/.10,0,1))*kk*m;
-  for(const [o,mc,qc] of [[0,sR[i],qR[i]],[1,sG[i],qG[i]],[2,sB[i],qB[i]]])d[i*4+o]=clamp(d[i*4+o]+(qc-mc)*t,0,255);}
+  for(let o=0;o<3;o++)d[i*4+o]=clamp(d[i*4+o]+(qP[o][i]-sP[o][i])*t,0,255);}
  c.putImageData(raw,x,y);
 }
 // V5.87 TRIỆT SẮC (colour correcting). As an artist dabs a corrector before the foundation: in each chosen zone the
@@ -5431,6 +5433,12 @@ function v41AgeGuides(face,W,H){
 // alter photographed creases and guided fine details, never facial geometry.
 // RAY v143: lượt dọc đi theo hàng (mỗi cột giữ tổng riêng) thay vì đi dọc từng cột: truy cập bộ nhớ liên tiếp, nhanh hơn
 // nhiều trên điện thoại. Mỗi cột cộng/trừ đúng các số theo đúng thứ tự như bản V5.90 nên kết quả trùng từng bit.
+// v256: the first pass of every blur is written into one shared plane (each value is written before it is read). A face at
+// full size asked for more than a hundred of these planes, one after the other, faster than Safari clears them away.
+let BOX_TEMP=null;
+function boxTemp(n){if(!BOX_TEMP||BOX_TEMP.length<n)BOX_TEMP=new Float32Array(n);return BOX_TEMP;}
+// the same blur laid back over its own plane, for a plane nobody else reads
+const boxOver=(a,w,h,radius)=>skinFinishBlur(a,w,h,radius,a);
 function rayBoxColumns(tmp,out,w,h,r){
  const sums=new Float64Array(w);let count=0;
  for(let k=0;k<=Math.min(h-1,r);k++){const row=k*w;for(let x=0;x<w;x++)sums[x]+=tmp[row+x];count++;}
@@ -5443,8 +5451,8 @@ function rayBoxColumns(tmp,out,w,h,r){
  }
  return out;
 }
-function v41AgeBoxBlur(input,w,h,radius){
- const r=Math.max(1,Math.round(radius)),tmp=new Float32Array(input.length),out=new Float32Array(input.length);
+function v41AgeBoxBlur(input,w,h,radius,out=new Float32Array(input.length)){
+ const r=Math.max(1,Math.round(radius)),tmp=boxTemp(input.length);
  for(let y=0;y<h;y++){
   let sum=0,count=0;const row=y*w;
   for(let x=0;x<w;x++){
@@ -5542,8 +5550,8 @@ function skinFinishParameters(raw){
  const cfg=raw||{},style=SKIN_FINISH_PROFILES[cfg.style]?cfg.style:'satin';
  return {style,profile:SKIN_FINISH_PROFILES[style],colorGains:lightColorGains(cfg.color,cfg.colorAmount),variant:cfg.variant||'none',intensity:clamp(Number(cfg.intensity||0)/100,0,1),shine:clamp(Number(cfg.shine??40)/100,0,1),coat:clamp(Number(cfg.coat??65)/100,0,1),roughness:clamp(Number(cfg.roughness??40)/100,0,1),micro:clamp(Number(cfg.micro??65)/100,0,1),smooth:clamp(Number(cfg.smooth??20)/100,0,1),evenTone:clamp(Number(cfg.evenTone??55)/100,0,1),sculpt:clamp(Number(cfg.sculpt??45)/100,0,1),polish:clamp(Number(cfg.polish||0)/100,0,1),repair:clamp(Number(cfg.repair||0)/100,0,1),preserveMoles:cfg.preserveMoles!==false,preserveFreckles:cfg.preserveFreckles!==false,coverage:clamp(Number(cfg.coverage??65)/100,0,1),texture:clamp(Number(cfg.texture??85)/100,0,1),brightness:clamp(Number(cfg.brightness||0)/100,-1,1),warmth:clamp(Number(cfg.warmth||0)/100,-1,1)};
 }
-function skinFinishBlur(input,w,h,radius){
- const r=Math.max(1,Math.round(radius)),tmp=new Float32Array(input.length),out=new Float32Array(input.length);
+function skinFinishBlur(input,w,h,radius,out=new Float32Array(input.length)){
+ const r=Math.max(1,Math.round(radius)),tmp=boxTemp(input.length);
  for(let y=0;y<h;y++){let sum=0,count=0;const row=y*w;for(let x=0;x<w;x++){
   if(x===0){for(let k=0;k<=Math.min(w-1,r);k++){sum+=input[row+k];count++;}}
   else{const a=x-r-1,b=x+r;if(a>=0){sum-=input[row+a];count--;}if(b<w){sum+=input[row+b];count++;}}
@@ -5677,12 +5685,13 @@ function finishSkinPrepare(wrgb,orgb,skinAlpha,w,h,fw,base,regional,zones,box){
  for(let i=0;i<n;i++)valid[i]=Math.pow(skinAlpha[i*4+3]/255,2);
  const mean=finishSkinMean(source.rgb,valid,w,h,Math.max(2,fw*.020)),meanY=new Float32Array(n),safety=skinFinishBlur(valid,w,h,Math.max(1,fw*.008));
  for(let i=0;i<n;i++)meanY[i]=mean[0][i]*.2126+mean[1][i]*.7152+mean[2][i]*.0722;
- const marks=v42TxCompactMarks(...source.rgb,source.Y,...mean,meanY,w,h,fw),guard=new Float32Array(n),amount=new Float32Array(n),keep=new Float32Array(n),candidate=new Float32Array(n),seed=new Uint8Array(n);
+ const marks=v42TxCompactMarks(...source.rgb,source.Y,...mean,meanY,w,h,fw),guard=new Float32Array(n),amount=new Float32Array(n),keep=new Float32Array(n),candidate=new Float32Array(n),seed=new Uint8Array(n),weights=new Float64Array(regional.length);
+ const mix=(i,p,weight)=>{const gain=p.repair*(1-Math.pow(1-p.intensity,1.5))*weight;amount[i]+=gain;keep[i]+=p.texture*weight;if(p.preserveMoles&&marks.moles[i])guard[i]=1;if(p.preserveFreckles&&marks.freckles[i])guard[i]=1;};
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
   const i=y*w+x,px=box.x0+(x+.5)*(box.x1-box.x0)/w,py=box.y0+(y+.5)*(box.y1-box.y0)/h;
-  let sum=0;const weights=[];for(const r of regional){const q=skinZoneWeight(zones,r.name,px,py);weights.push(q);sum+=q;}
-  const cover=Math.min(1,sum),mix=(p,weight)=>{const gain=p.repair*(1-Math.pow(1-p.intensity,1.5))*weight;amount[i]+=gain;keep[i]+=p.texture*weight;if(p.preserveMoles&&marks.moles[i])guard[i]=1;if(p.preserveFreckles&&marks.freckles[i])guard[i]=1;};
-  if(1-cover>.0001)mix(base,1-cover);for(let j=0;j<regional.length;j++)if(weights[j]>.0001)mix(regional[j].p,weights[j]/Math.max(sum,1e-9)*cover);
+  let sum=0;for(let j=0;j<regional.length;j++){const q=skinZoneWeight(zones,regional[j].name,px,py);weights[j]=q;sum+=q;}
+  const cover=Math.min(1,sum);
+  if(1-cover>.0001)mix(i,base,1-cover);for(let j=0;j<regional.length;j++)if(weights[j]>.0001)mix(i,regional[j].p,weights[j]/Math.max(sum,1e-9)*cover);
   if(valid[i]<.98||safety[i]<.96||amount[i]<=0)continue;
   const red=(source.rgb[0][i]-mean[0][i])-(source.rgb[1][i]-mean[1][i])*.65-(source.rgb[2][i]-mean[2][i])*.35;
   const dark=meanY[i]-source.Y[i],redScore=clamp((red-2.2)/10,0,1),darkScore=clamp((dark-4.5)/17,0,1);
@@ -5826,7 +5835,7 @@ function renderSkinFinish(c,W,H,face){
   data.data[k]=Math.round(128+clamp(r,-84.5,84.5)*1.5);data.data[k+1]=Math.round(128+clamp(g,-84.5,84.5)*1.5);data.data[k+2]=Math.round(128+clamp(b,-84.5,84.5)*1.5);data.data[k+3]=255;
  }
  mc.putImageData(data,0,0);
- const stripHeight=Math.max(16,Math.min(96,Math.floor(400000/bw)));
+ const stripHeight=Math.max(16,Math.min(96,Math.floor(400000/bw))),delta=[0,0,0];
  for(let row=0;row<bh;row+=stripHeight){
   const h=Math.min(stripHeight,bh-row),patch=newCanvas(bw,h),pc=patch.getContext('2d',{willReadFrequently:true});pc.drawImage(map,0,-row,bw,bh);const correction=pc.getImageData(0,0,bw,h).data;
   const mask=newCanvas(bw,h),m=mask.getContext('2d',{willReadFrequently:true});paintFinishMaskInto(m,face,W,H,box.x0,box.y0+row);const alpha=m.getImageData(0,0,bw,h).data;
@@ -5838,7 +5847,7 @@ function renderSkinFinish(c,W,H,face){
    // tint. Both shoulders protect photographed highlight and shadow detail;
    // neither can introduce a new clipped channel.
    // Untouched source pixels and the final AI mask stay authoritative.
-   let shoulder=1;const delta=[dr,dg,db];
+   let shoulder=1;delta[0]=dr;delta[1]=dg;delta[2]=db;
    for(let ch=0;ch<3;ch++){
     if(delta[ch]>0){const room=Math.max(0,254-out[k+ch]);shoulder=Math.min(shoulder,room/(room+delta[ch]));}
     else if(delta[ch]<0){const room=Math.max(0,out[k+ch]-1);shoulder=Math.min(shoulder,room/(room-delta[ch]));}
@@ -5865,18 +5874,21 @@ function finishStyleSignature(c,W,H,face,box,zones,base,regional){
  const tc=newCanvas(sw,sh),tx=tc.getContext('2d',{willReadFrequently:true});tx.drawImage(c.canvas,box.x0,box.y0,bw,bh,0,0,sw,sh);const td=tx.getImageData(0,0,sw,sh).data;
  const mc=newCanvas(sw,sh),mcx=mc.getContext('2d',{willReadFrequently:true});mcx.drawImage(mk,0,0,sw,sh);const md=mcx.getImageData(0,0,sw,sh).data;
  const M=new Float32Array(n),YM=new Float32Array(n);for(let i=0;i<n;i++){const m=md[i*4+3]/255>.5?1:0;M[i]=m;YM[i]=(td[i*4]*.2126+td[i*4+1]*.7152+td[i*4+2]*.0722)*m;}
- const nb=r=>{const b=v41AgeBoxBlur(YM,sw,sh,r),w=v41AgeBoxBlur(M,sw,sh,r),o=new Float32Array(n);for(let i=0;i<n;i++)o[i]=w[i]>.05?b[i]/w[i]:0;return o;};
+ const nb=r=>{const b=v41AgeBoxBlur(YM,sw,sh,r),w=v41AgeBoxBlur(M,sw,sh,r);for(let i=0;i<n;i++)b[i]=w[i]>.05?b[i]/w[i]:0;return b;};
  const L1=nb(Math.max(1,fw*.012)),L2=nb(Math.max(2,fw*.10));let s1=0,s2=0,cnt=0;for(let i=0;i<n;i++)if(M[i]){s1+=L2[i];s2+=L2[i]*L2[i];cnt++;}if(cnt<20)return;
  const mean=s1/cnt,sd=Math.sqrt(Math.max(1,s2/cnt-mean*mean)),spread=sd*1.6+4;
  const at=(arr,x,y)=>{const fx=clamp(x*sc,0,sw-1),fy=clamp(y*sc,0,sh-1),x0=fx|0,y0=fy|0,x1=Math.min(sw-1,x0+1),y1=Math.min(sh-1,y0+1),ax=fx-x0,ay=fy-y0;return (arr[y0*sw+x0]*(1-ax)+arr[y0*sw+x1]*ax)*(1-ay)+(arr[y1*sw+x0]*(1-ax)+arr[y1*sw+x1]*ax)*ay;};
- const zw=regional.length?(px,py)=>regional.map(r=>skinZoneWeight(zones,r.name,px,py)):null,specScale=base.specScale??1,cg0=base.colorGains||[1,1,1],tintOn=cg0.some(v=>Math.abs(v-1)>.01),cg=cg0.map(v=>1+(v-1)*1.6);
+ const zws=new Float64Array(regional.length),zw=regional.length?(px,py)=>{for(let j=0;j<zws.length;j++)zws[j]=skinZoneWeight(zones,regional[j].name,px,py);return zws;}:null,specScale=base.specScale??1,cg0=base.colorGains||[1,1,1],tintOn=cg0.some(v=>Math.abs(v-1)>.01),cg=cg0.map(v=>1+(v-1)*1.6);
+ // one style for the whole face is worked out once; the blend with region styles reuses one object
+ const face0=FINISH_SIGNATURE[base.style]?{...FINISH_SIGNATURE[base.style],shine:base.shine}:null,mix={sheen:0,sharp:0,matte:0,soft:0,lift:0,even:0,sat:0,cool:0,shine:0},mixKeys=['sheen','sharp','matte','soft','lift','even','sat','cool'];let mixK=0;
+ const blend=(g,int,w,sh0)=>{for(let j=0;j<8;j++)mix[mixKeys[j]]+=g[mixKeys[j]]*w;mix.shine+=sh0*w;mixK+=int*w;};
  for(let y=0;y<bh;y++)for(let x=0;x<bw;x++){const i=y*bw+x,q=i*4,a=A[q+3]/255;if(a<.02)continue;
   // blend of the face style and any region styles at this point
-  let P=null,k=0;const sig=(st,int)=>FINISH_SIGNATURE[st]?[FINISH_SIGNATURE[st],int]:null;
-  if(regional.length){const ws=zw(box.x0+x,box.y0+y);let sum=0;for(const w of ws)sum+=w;const cover=Math.min(1,sum);const parts=[];if(base.intensity>0&&cover<1){const b0=sig(base.style,base.intensity);if(b0)parts.push([b0[0],b0[1],1-cover,base.shine]);}
-   regional.forEach((r,j)=>{if(ws[j]>1e-4){const s0=sig(r.p.style,r.p.intensity);if(s0)parts.push([s0[0],s0[1],ws[j]/Math.max(sum,1e-9)*cover,r.p.shine]);}});if(!parts.length)continue;
-   P={sheen:0,sharp:0,matte:0,soft:0,lift:0,even:0,sat:0,cool:0,shine:0};for(const [g,int,w,sh0] of parts){for(const key of Object.keys(g))P[key]+=g[key]*w;P.shine+=sh0*w;k+=int*w;}}
-  else{const b0=sig(base.style,base.intensity);if(!b0)continue;P={...b0[0],shine:base.shine};k=b0[1];}
+  let P=null,k=0;
+  if(regional.length){const ws=zw(box.x0+x,box.y0+y);let sum=0;for(let j=0;j<ws.length;j++)sum+=ws[j];const cover=Math.min(1,sum);let parts=0;mix.sheen=mix.sharp=mix.matte=mix.soft=mix.lift=mix.even=mix.sat=mix.cool=mix.shine=mixK=0;if(base.intensity>0&&cover<1&&face0){parts++;blend(FINISH_SIGNATURE[base.style],base.intensity,1-cover,base.shine);}
+   for(let j=0;j<regional.length;j++)if(ws[j]>1e-4){const p=regional[j].p,s0=FINISH_SIGNATURE[p.style];if(s0){parts++;blend(s0,p.intensity,ws[j]/Math.max(sum,1e-9)*cover,p.shine);}}if(!parts)continue;
+   P=mix;k=mixK;}
+  else{if(!face0)continue;P=face0;k=base.intensity;}
   k*=a;if(k<.01)continue;
   const r0=d[q],g0=d[q+1],b0=d[q+2],Y=r0*.2126+g0*.7152+b0*.0722,l1=at(L1,x,y),l2=at(L2,x,y),hi=clamp((l2-mean)/spread,-1,1),ridge=clamp((l1-l2)/(sd*.9+3),0,1);
   let dY=0;
@@ -6702,7 +6714,7 @@ function glossyBloom(c,W,H,face,amt){
  const gr=oc.createRadialGradient(0,0,R*.35,0,0,R);gr.addColorStop(0,'rgba(0,0,0,1)');gr.addColorStop(1,'rgba(0,0,0,0)');oc.fillStyle=gr;oc.fillRect(-R,-R,2*R,2*R);oc.restore();
  c.save();c.globalCompositeOperation='screen';c.globalAlpha=clamp(amt*.62,0,1);c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';c.drawImage(out,0,0,sw,sh,x,y,w,h);c.restore();
 }
-function renderMakeup(ctx,W,H){if(!state.faces.length)return;RENDER_TEMP.depth++;try{renderMakeupLayers(ctx,W,H);}finally{if(!--RENDER_TEMP.depth)releaseRenderCanvases();}}
+function renderMakeup(ctx,W,H){if(!state.faces.length)return;RENDER_TEMP.depth++;try{renderMakeupLayers(ctx,W,H);}finally{if(!--RENDER_TEMP.depth){releaseRenderCanvases();if(BOX_TEMP?.length>2e6)BOX_TEMP=null;}}}
 const faceRenderCache=new WeakMap();let faceCacheIds=new WeakMap(),faceCacheNext=1;
 function faceCacheObjId(o){if(!o)return 0;let id=faceCacheIds.get(o);if(!id){id=faceCacheNext++;faceCacheIds.set(o,id);}return id;}
 function faceCacheRegion(f,W,H,tabs){
@@ -6758,7 +6770,7 @@ function restoreGlassesFrame(c,W,H,face){
  {/* the sides and wings of the nose are form, not a rim */wc.beginPath();pathPoly(wc,[197,129,2,358].map(i=>pxy(face.landmarks[i],W,H)));wc.closePath();wc.fill();wc.lineWidth=ew*.34;wc.stroke();}
  const up=newCanvas(w,h),uc=up.getContext('2d',{willReadFrequently:true});uc.imageSmoothingQuality='high';uc.drawImage(blurredCanvas(wide,Math.max(.6,e*.010)),0,0,w,h);const A=uc.getImageData(0,0,w,h).data,O=originalTile(W,H,x,y,w,h),raw=c.getImageData(x,y,w,h),d=raw.data;let any=false;
  // the rim takes the light the skin beside it has now: put back as photographed it carried a dark strip of the old skin
- const lf=[O,d].map(src=>[0,1,2].map(ch=>{const f=new Float32Array(n);for(let yy=0;yy<sh;yy++)for(let xx=0;xx<sw;xx++)f[yy*sw+xx]=src[(Math.min(h-1,Math.floor((yy+.5)/k))*w+Math.min(w-1,Math.floor((xx+.5)/k)))*4+ch];return v41AgeBoxBlur(v41AgeBoxBlur(f,sw,sh,e*.07),sw,sh,e*.05);}));
+ const lf=[O,d].map(src=>[0,1,2].map(ch=>{const f=new Float32Array(n);for(let yy=0;yy<sh;yy++)for(let xx=0;xx<sw;xx++)f[yy*sw+xx]=src[(Math.min(h-1,Math.floor((yy+.5)/k))*w+Math.min(w-1,Math.floor((xx+.5)/k)))*4+ch];return boxOver(v41AgeBoxBlur(f,sw,sh,e*.07),sw,sh,e*.05);}));
  for(let i=0,q=0;i<d.length;i+=4,q++){const a=Math.min(1,A[i+3]/255*1.25);if(a<.01)continue;any=true;const j=Math.min(sh-1,Math.floor(Math.floor(q/w)*k))*sw+Math.min(sw-1,Math.floor((q%w)*k));
   for(let ch=0;ch<3;ch++){const v=O[i+ch]*clamp((lf[1][ch][j]+4)/(lf[0][ch][j]+4),.7,1.9);d[i+ch]=clamp(d[i+ch]+(v-d[i+ch])*a,0,255);}}
  if(any)c.putImageData(raw,x,y);
@@ -6832,7 +6844,7 @@ function renderMakeupLayers(ctx,W,H){
  // V4.44: each layer is isolated. A layer that fails on one browser (e.g. iPhone Safari) no longer stops
  // every layer after it – the rest of the makeup still renders and the failing layer is reported on screen.
  const faults=[];
- const run=(tab,fn)=>{ctx.save();try{fn();}catch(e){faults.push({tab,e});console.error('Layer '+tab,e);}finally{ctx.restore();ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';}};
+ const run=(tab,fn)=>{const held=RENDER_TEMP.list.length;ctx.save();try{fn();}catch(e){faults.push({tab,e});console.error('Layer '+tab,e);}finally{releaseRenderCanvases(held);ctx.restore();ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';}};
  // V4.52 group photos: while one person is being edited the others have not changed, so their finished
  // makeup is reused from the previous draw instead of being painted again (preview only, 2+ faces).
  const useCache=(ctx===pctx||window.RayMakeup?.previewContext===ctx)&&state.faces.length>1,done=[];
