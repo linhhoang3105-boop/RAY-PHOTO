@@ -2,6 +2,8 @@
 
 App cửa hàng là **bản 25 màu**, chạy trọn trên máy người dùng: màu, AI, phông, khung Photobooth đều nằm trong app. App không gọi máy chủ nào, nên đông người dùng cũng không có máy chủ để sập.
 
+Từ v254 bản web có 27 màu (thêm Quán vườn, Bên cửa sổ). Gói 247 đang nộp có 25 màu nên phần mô tả bên dưới vẫn ghi 25. Khi dựng gói mới từ v254 trở đi, đổi số 25 trong phần mô tả thành 27.
+
 ## Bản app khác bản web ở đâu
 
 `npm run build:store` (`scripts/build-store-web.mjs`) dựng `build/store` từ `dist`:

@@ -1,4 +1,4 @@
-/* v204 — Cứu sáng và Cứu nét tự động cho bộ màu phim (bản Gọn màu 25 màu). Chạy trên ảnh chụp, trước bảng màu,
+/* v204 — Cứu sáng và Cứu nét tự động cho bộ màu phim (bản Gọn màu). Chạy trên ảnh chụp, trước bảng màu,
    Chi tiết/Khử mờ/Đèn bù sáng, ánh sáng, hạt và khung, nên mỗi màu phim nhận một ảnh đủ sáng và rõ nét:
    - Cứu sáng: đo ảnh (trung vị có trọng số giữa khung, phần trăm vùng tối, vùng sáng giữa ảnh, điểm sáng nhất) rồi
      nâng tông bằng một đường cong giữ đen (không bạc đen như gamma thuần) để trung vị về ≈ 0,40, không đẩy vùng sáng

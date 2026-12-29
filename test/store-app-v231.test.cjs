@@ -1,4 +1,4 @@
-/* v231: the build for Google Play and the App Store: 25 colours, everything on the device, nothing that may not be sold. */
+/* v231: the build for Google Play and the App Store: the Gọn màu colours, everything on the device, nothing that may not be sold. */
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),vm=require('node:vm'),{pathToFileURL}=require('node:url');
 const root=path.join(__dirname,'..'),read=f=>fs.readFileSync(path.join(root,f),'utf8'),load=f=>import(pathToFileURL(path.join(root,f)));
 let out,built;const app=f=>fs.readFileSync(path.join(out,f),'utf8');
@@ -8,7 +8,7 @@ after(()=>fs.rmSync(path.dirname(out),{recursive:true,force:true}));
 test('the store build is the 25-colour app, always, and never shows the website name of that set',()=>{
  const run=search=>{const html={dataset:{}},kept={},ctx={URLSearchParams,location:{search,href:'https://localhost/'+search},document:{title:'RAY PHOTO',readyState:'complete',documentElement:html,querySelector:()=>null},sessionStorage:{getItem:k=>kept[k]??null,setItem:(k,v)=>{kept[k]=v;}}};ctx.globalThis=ctx;vm.runInNewContext(app('darkroom/filter-set.js'),ctx);return{set:ctx.RAY_FILTER_SET,store:ctx.RAY_STORE_APP,mark:html.dataset.rayFilterSet,title:ctx.document.title};};
  for(const search of ['','?bo-loc=day-du','?bo-loc=gon'])assert.deepEqual(run(search),{set:'curated',store:true,mark:'curated',title:'RAY PHOTO'},search);
- const list=JSON.parse(app('presets.json'));assert.equal(list.length,26);assert.deepEqual(list,JSON.parse(app('presets-gon-mau.json')));
+ const list=JSON.parse(app('presets.json'));assert.equal(list.length,28);assert.deepEqual(list,JSON.parse(app('presets-gon-mau.json')));
  const ids=JSON.parse(read('dist/presets-gon-mau.json')).map(r=>r.id);assert.deepEqual(list.map(r=>r.id),ids,'renaming a colour leaves its id, so its recipe');
 });
 

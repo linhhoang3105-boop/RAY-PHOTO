@@ -76,6 +76,13 @@
     "description": "Gộp 6 màu: Nắng xuyên lá, Chiều nghiêng, Cacao, Nắng cửa sổ, Nắng mật, Cà phê. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết. Màu phim: cam ngả nâu, lá và trời dịu màu, đen nâu dày. Tự cứu sáng và cứu nét theo từng ảnh; hạt phim mịn, quầng đỏ sát mép sáng."
   },
   {
+    "id": "gon-quanvuon",
+    "name": "Quán vườn",
+    "group": "Xanh & đất",
+    "dot": "#7E9A5B",
+    "description": "Dựng theo ảnh mẫu quán nhỏ trong vườn: sáng mềm, lá xanh đậm mà dịu, gỗ và đèn ấm, da hồng tự nhiên. Màu phim: lá xanh đậm dịu, cam gỗ và vàng đèn ấm, trời nhạt, vùng sáng kem mềm. Tự cứu sáng và cứu nét theo từng ảnh; hạt phim mịn, quầng đỏ sát mép sáng."
+  },
+  {
     "id": "gon-suonglanh",
     "name": "Sương lạnh",
     "group": "Pastel & sương",
@@ -137,6 +144,13 @@
     "group": "Trầm & sâu",
     "dot": "#6b4a3a",
     "description": "Giữ màu riêng Nắng Phố. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết. Tự cứu sáng và cứu nét theo từng ảnh; hạt phim mịn, quầng đỏ sát mép sáng."
+  },
+  {
+    "id": "gon-cuaso",
+    "name": "Bên cửa sổ",
+    "group": "Trầm & sâu",
+    "dot": "#5C6349",
+    "description": "Dựng theo ảnh mẫu căn phòng tối bên cửa sổ: lá xanh rêu ngả bạc, trời nhạt, bóng tối dày ngả ô liu, da giữ hồng. Màu phim: lá xanh rêu bạc, trời nhạt, đen ngả ô liu, màu ấm trầm lại. Tự cứu sáng và cứu nét theo từng ảnh; hạt phim mịn, quầng đỏ sát mép sáng."
   },
   {
     "id": "gon-nguocnang",

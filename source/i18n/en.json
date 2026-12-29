@@ -5490,7 +5490,7 @@
  "Hạ": "Summer",
  "Thu": "Autumn",
  "Đông": "Winter",
- "Gọn màu": "25 colors",
+ "Gọn màu": "27 colors",
  "bóng tối đã sâu": "shadows already deep",
  "mắt, mày nét hơn, da căng sáng để bắt sáng, giảm khối (bóng tối đã sâu)": "sharper eyes and brows, dewy skin to catch light, less contour (shadows are already deep)",
  "Ngôn ngữ": "Language",
@@ -5885,5 +5885,11 @@
  "Sắc độ trong vùng vẽ": "Tones inside the drawn area",
  "Sắc độ ngoài vùng vẽ": "Tones outside the drawn area",
  "Sắc độ theo màu phim": "Tones follow the film color",
- "RAY PHOTO · xưởng ảnh phim · Gọn màu": "RAY PHOTO · film photo studio · Compact"
+ "RAY PHOTO · xưởng ảnh phim · Gọn màu": "RAY PHOTO · film photo studio · Compact",
+ "Bên cửa sổ": "By the Window",
+ "Quán vườn": "Garden Cafe",
+ "Dựng theo ảnh mẫu căn phòng tối bên cửa sổ: lá xanh rêu ngả bạc, trời nhạt, bóng tối dày ngả ô liu, da giữ hồng.": "Made after a sample photo of a dark room by a window: silvery moss-green leaves, pale sky, dense olive shadows, skin stays rosy.",
+ "Dựng theo ảnh mẫu quán nhỏ trong vườn: sáng mềm, lá xanh đậm mà dịu, gỗ và đèn ấm, da hồng tự nhiên.": "Made after a sample photo of a small garden cafe: soft light, deep gentle greens, warm wood and lamps, naturally rosy skin.",
+ "lá xanh rêu bạc, trời nhạt, đen ngả ô liu, màu ấm trầm lại": "silvery moss greens, pale sky, olive blacks, muted warm tones",
+ "lá xanh đậm dịu, cam gỗ và vàng đèn ấm, trời nhạt, vùng sáng kem mềm": "deep gentle greens, warm wood orange and lamp yellow, pale sky, soft creamy highlights"
 }

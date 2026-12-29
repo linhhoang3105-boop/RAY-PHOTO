@@ -1,4 +1,4 @@
-/* v125: bản Gọn màu — 90 màu gom thành 25 màu sắc nét, đậm đà + Gốc; bản 90 màu không đổi. */
+/* v125: bản Gọn màu — 90 màu gom thành 25 màu sắc nét, đậm đà + Gốc (v254: thêm 2 màu dựng theo ảnh mẫu); bản 90 màu không đổi. */
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),vm=require('node:vm'),path=require('node:path');
 const {createCanvas,DOMMatrix}=require('@napi-rs/canvas');
 const root=path.join(__dirname,'..'),read=n=>fs.readFileSync(path.join(root,'dist/darkroom',n),'utf8');
@@ -6,14 +6,14 @@ const Catalog=require('../dist/darkroom/preset-catalog.js'),Curated=require('../
 const rolls=()=>vm.runInNewContext('('+read('index.html').match(/const ROLLS = (\[[\s\S]*?\n\]);/)[1]+')');
 test('every one of the 89 colors (plus Gốc) belongs to exactly one curated color and the full catalog is unchanged',()=>{
  const full=Catalog.extend(rolls()),list=Catalog.curated(rolls());assert.equal(full.length,90);assert.equal(Catalog.mode(),'full');
- assert.equal(list.length,26);assert.equal(list[0].id,'goc');assert.equal(new Set(list.map(r=>r.id)).size,26);
- const seen=new Map();for(const r of Curated.items){assert.match(r.id,/^gon-/);assert.ok(Catalog.groupNames.includes(r.g),r.id);assert.ok(r.from.includes(r.base),r.id+' base is one of its members');assert.ok(r.name&&r.description.length>20);for(const id of r.from){assert.ok(!seen.has(id),id+' only in one curated color');seen.set(id,r.id);}}
+ assert.equal(list.length,28);assert.equal(list[0].id,'goc');assert.equal(new Set(list.map(r=>r.id)).size,28);
+ const seen=new Map();for(const r of Curated.items){assert.match(r.id,/^gon-/);assert.ok(Catalog.groupNames.includes(r.g),r.id);if(r.sample)assert.equal(r.from.length,0,r.id+' is made after a sample photo');else assert.ok(r.from.includes(r.base),r.id+' base is one of its members');assert.ok(r.name&&r.description.length>20);for(const id of r.from){assert.ok(!seen.has(id),id+' only in one curated color');seen.set(id,r.id);}}
  assert.deepEqual([...seen.keys()].sort(),full.filter(r=>r.id!=='goc').map(r=>r.id).sort(),'all 89 colors are covered');
  assert.deepEqual(list.map(r=>Catalog.groupOf(r)),[...list.map(r=>Catalog.groupOf(r))].sort((a,b)=>Catalog.groupNames.indexOf(a)-Catalog.groupNames.indexOf(b)),'grouped in catalog order');
 });
 test('each curated color is the crisper, richer version of its representative color',()=>{
  const byId=new Map(Catalog.extend(rolls()).map(r=>[r.id,r])),n=(p,k)=>Number(p[k]||0);
- for(const r of Curated.items){const base=byId.get(r.base).p,p=r.p;if(base.rayThuNhat){assert.equal(p.rayThuNhat,1);assert.ok(p.detail>=.2);continue;}
+ for(const r of Curated.items.filter(r=>!r.sample)){const base=byId.get(r.base).p,p=r.p;if(base.rayThuNhat){assert.equal(p.rayThuNhat,1);assert.ok(p.detail>=.2);continue;}
   if(n(base,'contrast')>=0)assert.ok(n(p,'contrast')>n(base,'contrast'),r.id+' contrast');else assert.ok(n(p,'contrast')>n(base,'contrast'),r.id+' less flat');
   // v239: màu đặc nằm trong cuộn phim (rayMatchLook), không còn kéo thanh Độ bão hòa và Nhiệt độ cho cả khung: vùng trắng sạch hơn,
   // giống ảnh phim mẫu. Thanh màu chỉ còn giữ đúng chiều ấm/lạnh của màu gốc, không mạnh hơn.
@@ -46,11 +46,11 @@ test('the Gọn màu build is a separate site: curated filter set, curated home 
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'ray-gon-')),src=path.join(tmp,'src'),web=path.join(tmp,'web');
  const files=['index.html','sw.js','manifest.webmanifest','presets.json','presets-gon-mau.json','darkroom/index.html','darkroom/filter-set.js','darkroom/preset-catalog.js','darkroom/preset-curated.js','darkroom/runtime-profile.js','darkroom/quality-core.js'];
  for(const f of files){fs.mkdirSync(path.dirname(path.join(src,'dist',f)),{recursive:true});fs.copyFileSync(path.join(root,'dist',f),path.join(src,'dist',f));}fs.copyFileSync(path.join(root,'package.json'),path.join(src,'package.json'));
- const {buildCurated}=await import('../scripts/build-curated-web.mjs'),result=await buildCurated({root:src,web});assert.equal(result.presets,26);
+ const {buildCurated}=await import('../scripts/build-curated-web.mjs'),result=await buildCurated({root:src,web});assert.equal(result.presets,28);
  const out=path.join(web,'gon-mau'),txt=f=>fs.readFileSync(path.join(out,f),'utf8');
  const ctx={};vm.runInNewContext(txt('darkroom/filter-set.js'),ctx);assert.equal(ctx.RAY_FILTER_SET,'curated');
  const fullCtx={};vm.runInNewContext(read('filter-set.js'),fullCtx);assert.equal(fullCtx.RAY_FILTER_SET,'full');
- const home=JSON.parse(txt('presets.json'));assert.equal(home.length,26);assert.ok(home.every(r=>r.id==='goc'||r.id.startsWith('gon-')));
+ const home=JSON.parse(txt('presets.json'));assert.equal(home.length,28);assert.ok(home.every(r=>r.id==='goc'||r.id.startsWith('gon-')));
  assert.match(txt('sw.js'),/const CACHE='ray-gon-mau-/);assert.match(txt('sw.js'),/k\.startsWith\('ray-gon-mau-'\)/);assert.doesNotMatch(txt('sw.js'),/startsWith\('ray-photo-'\)/);
  const manifest=JSON.parse(txt('manifest.webmanifest'));assert.equal(manifest.short_name,'RAY Gọn màu');assert.notEqual(manifest.id,'/');assert.match(txt('index.html'),/<title>[^<]*Gọn màu<\/title>/);
  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root,'dist/presets.json'),'utf8')).length,90,'the 90-color site keeps its list');
@@ -64,7 +64,7 @@ test('the Gọn màu link opens the same app with the curated set for the whole 
  const redirect=fs.readFileSync(path.join(root,'gon-mau/index.html'),'utf8');assert.match(redirect,/url=\.\.\/dist\/gon\.html#home/);assert.match(redirect,/location\.replace\('\.\.\/dist\/gon\.html'/);
  const home=fs.readFileSync(path.join(root,'dist/index.html'),'utf8');assert.ok(home.indexOf('darkroom/filter-set.js')>-1&&home.indexOf('darkroom/filter-set.js')<home.indexOf('studio.js'),'home reads the filter set before listing colors');
  assert.match(fs.readFileSync(path.join(root,'dist/studio.js'),'utf8'),/RAY_FILTER_SET==='curated'\?'presets-gon-mau\.json':'presets\.json'/);
- const list=JSON.parse(fs.readFileSync(path.join(root,'dist/presets-gon-mau.json'),'utf8'));assert.equal(list.length,26);assert.deepEqual(list.map(r=>r.id),Catalog.curated(rolls()).map(r=>r.id));
+ const list=JSON.parse(fs.readFileSync(path.join(root,'dist/presets-gon-mau.json'),'utf8'));assert.equal(list.length,28);assert.deepEqual(list.map(r=>r.id),Catalog.curated(rolls()).map(r=>r.id));
 });
 
 test('v178: the home colour cards are never empty: the Gọn màu list fills its six cards, the 90-colour list keeps its own six',()=>{
@@ -84,10 +84,10 @@ test('v241: warm film colours are clearly warm again, the cool ones stay cool, a
  const said=[];for(const [id,mid,high]of [['gon-portra',31,42],['gon-vang',50,68],['gon-caphe',38,48],['gon-hk',40,58],['gon-nguocnang',44,60],['gon-dienanh',26,40],['gon-pastel',24,34],['gon-polaroid',23,35],['gon-demflash',22,24]]){const w=warmth(id);said.push(id+' '+w);assert.ok(w[1]>=mid&&w[2]>=high,id+' warm '+w);}
  for(const id of ['gon-lamtroi','gon-cinestill','gon-suonglanh','gon-ccd']){const w=warmth(id);assert.ok(w[0]<-5&&w[1]<-8,id+' cool '+w);}
  const v=warmth('gon-vang'),p=warmth('gon-portra');assert.ok(v[2]>p[2]+15,'Vàng hoài cổ is much more golden than Portra ấm: '+v+' / '+p);
- for(const r of Curated.items){const night=['gon-demflash','gon-flash','gon-hkdem'].includes(r.id);assert.ok(night?r.p.rescueDeep===1:r.p.rescueDeep>.4&&r.p.rescueDeep<.7,r.id+' rescueDeep '+r.p.rescueDeep);}
+ for(const r of Curated.items){const night=['gon-demflash','gon-flash','gon-hkdem','gon-cuaso'].includes(r.id);/* v254: Bên cửa sổ là phòng tối, bóng tối phải giữ dày */assert.ok(night?r.p.rescueDeep===1:r.p.rescueDeep>.4&&r.p.rescueDeep<.7,r.id+' rescueDeep '+r.p.rescueDeep);}
 });
 
-test('v241: the layer panel carries the same 25 colours, so it must be rebuilt whenever a colour changes (scripts/build-layer-inspector.mjs)',()=>{
+test('v241: the layer panel carries the same colours, so it must be rebuilt whenever a colour changes (scripts/build-layer-inspector.mjs)',()=>{
  const built=fs.readFileSync(path.join(__dirname,'../dist/darkroom/layer-inspector.js'),'utf8');
  for(const r of Curated.items){const at=built.match(new RegExp('id:"'+r.id+'",names:\\[[^\\]]*\\](?:,renamed:!0)?,p:(\\{[^}]*\\})'));assert.ok(at,r.id+' in the layer panel');
   const p=vm.runInNewContext('('+at[1]+')');assert.equal(String(p.rayMatchLook||''),String(r.p.rayMatchLook||''),r.id+' film stock');for(const k of ['temp','tint','split','contrast','sat','lift'])assert.equal(Number(p[k]||0),Number(r.p[k]||0),r.id+' '+k);}

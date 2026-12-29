@@ -23,7 +23,10 @@
    các màu còn gần nhau hoặc yếu: Flash trắng hết xám, Tương phản GR, Vàng hoài cổ, HK điện ảnh, Ráng hạ, HK đêm, Ngày trong, Cinestill,
    Nắng Phố. Hai màu gần nhau nhất cách nhau 24 (trước 21), sắc da lệch tối đa 7,1°. Công thức cũ không có rescueFold nên ra y như cũ.
    v253 — bốn màu mang tên hãng khác đổi sang tên riêng của RAY (was: tên cũ, để nháp và công thức cũ vẫn nhận ra màu); id giữ nguyên.
-   Sepia ra nâu thật một tông. Công thức, nháp và lớp đã lưu mang sẵn con số cũ nên vẫn ra như cũ. */
+   Sepia ra nâu thật một tông. Công thức, nháp và lớp đã lưu mang sẵn con số cũ nên vẫn ra như cũ.
+   v254 — thêm hai màu theo hai ảnh mẫu người dùng gửi (thành 27 màu): "Bên cửa sổ" (phòng tối, lá xanh rêu ngả bạc, trời nhạt) và
+   "Quán vườn" (quán nhỏ trong vườn: sáng mềm, lá xanh đậm dịu, gỗ và đèn ấm). Hai màu này không gom từ bộ 90 nên from để trống,
+   sample = true. 25 màu cũ giữ nguyên từng con số. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.RayPresetCurated=api;})(typeof globalThis!=='undefined'?globalThis:this,()=>{
  'use strict';
  const items=[
@@ -37,6 +40,7 @@
   {id:'gon-thunhat',g:'Nóng – lạnh',name:'Thu Nhật',dot:'#c6a65e',base:'thunhat',from:["thunhat"],description:"Giữ màu riêng Thu Nhật. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết.",p:{rayThuNhat:1,frame:"none",leak:0,sat:.04,detail:.22,contrast:.1}},
   {id:'gon-fujiluc',g:'Xanh & đất',name:'Lá non',was:'Fuji lục',dot:'#5E9E6E',base:'fx400',from:["fujicam3","fx400","fm2","hethan"],description:"Gộp 4 màu: Bóng lá, Lá non, Gió sớm, Phim hết hạn. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết.",p:{temp:-.03,tint:-.17,split:.09,contrast:.3,sat:.16,lift:.03,halation:.08,grain:.184,vignette:.2,leak:0,dust:.021,ca:.06,flash:0,frame:"none",detail:.22}},
   {id:'gon-caphe',g:'Xanh & đất',name:'Nâu cà phê',dot:'#5A3820',base:'cacao',from:["nangxuyenla","fujicam2","cacao","nangcuaso","gold200","cafe"],description:"Gộp 6 màu: Nắng xuyên lá, Chiều nghiêng, Cacao, Nắng cửa sổ, Nắng mật, Cà phê. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết.",p:{temp:.19,tint:.07,split:.1,contrast:.28,sat:.12,lift:.01,halation:.06,grain:.056,vignette:.16,leak:0,dust:.006,ca:.02,flash:0,frame:"none",detail:.22}},
+  {id:'gon-quanvuon',g:'Xanh & đất',name:'Quán vườn',dot:'#7E9A5B',base:'fujicam',from:[],sample:true,description:"Dựng theo ảnh mẫu quán nhỏ trong vườn: sáng mềm, lá xanh đậm mà dịu, gỗ và đèn ấm, da hồng tự nhiên.",p:{temp:0,tint:0,split:0,contrast:0,sat:0,lift:0,glow:.5,halation:.2,grain:.05,vignette:.12,leak:0,dust:0,ca:0,flash:0,frame:"none",detail:.3}},
   {id:'gon-suonglanh',g:'Pastel & sương',name:'Sương lạnh',dot:'#93A6A0',base:'suong',from:["nhatban","nhatban2","suong","h400","phomua","amu","bienxam"],description:"Gộp 7 màu: Nhật Bản, Nhật Bản 2, Sương sớm, Mây ngọc, Phố mưa, Ngày âm u, Biển xám. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết.",p:{temp:-.13,tint:-.06,split:.16,contrast:.04,sat:-.1,lift:.08,halation:.14,grain:.096,vignette:.14,leak:0,dust:.012,ca:.05,flash:0,frame:"none",detail:.22}},
   {id:'gon-pastel',g:'Pastel & sương',name:'Pastel hồng',dot:'#E0B49C',base:'p400',from:["p400","biennang","kyuc","sococu","hanquoc","jelly","tiectung","hongphan"],description:"Gộp 8 màu: Lụa hồng, Biển nắng, Miền ký ức, Máy số cũ, Hàn Quốc, Jelly, Tiệc tùng, Hồng phấn. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết.",p:{temp:.16,tint:.1,split:.09,contrast:.04,sat:.02,lift:.05,halation:.14,grain:.088,vignette:.08,leak:0,dust:.012,ca:.04,flash:0,frame:"none",detail:.22}},
   {id:'gon-anhrua',g:'Pastel & sương',name:'Ảnh rửa tiệm',dot:'#EFE3CF',base:'anhrua',from:["anhrua","haitruong","anhrua2"],description:"Gộp 3 màu: Ảnh rửa tiệm, Hậu trường, Ảnh rửa tiệm 2. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết.",p:{temp:.06,tint:.01,split:.04,contrast:.18,sat:.14,lift:.01,halation:.036,grain:.04,vignette:.08,leak:0,dust:.003,ca:.01,flash:.2,frame:"none",glow:.075,paper:.4,gloss:.5,ptex:.35,detail:.22}},
@@ -46,6 +50,7 @@
   {id:'gon-e100',g:'Trầm & sâu',name:'Ráng hạ',dot:'#C4453C',base:'e100',from:["e100"],description:"Giữ màu riêng Ráng hạ. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết.",p:{temp:-.05,tint:.06,split:.11,contrast:.42,sat:.34,lift:0,halation:.132,grain:.048,vignette:.24,leak:0,dust:.009,ca:.03,flash:0,frame:"none",detail:.22}},
   {id:'gon-ccd',g:'Trầm & sâu',name:'Ngày trong',dot:'#6FA8B8',base:'ccd',from:["ccd"],description:"Giữ màu riêng Ngày trong. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết.",p:{temp:-.08,tint:.1,split:.08,contrast:.4,sat:.22,lift:.03,halation:.18,grain:.08,vignette:.14,leak:0,dust:.015,ca:.08,flash:.22,frame:"none",detail:.22}},
   {id:'gon-nangpho',g:'Trầm & sâu',name:'Nắng Phố',dot:'#6b4a3a',base:'nangpho',from:["nangpho"],description:"Giữ màu riêng Nắng Phố. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết.",p:{rayNangPho:1,detail:.24,frame:"none",leak:0,temp:.03,contrast:.14,sat:.44,split:.26}},
+  {id:'gon-cuaso',g:'Trầm & sâu',name:'Bên cửa sổ',dot:'#5C6349',base:'ocua',from:[],sample:true,description:"Dựng theo ảnh mẫu căn phòng tối bên cửa sổ: lá xanh rêu ngả bạc, trời nhạt, bóng tối dày ngả ô liu, da giữ hồng.",p:{temp:0,tint:0,split:0,contrast:0,sat:0,lift:0,halation:.12,grain:.05,vignette:.3,leak:0,dust:0,ca:0,flash:0,frame:"none",detail:.24}},
   {id:'gon-nguocnang',g:'Ánh sáng',name:'Ngược nắng HK',dot:'#D98F86',base:'hkcu',from:["hkcu","nguocnang"],description:"Gộp 2 màu: HK phim cũ, Ngược nắng. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết.",p:{temp:.3,tint:-.06,split:.08,contrast:.06,sat:.07,lift:.09,halation:.34,grain:.12,vignette:.18,leak:.03,dust:.036,ca:.05,flash:0,frame:"none",detail:.22}},
   {id:'gon-demflash',g:'Ánh sáng',name:'Đêm flash',dot:'#D9A548',base:'tiecdem',from:["moao2","tiecdem","demflash"],description:"Gộp 3 màu: Mờ ảo 2, Tiệc đêm, Đêm flash. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết.",p:{temp:.09,tint:-.03,split:.035,contrast:.36,sat:.15,lift:0,halation:.06,grain:.12,vignette:.26,leak:0,dust:.009,ca:.05,flash:.4,frame:"none",detail:.22}},
   {id:'gon-flash',g:'Ánh sáng',name:'Flash trắng',dot:'#FFE8B0',base:'demflash2',from:["demflash2","flashtrang"],description:"Gộp 2 màu: Đêm flash 2, Flash trắng. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết.",p:{temp:.02,tint:-.02,split:.06,contrast:.47,sat:.2,lift:0,halation:.2,grain:.12,vignette:.24,leak:0,dust:.012,ca:.1,flash:.36,frame:"none",detail:.22}},
@@ -81,6 +86,9 @@
   'gon-nguocnang':{dense:.35,tone:{contrast:0,shoulder:.36,black:.006,gamma:.97,toe:-.04},chromaL:[[0,.84],[.5,1],[.9,.9],[1,.77]],hues:[[142,34,-9,-.14,-.01],[112,22,-3,-.04],[220,35,-10,-.1],[340,25,6,-.15],[70,25,0,.06,.008]],shadow:[0,0],mid:[.004,.006],high:[.005,.0155],skin:.75},
   'gon-flash':{dense:.55,tone:{contrast:.1,shoulder:.2,toe:.045},chromaL:[[0,.9],[.5,1.06],[.9,.88],[1,.7]],hues:[[142,35,7,-.14,-.022],[112,20,1,-.1],[340,25,-2,-.06],[230,35,-4,.1,-.014],[29,22,1,.12],[60,20,-1,-.05,.012]],shadow:[-.003,-.008],mid:[0,-.001],high:[0,.001],skin:.75},
   'gon-hkdem':{dense:.6,tone:{contrast:.09,shoulder:.28,toe:.025},chromaL:[[0,1],[.5,1.07],[.9,.93],[1,.84]],hues:[[142,40,16,-.03,-.02],[330,30,-6,.08],[230,35,-11,.05,-.012],[29,25,4,.06],[12,14,4,-.08]],shadow:[-.012,-.008],mid:[.001,0],high:[.005,.005],skin:.65},
+  // v254: hai màu dựng theo hai ảnh mẫu của người dùng (phòng tối bên cửa sổ, quán kem trong vườn).
+  'gon-cuaso':{dense:.7,tone:{contrast:.1,shoulder:.32,toe:0,black:.02},chromaL:[[0,.75],[.3,1],[.6,1.1],[.85,1.08],[1,.7]],hues:[[142,38,-8,-.16,-.055],[112,26,4,-.17,-.045],[90,13,3,-.12,-.01],[42,17,-3,.2,.004],[8,10,0,-.2,-.02],[230,42,-20,-.26,-.03],[270,34,-24,-.28,-.03],[340,26,6,-.18]],shadow:[-.0035,.0085],mid:[-.003,.006],high:[-.0008,.004],gate:1,skin:.92},
+  'gon-quanvuon':{dense:.55,tone:{contrast:.02,shoulder:.34,toe:.01,black:.01,gamma:.96},chromaL:[[0,.85],[.4,1],[.7,.98],[.9,.82],[1,.68]],hues:[[142,36,0,-.1,-.006],[116,24,10,-.12,-.004],[92,20,-2,.05,.004],[45,26,-5,.2,-.01],[31,20,3,.12,-.014],[12,11,0,-.16,-.012],[230,40,-8,-.3,-.03],[340,26,0,-.14]],shadow:[-.001,.005],mid:[-.002,.0045],high:[.0005,.005],gate:.8,skin:.75},
   // Đơn sắc: sắc màu trước khi bỏ màu đóng vai kính lọc (trời tối hơn như kính vàng, da sáng hơn).
   'gon-denrang':{tone:{contrast:.1,shoulder:.24,toe:.05},chromaL:[[0,1],[1,1]],hues:[[230,40,0,0,-.05],[264,30,0,0,-.04],[60,25,0,0,.02],[142,35,0,0,-.01],[29,20,0,0,-.01]],skin:0},
   // v253: bỏ hẳn màu gốc rồi nhuộm một tông nâu. Trước đây chỉ bớt 75% màu và ám vàng rất nhẹ nên ra gần xám, lá và hoa vẫn còn màu.
@@ -108,6 +116,8 @@
   'gon-demflash':'flash trong nhà: nền đen đặc, đỏ và xanh thông đậm, vùng sáng kem, da sáng hồng',
   'gon-flash':'flash trắng: vùng sáng trong, nền đen đặc, lá ngả lục lam',
   'gon-hkdem':'đèn đỏ hồng nổi trên đen xanh két, lá xanh sâu',
+  'gon-cuaso':'lá xanh rêu bạc, trời nhạt, đen ngả ô liu, màu ấm trầm lại',
+  'gon-quanvuon':'lá xanh đậm dịu, cam gỗ và vàng đèn ấm, trời nhạt, vùng sáng kem mềm',
   'gon-denrang':'trời tối hơn như kính lọc vàng, da sáng, vùng sáng cuộn mềm',
   'gon-sepia':'một tông nâu ảnh cũ: đen nâu đậm, vùng giữa nâu trà, vùng sáng kem, trời tối hơn'
  };
@@ -146,7 +156,7 @@
  // v208: đo dải chi tiết 1–3 px của từng màu so với ảnh gốc trên bốn ảnh nét: bảy màu dịu làm chi tiết yếu đi 6–20% (tông phẳng
  // kéo theo vân da, sợi tóc). Tăng "Chi tiết" riêng cho chúng để chi tiết ngang ảnh gốc; đường tông và màu giữ nguyên.
  const CRISP={'gon-flash':.7,'gon-polaroid':.68,'gon-pastel':.54,'gon-demflash':.5,'gon-nguocnang':.42,'gon-suonglanh':.4,'gon-sepia':.36,'gon-portra':.32,'gon-vang':.28};
- const NIGHT=new Set(['gon-demflash','gon-flash','gon-hkdem']);
+ const NIGHT=new Set(['gon-demflash','gon-flash','gon-hkdem','gon-cuaso']);
  const r3=v=>round(v,1000);
  for(const r of items){
   if(CRISP[r.id])r.p.detail=Math.max(r.p.detail||0,CRISP[r.id]);

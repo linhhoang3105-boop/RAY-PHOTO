@@ -11,12 +11,12 @@ const lin=v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4;
 function oklab(r,g,b){const R=lin(r),G=lin(g),B=lin(b),l=Math.cbrt(.4122214708*R+.5363325363*G+.0514459929*B),m=Math.cbrt(.2119034982*R+.6806995451*G+.1073969566*B),s=Math.cbrt(.0883024619*R+.2817188376*G+.6299787005*B);return[.2104542553*l+.7936177850*m-.0040720468*s,1.9779984951*l-2.4285922050*m+.4505937099*s,.0259040371*l+.7827717662*m-.8086757660*s];}
 const hue=([,a,b])=>(Math.atan2(b,a)*180/Math.PI+360)%360,chroma=([,a,b])=>Math.hypot(a,b);
 
-test('23 of the 25 Gọn màu colours carry their own film stock; Thu Nhật and Nắng Phố keep their engines; the 90 colours carry none',()=>{
+test('25 of the 27 Gọn màu colours carry their own film stock; Thu Nhật and Nắng Phố keep their engines; the 90 colours carry none',()=>{
  const withFilm=Curated.items.filter(r=>r.p.rayMatchLook);
- assert.equal(withFilm.length,23);assert.deepEqual(Object.keys(Curated.FILM).sort(),withFilm.map(r=>r.id).sort());
+ assert.equal(withFilm.length,25);assert.deepEqual(Object.keys(Curated.FILM).sort(),withFilm.map(r=>r.id).sort());
  for(const r of Curated.items)if(OWN_ENGINE.has(r.id))assert.ok(!r.p.rayMatch&&!r.p.rayMatchLook,r.id);
  for(const r of withFilm){assert.equal(r.p.rayMatch,1,r.id);assert.ok(Match.valid(r.p.rayMatchLook),r.id+' valid look');assert.ok(Object.isFrozen(r.p.rayMatchLook),r.id+' shared look is read-only');assert.match(r.description,/ Màu phim: .+\.$/,r.id);}
- assert.equal(new Set(withFilm.map(r=>Match.id(r.p.rayMatchLook))).size,23,'every stock is its own');
+ assert.equal(new Set(withFilm.map(r=>Match.id(r.p.rayMatchLook))).size,25,'every stock is its own');
  assert.deepEqual(Curated.film(Curated.FILM['gon-portra']),[...Curated.items.find(r=>r.id==='gon-portra').p.rayMatchLook],'the stored look is the one built from the readable recipe');
  for(const r of Catalog.extend(rolls()))assert.ok(!('rayMatch' in r.p)&&!('rayMatchLook' in r.p),r.id+' (90 colours) unchanged');
  // Trang chủ bản Gọn màu và danh sách nền (công thức, mã chia sẻ) lấy đúng bản mới.
