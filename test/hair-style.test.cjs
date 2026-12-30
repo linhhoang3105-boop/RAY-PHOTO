@@ -307,7 +307,7 @@ test('the Kiểu tóc controls sit in the hair section, after the colour and bef
  assert.deepEqual(h.beautyControls.map(c=>c.key+':'+c.ready),['hairWave:hair','hairLockStep:hair','hairFrom:hair','hairTo:hair','hairVolume:hair']);
  const box=host.children[1];assert.match(box.textContent,/Kiểu tóc/);assert.match(box.textContent,/Vùng xoăn/);
  assert.deepEqual(box.querySelectorAll('.ray-hair-waves button').map(b=>b.textContent),['Siêu nhỏ','Sóng nhỏ','Sóng lơi','Sóng to']);
- assert.deepEqual(box.querySelectorAll('.ray-hair-zones button').map(b=>b.textContent),['Từ đỉnh','Nửa dưới','Chỉ đuôi']);
+ assert.deepEqual(box.querySelectorAll('.ray-hair-zones button').map(b=>b.textContent),['Tự nhiên','Nửa dưới','Chỉ đuôi'],'Sóng and Lọn to start by themselves at the chin');
  assert.equal(box.querySelector('.ray-hair-curl input').disabled,false,'enabled once the hair is ready');
 });
 
@@ -352,6 +352,18 @@ test('Kiểu xoăn chips choose Sóng, Lọn to or Xoăn hippy and pass it to th
  values.hairCurl=0;kinds[2].fire('click');assert.equal(values.hairCurl,.6,'hippy starts as a loose perm');values.hairCurl=.6;
  values.hairCurl=0;values.hairStraight=.5;kinds[1].fire('click');assert.equal(values.hairCurl,.6);assert.equal(values.hairStraight,0,'from straightening to curls');
  h.BEAUTY.people=[];h.beautyUI();assert.ok(kinds.every(b=>b.disabled),'needs a recognised face');
+});
+
+test('a curl set by hand is the uneven kind (v258), a draft from before keeps the old one, and a preview already styled is not styled again',()=>{
+ const{h,host,values,c}=editor(),box=host.children[1],kinds=box.querySelectorAll('.ray-hair-kinds button'),zones=box.querySelectorAll('.ray-hair-zones button'),curl=box.querySelector('.ray-hair-curl input'),seen=[];
+ h.RayHairStyle.apply=(_d,W,H,m,p,out)=>{seen.push(p.map(q=>(q.kind||'song')+(q.loose?' loose':' old')).join());out.maps={hair:'moved'};return true;};
+ assert.equal(h.BEAUTY_DEFAULT.hairCurl2,0);values.hairCurl=.6;delete values.hairCurl2;h.beautyUI();assert.equal(values.hairCurl2,0);assert.equal(zones[0].textContent,'Từ đỉnh','the old curl starts at the crown');
+ h.beautyApply(c,2,2);assert.deepEqual(h.rayHairShaped(),{hair:'moved'});h.beautyApply(c,2,2);assert.deepEqual(seen,['song old'],'the same picture and the same style: kept');
+ curl.value='0.7';curl.fire('input');assert.equal(values.hairCurl2,1);assert.equal(zones[0].textContent,'Tự nhiên');h.beautyApply(c,2,2);
+ kinds[1].fire('click');h.beautyApply(c,2,2);kinds[2].fire('click');assert.equal(values.hairCurl2,0,'hippy keeps its own way');assert.equal(zones[0].textContent,'Từ đỉnh');h.beautyApply(c,2,2);
+ kinds[0].fire('click');assert.equal(values.hairCurl2,1);curl.value='-0.5';curl.fire('input');assert.equal(values.hairCurl2,0);h.beautyApply(c,2,2);assert.deepEqual(seen,['song old','song loose','lon loose','hippy old','song old']);
+ values.hairCurl=.6;values.hairStraight=0;values.hairCurl2=0;const size=h.beautyControls.find(x=>x.key==='hairWave').input;size.value='0.2';size.fire('input');assert.equal(values.hairCurl2,1,'a slider of the panel moves an old curl to the new way');
+ curl.value='0';curl.fire('input');assert.equal(values.hairCurl2,0);h.beautyApply(c,2,2);assert.equal(h.rayHairShaped(),null,'no style: the plain maps');
 });
 
 test('Kiểu chia lọn and Ra vào show for Xoăn hippy only, set the values, light up and reach the core',()=>{
