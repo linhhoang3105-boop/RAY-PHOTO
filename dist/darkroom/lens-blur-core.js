@@ -172,21 +172,48 @@
  }
  // A plain white border round the photo (a scan, an instant print) is not part of the scene: it stays sharp and does not
  // smear into it. Plane 1 = photo, 0 = border; null when there is none. A white sky or wall reaches much further in.
+ // v262: a border is one strip of nearly even width. Where something white in the scene (a sky, a house) touches it, the white
+ // run goes on into the scene; there the strip keeps the width it has along the rest of that side.
+ function strip(run,most,D){
+  const n=run.length,from=most,to=n-most,blocks=16,spots=[];if(to-from<blocks)return null;
+  for(let b=0;b<blocks;b++){const a=from+Math.floor((to-from)*b/blocks),z=from+Math.floor((to-from)*(b+1)/blocks),list=Array.from(run.subarray(a,z)).filter(d=>d<=most).sort((p,q)=>p-q);if(list.length>=.3*(z-a))for(const q of [.25,.6])spots.push([(a+z-1)/2,list[Math.floor(q*(list.length-1))]]);}
+  // The straight edge most lines agree with; a scan may lie a little askew.
+  let best=null;for(let i=0;i<spots.length;i++)for(let j=i;j<spots.length;j++){
+   const [x0,d0]=spots[i],[x1,d1]=spots[j],slope=x1>x0?(d1-d0)/(x1-x0):0;if(j>i&&x1<=x0||Math.abs(slope)*n>.016*D)continue;let hit=0,wide=0;for(let k=from;k<to;k++){const at=d0+slope*(k-x0);if(run[k]&&Math.abs(run[k]-at)<=1.5){hit++;wide+=run[k];}}
+   if(!best||hit>best.hit||hit===best.hit&&d0<best.d0)best={hit,d0,x0,slope,wide:wide/Math.max(1,hit)};}
+  if(!best)return null;const at=k=>Math.max(0,best.d0+best.slope*(k-best.x0));let gone=0;for(let k=from;k<to;k++)if(run[k]<at(k)-1.5)gone++;
+  return{share:best.hit/(to-from),gone:gone/(to-from),wide:best.wide,at};
+ }
  function border(planes,w,h){
-  const D=Math.max(w,h),most=Math.round(.08*D),white=i=>{const r=planes[0][i],g=planes[1][i],b=planes[2][i],hi=Math.max(r,g,b);return Math.min(r,g,b)>.6&&hi-Math.min(r,g,b)<.28*hi;},photo=new Float32Array(w*h).fill(1);let any=false;
-  for(const [lines,depth,at]of [[h,w,(k,d)=>k*w+d],[h,w,(k,d)=>k*w+w-1-d],[w,h,(k,d)=>d*w+k],[w,h,(k,d)=>(h-1-d)*w+k]]){
+  const D=Math.max(w,h),most=Math.round(.08*D),slack=Math.max(2,.005*D),turn=.016*D,tone=(i,low,part)=>{const r=planes[0][i],g=planes[1][i],b=planes[2][i],hi=Math.max(r,g,b),lo=Math.min(r,g,b);return hi>.6&&lo>low&&hi-lo<part*hi;};
+  const sides=[[h,w,(k,d)=>k*w+d],[h,w,(k,d)=>k*w+w-1-d],[w,h,(k,d)=>d*w+k],[w,h,(k,d)=>(h-1-d)*w+k]].map(([lines,depth,at])=>{
    const run=new Int32Array(lines);let ok=0,total=0;
-   for(let k=0;k<lines;k++){let d=0;while(d<=most&&d<depth&&white(at(k,d)))d++;run[k]=d;if(k>=most&&k<lines-most){total++;if(d>=1&&d<=most)ok++;}}
-   if(!total||ok<.9*total)continue;any=true;
-   for(let k=0;k<lines;k++)for(let d=0;d<Math.min(depth,Math.min(run[k],most)+1);d++)photo[at(k,d)]=0;
+   for(let k=0;k<lines;k++){let d=0;while(d<=most&&d<depth&&tone(at(k,d),.6,.28))d++;run[k]=d;if(k>=most&&k<lines-most){total++;if(d>=1&&d<=most)ok++;}}
+   // plain: white all along and never deep. likely: a good part of the side shows one even strip and little speaks against it
+   // (a white sky hides where it ends, a light leak stains it) — believed when the photo has a border elsewhere.
+   const edge=strip(run,most,D);return{lines,depth,at,run,edge,plain:total>0&&ok>=.9*total,likely:!!edge&&edge.wide>=1.5&&edge.share>=.25&&edge.gone<=.4};
+  });
+  // Three sides have one: the last side is read again with stained paper counted as well.
+  const last=sides.filter(s=>!s.plain&&!s.likely);if(last.length===1){const s=last[0],run=Int32Array.from(s.run,(v,k)=>{let d=v;while(d<=most&&d<s.depth&&tone(s.at(k,d),.05,.95))d++;return d;}),edge=strip(run,most,D);if(edge&&edge.wide>=1&&edge.share>=.2&&edge.gone<=.4)Object.assign(s,{run,edge,likely:true});}
+  if(!sides.some(s=>s.plain)&&sides.filter(s=>s.likely&&s.edge.share>=.4).length<3)return null;
+  // stained: paper that is not white. Its own whiteness cannot tell the exact edge, the grid does.
+  const photo=new Float32Array(w*h).fill(1),stained=new Float32Array(w*h);
+  for(const {lines,depth,at,run,edge,plain,likely}of sides){
+   if(!plain&&!likely)continue;
+   for(let k=0;k<lines;k++){
+    const wide=edge?edge.at(k):most,corner=Math.max(0,turn-Math.min(k,lines-1-k));let deep=run[k]>wide+slack+corner?Math.round(wide):Math.min(run[k],most); // Rounded corners are a little deeper.
+    if(edge&&deep<wide-1.5)while(deep<wide&&tone(at(k,deep),.15,.8))deep++;
+    if(plain||deep)for(let d=0;d<Math.min(depth,deep+1);d++)photo[at(k,d)]=0;
+    if(deep&&!tone(at(k,0),.6,.28))for(let d=0;d<Math.min(depth,deep+1);d++)stained[at(k,d)]=1;
+   }
   }
-  return any?photo:null;
+  return{photo,stained};
  }
  // The strip where the border meets the scene. inner: the scene without the yellow or red fringe a scan leaves there, so
  // that fringe is not smeared into the blur; edge: where each pixel tells by its own whiteness on which side it lies.
- function seam(photo,w,h){
-  const inner=extreme(photo,w,h,Math.max(2,Math.round(.009*Math.max(w,h))),false),near=extreme(photo,w,h,2,false),scene=extreme(photo,w,h,2,true);
-  return{inner,edge:near.map((v,i)=>(1-v)*scene[i])};
+ function seam({photo,stained},w,h){
+  const inner=extreme(photo,w,h,Math.max(2,Math.round(.009*Math.max(w,h))),false),near=extreme(photo,w,h,2,false),scene=extreme(photo,w,h,2,true),tinted=extreme(stained,w,h,2,true);
+  return{inner,edge:near.map((v,i)=>(1-v)*scene[i]*(1-tinted[i]))};
  }
  // Brightest / darkest value within r grid pixels (a square window, two passes).
  function extreme(src,w,h,r,top){
@@ -218,7 +245,7 @@
  // What does not depend on the sliders (cached by the caller per picture): colours, the person, the emptied backdrop.
  function base(image,person,matte){
   const g=guide(image);if(!g)return null;const s=person?subject(person,matte,g.width,g.height):null;
-  const w=g.width,h=g.height,photo=border(g.planes,w,h),rim=photo?seam(photo,w,h):null,clean=rim?backdrop(g.planes,null,w,h,rim.inner):g.planes;
+  const w=g.width,h=g.height,found=border(g.planes,w,h),photo=found?.photo||null,rim=found?seam(found,w,h):null,clean=rim?backdrop(g.planes,null,w,h,rim.inner):g.planes;
   const empty=s?backdrop(g.planes,s.mask,w,h,rim?.inner||null):null;
   // local: the backdrop's own colour near each point, to take it back out of the half-covered pixels of the outline.
   return{version:VERSION,...g,photo,edge:rim?.edge||null,clean,subject:s,empty,local:empty?empty.map(c=>blur(c,w,h,1.2)):null};
