@@ -133,24 +133,30 @@ test('shipped model chunks match the manifest, the runtime constants and the lic
  assert.equal(total,Runtime.model.bytes);assert.equal(whole.digest('hex'),Runtime.model.sha256);assert.equal(Math.round(total/1e6),Runtime.model.megabytes);
  const notice=fs.readFileSync(path.join(vendor,'NOTICE.md'),'utf8');assert.match(notice,/GFPGAN/);assert.match(notice,/BY-NC-SA/);assert.match(notice,/NVIDIA/);assert.ok(fs.statSync(path.join(vendor,'GFPGAN-LICENSE.txt')).size>1000);
 });
+const shared=()=>{const store=new Map(),cache={match:async url=>store.has(url)?new Response(store.get(url)):undefined,put:async(url,response)=>{store.set(url,new Uint8Array(await response.arrayBuffer()));},delete:async url=>store.delete(url)};return{store,storage:{open:async()=>cache}};};
 test('model download verifies every chunk, reuses the device cache and rejects tampering',async()=>{
- const base=pathToFileURL(vendor).href+'/',files=new Map(),statuses=[];const reader=url=>{files.set(url,(files.get(url)||0)+1);return Promise.resolve(new Response(fs.readFileSync(new URL(url))));};
- const store=new Map(),cache={match:async url=>store.has(url)?new Response(store.get(url)):undefined,put:async(url,response)=>{store.set(url,new Uint8Array(await response.arrayBuffer()));},delete:async url=>store.delete(url)},storage={open:async()=>cache};
+ const base=pathToFileURL(vendor).href+'/',files=new Map(),statuses=[],names=()=>[...files.keys()].map(u=>path.basename(u));const reader=url=>{files.set(url,(files.get(url)||0)+1);return Promise.resolve(new Response(fs.readFileSync(new URL(url))));};
+ const {store,storage}=shared(),whole=[[0,0,Runtime.model.bytes]],full=Buffer.concat(JSON.parse(fs.readFileSync(path.join(vendor,'model.json'),'utf8')).chunks.map(c=>fs.readFileSync(path.join(vendor,c.file))));
  assert.equal(await Runtime.cached(base,{storage,read:reader}),false);
- const bytes=await Runtime.loadModel(base,s=>statuses.push(s),{read:reader,storage,subtle:webcrypto.subtle});assert.equal(bytes.length,Runtime.model.bytes);assert.ok(statuses.at(-1).includes("100%"));assert.equal(store.size,Runtime.model.chunks);
+ const box=await Runtime.openModel(base,s=>statuses.push(s),{read:reader,storage,subtle:webcrypto.subtle});assert.ok(statuses.at(-1).includes("100%"));assert.equal(store.size,Runtime.model.chunks);
+ assert.equal(Buffer.compare(Buffer.from((await box.read(whole,Runtime.model.bytes)).buffer),full),0,'every weight is where the stage list expects it');
+ // A piece that crosses a chunk border is put together, at its own place in the stage buffer.
+ const edge=16777216,piece=await box.read([[edge-3,4,7],[10,0,2]],12);assert.deepEqual([...piece],[full[10],full[11],0,0,...full.subarray(edge-3,edge+4),0]);
  assert.equal(await Runtime.cached(base,{storage,read:reader}),true);
- files.clear();const again=[];await Runtime.loadModel(base,v=>again.push(v),{read:reader,storage,subtle:webcrypto.subtle});assert.deepEqual(again,['Đang đọc AI làm nét mặt đã lưu trên máy…']);assert.deepEqual([...files.keys()].map(u=>path.basename(u)),['model.json'],'second run reads chunks from the device cache');
- // A damaged cached chunk is dropped and fetched again; a damaged download is refused.
- const third=[...store.keys()][2];store.get(third)[100]^=1;files.clear();await Runtime.loadModel(base,()=>{},{read:reader,storage,subtle:webcrypto.subtle});assert.equal(files.get(third),1);
+ files.clear();const again=[],second=await Runtime.openModel(base,v=>again.push(v),{read:reader,storage,subtle:webcrypto.subtle});await second.read([[5,0,10]],10);assert.deepEqual(again,['Đang đọc AI làm nét mặt đã lưu trên máy…']);assert.deepEqual(names(),['model.json','stages.json'],'second run reads weights from the device cache');
+ // A damaged cached chunk is dropped and fetched again on first use; a damaged download is refused.
+ const third=[...store.keys()][2];store.get(third)[100]^=1;files.clear();const healed=await Runtime.openModel(base,()=>{},{read:reader,storage,subtle:webcrypto.subtle});assert.equal(files.get(third),undefined);
+ assert.deepEqual([...await healed.read([[2*edge+98,0,5]],5)],[...full.subarray(2*edge+98,2*edge+103)]);assert.equal(files.get(third),1);
  const evil=url=>/-03\.bin$/.test(url)?Promise.resolve(new Response(new Uint8Array(16777216))):reader(url);
- await assert.rejects(Runtime.loadModel(base,()=>{},{read:evil,storage:null,subtle:webcrypto.subtle}),/lỗi|đủ/);
- const wrong=url=>/model\.json$/.test(url)?Promise.resolve(new Response(JSON.stringify({id:'x'}))):reader(url);
- await assert.rejects(Runtime.loadModel(base,()=>{},{read:wrong,storage:null,subtle:webcrypto.subtle}),/phiên bản/);
+ await assert.rejects(Runtime.openModel(base,()=>{},{read:evil,storage:null,subtle:webcrypto.subtle}),/lỗi|đủ/);
+ for(const bad of [/model\.json$/,/stages\.json$/]){const wrong=url=>bad.test(url)?Promise.resolve(new Response(JSON.stringify({id:'x'}))):reader(url);await assert.rejects(Runtime.openModel(base,()=>{},{read:wrong,storage:null,subtle:webcrypto.subtle}),/phiên bản/);}
+ // No device cache (private tab): the ranges stay in memory and nothing is downloaded twice.
+ files.clear();const loose=await Runtime.openModel(base,()=>{},{read:reader,storage:null,subtle:webcrypto.subtle});await loose.read([[0,0,4]],4);loose.rest();await loose.read([[3*edge,0,4],[0,4,4]],8);assert.ok([...files.values()].every(n=>n===1));
 });
 test('the page loads face AI after AI Composer, the worker stays offline-ready and model chunks bypass the app cache',()=>{
  const html=read('dist/darkroom/index.html'),template=read('source/editor/index.template.html'),sw=read('dist/sw.js'),map=JSON.parse(read('source/module-map.json'));
  for(const text of [html,template]){const at=name=>text.indexOf('<script src="'+name+'"></script>');assert.ok(at('ai-composer-ui.js')>0&&at('ai-composer-ui.js')<at('face-ai-core.js')&&at('face-ai-core.js')<at('face-ai-runtime.js')&&at('face-ai-runtime.js')<at('face-ai.js'));}
- for(const file of ['darkroom/face-ai-core.js','darkroom/face-ai-runtime.js','darkroom/face-ai-worker.js','darkroom/face-ai.js','vendor/face-ai/model.json'])assert.ok(sw.includes("'"+file+"'"),file);
+ for(const file of ['darkroom/face-ai-core.js','darkroom/face-ai-runtime.js','darkroom/face-ai-worker.js','darkroom/face-ai.js','darkroom/ort-memory.js','vendor/face-ai/model.json','vendor/face-ai/stages.json'])assert.ok(sw.includes("'"+file+"'"),file);
  assert.ok(!/gfpgan-1\.4-int8w-0\d\.bin'/.test(sw),'chunks are not precached');assert.ok(sw.includes('/\\/vendor\\/face-ai\\/gfpgan-1\\.4-int8w-\\d{2}\\.bin$/'));
  assert.match(sw,/const CACHE='ray-photo-\d+-v(1(6[1-9]|[7-9]\d)|[2-9]\d\d)-[a-z-]+'/);assert.match(read('dist/index.html'),/name="ray-build" content="\d+-v(1(6[1-9]|[7-9]\d)|[2-9]\d\d)-[a-z-]+"/);
  const worker=read('dist/darkroom/face-ai-worker.js');assert.match(worker,/numThreads=1/);assert.match(worker,/self\.close\(\)/);assert.ok(!/fetch\(\s*['"]https?:/.test(worker+read('dist/darkroom/face-ai.js')),'no remote endpoints');
@@ -158,13 +164,13 @@ test('the page loads face AI after AI Composer, the worker stays offline-ready a
 });
 test('the shipped GFPGAN model restores a synthetic face on WASM',{skip:process.env.RAY_FACE_AI_MODEL_TEST!=='1',timeout:300000},async()=>{
  const ortRoot=path.join(root,'dist/vendor/inpaint/'),ort=require(path.join(ortRoot,'ort.wasm.min.js'));ort.env.wasm.numThreads=1;ort.env.wasm.proxy=false;ort.env.wasm.wasmPaths=pathToFileURL(ortRoot).href;
- const box={bytes:await Runtime.loadModel(pathToFileURL(vendor).href+'/',()=>{},{read:async url=>new Response(fs.readFileSync(new URL(url))),storage:null,subtle:webcrypto.subtle})},{input}=synthetic(),statuses=[],start=performance.now();
- const [output]=await Runtime.infer([input],ort,box,s=>statuses.push(s));assert.equal(box.bytes,null,'model bytes released');assert.equal(output.length,3*N);assert.ok(output.every(Number.isFinite));
+ const box=await Runtime.openModel(pathToFileURL(vendor).href+'/',()=>{},{read:async url=>new Response(fs.readFileSync(new URL(url))),storage:shared().storage,subtle:webcrypto.subtle}),{input}=synthetic(),statuses=[],start=performance.now();
+ const [output]=await Runtime.infer([input],ort,box,s=>statuses.push(s));assert.equal(output.length,3*N);assert.ok(output.every(Number.isFinite));
  const plan=Core.plan(landmarks(transform(2,0,-900,-1000),1206,1608),1206,1608),d=Core.detail(output,input,plan);assert.ok(d.corr>.3,String(d.corr));
  console.log(JSON.stringify({ms:Math.round(performance.now()-start),corr:+d.corr.toFixed(3),q:d.q,statuses}));
 });
 
-test('v164: before the ~550 MB model the page frees shared recognition and caches, and retries once on low memory',()=>{
+test('v164: before the model runs the page frees shared recognition and caches, and retries once on low memory',()=>{
  const js=read('dist/darkroom/face-ai.js');
  // One MediaPipe face engine serves both the small/dark-face completion and the zoomed refine, closed before the model runs.
  assert.match(js,/createEngine:borrowed/);assert.match(js,/refine\(image,faces,borrowed\)/);assert.match(js,/finally\{await engine\.close\(\);\}/);

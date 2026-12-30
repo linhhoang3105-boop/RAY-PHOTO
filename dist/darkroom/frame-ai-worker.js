@@ -1,6 +1,6 @@
 /* "Cứu nét cả ảnh": một worker cho mỗi lần chạy; đóng worker là trả hết bộ nhớ (iPhone). Không gửi ảnh đi đâu. */
 'use strict';
-importScripts('frame-ai-core.js');
+importScripts('ort-memory.js','frame-ai-core.js');
 const MODEL={file:'realesr-general-x4v3.onnx',bytes:4866396,sha256:'3439a9e4cd26c4cdfff28f82f00411a7a4f06e7f72a1efdc664479f1e2bf0690'};
 async function load(root){
  if(!self.crypto?.subtle)throw Error('Trình duyệt chưa hỗ trợ tải AI an toàn. Mở RAY qua HTTPS rồi thử lại.');
@@ -20,7 +20,7 @@ self.onmessage=async({data:{rgba,plan,faces,figure,assets}})=>{
   if(plan.motion){importScripts('pixel-kernels.js','clarity-core.js','light-recovery-restoration.js');const m=plan.motion;RayLightRecoveryRestoration.apply({data:rgba,width:W,height:H},{version:2,stage:'focus',strength:+(.8*m.need).toFixed(4),confidence:m.confidence,preserveGrain:false,blur:0,clippingRisk:0,lumaNoise:0,chromaNoise:0,scope:'scene',radius:m.radius,motion:m.motion,angle:m.angle},{amount:1});}
   const small=C.shrink(rgba,W,H,w,h),list=C.tiles(small,w,h),busy=list.filter(t=>t.busy).length,sheet=C.canvasFor(small,w,h);let done=0;
   if(!busy)throw Error('Ảnh quá phẳng, không có gì để cứu nét.');
-  importScripts(assets.ortRoot+'ort.wasm.min.js');ort.env.wasm.wasmPaths=assets.ortRoot;ort.env.wasm.numThreads=1;ort.env.wasm.proxy=false;
+  self.RayOrtMemory?.limit(512);importScripts(assets.ortRoot+'ort.wasm.min.js');ort.env.wasm.wasmPaths=assets.ortRoot;ort.env.wasm.numThreads=1;ort.env.wasm.proxy=false;
   session=await ort.InferenceSession.create(model,{executionProviders:['wasm'],graphOptimizationLevel:'all'});
   if(session.inputNames.length!==1||session.outputNames.length!==1)throw Error('Mô hình AI cứu nét chưa đúng định dạng.');
   for(const t of list){

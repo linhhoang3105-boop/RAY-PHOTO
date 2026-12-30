@@ -126,7 +126,8 @@
   try{x.fillStyle='#000';x.fillRect(0,0,Core.SIZE,Core.SIZE);x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.setTransform(face.t.a,face.t.b,-face.t.b,face.t.a,face.t.tx,face.t.ty);if(lit)x.drawImage(lit.canvas,0,0,lit.W,lit.H);else x.drawImage(image,0,0);x.setTransform(1,0,0,1,0,0);return Uint8ClampedArray.from(x.getImageData(0,0,Core.SIZE,Core.SIZE).data);}
   finally{c.width=c.height=0;}
  }
- // v164: iPhone báo "chưa đủ bộ nhớ" khi ảnh đang có nhiều lớp: AI làm nét cần ~550 MB WASM cùng tiến trình với trang.
+ // v164: iPhone báo "chưa đủ bộ nhớ" khi ảnh đang có nhiều lớp: AI làm nét chạy cùng tiến trình với trang (v260: mô hình
+ // chạy từng khúc nhỏ, đỉnh WASM còn ~81 MB thay vì ~550 MB; nhận diện chạy nền thì đợi, xem `hold` trong run()).
  // Trước khi chạy: tắt worker nhận diện dùng chung (giữ mô hình MediaPipe thêm 30 giây sau mỗi lần dùng) và nhả các bộ
  // đệm dựng lại được, cho trình duyệt một nhịp để dọn. Mọi thứ nhả ra đều tự dựng lại khi cần (nhận diện đã lưu kết quả).
  async function freeMemory(wait){
@@ -199,7 +200,7 @@
   if(face&&!await consent()){face=false;if(auto){autoDeclined=true;say('Bỏ qua làm nét mặt AI. Bấm nút bên dưới khi cần.');}else say('');if(!frame)return;}
   if(!await turn(image)||busy)return;const composer=root.RayAIComposer;
   if(auto)say(frame?(alone?'Người trong ảnh bị nhòe: AI đang làm nét người, nền giữ nguyên…':'Ảnh đang mờ: AI đang cứu nét cả ảnh…'):'Mặt trong ảnh đang mờ: AI đang làm nét mặt (10–40 giây)…');
-  busy=true;sync();let resume=null,framed=false;
+  busy=true;sync();let resume=null,framed=false;const release=root.RayVision?.hold?.();
   try{
    const c=composer?.controller,s=c?.state;if(s?.active&&!s.applied&&s.variants?.length)c.apply();
    // The whole photo first (hair, clothes, hands, scene), then the face on top: the face never looks pasted onto a blur.
@@ -219,7 +220,7 @@
    insert({id:'face-ai-'+desc.id,title:TITLE,enabled:true,p,focus:{...F},sun:{...NK},leak:{...LK}});
    say((framed?alone?'Đã làm nét người, nền giữ nguyên. ':'Đã cứu nét cả ảnh. ':'')+'Đã thêm lớp "Nét mặt AI" cho '+faces.length+' khuôn mặt'+(results.length>faces.length?' (bỏ qua '+(results.length-faces.length)+' mặt AI không chắc)':'')+'. Kéo "Độ nét mặt AI" để giảm, hoặc ẩn lớp để so.');
   }catch(error){say((framed?alone?'Đã làm nét người, nền giữ nguyên. ':'Đã cứu nét cả ảnh. ':'')+String(error?.message||error));}
-  finally{busy=false;try{resume?.();}catch{}sync();}
+  finally{busy=false;try{release?.();}catch{}try{resume?.();}catch{}sync();}
  }
  /* v208 bản 25 màu: ảnh có mặt mất nét (người đứng trong bóng rất tối, hoặc ảnh mờ/lệch nét) thì hiện một dòng mời ở
     mép dưới khung ảnh, khi đang ở trang Bộ lọc. Không tự chạy, không tự tải mô hình: người dùng bấm mới hỏi tải và mới vẽ lại nét mặt. */

@@ -1,12 +1,12 @@
 /* One worker per repair: cancellation also releases the model and WASM memory.
    v238: with `keep` (chạm là xóa) the worker stays with its smaller, faster model loaded, so the next tap starts drawing at once. */
 'use strict';
-importScripts('inpaint-core.js','inpaint-runtime.js');
+importScripts('ort-memory.js','inpaint-core.js','inpaint-runtime.js');
 let session=null;
 async function runtime(assets,report){
  // v149: bản mô hình 62 MB trong JS chỉ giữ tới khi phiên AI đã nạp xong (hộp chứa được nhả), để dành bộ nhớ cho lúc chạy.
  const model={bytes:await RayInpaintRuntime.loadModel(assets.root,report)};
- importScripts(assets.root+'ort.wasm.min.js');
+ self.RayOrtMemory?.limit(1024);importScripts(assets.root+'ort.wasm.min.js');
  ort.env.wasm.wasmPaths=assets.root;ort.env.wasm.numThreads=1;ort.env.wasm.proxy=false;return model;
 }
 self.onmessage=async({data:{input,assets,keep,size}})=>{

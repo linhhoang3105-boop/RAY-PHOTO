@@ -18,8 +18,12 @@ Input: RGB in −1..1, `[1,3,512,512]`; output: RGB in −1..1, `[1,3,512,512]`.
 
 The model is split into six byte ranges below the hosting limit. Concatenation
 reproduces the converted ONNX file. `model.json` records each range's size and
-SHA-256; the loader verifies every range and the complete model before
-inference. Files download only after the person agrees, on first use, and are
+SHA-256; the loader verifies every range before its first use. Since v260 the
+graph runs as a chain of eleven smaller graphs, listed in `stages.json` with
+the place of their weights in that file (scripts/models/split-gfpgan.py). Nodes
+and weights are unchanged; the 128, 256 and 512 pixel steps work strip by strip
+and one large matrix is multiplied in JavaScript, so that a phone needs about
+81 MB instead of 555 MB for them. Files download only after the person agrees, on first use, and are
 cached when browser storage is available. No photograph is uploaded.
 
 ONNX Runtime Web 1.23.2 is shared with the background-repair tool

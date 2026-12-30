@@ -72,11 +72,15 @@
    });
    chain=job.catch(()=>{});return job;
   }
+  // v260: đang chạy một AI nặng (làm nét mặt) thì lượt chạy nền đợi tới khi xong: hai AI cùng mở là iPhone thiếu bộ nhớ.
+  // Lượt nền bị cắt ngang lúc đó được chạy lại từ đầu, không tính là đã thử.
+  let held=0;const later=[];
+  function hold(){let on=true;held++;return()=>{if(!on)return;on=false;if(!--held)for(const go of later.splice(0))go();};}
   function scheduleRest(photo,r){
    if(r.restScheduled)return;r.restScheduled=true;
    setTimer(()=>{
-    r.restScheduled=false;if(!isCurrent(photo))return;const rest=ALL.filter(k=>!r.done.has(k)&&!r.tried.has(k));if(!rest.length){idle();return;}
-    const job=pass(photo,r,rest,()=>{},r.light);r.running=job;job.finally(()=>{if(r.running===job)r.running=null;idle();});
+    r.restScheduled=false;if(!isCurrent(photo))return;if(held){later.push(()=>scheduleRest(photo,r));return;}const rest=ALL.filter(k=>!r.done.has(k)&&!r.tried.has(k));if(!rest.length){idle();return;}
+    const job=pass(photo,r,rest,()=>{},r.light);r.running=job;job.finally(()=>{if(r.running===job)r.running=null;if(held&&rest.some(k=>!r.done.has(k))){for(const k of rest)if(!r.done.has(k))r.tried.delete(k);later.push(()=>scheduleRest(photo,r));}idle();});
    },backgroundDelay);
   }
   async function ensure(photo,kinds,{notify=()=>{},light=false,retry=false}={}){
@@ -89,7 +93,7 @@
    return view(r,wanted);
   }
   return{
-   ensure,
+   ensure,hold,
    peek(photo){const r=records.get(photo);return r?view(r,[...r.done]):null;},
    has(photo,kind){return!!records.get(photo)?.done.has(kind);},
    // Nhận kết quả mặt từ nơi khác (Makeup Lab) cho đúng ảnh này khi trung tâm chưa có.

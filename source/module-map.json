@@ -1414,12 +1414,14 @@
       "name": "Làm nét mặt AI",
       "description": "Lớp tuỳ chọn: AI (GFPGAN) chạy trên máy vẽ lại chi tiết khuôn mặt nhỏ/tối; chỉ ghép phần nét, giữ ánh sáng và màu của RAY.",
       "sourceFiles": [
+        "dist/darkroom/ort-memory.js",
         "dist/darkroom/face-ai-core.js",
         "dist/darkroom/face-ai-runtime.js",
         "dist/darkroom/face-ai-worker.js",
         "dist/darkroom/face-ai.js",
         "dist/vendor/face-ai/",
-        "scripts/models/compress-gfpgan.py"
+        "scripts/models/compress-gfpgan.py",
+        "scripts/models/split-gfpgan.py"
       ],
       "generatedOutputs": [],
       "dependencies": [

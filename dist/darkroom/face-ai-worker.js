@@ -1,11 +1,11 @@
 /* One worker per run: closing it releases the model and all WASM memory (iPhone). */
 'use strict';
-importScripts('face-ai-core.js','face-ai-runtime.js');
+importScripts('ort-memory.js','face-ai-core.js','face-ai-runtime.js');
 self.onmessage=async({data:{faces,assets}})=>{
  const report=status=>postMessage({status});
  try{
-  const box={bytes:await RayFaceAIRuntime.loadModel(assets.root,report)};
-  importScripts(assets.ortRoot+'ort.wasm.min.js');
+  const box=await RayFaceAIRuntime.openModel(assets.root,report);
+  self.RayOrtMemory?.limit(512);importScripts(assets.ortRoot+'ort.wasm.min.js');
   ort.env.wasm.wasmPaths=assets.ortRoot;ort.env.wasm.numThreads=1;ort.env.wasm.proxy=false;
   const inputs=faces.map(face=>RayFaceAICore.tensor(face.rgba,face.gain)),outputs=await RayFaceAIRuntime.infer(inputs,ort,box,report);
   report('Đang ghép chi tiết vào khuôn mặt…');
