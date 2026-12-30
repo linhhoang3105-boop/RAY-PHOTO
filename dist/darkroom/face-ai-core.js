@@ -11,10 +11,13 @@
    - v237 (phiên bản lớp 4): mặt nhòe vì cử động. Khuôn dán theo đường viền Face Mesh cắt ngang mắt khi mặt quay nghiêng (mốc
      mặt trên ảnh nhòe lệch vài điểm), nên mắt bị phai. Nay khuôn là chính viền NGƯỜI trong khung 512 (mặt, tóc, cổ), và lớp chỉ
      giữ tỉ lệ sáng giữa bản AI và ảnh nhòe: đèn, màu đặt lên sau đó không đổi. Mặt đủ nét vẫn dùng cách của phiên bản 3.
+   - v261 (mục `eyes` của từng mặt): bản đồ nét chặn ở ±1,5 khẩu nên tròng mắt, vốn tối hơn da tới 5 khẩu, bị kéo thành xám đục và
+     còn lem màu của vết mờ. Hai mắt nay có bản đồ riêng đủ dải sáng tối, kèm màu của AI so với da quanh mắt. Lớp cũ không có mục
+     này nên dựng y như cũ.
    Không dùng DOM; chạy được trong trang, worker và Node. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.RayFaceAICore=api;})(typeof globalThis!=='undefined'?globalThis:this,()=>{
  'use strict';
- const VERSION=3,SIZE=512,SIGMA=48,MAX_FACES=4,MODEL='gfpgan-1.4-int8w-v1',SIGMAS={1:24,2:48,3:48,4:48},REDRAW=4,COVER=64,BOOST={1:1,2:1.5};
+ const VERSION=3,SIZE=512,SIGMA=48,MAX_FACES=4,MODEL='gfpgan-1.4-int8w-v1',SIGMAS={1:24,2:48,3:48,4:48},REDRAW=4,COVER=64,BOOST={1:1,2:1.5},EYE={sigma:24,cell:4,dark:-6,light:2.5,tint:1.25,planes:4,finer:1.6,small:[105,165]};
  // v3: detail strength per face from its light (gain 1 = well lit, 3 and more = a face in the dark), and the highlight knee.
  const boostFor=g=>+(1.2+.3*smooth(1.2,3,Number(g)||1)).toFixed(3),KNEE=Math.log2(.5),ROOM=Math.log2(.8/.5);
  const shoulder=(L,to)=>to<=KNEE||to<=L?to:Math.max(L,KNEE+ROOM*(1-Math.exp(-(to-KNEE)/ROOM)));
@@ -49,7 +52,7 @@
   const five=fivePoints(points,width,height),t=similarity(five,TEMPLATE),scale=Math.hypot(t.a,t.b),square=SIZE/scale,eye=Math.hypot(five[1][0]-five[0][0],five[1][1]-five[0][1]);
   let fit=0;for(let i=0;i<5;i++){const [u,v]=forward(t,five[i][0],five[i][1]);fit=Math.max(fit,Math.hypot(u-TEMPLATE[i][0],v-TEMPLATE[i][1]));}
   const oval=OVAL.map(i=>{const p=point(points,i),[u,v]=forward(t,p.x*width,p.y*height);return[Math.round(u*10)/10,Math.round(v*10)/10];});
-  return{t,scale,square,eye,fit,n:Math.round(clamp(square,96,SIZE)),weight:1-smooth(640,1100,square),oval:holdFeatures(oval,five.map(p=>forward(t,p[0],p[1])))};
+  return{t,scale,square,eye,fit,n:Math.round(clamp(square,96,SIZE)),weight:1-smooth(640,1100,square),eyes:five.slice(0,2).map(p=>forward(t,p[0],p[1]).map(v=>Math.round(v*10)/10)),oval:holdFeatures(oval,five.map(p=>forward(t,p[0],p[1])))};
  }
  // v237: on a face turned to the side the mesh outline can run across the far eye, which then fades at the mask's soft edge.
  // Where an eye (two fifths of the eye distance around it) or a mouth corner reaches past the outline, the outline moves out to hold it.
@@ -121,6 +124,56 @@
   const q=Math.max(peak,1/64)/127,map=new Int8Array(n*n);for(let i=0;i<map.length;i++)map[i]=Math.round(clamp(small[i]/q,-127,127));
   return{n,q,map,corr};
  }
+ // v261 — the eyes by themselves. An iris is up to 5 stops darker than the skin beside it, a catch light 2 stops brighter: outside
+ // what the face map holds, so the merged eye turned grey. Here each eye keeps the model's full range (log2 luminance against the
+ // mean light around) and its colour (red, green, blue against that luminance), so the smear's tint goes too. Light and skin stay the photo's.
+ function eyeWindow(centre,other){const d=Math.hypot(other[0]-centre[0],other[1]-centre[1]);return{cx:centre[0],cy:centre[1],rx:clamp(.41*d,34,54),ry:clamp(.27*d,24,36)};}
+ const eyeWeight=(e,u,v)=>1-smooth(.65,1,Math.hypot((u-e.cx)/e.rx,(v-e.cy)/e.ry));
+ const bend=(v,top)=>Math.sign(v)*Math.sqrt(Math.min(1,Math.abs(v)/top)),straighten=(v,top)=>v*Math.abs(v)*top;
+ // Luminance, then red, green and blue against it, all log2. rgb linear.
+ function split(r,g,b,out,at,step){const y=Math.log2(.2126*r+.7152*g+.0722*b+EPS);out[at]=y;out[at+step]=Math.log2(r+EPS)-y;out[at+2*step]=Math.log2(g+EPS)-y;out[at+3*step]=Math.log2(b+EPS)-y;}
+ function eyePatches(output,input,face){
+  if(!Array.isArray(face.eyes)||face.eyes.length!==2)return[];const wins=face.eyes.map((centre,i)=>eyeWindow(centre,face.eyes[1-i])),lin=v=>linear(clamp((v+1)/2,0,1)),pad=3*EYE.sigma,N=SIZE*SIZE;
+  // Only the band around the eyes is worked on: a quarter of the frame.
+  const X=Math.max(0,Math.floor(Math.min(...wins.map(e=>e.cx-e.rx))-pad)),Y=Math.max(0,Math.floor(Math.min(...wins.map(e=>e.cy-e.ry))-pad)),W=Math.min(SIZE,Math.ceil(Math.max(...wins.map(e=>e.cx+e.rx))+pad))-X,H=Math.min(SIZE,Math.ceil(Math.max(...wins.map(e=>e.cy+e.ry))+pad))-Y;if(!(W>40&&H>40))return[];
+  const n=W*H,planes=new Float32Array(4*n),was=new Float32Array(4*n);for(let y=0;y<H;y++)for(let x=0;x<W;x++){const j=(Y+y)*SIZE+X+x,o=y*W+x;split(lin(output[j]),lin(output[N+j]),lin(output[2*N+j]),planes,o,n);split(lin(input[j]),lin(input[N+j]),lin(input[2*N+j]),was,o,n);}
+  const near=blur(planes.subarray(0,n),W,H,7),before=blur(was.subarray(0,n),W,H,7),scale=Math.min(1,EYE.finer*clamp(face.n,96,SIZE)/SIZE),out=[];
+  // Compared with the mean light around it, not the mean of its logarithm: a lens smear spreads light but keeps its sum, so the drawing
+  // and the photo agree on it. The colour is weighed the same way: dark lashes and irises, whose hue is mostly noise, hardly count.
+  const light=new Float32Array(n);for(let j=0;j<n;j++)light[j]=2**planes[j];const lit=blur(light,W,H,EYE.sigma);
+  const fine=[0,1,2,3].map(k=>{const p=planes.subarray(k*n,(k+1)*n),base=k?blur(p.map((v,j)=>v*light[j]),W,H,EYE.sigma):lit;for(let j=0;j<n;j++)p[j]-=k?base[j]/lit[j]:Math.log2(lit[j]);return scale<1?blur(p,W,H,.4/scale):p;});
+  for(const e of wins){
+   if(e.cx-e.rx<4||e.cy-e.ry<4||e.cx+e.rx>SIZE-4||e.cy+e.ry>SIZE-4)continue;
+   // A face of a hundred pixels has eyes of five: too few to hold a pupil, they would only turn into specks.
+   // The photo has to show an eye there: covered by a hand, hair or dark glasses, the model may draw one that is not in the photo.
+   const m=new Float32Array(n);for(let y=0;y<H;y++)for(let x=0;x<W;x++)m[y*W+x]=eyeWeight(e,X+x+.5,Y+y+.5);
+   const sure=smooth(.35,.65,correlation(near,before,m))*smooth(...EYE.small,face.n);if(sure<.02)continue;
+   const w=Math.max(8,Math.round(2*e.rx*scale)),h=Math.max(8,Math.round(2*e.ry*scale)),map=new Int8Array(EYE.planes*w*h);
+   for(let k=0;k<4;k++)for(let y=0;y<h;y++)for(let x=0;x<w;x++){const v=sample(fine[k],W,H,e.cx-e.rx-X+(x+.5)*2*e.rx/w-.5,e.cy-e.ry-Y+(y+.5)*2*e.ry/h-.5);map[(k*h+y)*w+x]=Math.round(127*(k?clamp(v/EYE.tint,-1,1):bend(clamp(v,EYE.dark,EYE.light),-EYE.dark)));}
+   out.push({at:[e.cx,e.cy,e.rx,e.ry].map(v=>+v.toFixed(2)),size:[w,h],sure:+sure.toFixed(3),map});
+  }
+  return out;
+ }
+ // Puts the eyes into the picture after everything else of the layer. The photo's own light and skin colour around the eye are read
+ // from the pixels as they are now, on a grid tied to the face, so a preview and the full-size export agree.
+ function drawEyes(image,d,face,box,amount,x0,y0){
+  const data=image.data,W=image.width,H=image.height,at=(x,y)=>{const X=d.flip?d.source.width-(x0+x+.5)/box.sx:(x0+x+.5)/box.sx;return forward(face.t,X,(y0+y+.5)/box.sy);};let changed=0;
+  for(const e of face.eyes){
+   const pad=3*EYE.sigma,cells=[Math.ceil(2*(e.rx+pad)/EYE.cell),Math.ceil(2*(e.ry+pad)/EYE.cell)],[cw,ch]=cells,left=e.cx-cw*EYE.cell/2,top=e.cy-ch*EYE.cell/2;
+   const span=(rx,ry)=>{const c=[[-rx,-ry],[rx,-ry],[-rx,ry],[rx,ry]].map(([a,b])=>{const p=inverse(face.t,e.cx+a,e.cy+b);return[(d.flip?d.source.width-p[0]:p[0])*box.sx-x0,p[1]*box.sy-y0];});return[Math.max(0,Math.floor(Math.min(...c.map(p=>p[0])))),Math.max(0,Math.floor(Math.min(...c.map(p=>p[1])))),Math.min(W,Math.ceil(Math.max(...c.map(p=>p[0])))),Math.min(H,Math.ceil(Math.max(...c.map(p=>p[1]))))];};
+   const [ax,ay,bx,by]=span(e.rx+pad,e.ry+pad);if(bx-ax<2||by-ay<2)continue;
+   const n=cw*ch,sum=new Float32Array(3*n),count=new Float32Array(n),glow=new Float32Array(n),px=new Float32Array(4),skip=Math.max(1,Math.floor(EYE.cell/2*box.sx/face.scale));
+   for(let y=ay;y<by;y+=skip)for(let x=ax;x<bx;x+=skip){const [u,v]=at(x,y),i=Math.floor((u-left)/EYE.cell),j=Math.floor((v-top)/EYE.cell);if(i<0||j<0||i>=cw||j>=ch)continue;const o=(y*W+x)*4;split(TO_LINEAR[data[o]],TO_LINEAR[data[o+1]],TO_LINEAR[data[o+2]],px,0,1);const c=j*cw+i,q=2**px[0];count[c]++;glow[c]+=q;for(let k=0;k<3;k++)sum[k*n+c]+=q*px[k+1];}
+   const soft=blur(count,cw,ch,EYE.sigma/EYE.cell),lit=blur(glow,cw,ch,EYE.sigma/EYE.cell),base=[Float32Array.from(lit,(v,c)=>Math.log2(Math.max(v,1e-9)/Math.max(soft[c],1e-6))),...[0,1,2].map(k=>{const p=blur(sum.subarray(k*n,(k+1)*n),cw,ch,EYE.sigma/EYE.cell);for(let c=0;c<n;c++)p[c]/=Math.max(lit[c],1e-9);return p;})],[w,h]=e.size,per=w/(2*e.rx)*face.scale/box.sx,planes=[0,1,2,3].map(k=>{const p=e.planes.subarray(k*w*h,(k+1)*w*h);return per>1.7?blur(p,w,h,.4*per):p;});
+   const [cx,cy,dx,dy]=span(e.rx,e.ry);
+   for(let y=cy;y<dy;y++)for(let x=cx;x<dx;x++){
+    const [u,v]=at(x,y),q=amount*face.weight*e.sure*eyeWeight(e,u,v);if(q<.004)continue;const o=(y*W+x)*4,gu=(u-left)/EYE.cell-.5,gv=(v-top)/EYE.cell-.5,mu=(u-e.cx+e.rx)*w/(2*e.rx)-.5,mv=(v-e.cy+e.ry)*h/(2*e.ry)-.5;
+    split(TO_LINEAR[data[o]],TO_LINEAR[data[o+1]],TO_LINEAR[data[o+2]],px,0,1);const want=k=>sample(base[k],cw,ch,gu,gv)+sample(planes[k],w,h,mu,mv),light=q*(want(0)-px[0]);
+    for(let c=0;c<3;c++){const value=(TO_LINEAR[data[o+c]]+EPS)*2**(light+q*(want(c+1)-px[c+1]))-EPS;data[o+c]=value>=1?255:value<=0?0:TO_SRGB[Math.round(value*ENCODE_STEPS)];}changed++;
+   }
+  }
+  return changed;
+ }
  // v237 — a face blurred by its own movement: how the model's picture differs from the blurred one, inside the person's
  // outline (matte: m × m bytes over the 512 frame). The slow part of the difference is light, not detail, and is left out; the
  // rest stays within the tones found around each point (plus a little), so nothing is drawn that the photo has no hint of.
@@ -157,6 +210,8 @@
   return new Int8Array(out.buffer);
  }
  const defaults={rayFaceAI:null,rayFaceAIAmount:1};
+ const eyesOk=list=>Array.isArray(list)&&list.length<=2&&list.every(e=>Array.isArray(e?.at)&&e.at.length===4&&e.at.every(v=>finite(v)&&v>0&&v<SIZE)&&e.at[2]>=20&&e.at[2]<=60&&e.at[3]>=16&&e.at[3]<=40&&Array.isArray(e.size)&&e.size.length===2&&e.size.every(v=>Number.isInteger(v)&&v>=8&&v<=120)&&finite(e.sure)&&e.sure>=0&&e.sure<=1&&typeof e.map==='string');
+ function eyeData(e){const [w,h]=e.size,n=w*h,raw=fromBase64(e.map,EYE.planes*n);return{cx:e.at[0],cy:e.at[1],rx:e.at[2],ry:e.at[3],size:[w,h],sure:e.sure,planes:Float32Array.from(raw,(v,i)=>i<n?straighten(v/127,-EYE.dark):v/127*EYE.tint)};}
  function validate(desc){
   if(!desc||typeof desc!=='object'||!Object.hasOwn(SIGMAS,desc.version)||desc.model!==MODEL)throw Error('Lớp nét mặt AI chưa đúng phiên bản.');
   const src=desc.source;if(!src||!Number.isInteger(src.width)||!Number.isInteger(src.height)||src.width<2||src.height<2||src.width>20000||src.height>20000)throw Error('Lớp nét mặt AI thiếu kích thước ảnh.');
@@ -164,8 +219,8 @@
   if(typeof desc.id!=='string'||!desc.id||desc.id.length>240||!Array.isArray(desc.faces)||!desc.faces.length||desc.faces.length>MAX_FACES)throw Error('Lớp nét mặt AI chưa có khuôn mặt hợp lệ.');
   const faces=desc.faces.map(f=>{
    const t=Array.isArray(f?.t)&&f.t.length===4&&f.t.every(finite)?{a:f.t[0],b:f.t[1],tx:f.t[2],ty:f.t[3]}:null,scale=t?Math.hypot(t.a,t.b):0;
-   if(!t||!(scale>.02&&scale<64)||!Number.isInteger(f.n)||f.n<96||f.n>SIZE||!finite(f.q)||f.q<=0||f.q>.1||!finite(f.weight)||f.weight<0||f.weight>1||!Array.isArray(f.oval)||f.oval.length!==OVAL.length||f.oval.some(p=>!Array.isArray(p)||p.length!==2||!p.every(v=>finite(v)&&v>-SIZE&&v<2*SIZE))||desc.version>=3&&f.cover===undefined&&!(finite(f.boost)&&f.boost>=.5&&f.boost<=1.5)||f.cover!==undefined&&desc.version!==REDRAW)throw Error('Khuôn mặt trong lớp nét AI chưa hợp lệ.');
-   return{t,scale,n:f.n,q:f.q,weight:f.weight,boost:desc.version>=3?f.boost??1:BOOST[desc.version],...(f.cover!==undefined?{cover:Uint8Array.from(fromBase64(f.cover,COVER*COVER),v=>v&255)}:{}),oval:f.oval.map(p=>[p[0],p[1]]),map:fromBase64(f.map,f.n*f.n)};
+   if(!t||!(scale>.02&&scale<64)||!Number.isInteger(f.n)||f.n<96||f.n>SIZE||!finite(f.q)||f.q<=0||f.q>.1||!finite(f.weight)||f.weight<0||f.weight>1||!Array.isArray(f.oval)||f.eyes!==undefined&&!eyesOk(f.eyes)||f.oval.length!==OVAL.length||f.oval.some(p=>!Array.isArray(p)||p.length!==2||!p.every(v=>finite(v)&&v>-SIZE&&v<2*SIZE))||desc.version>=3&&f.cover===undefined&&!(finite(f.boost)&&f.boost>=.5&&f.boost<=1.5)||f.cover!==undefined&&desc.version!==REDRAW)throw Error('Khuôn mặt trong lớp nét AI chưa hợp lệ.');
+   return{t,scale,n:f.n,q:f.q,weight:f.weight,boost:desc.version>=3?f.boost??1:BOOST[desc.version],...(f.cover!==undefined?{cover:Uint8Array.from(fromBase64(f.cover,COVER*COVER),v=>v&255)}:{}),oval:f.oval.map(p=>[p[0],p[1]]),map:fromBase64(f.map,f.n*f.n),floor:f.eyes!==undefined,...(f.eyes?.length?{eyes:f.eyes.map(eyeData)}:{})};
   });
   return{id:desc.id,version:desc.version,sigma:SIGMAS[desc.version],flip:desc.flip===true,source:{width:src.width,height:src.height},faces};
  }
@@ -215,6 +270,7 @@
      if(delta>0){const L=Math.log2(.2126*TO_LINEAR[data[i]]+.7152*TO_LINEAR[data[i+1]]+.0722*TO_LINEAR[data[i+2]]+EPS);delta=shoulder(L,L+delta)-L;}
      const gainValue=2**delta;for(let c=0;c<3;c++){const value=TO_LINEAR[data[i+c]]*gainValue;data[i+c]=value>=1?255:TO_SRGB[Math.round(value*ENCODE_STEPS)];}changed++;
     }
+    if(face.eyes)changed+=drawEyes(image,d,face,box,amount,x0,y0);
     continue;
    }
    const L=new Float32Array(w*h),data=image.data,stride=image.width;
@@ -225,11 +281,14 @@
    const base=d.version===1?blur(L,w,h,box.sigma):maskedBase(L,M,w,h,box.sigma),boost=face.boost,soft=d.version===3;
    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
     const j=y*w+x,weight=M[j];if(weight<.002)continue;const mu=MU[j],mv=MV[j];
-    let delta=clamp(strength*weight*(boost*sample(g,face.n,face.n,mu,mv)-(L[j]-base[j])),-2.5,2.5);if(soft&&delta>0)delta=shoulder(L[j],L[j]+delta)-L[j];if(Math.abs(delta)<1e-4)continue;
+    let delta=clamp(strength*weight*(boost*sample(g,face.n,face.n,mu,mv)-(L[j]-base[j])),-2.5,2.5);if(soft&&delta>0)delta=shoulder(L[j],L[j]+delta)-L[j];
+    // v261: at −1,5 stops the map is at its floor and only says "at least this dark": a strand of hair over the brow stays as dark as it is.
+    if(face.floor&&delta>0)delta*=1-smooth(1.2,1.48,-sample(g,face.n,face.n,mu,mv));if(Math.abs(delta)<1e-4)continue;
     const gainValue=2**delta,i=((ry0-y0+y)*stride+(rx0-x0+x))*4;
     for(let c=0;c<3;c++){const value=TO_LINEAR[data[i+c]]*gainValue;data[i+c]=value>=1?255:TO_SRGB[Math.round(value*ENCODE_STEPS)];}
     changed++;
    }
+   if(face.eyes)changed+=drawEyes(image,d,face,box,amount,x0,y0);
   }
   return changed;
  }
@@ -251,5 +310,5 @@
   if(!(e3/n>.05))return 0;const fine=Math.sqrt(e1/Math.max(1e-6,e2)),mid=Math.sqrt(e2/e3),t=v=>Math.max(0,Math.min(1,v));
   return Math.min(t((.36-fine)/.06),t((.47-mid)/.05));
  }
- return{VERSION,REDRAW,COVER,redraw,giveBack,SIZE,boostFor,moved,softness,SIGMA,SIGMAS,MAX_FACES,MODEL,TEMPLATE,OVAL,defaults,fivePoints,similarity,forward,inverse,plan,gain,tensor,logLuma,blur,mask,detail,toBase64,fromBase64,validate,active,regions,render};
+ return{VERSION,REDRAW,COVER,EYE,eyePatches,redraw,giveBack,SIZE,boostFor,moved,softness,SIGMA,SIGMAS,MAX_FACES,MODEL,TEMPLATE,OVAL,defaults,fivePoints,similarity,forward,inverse,plan,gain,tensor,logLuma,blur,mask,detail,toBase64,fromBase64,validate,active,regions,render};
 });

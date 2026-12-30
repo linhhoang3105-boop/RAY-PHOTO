@@ -159,7 +159,7 @@
    const worker=new Worker('face-ai-worker.js');let done=false;const finish=fn=>value=>{if(done)return;done=true;worker.terminate();fn(value);};
    worker.onmessage=({data})=>{if(data.status)return say(data.status);if(data.error)return finish(reject)(Error(data.error));finish(resolve)(data.results);};
    worker.onerror=event=>{event.preventDefault?.();finish(reject)(Error('Chưa chạy được AI làm nét mặt. Tải lại RAY rồi thử lại.'));};
-   worker.postMessage({faces:faces.map(f=>({rgba:f.rgba,gain:f.gain,oval:f.oval,n:f.n,matte:f.matte||null})),assets:{root:local('../vendor/face-ai/'),ortRoot:local('../vendor/inpaint/')}},faces.map(f=>f.rgba.buffer));
+   worker.postMessage({faces:faces.map(f=>({rgba:f.rgba,gain:f.gain,oval:f.oval,eyes:f.eyes,n:f.n,matte:f.matte||null})),assets:{root:local('../vendor/face-ai/'),ortRoot:local('../vendor/inpaint/')}},faces.map(f=>f.rgba.buffer));
   });
  }
  async function consent(){
@@ -212,7 +212,7 @@
    if(!chosen.length)throw Error(points.length?'Khuôn mặt đã đủ lớn và rõ, hoặc quá nhỏ để AI làm nét.':'Chưa tìm thấy khuôn mặt trong ảnh.');
    if(alone)await outlines(image,chosen,W,H);
    resume=root.RayPreview?.pause?.();const results=await runWithRetry(image,chosen);
-   const faces=[];results.forEach((r,i)=>{if(r&&r.corr>=.5){const f=chosen[i];faces.push({t:[f.t.a,f.t.b,f.t.tx,f.t.ty],n:r.n,q:r.q,weight:+f.weight.toFixed(4),...(r.cover?{cover:Core.toBase64(r.cover)}:{boost:Core.boostFor(f.dark)}),oval:f.oval,map:Core.toBase64(new Int8Array(r.map.buffer||r.map))});}});
+   const faces=[];results.forEach((r,i)=>{if(r&&r.corr>=.5){const f=chosen[i];faces.push({t:[f.t.a,f.t.b,f.t.tx,f.t.ty],n:r.n,q:r.q,weight:+f.weight.toFixed(4),...(r.cover?{cover:Core.toBase64(r.cover)}:{boost:Core.boostFor(f.dark)}),oval:f.oval,map:Core.toBase64(new Int8Array(r.map.buffer||r.map)),eyes:(r.eyes||[]).map(e=>({...e,map:Core.toBase64(e.map)}))});}});
    if(!faces.length)throw Error('AI chưa nhận ra khuôn mặt rõ ràng nên không đổi ảnh.');
    if(source!==image||geometry()!==shape)throw Error('Ảnh đã đổi (mở ảnh khác, xoay hoặc cắt) trong lúc AI chạy. Bấm lại để làm nét mặt cho ảnh hiện tại.');
    const desc={version:faces.some(f=>f.cover)?Core.REDRAW:Core.VERSION,model:Core.MODEL,id:root.crypto?.randomUUID?.()||'face-'+Date.now().toString(36)+Math.random().toString(36).slice(2),source:{width:W,height:H},geometry:shape,faces};Core.validate(desc);
