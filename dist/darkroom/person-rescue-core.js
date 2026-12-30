@@ -12,7 +12,7 @@
    Không dùng DOM; chạy được trong trang, worker và Node. */
 (function(root,factory){const node=typeof module==='object'&&module.exports,api=factory(()=>node?require('./pixel-kernels.js'):root.RayPixels);if(node)module.exports=api;else root.RayPersonRescueCore=api;})(typeof globalThis!=='undefined'?globalThis:this,getPixels=>{
  'use strict';
- const VERSION=1,GRID=384,MAX_EV=4.4,CURVE=.66,FOOT=.02,CHROMA=.86,LEAN=.72,CRISP=.4,SKIN=[1.62,.86,.52];
+ const VERSION=1,GRID=384,MAX_EV=4.4,CURVE=.66,FOOT=.02,CHROMA=.86,LEAN=.72,CRISP=.4,SPREAD=1.7,SKIN=[1.62,.86,.52];
  const clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v,smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
  const LIN=new Float32Array(256);for(let i=0;i<256;i++){const s=i/255;LIN[i]=s<=.04045?s/12.92:((s+.055)/1.055)**2.4;}
  const lin=s=>s<=.04045?s/12.92:((s+.055)/1.055)**2.4,srgb=v=>v<=.0031308?v*12.92:1.055*v**(1/2.4)-.055;
@@ -216,7 +216,7 @@
    return o;})(I,mask);
   // Which people the light is for, a little wide (the sharp matte decides), and how far their surroundings join in.
   const wide=blur(mask,w,h,1.6),keep=new Float32Array(n),rim=new Float32Array(n);for(let j=0;j<n;j++){keep[j]=smooth(.08,.3,wide[j]);rim[j]=smooth(.08,.3,wide[j])*(1-smooth(.8,.97,wide[j]));}
-  const a1=blur(mask,w,h,.09*D),a2=blur(mask,w,h,.22*D),spill=new Float32Array(n);for(let j=0;j<n;j++)spill[j]=.16+.34*clamp(.55*smooth(0,.45,a1[j])+.45*smooth(0,.3,a2[j]));
+  const a1=blur(mask,w,h,.09*D),a2=blur(mask,w,h,.22*D),spill=new Float32Array(n);for(let j=0;j<n;j++)spill[j]=(.16+.34*clamp(.55*smooth(0,.45,a1[j])+.45*smooth(0,.3,a2[j])))*(opts.group?SPREAD:1);// v259: the light of a group reaches the wall and the floor beside it
   // Local luminance of the person's inside and of the backdrop beside every outline point.
   const wf=new Float32Array(n),wb=new Float32Array(n),lf=new Float32Array(n),lb=new Float32Array(n);let sf=0,cf=0,sb=0,cb=0;
   for(let j=0;j<n;j++){wf[j]=smooth(.8,.97,mask[j]);wb[j]=1-smooth(.03,.2,mask[j]);lf[j]=Y[j]*wf[j];lb[j]=Y[j]*wb[j];sf+=lf[j];cf+=wf[j];sb+=lb[j];cb+=wb[j];}
@@ -231,7 +231,7 @@
   let tint=[1,1,1];
   if(skinSum[1]>0){const rg=skinSum[0]/skinSum[1],bgr=skinSum[2]/skinSum[1],pull=.6*smooth(.4,2,need),fr=clamp((1.72/rg)**pull,.72,1.35),fb=clamp((.62/bgr)**pull,.72,1.5),yy=.2126*rg+.7152+.0722*bgr,ny=.2126*rg*fr+.7152+.0722*bgr*fb,s=yy/ny;tint=[fr*s,s,fb*s];}
   const m=matte?.coef&&matte.width>1?{width:matte.width,height:matte.height,coef:matte.coef}:null;
-  return{version:VERSION,width:w,height:h,mask,keep,rim,spill,field,level,A,O,fg,bg,beside,fr:floor[0],fg0:floor[1],fb:floor[2],soft,hair:hair?blur(hair,w,h,.016*D):new Float32Array(n),skin:skin||new Float32Array(n),near:skin?blur(skin,w,h,.012*D).map(v=>smooth(.05,.6,v)):new Float32Array(n).fill(1),tint,matte:m,need:+need.toFixed(3),goal,people:people.map(p=>({face:p.face,cx:+p.cx.toFixed(4),cy:+p.cy.toFixed(4),r:+(p.r/D).toFixed(4),level:+p.level.toFixed(5),ev:+p.ev.toFixed(3)}))};
+  return{version:VERSION,...(opts.group?{group:1,black:by}:{}),width:w,height:h,mask,keep,rim,spill,field,level,A,O,fg,bg,beside,fr:floor[0],fg0:floor[1],fb:floor[2],soft,hair:hair?blur(hair,w,h,.016*D):new Float32Array(n),skin:skin||new Float32Array(n),near:skin?blur(skin,w,h,.012*D).map(v=>smooth(.05,.6,v)):new Float32Array(n).fill(1),tint,matte:m,need:+need.toFixed(3),goal,people:people.map(p=>({face:p.face,cx:+p.cx.toFixed(4),cy:+p.cy.toFixed(4),r:+(p.r/D).toFixed(4),level:+p.level.toFixed(5),ev:+p.ev.toFixed(3)}))};
  }
  function rowSampler(p,w,h,W,H){ // bilinear, one output row at a time
   const row=new Float32Array(w),X=new Int32Array(W),F=new Float32Array(W);for(let x=0;x<W;x++){const u=clamp((x+.5)*w/W-.5,0,w-1.001),a=u|0;X[x]=a;F[x]=u-a;}
@@ -354,23 +354,25 @@
   const above=(v,e)=>v>e?v:v<-e?0:(v+e)*(v+e)/(4*e);
   function open(x,{I,cr,cb,cI,cR,cB,cD,cE,ring},q){
    const i=(y*W+x)*4,ev=q.field[x]*amount;if(ev<.02||!d[i+3])return 0;
+   // v259: a light wall right behind a group takes the lamp with them; left out, it glows only in a thin line along each cheek.
+   const wall=f.group?.32:.12;
    const s0=(.2126*d[i]+.7152*d[i+1]+.0722*d[i+2])/255+(cE[x]-I[x])*ring[x],shown=clamp(q.A[x]*s0+q.O[x],.002,1);
    let a=q.mask[x];if(m){const t=(q.m0[x]*d[i]+q.m1[x]*d[i+1]+q.m2[x]*d[i+2])/255+q.m3[x];a=smooth(.08,.92,t)*q.keep[x];}
    const yl=ring[x]>.02?fast(clamp(s0)):.2126*LIN[d[i]]+.7152*LIN[d[i+1]]+.0722*LIN[d[i+2]],F=q.fg[x],Bk=q.bg[x],ratio=Bk/Math.max(1e-5,F);
    if(q.keep[x]>.02&&ratio>2){const u=clamp((Bk-yl)/(Bk-F))*smooth(2,5,ratio)*q.keep[x]*smooth(.04,.35,q.mask[x]);if(u>a)a=u;}
    {const dd=(1-smooth(.006,.02,F))*(1-smooth(2,5,yl/Math.max(1e-5,F)));if(dd>0)a+=(q.soft[x]-a)*dd;}
-   if(a===0&&shown>.3815)return 0;const base=fast(shown),lv=q.level[x],near=q.near[x],body=Math.max(near,q.hair[x]),z=1-near*(.1+.28*smooth(.3,.9,q.skin[x])),fR=q.fr[x]*z,fG=q.fg0[x]*z,fB=q.fb[x]*z,fy=.2126*fR+.7152*fG+.0722*fB,e=.1*fy+1e-5,gap=Math.max(lv*.35,lv-fy);
+   if(a===0&&shown>(f.group?.602:.3815))return 0;const base=fast(shown),lv=q.level[x],near=q.near[x],body=Math.max(near,q.hair[x]),z=1-near*(.1+.28*smooth(.3,.9,q.skin[x])),fR=q.fr[x]*z,fG=q.fg0[x]*z,fB=q.fb[x]*z,fy=.2126*fR+.7152*fG+.0722*fB,e=.1*fy+1e-5,gap=Math.max(lv*.35,lv-fy);
    let fgY=a>.97?base:base*a+F*(1-a);if(ratio>3&&a>.02)fgY=Math.min(fgY,1.6*Math.max(yl,F));const bgY=a<.03?base:base*(1-a)+Bk*a,sf=above(fgY-fy,e),sb=above(bgY-fy,e);
    // On skin the black point sits lower (z): eyes, brows and lips are close to it and must not drown.
    // Cloth on the photo's own black holds nothing to show: it stays black. Skin and hair follow the curve; black hair opens half as far.
-   const known=body+(1-body)*(.12+.88*smooth(.1,1.1,(fgY-fy)/Math.max(1e-5,fy))),hr=smooth(.25,.8,q.hair[x])*(1-smooth(.9,2,yl/lv)),kf=gain(sf,ev,gap)*(1-.5*hr)*(cloth<1?cloth+(1-cloth)*body:1)*known,kb=bgY<.12?gain(sb,ev*q.spill[x],gap)*(1-smooth(.02,.12,bgY)):0;
-   const lf=a*sf,lb=(1-a)*sb,k=(lf*kf+lb*kb)/(lf+lb+1e-6);if(k<.004)return 0;
+   const known=body+(1-body)*(.12+.88*smooth(.1,1.1,(fgY-fy)/Math.max(1e-5,fy))),hr=smooth(.25,.8,q.hair[x])*(1-smooth(.9,2,yl/lv)),kf=gain(sf,ev,gap)*(1-.5*hr)*(cloth<1?cloth+(1-cloth)*body:1)*known,kb=bgY<wall?gain(sb,ev*q.spill[x],gap)*(1-smooth(f.group?.05:.02,wall,bgY))*(f.group?.08+.92*smooth(.2,1.5,bgY/Math.max(.0008,f.black)-1):1):0;// v259: empty black behind a group stays black
+   const lf=a*sf,lb=(1-a)*sb,k=(lf*kf+lb*kb)/(lf+lb+1e-6)*(f.group?smooth(.02,.4,ev):1);if(k<.004)return 0;// v259: no visible edge where the lamp of a group ends in the night
    const t=smooth(.15,2.2,k),own=lf/(lf+lb+1e-6),low=.3*t*(1-smooth(.05,.13,cI[x]))-CRISP*near*t,yn=cI[x]+(cE[x]-cI[x])*ring[x],yc=yn+(cD[x]-yn)*low*(1-ring[x]),yy=I[x]+(yc-I[x])*t*Math.max(.7,ring[x]),rr=cr[x]+(cR[x]-cr[x])*t,bb=cb[x]+(cB[x]-cb[x])*t;
    let r=fast(clamp(yy+rr)),b=fast(clamp(yy+bb)),g=fast(clamp(yy-(.299*rr+.114*bb)/.587));const r1=above(r-fR,e),g1=above(g-fG,e),b1=above(b-fB,e),y1=.2126*r1+.7152*g1+.0722*b1;
    // The light that comes back has the surface's own colour, less of it where hardly any is left. Skin in the dark holds
    // the colour of the seats and lamps around it, or none: it leans well towards skin, fuller in its darker parts.
    // Only the colour leans; light and dark stay the photo's, so no outline of the recognition shows.
-   const hue=v=>clamp(v/Math.max(1e-6,y1),.1,3)-1,sat=CHROMA*(.35+.65*smooth(.1,.7,y1/gap)),lean=LEAN*clamp(1.8*near)*own,full=1+.28*(1-smooth(.15,1,y1/gap)),add=k*y1,tone=(v,n)=>{const o=1+hue(v)*sat;return o+(1+(n-1)*full-o)*lean;};
+   const hue=v=>clamp(v/Math.max(1e-6,y1),.1,3)-1,base1=.35+.65*smooth(.1,.7,y1/gap),sat=f.group?CHROMA*base1*own+(1-own)*smooth(.04,.4,y1/gap):CHROMA*base1,lean=LEAN*clamp(1.8*near)*own,full=1+.28*(1-smooth(.15,1,y1/gap)),add=k*y1,tone=(v,n)=>{const o=1+hue(v)*sat;return o+(1+(n-1)*full-o)*lean;};
    r+=add*tone(r1,skinHue[0]);g+=add*tone(g1,skinHue[1]);b+=add*tone(b1,skinHue[2]);
    const pk=Math.max(r,g,b),was=Math.max(LIN[d[i]],LIN[d[i+1]],LIN[d[i+2]]);if(pk>.6&&pk>was){const kn=Math.max(.6,was*.98),room=Math.max(.02,.97-kn),o=pk-kn;if(o>0){const v=(kn+room*o/(room+o))/pk;r*=v;g*=v;b*=v;}}
    const dn=((52.9829189*((.06711056*x+.00583715*y)%1))%1)-.5;d[i]=encode(r)+dn+.5|0;d[i+1]=encode(g)+dn+.5|0;d[i+2]=encode(b)+dn+.5|0;return 1;

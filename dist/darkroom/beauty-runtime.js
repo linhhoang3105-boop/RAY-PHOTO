@@ -117,11 +117,30 @@ async function engine(assets,loadLibrary=url=>import(url)){
   // Người đứng xa (mặt chỉ vài chục điểm ảnh) lọt khỏi mô hình mặt và tách người vì ảnh bị thu về
   // 128–256 px. Lượt nhìn gần: tìm người trên bốn ô phóng to (tư thế), rồi tách người và dò mặt
   // trên vùng cắt quanh từng người, ghép kết quả về đúng chỗ trong ảnh. Lỗi ở đây giữ kết quả cũ.
+  const CROWD=10; // kế hoạch đèn (light-recovery-core) nhận tối đa 10 người.
   async function zoomPeople(image,output,semantic,notify){
     const W=image.width,H=image.height,m=output.maps;
     if(!m||!(W>=96&&H>=96)||typeof OffscreenCanvas==='undefined'&&typeof document==='undefined')return;
     const surface=(w,h)=>{const c=typeof OffscreenCanvas!=='undefined'?new OffscreenCanvas(w,h):document.createElement('canvas');c.width=w;c.height=h;return c;};
     const cut=(b,edge)=>{const k=Math.min(4,edge/Math.max(b.w*W,b.h*H)),w=Math.max(2,Math.round(b.w*W*k)),h=Math.max(2,Math.round(b.h*H*k)),c=surface(w,h),g=c.getContext('2d');if(!g)throw new Error('Không mở được vùng cắt');g.imageSmoothingQuality='high';g.drawImage(image,b.x*W,b.y*H,b.w*W,b.h*H,0,0,w,h);return c;};
+    // Ghép vùng người của một khung nhìn gần vào bản đồ cả ảnh (lấy phần chắc hơn).
+    // feather: phần mép khung nhạt dần (chỗ khung cắt ngang người khác thì không để lại vạch thẳng).
+    const mix=(b,masks,feather=0)=>{
+      if(!masks||masks.length!==6)return;
+      const cw=masks[0].width,ch=masks[0].height,v=masks.map(mask=>mask.getAsFloat32Array());
+      const left=Math.floor(b.x*m.width),right=Math.min(m.width,Math.ceil((b.x+b.w)*m.width)),top=Math.floor(b.y*m.height),bottom=Math.min(m.height,Math.ceil((b.y+b.h)*m.height));
+      for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){
+        const u=((x+.5)/m.width-b.x)/b.w,t=((y+.5)/m.height-b.y)/b.h;if(u<0||u>=1||t<0||t>=1)continue;
+        const j=Math.min(ch-1,Math.floor(t*ch))*cw+Math.min(cw-1,Math.floor(u*cw)),i=y*m.width+x;
+        const sk=v[2][j]+v[3][j],hr=v[1][j],other=Math.max(v[0][j],v[4][j],v[5][j]);
+        const edge=feather?ramp(Math.min(b.x>0?u:1,b.x+b.w<1?1-u:1,b.y>0?t:1,b.y+b.h<1?1-t:1),0,feather):1;
+        m.foreground[i]=Math.max(m.foreground[i],Math.round(clamp01(1-v[0][j])*255*edge));
+        m.skin[i]=Math.max(m.skin[i],Math.round(255*edge*ramp(sk,.45,.90)*ramp(sk-Math.max(hr,other),.04,.38)));
+        m.hair[i]=Math.max(m.hair[i],Math.round(255*edge*ramp(hr,.45,.90)*ramp(hr-Math.max(sk,other),.04,.38)));
+        if(semantic){semantic.skin[i]=Math.max(semantic.skin[i],Number.isFinite(sk)?Math.round(clamp01(sk)*255):0);semantic.hair[i]=Math.max(semantic.hair[i],Number.isFinite(hr)?Math.round(clamp01(hr)*255):0);semantic.other[i]=Math.min(semantic.other[i],Number.isFinite(other)?Math.round(clamp01(other)*255):255);}
+      }
+    };
+    if(output.faces.length)return await crowdPeople(image,output,cut,mix,notify);
     const n=m.width*m.height;let count=0,x0=m.width,y0=m.height,x1=-1,y1=-1;
     for(let y=0;y<m.height;y++)for(let x=0;x<m.width;x++)if(m.foreground[y*m.width+x]>127){count++;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}
     const people=[];
@@ -151,25 +170,15 @@ async function engine(assets,loadLibrary=url=>import(url)){
       if(w*h>.42)continue; // không nhỏ hơn bao nhiêu thì phóng to cũng không giúp.
       crops.push({x:left,y:top,w,h});
     }
-    if(!crops.length)return;
+    // v259: người ngồi kín khung (ảnh nhóm) thì một khung quanh tất cả không phóng to được gì.
+    if(!crops.length)return await crowdPeople(image,output,cut,mix,notify);
     notify('Đang nhìn gần người đứng xa…');
     let model=await task('segment',notify);
     try{
       for(const b of crops){
         const c=cut(b,512);let result;
         try{
-          result=model.segment(c);const masks=result.confidenceMasks;if(!masks||masks.length!==6)continue;
-          const cw=masks[0].width,ch=masks[0].height,v=masks.map(mask=>mask.getAsFloat32Array());
-          const left=Math.floor(b.x*m.width),right=Math.min(m.width,Math.ceil((b.x+b.w)*m.width)),top=Math.floor(b.y*m.height),bottom=Math.min(m.height,Math.ceil((b.y+b.h)*m.height));
-          for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){
-            const u=((x+.5)/m.width-b.x)/b.w,t=((y+.5)/m.height-b.y)/b.h;if(u<0||u>=1||t<0||t>=1)continue;
-            const j=Math.min(ch-1,Math.floor(t*ch))*cw+Math.min(cw-1,Math.floor(u*cw)),i=y*m.width+x;
-            const sk=v[2][j]+v[3][j],hr=v[1][j],other=Math.max(v[0][j],v[4][j],v[5][j]);
-            m.foreground[i]=Math.max(m.foreground[i],Math.round(clamp01(1-v[0][j])*255));
-            m.skin[i]=Math.max(m.skin[i],Math.round(255*ramp(sk,.45,.90)*ramp(sk-Math.max(hr,other),.04,.38)));
-            m.hair[i]=Math.max(m.hair[i],Math.round(255*ramp(hr,.45,.90)*ramp(hr-Math.max(sk,other),.04,.38)));
-            if(semantic){semantic.skin[i]=Math.max(semantic.skin[i],Number.isFinite(sk)?Math.round(clamp01(sk)*255):0);semantic.hair[i]=Math.max(semantic.hair[i],Number.isFinite(hr)?Math.round(clamp01(hr)*255):0);semantic.other[i]=Math.min(semantic.other[i],Number.isFinite(other)?Math.round(clamp01(other)*255):255);}
-          }
+          result=model.segment(c);mix(b,result.confidenceMasks);
         }finally{result?.close?.();c.width=c.height=0;}
       }
     }finally{await release('segment');}
@@ -186,6 +195,96 @@ async function engine(assets,loadLibrary=url=>import(url)){
         }finally{c.width=c.height=0;}
       }
     }finally{await release('face');}
+    if(!output.faces.length)await crowdPeople(image,output,cut,mix,notify);
+  }
+  // v259 Ảnh nhóm: mười mấy người ngồi kín khung, mỗi mặt chỉ bằng 4–6 % ảnh nên mô hình mặt (thu ảnh về 128–192 px) không
+  // thấy ai. Dò lại trên các ô bằng 34 % cạnh dài, chồng nhau 40 %, chỉ những ô có da hay tóc, mỗi ô nhìn hai lần:
+  // như ảnh và nâng sáng. Mỗi mặt tìm được có thêm một lượt tách người ở gần, vì cả nhóm trong một bản đồ 256 px thì dính vào nhau.
+  async function crowdPeople(image,output,cut,mix,notify){
+    const W=image.width,H=image.height,m=output.maps,mw=m.width,mh=m.height,isBody=i=>m.foreground[i]>127&&(m.skin[i]>110||m.hair[i]>110);
+    let marks=0;for(let i=0;i<mw*mh;i++)if(isBody(i))marks++;if(marks<mw*mh*.002)return;
+    const side=.34*Math.max(W,H),w=Math.min(1,side/W),h=Math.min(1,side/H),nx=w<1?Math.ceil((1-w)/(w*.6))+1:1,ny=h<1?Math.ceil((1-h)/(h*.6))+1:1,tiles=[];
+    for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+      const b={x:nx>1?(1-w)*i/(nx-1):0,y:ny>1?(1-h)*j/(ny-1):0,w,h};let own=0;
+      for(let y=Math.floor(b.y*mh);y<Math.min(mh,Math.ceil((b.y+h)*mh));y++)for(let x=Math.floor(b.x*mw);x<Math.min(mw,Math.ceil((b.x+w)*mw));x++)if(isBody(y*mw+x))own++;
+      if(own>=mw*mh*w*h*.004)tiles.push(b);
+    }
+    if(!tiles.length)return;
+    notify('Đang tìm từng người trong ảnh nhóm…');
+    const lighten=c=>{
+      const g=c.getContext('2d',{willReadFrequently:true}),im=g.getImageData(0,0,c.width,c.height),d=im.data;let s=0,k=0;
+      for(let i=0;i<d.length;i+=64){s+=.2126*d[i]+.7152*d[i+1]+.0722*d[i+2];k++;}if(!k||s/k>150)return false;
+      const T=new Uint8ClampedArray(256);for(let i=0;i<256;i++)T[i]=Math.round(255*(i/255)**.6);
+      for(let i=0;i<d.length;i+=4){d[i]=T[d[i]];d[i+1]=T[d[i+1]];d[i+2]=T[d[i+2]];}g.putImageData(im,0,0);return true;
+    };
+    const found=[];let model=await task('face',notify);
+    try{
+      for(const b of tiles){
+        const c=cut(b,640);
+        try{
+          for(let pass=0;pass<2&&(!pass||lighten(c));pass++)for(const face of model.detect(c).faceLandmarks||[]){
+            const points=face.filter(q=>Number.isFinite(q?.x)&&Number.isFinite(q?.y));if(points.length<100)continue;
+            const placed=face.map(q=>({...q,x:b.x+q.x*b.w,y:b.y+q.y*b.h,z:(q.z||0)*b.w})),xs=points.map(q=>b.x+q.x*b.w),ys=points.map(q=>b.y+q.y*b.h),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),cx=(x0+x1)/2,cy=(y0+y1)/2;
+            // Một bức tường loang cũng có khi bị nhận nhầm là mặt: mặt thật nằm trên vùng người.
+            let on=0;for(const q of points){const x=Math.min(mw-1,Math.max(0,Math.floor((b.x+q.x*b.w)*mw))),y=Math.min(mh-1,Math.max(0,Math.floor((b.y+q.y*b.h)*mh)));if(m.foreground[y*mw+x]>110)on++;}
+            if(on<points.length*.6)continue;
+            // Ô chồng nhau thấy cùng một mặt: giữ lượt thấy mặt ở giữa ô hơn.
+            const off=Math.max(Math.abs(cx-b.x-b.w/2)/b.w,Math.abs(cy-b.y-b.h/2)/b.h),item={placed,off,cx,cy,w:x1-x0,h:y1-y0},same=found.findIndex(o=>Math.abs(o.cx-cx)<.5*Math.max(o.w,item.w)&&Math.abs(o.cy-cy)<.5*Math.max(o.h,item.h));
+            if(same<0)found.push(item);else if(off<found[same].off)found[same]=item;
+          }
+        }finally{c.width=c.height=0;}
+      }
+    }finally{await release('face');}
+    // Mặt đã thấy từ trước giữ nguyên. Một hai người thì lượt nhìn bản nâng sáng (person-rescue) đã lo, không phải ảnh nhóm.
+    const known=output.faces.map(faceBox).filter(Boolean),fresh=found.filter(f=>!known.some(o=>Math.abs(o.cx-f.cx)<.5*Math.max(o.w,f.w)&&Math.abs(o.cy-f.cy)<.5*Math.max(o.h,f.h))).sort((a,b)=>b.w*b.h-a.w*a.h).slice(0,Math.max(0,CROWD-known.length)),all=known.concat(fresh);
+    if(all.length<3||known.length&&fresh.length<2)return;
+    model=await task('segment',notify);
+    try{
+      const done=[];
+      for(const f of all){
+        // Khung trước đã thấy trọn đầu và thân người này ở phần giữa thì khỏi tách thêm lần nữa.
+        const near={x0:f.cx-1.5*f.w,x1:f.cx+1.5*f.w,y0:f.cy-1.1*f.h,y1:f.cy+3*f.h};
+        if(done.some(b=>(near.x0>=b.x+.1*b.w||b.x<=0)&&(near.x1<=b.x+.9*b.w||b.x+b.w>=1)&&(near.y0>=b.y+.05*b.h||b.y<=0)&&(near.y1<=b.y+.9*b.h||b.y+b.h>=1)))continue;
+        const w=Math.min(1,f.w*6.4),h=Math.min(1,f.h*8),b={x:Math.min(1-w,Math.max(0,f.cx-w/2)),y:Math.min(1-h,Math.max(0,f.cy-f.h*1.6)),w,h},c=cut(b,384);let result;done.push(b);
+        try{result=model.segment(c);mix(b,result.confidenceMasks,.1);}finally{result?.close?.();c.width=c.height=0;}
+      }
+    }finally{await release('segment');}
+    darkIsNotSkin(m,cut,all);
+    for(const f of fresh)output.faces.push(f.placed);
+    m.crowd=true; // đèn của ảnh nhóm (ai-light-recovery, person-rescue) nhận ra nhờ dấu này.
+  }
+  const faceBox=face=>{
+    const q=(Array.isArray(face)?face:[]).filter(p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y));if(q.length<4)return null;
+    const xs=q.map(p=>p.x),ys=q.map(p=>p.y),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);return{cx:(x0+x1)/2,cy:(y0+y1)/2,w:x1-x0,h:y1-y0};
+  };
+  // Vài mặt nhỏ mà còn tóc và da của người khác (ngoài tầm đầu và thân những người đã thấy): trong ảnh còn người chưa
+  // thấy mặt. Đo trên 73 ảnh: ảnh một người gần như không có tóc ở chỗ khác, ảnh nhóm có từ 5 phần nghìn.
+  function moreHeads(image,output){
+    const W=image.width,H=image.height,m=output.maps,n=m.width*m.height,known=output.faces.map(faceBox).filter(Boolean);
+    if(!known.length||known.length>4||known.some(f=>Math.max(f.w*W,f.h*H)>.11*Math.max(W,H)))return false;
+    let own=0,hair=0,skin=0;
+    for(let y=0;y<m.height;y++)for(let x=0;x<m.width;x++){
+      const i=y*m.width+x;if(m.foreground[i]<=127||m.hair[i]<=110&&m.skin[i]<=110)continue;
+      const u=(x+.5)/m.width,v=(y+.5)/m.height,near=known.some(f=>Math.abs(u-f.cx)<2.6*f.w&&v>f.cy-1.5*f.h&&v<f.cy+11*f.h);
+      if(m.hair[i]>110){if(near)own++;else hair++;}else if(!near)skin++;
+    }
+    return hair>n*.003&&hair>.4*own&&skin>n*.004;
+  }
+  // Chỗ đen kịt như điểm đen của ảnh không còn gì để biết là da: mô hình đoán bừa một mảng "da" trên quần tối, đèn bù rồi tô nó
+  // thành đốm nâu đỏ. Trong khuôn mặt thì giữ.
+  function darkIsNotSkin(m,cut,found){
+    const mw=m.width,mh=m.height,c=cut({x:0,y:0,w:1,h:1},Math.max(mw,mh));
+    try{
+      const g=c.getContext('2d',{willReadFrequently:true}),w=c.width,h=c.height,d=g.getImageData(0,0,w,h).data,Y=new Float32Array(w*h),bins=new Uint32Array(256);
+      for(let i=0;i<w*h;i++){Y[i]=.2126*d[4*i]+.7152*d[4*i+1]+.0722*d[4*i+2];bins[Math.min(255,Y[i]|0)]++;}
+      let black=0;for(let n=0;black<255;black++){n+=bins[black];if(n>=w*h*.03)break;}
+      const r=Math.max(1,Math.round(Math.max(w,h)/260)),mean=(x,y)=>{let s=0,k=0;for(let q=Math.max(0,y-r);q<=Math.min(h-1,y+r);q+=r)for(let p=Math.max(0,x-r);p<=Math.min(w-1,x+r);p+=r){s+=Y[q*w+p];k++;}return s/k;};
+      for(let y=0;y<mh;y++)for(let x=0;x<mw;x++){
+        const i=y*mw+x;if(!m.skin[i])continue;const u=(x+.5)/mw,t=(y+.5)/mh;
+        if(found.some(f=>((u-f.cx)/f.w)**2+((t-f.cy)/f.h)**2<.36))continue;
+        m.skin[i]=Math.round(m.skin[i]*ramp(mean(Math.min(w-1,Math.floor(u*w)),Math.min(h-1,Math.floor(t*h))),black*1.12+2,black*1.45+6));
+      }
+    }finally{c.width=c.height=0;}
   }
   async function refineHeads(image,output,notify){
     const jobs=headCrops(image,output.faces);if(!jobs.length)return;
@@ -316,8 +415,8 @@ async function engine(assets,loadLibrary=url=>import(url)){
         break;
       }finally{await release(kind);}
     }
-    // Chỉ khi cả ảnh không thấy mặt nào: nhìn gần để tìm người đứng xa.
-    if(assets.zoom&&output.maps&&kinds.includes('segment')&&kinds.includes('face')&&!output.faces.length&&!output.errors.includes('segment')&&!output.errors.includes('face')){
+    // Khi cả ảnh không thấy mặt nào (nhìn gần để tìm người đứng xa), hay chỉ thấy vài mặt nhỏ trong một nhóm đông (v259).
+    if(assets.zoom&&output.maps&&kinds.includes('segment')&&kinds.includes('face')&&(!output.faces.length||moreHeads(image,output))&&!output.errors.includes('segment')&&!output.errors.includes('face')){
       try{await zoomPeople(image,output,semantic,notify);}catch{output.warnings.push('Chưa nhìn gần được người đứng xa; đang giữ kết quả nhận diện cả ảnh.');}
     }
     if(output.maps&&assets.hair&&kinds.includes('hair')&&(kinds.includes('face')||Array.isArray(prior?.faces))&&assets.refineHeads!==false)await refineHeads(image,output,notify);

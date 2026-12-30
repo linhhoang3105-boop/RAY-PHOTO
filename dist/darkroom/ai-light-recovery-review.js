@@ -59,6 +59,7 @@
   return C>.012&&C<.13&&hue>=15&&hue<=85;
  }
  // v213: the whole-body lamp lets dark things round the person join in a little on purpose, falling off with distance.
+ // v259: the lamp of a group reaches the floor and the wall beside the people on purpose: up to .75 EV there is no fault.
  // There a fault is a band that stands out from the background further out, not the soft lift itself.
  function check(plan,before,after,{analysis=plan?.analysis,iteration=0,preLight=null,lightOnly=null,focused=null}={}){
   if(!valid(before)||!valid(after)||before.width!==after.width||before.height!==after.height)throw Error('Proxy trước/sau phải cùng kích thước.');
@@ -72,7 +73,7 @@
   for(const face of analysis?.lightRecovery?.measurements||[]){const p=light?.p.rayRecovery.people.find(p=>p.id===face.id);if(!p)continue;const old=recordMetric(before,face,p.permission),next=recordMetric(after,face,p.permission);if(old.p50>.02)faceEV.push(Math.log2((linear(next.p50)+1/65535)/(linear(old.p50)+1/65535)));
    const f=face.focus,W=before.width,H=before.height;for(let y=Math.max(0,Math.floor((f.cy-f.ry*.5)*H));y<Math.min(H,Math.ceil((f.cy+f.ry*.5)*H));y++)for(let x=Math.max(0,Math.floor((f.cx-f.rx*.5)*W));x<Math.min(W,Math.ceil((f.cx+f.rx*.5)*W));x++){const i=(y*W+x)*4,s=before.data[i]+before.data[i+1]+before.data[i+2],t=after.data[i]+after.data[i+1]+after.data[i+2];if(s<40||t<40)continue;lit[0]+=linear(after.data[i]/255);lit[1]+=linear(after.data[i+1]/255);lit[2]+=linear(after.data[i+2]/255);lit[3]++;colors.push(Math.hypot(before.data[i]/s-after.data[i]/t,before.data[i+1]/s-after.data[i+1]/t,before.data[i+2]/s-after.data[i+2]/t));}
   }
-  const flags=[],clipRisk=newlyClipped>Math.max(2,N*.00005),focusRisk=focusClipped>Math.max(4,N*.001),noiseRisk=noiseAfter>noiseBefore*1.3&&b.lumaNoise>a.lumaNoise+.004,deep=light?.p.rayRecovery.deep>0,haloRisk=halo&&halo.nearCount>=12&&halo.farCount>=12&&(deep?halo.farMedian>1||halo.nearMedian-halo.farMedian>.3:halo.farP95>.1||halo.nearP95-halo.farP95>.20),colorRisk=quantile(colors.slice(),.5)>.08&&!intendedSkin(light,lit),blackRisk=crushed>Math.max(3,N*.001);
+  const flags=[],clipRisk=newlyClipped>Math.max(2,N*.00005),focusRisk=focusClipped>Math.max(4,N*.001),noiseRisk=noiseAfter>noiseBefore*1.3&&b.lumaNoise>a.lumaNoise+.004,deep=light?.p.rayRecovery.deep>0,group=light?.p.rayRecovery.group===1,haloRisk=halo&&halo.nearCount>=12&&halo.farCount>=12&&(deep?halo.farMedian>1||halo.nearMedian-halo.farMedian>(group?.75:.3):halo.farP95>.1||halo.nearP95-halo.farP95>.20),colorRisk=quantile(colors.slice(),.5)>.08&&!intendedSkin(light,lit),blackRisk=crushed>Math.max(3,N*.001);
   if(clipRisk||focusRisk)flags.push('clipping');if(noiseRisk)flags.push('noise');if(haloRisk)flags.push('boundary');if(colorRisk)flags.push('color');if(blackRisk)flags.push('black-point');
   const requested=Math.max(0,...(light?.p.rayRecovery.people||[]).map(p=>p.ev)),medianFaceEV=quantile(faceEV.slice(),.5),underfilled=faceEV.length>0&&requested>1&&medianFaceEV<.15,meanAbsRGBBytes=absoluteChange/Math.max(1,measuredPixels*3),sceneResponseEV=Math.log2((linear(b.p50)+1/65535)/(linear(a.p50)+1/65535));
   // Report ineffective automatic proposals from rendered pixels, rather than

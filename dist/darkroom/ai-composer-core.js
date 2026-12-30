@@ -660,6 +660,7 @@
    // little real data, or its own lit and dark side: the flash and the separation stay low.
    const dim=d.people.filter(p=>p.face).map(p=>(lr.measurements||[]).find(r=>r.id===p.id)).filter(m=>m?.deep===1);
    if(dim.length&&d.material==='region'){d.deep=1;if(dim.some(m=>m.grazed===1))d.even=1;const calm=d.even?.15:.45;d.flash=+(d.flash*calm).toFixed(3);d.pop=+(d.pop*calm).toFixed(3);}
+   if((lr.measurements||[]).some(m=>m.crowd===1)){delete d.halo;if(d.even)d.group=1;} // v259: ảnh nhóm, người che nhau (xem ai-light-recovery).
   }catch{return null;}
   const lamp=makeComponent(LAMP_ID,'Đèn chiếu người & mặt','light',{},{source:'ai',focus:{cx:d.field.cx,cy:d.field.cy,rx:d.field.rx,ry:d.field.ry}},a.light,'Đèn kiểu hậu kỳ: làm sạch rồi chiếu, da tay chân không lốm đốm; đèn chính vào từng mặt theo đo sáng, đèn tóc cho sợi tóc bắt sáng (kẽ tóc, mũ, áo đen giữ đen), ánh đèn mang màu ánh sáng chính của cảnh nên da hiện màu da tiệp với cảnh (áo trắng trong bóng râm không hóa xanh), nền quanh tối dần để chủ thể bật lên. Có mặt người thì chiếu kiểu Flash phim: mặt sáng đều, da mịn hồng trong, trán sáng không cháy (nút "Flash mặt"). Bật sẵn 80 %, chỉnh hoặc tắt bằng nút "Sáng cả người".');
   // v171: đèn bật sẵn 80 % cho mọi kiểu (người dùng yêu cầu); thanh đèn vẫn chỉnh hoặc tắt được.

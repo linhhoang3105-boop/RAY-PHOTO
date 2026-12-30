@@ -9,7 +9,7 @@
  'use strict';
  const ALL=['segment','hair','face','pose'];
  const order=kinds=>ALL.filter(kind=>kinds.includes(kind));
- const copyMaps=m=>m?{width:m.width,height:m.height,skin:Uint8Array.from(m.skin),hair:Uint8Array.from(m.hair),foreground:Uint8Array.from(m.foreground)}:null;
+ const copyMaps=m=>m?{width:m.width,height:m.height,skin:Uint8Array.from(m.skin),hair:Uint8Array.from(m.hair),foreground:Uint8Array.from(m.foreground),...(m.crowd?{crowd:true}:{})}:null;
  const copySemantic=s=>s?{skin:Uint8Array.from(s.skin),hair:Uint8Array.from(s.hair),other:Uint8Array.from(s.other)}:null;
  const copyPoints=list=>(Array.isArray(list)?list:[]).map(points=>(points||[]).map(p=>({...p})));
  const copyInstances=list=>(list||[]).map(i=>({landmarks:copyPoints([i.landmarks])[0],width:i.width,height:i.height,data:Uint8Array.from(i.data)}));
@@ -22,7 +22,7 @@
  }
  function resampleMaps(m,maxEdge){
   if(!m)return null;const k=Math.min(1,maxEdge/Math.max(m.width,m.height)),w=Math.max(1,Math.round(m.width*k)),h=Math.max(1,Math.round(m.height*k));
-  return{width:w,height:h,skin:resample(m.skin,m.width,m.height,w,h),hair:resample(m.hair,m.width,m.height,w,h),foreground:resample(m.foreground,m.width,m.height,w,h)};
+  return{width:w,height:h,skin:resample(m.skin,m.width,m.height,w,h),hair:resample(m.hair,m.width,m.height,w,h),foreground:resample(m.foreground,m.width,m.height,w,h),...(m.crowd?{crowd:true}:{})};
  }
  // Một mặt nạ người chung chia cho từng người theo mốc cơ thể gần nhất (cùng cách của Chỉnh dáng).
  function splitPeople(all,W,H,poses){
