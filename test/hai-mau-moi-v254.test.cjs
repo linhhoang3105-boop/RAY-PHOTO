@@ -6,11 +6,11 @@ const item=id=>Curated.items.find(r=>r.id===id),lookOf=id=>{const v=item(id).p.r
 const LAB=c=>[...Looks.toOklab(...c,[0,0,0])],grade=(id,c)=>LAB(Looks.grade(lookOf(id),...c,1)),chroma=o=>Math.hypot(o[1],o[2]),hue=o=>(Math.atan2(o[2],o[1])*180/Math.PI+360)%360;
 const LEAF=[.30,.52,.18],WOOD=[.72,.45,.24],SKIN=[224/255,172/255,150/255],LIP=[.72,.22,.25];
 
-test('27 màu: hai màu mới có tên, nhóm và tiếng Anh; không đụng thanh Ánh sáng của người dùng',()=>{
- assert.equal(Curated.items.length,27);assert.deepEqual(Curated.items.filter(r=>r.sample).map(r=>[r.id,r.name,r.g]),[['gon-quanvuon','Quán vườn','Xanh & đất'],['gon-cuaso','Bên cửa sổ','Trầm & sâu']]);
+test('28 màu: hai màu mới có tên, nhóm và tiếng Anh; không đụng thanh Ánh sáng của người dùng',()=>{
+ assert.equal(Curated.items.length,28);assert.deepEqual(Curated.items.filter(r=>r.sample&&r.id!=='gon-tranglab').map(r=>[r.id,r.name,r.g]),[['gon-quanvuon','Quán vườn','Xanh & đất'],['gon-cuaso','Bên cửa sổ','Trầm & sâu']]);
  const en=JSON.parse(read('source/i18n/en.json')),full=JSON.parse(read('dist/presets.json'));
  for(const r of Curated.items.filter(r=>r.sample)){assert.ok(en[r.name],r.name);assert.ok(!full.some(f=>f.name===r.name||f.id===r.id),r.name+' không trùng bộ 90');assert.ok(Object.keys(r.p).every(k=>!k.startsWith('tone')),r.id);assert.equal(r.p.rescueLight,1);assert.equal(r.p.rescueFold,1);}
- for(const f of ['dist/manifest-gon-mau.webmanifest','gon-mau/index.html']){assert.match(read(f),/27 màu/);assert.doesNotMatch(read(f),/25 màu/);}
+ for(const f of ['dist/manifest-gon-mau.webmanifest','gon-mau/index.html']){assert.match(read(f),/28 màu/);assert.doesNotMatch(read(f),/2[57] màu/);}
  assert.equal(full.length,90);
 });
 

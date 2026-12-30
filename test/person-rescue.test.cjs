@@ -55,7 +55,7 @@ test('đo mặt mờ: vân nét → 0, làm nhòe → gần 1, ảnh phẳng →
 });
 test('bộ 25 màu: chín màu dịu được trả chi tiết, đường tông giữ nguyên; bộ 90 màu không có Cứu sáng',()=>{
  for(const [id,min]of Object.entries({'gon-flash':.6,'gon-polaroid':.6,'gon-pastel':.5,'gon-demflash':.45,'gon-nguocnang':.4,'gon-suonglanh':.38,'gon-sepia':.34,'gon-portra':.3,'gon-vang':.26})){const it=Curated.items.find(r=>r.id===id);assert.ok(it&&it.p.detail>=min,id);}
- assert.equal(Curated.items.length,27);
+ assert.equal(Curated.items.length,28);
  const catalog=read('dist/darkroom/preset-catalog.js');assert.doesNotMatch(catalog,/rescueLight:1/);
 });
 test('nối dây: thứ tự tải, chạy ngoại tuyến, đợi khi lưu, nút tái tạo chỉ ở bản 25 màu và không tự tải mô hình',()=>{

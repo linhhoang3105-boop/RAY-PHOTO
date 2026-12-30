@@ -124,7 +124,7 @@ test('Chất phim: 0 is a no-op; grain is fine, even and repeatable; halation is
  assert.ok(Math.abs(far.dr-far.dg)<1.5,'no halo far away '+JSON.stringify(far));
 });
 
-test('the 27 curated film colours carry the rescue and texture keys; the 90-colour catalog does not',()=>{
+test('the 28 curated film colours carry the rescue and texture keys; the 90-colour catalog does not',()=>{
  for(const r of Curated.items){const p=r.p;assert.equal(p.rescueLight,1,r.id);assert.equal(p.rescueSharp,1,r.id);assert.ok(p.filmTex>=.35&&p.filmTex<=.85,r.id+' filmTex '+p.filmTex);
   assert.ok(!p.grain,r.id+' old white-noise grain replaced');assert.ok(!(p.vignette>.45),r.id+' vignette');}
  const rolls=vm.runInNewContext('('+read('dist/darkroom/index.html').match(/const ROLLS = (\[[\s\S]*?\n\]);/)[1]+')');

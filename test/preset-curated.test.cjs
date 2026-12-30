@@ -1,4 +1,4 @@
-/* v125: bản Gọn màu — 90 màu gom thành 25 màu sắc nét, đậm đà + Gốc (v254: thêm 2 màu dựng theo ảnh mẫu); bản 90 màu không đổi. */
+/* v125: bản Gọn màu — 90 màu gom thành 25 màu sắc nét, đậm đà + Gốc (v254, v257: thêm 3 màu dựng theo ảnh mẫu); bản 90 màu không đổi. */
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),vm=require('node:vm'),path=require('node:path');
 const {createCanvas,DOMMatrix}=require('@napi-rs/canvas');
 const root=path.join(__dirname,'..'),read=n=>fs.readFileSync(path.join(root,'dist/darkroom',n),'utf8');
@@ -6,7 +6,7 @@ const Catalog=require('../dist/darkroom/preset-catalog.js'),Curated=require('../
 const rolls=()=>vm.runInNewContext('('+read('index.html').match(/const ROLLS = (\[[\s\S]*?\n\]);/)[1]+')');
 test('every one of the 89 colors (plus Gốc) belongs to exactly one curated color and the full catalog is unchanged',()=>{
  const full=Catalog.extend(rolls()),list=Catalog.curated(rolls());assert.equal(full.length,90);assert.equal(Catalog.mode(),'full');
- assert.equal(list.length,28);assert.equal(list[0].id,'goc');assert.equal(new Set(list.map(r=>r.id)).size,28);
+ assert.equal(list.length,29);assert.equal(list[0].id,'goc');assert.equal(new Set(list.map(r=>r.id)).size,29);
  const seen=new Map();for(const r of Curated.items){assert.match(r.id,/^gon-/);assert.ok(Catalog.groupNames.includes(r.g),r.id);if(r.sample)assert.equal(r.from.length,0,r.id+' is made after a sample photo');else assert.ok(r.from.includes(r.base),r.id+' base is one of its members');assert.ok(r.name&&r.description.length>20);for(const id of r.from){assert.ok(!seen.has(id),id+' only in one curated color');seen.set(id,r.id);}}
  assert.deepEqual([...seen.keys()].sort(),full.filter(r=>r.id!=='goc').map(r=>r.id).sort(),'all 89 colors are covered');
  assert.deepEqual(list.map(r=>Catalog.groupOf(r)),[...list.map(r=>Catalog.groupOf(r))].sort((a,b)=>Catalog.groupNames.indexOf(a)-Catalog.groupNames.indexOf(b)),'grouped in catalog order');
@@ -46,11 +46,11 @@ test('the Gọn màu build is a separate site: curated filter set, curated home 
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'ray-gon-')),src=path.join(tmp,'src'),web=path.join(tmp,'web');
  const files=['index.html','sw.js','manifest.webmanifest','presets.json','presets-gon-mau.json','darkroom/index.html','darkroom/filter-set.js','darkroom/preset-catalog.js','darkroom/preset-curated.js','darkroom/runtime-profile.js','darkroom/quality-core.js'];
  for(const f of files){fs.mkdirSync(path.dirname(path.join(src,'dist',f)),{recursive:true});fs.copyFileSync(path.join(root,'dist',f),path.join(src,'dist',f));}fs.copyFileSync(path.join(root,'package.json'),path.join(src,'package.json'));
- const {buildCurated}=await import('../scripts/build-curated-web.mjs'),result=await buildCurated({root:src,web});assert.equal(result.presets,28);
+ const {buildCurated}=await import('../scripts/build-curated-web.mjs'),result=await buildCurated({root:src,web});assert.equal(result.presets,29);
  const out=path.join(web,'gon-mau'),txt=f=>fs.readFileSync(path.join(out,f),'utf8');
  const ctx={};vm.runInNewContext(txt('darkroom/filter-set.js'),ctx);assert.equal(ctx.RAY_FILTER_SET,'curated');
  const fullCtx={};vm.runInNewContext(read('filter-set.js'),fullCtx);assert.equal(fullCtx.RAY_FILTER_SET,'full');
- const home=JSON.parse(txt('presets.json'));assert.equal(home.length,28);assert.ok(home.every(r=>r.id==='goc'||r.id.startsWith('gon-')));
+ const home=JSON.parse(txt('presets.json'));assert.equal(home.length,29);assert.ok(home.every(r=>r.id==='goc'||r.id.startsWith('gon-')));
  assert.match(txt('sw.js'),/const CACHE='ray-gon-mau-/);assert.match(txt('sw.js'),/k\.startsWith\('ray-gon-mau-'\)/);assert.doesNotMatch(txt('sw.js'),/startsWith\('ray-photo-'\)/);
  const manifest=JSON.parse(txt('manifest.webmanifest'));assert.equal(manifest.short_name,'RAY Gọn màu');assert.notEqual(manifest.id,'/');assert.match(txt('index.html'),/<title>[^<]*Gọn màu<\/title>/);
  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root,'dist/presets.json'),'utf8')).length,90,'the 90-color site keeps its list');
@@ -64,7 +64,7 @@ test('the Gọn màu link opens the same app with the curated set for the whole 
  const redirect=fs.readFileSync(path.join(root,'gon-mau/index.html'),'utf8');assert.match(redirect,/url=\.\.\/dist\/gon\.html#home/);assert.match(redirect,/location\.replace\('\.\.\/dist\/gon\.html'/);
  const home=fs.readFileSync(path.join(root,'dist/index.html'),'utf8');assert.ok(home.indexOf('darkroom/filter-set.js')>-1&&home.indexOf('darkroom/filter-set.js')<home.indexOf('studio.js'),'home reads the filter set before listing colors');
  assert.match(fs.readFileSync(path.join(root,'dist/studio.js'),'utf8'),/RAY_FILTER_SET==='curated'\?'presets-gon-mau\.json':'presets\.json'/);
- const list=JSON.parse(fs.readFileSync(path.join(root,'dist/presets-gon-mau.json'),'utf8'));assert.equal(list.length,28);assert.deepEqual(list.map(r=>r.id),Catalog.curated(rolls()).map(r=>r.id));
+ const list=JSON.parse(fs.readFileSync(path.join(root,'dist/presets-gon-mau.json'),'utf8'));assert.equal(list.length,29);assert.deepEqual(list.map(r=>r.id),Catalog.curated(rolls()).map(r=>r.id));
 });
 
 test('v178: the home colour cards are never empty: the Gọn màu list fills its six cards, the 90-colour list keeps its own six',()=>{

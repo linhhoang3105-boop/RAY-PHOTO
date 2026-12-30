@@ -26,13 +26,16 @@
    Sepia ra nâu thật một tông. Công thức, nháp và lớp đã lưu mang sẵn con số cũ nên vẫn ra như cũ.
    v254 — thêm hai màu theo hai ảnh mẫu người dùng gửi (thành 27 màu): "Bên cửa sổ" (phòng tối, lá xanh rêu ngả bạc, trời nhạt) và
    "Quán vườn" (quán nhỏ trong vườn: sáng mềm, lá xanh đậm dịu, gỗ và đèn ấm). Hai màu này không gom từ bộ 90 nên from để trống,
-   sample = true. 25 màu cũ giữ nguyên từng con số. */
+   sample = true. 25 màu cũ giữ nguyên từng con số.
+   v257 — thêm "Tráng lab" theo ảnh mẫu người dùng gửi (thành 28 màu): chân dung ngược nắng chụp phim, đen nâu ấm, trắng kem, da
+   màu đào, nền lam thép. 27 màu cũ giữ nguyên từng con số. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.RayPresetCurated=api;})(typeof globalThis!=='undefined'?globalThis:this,()=>{
  'use strict';
  const items=[
   {id:'gon-trongveo',g:'Trong & dịu',name:'Trong veo',dot:'#C4623C',base:'chauau',from:["trongveo","dongco","chauau","trungquoc"],description:"Gộp 4 màu: Trong veo, Đồng cỏ, Châu Âu, Trung Quốc. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết.",p:{temp:.04,tint:-.01,split:.095,contrast:.24,sat:.2,lift:0,halation:.024,grain:.008,vignette:.04,leak:0,dust:0,ca:.01,flash:0,frame:"none",sharp:.2,detail:.22}},
   {id:'gon-trungtinh',g:'Trong & dịu',name:'Phim trung tính',dot:'#8CB89A',base:'xanhbaha',from:["nhatban3","xanhbaha","okinh","mamiya7","thap90","rosang","ngotngao"],description:"Gộp 7 màu: Nhật Bản 3, Xanh bạc hà, Ống kính chuẩn, Khoảng trời, Thập niên 90, Rò sáng, Ngọt ngào. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết.",p:{temp:-.01,tint:-.08,split:.04,contrast:.12,sat:.1,lift:.01,halation:.048,grain:.008,vignette:.02,leak:0,dust:0,ca:.01,flash:0,frame:"none",glow:.04,sharp:.1,detail:.22}},
   {id:'gon-portra',g:'Trong & dịu',name:'Tan Học',was:'Portra ấm',dot:'#D9A97F',base:'ae1',from:["ngocdiep","ngonang","tanhoc","ae1","portra400","colorplus200","industar50","moao","studioam","phim80s","am","srt101"],description:"Gộp 12 màu: Ngọc Diệp, Ngõ nắng, Tan Học, Hiên nhà, Hồng mơ, Ngày vàng, Rêu nắng, Mờ ảo, Studio ấm, Phim 80s, Ấm, Mơ chiều. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết.",p:{temp:.19,tint:0,split:.07,contrast:.2,sat:.1,lift:0,halation:.12,grain:.112,vignette:.1,leak:0,dust:.015,ca:.05,flash:0,frame:"none",detail:.22}},
+  {id:'gon-tranglab',g:'Trong & dịu',name:'Tráng lab',dot:'#C08F74',base:'ngotngao',from:[],sample:true,description:"Dựng theo ảnh mẫu phim tráng ở lab: đen nâu ấm hơi sữa, trắng kem, da màu đào sáng, nền xanh ngả lam thép cho người nổi lên.",p:{temp:0,tint:0,split:0,contrast:0,sat:0,lift:0,halation:.28,grain:.032,vignette:.14,leak:0,dust:0,ca:0,flash:0,frame:"none",detail:.26}},
   {id:'gon-dienanh',g:'Nóng – lạnh',name:'Điện ảnh rực',dot:'#D8B23C',base:'ae',from:["trongxanh","fujicam","phim36","ae","fxs","vuonnang","tealcam","dienanh","phodem"],description:"Gộp 9 màu: Trong xanh, Vườn sau mưa, Phim 36, Nắng lụa, Hồng sương, Vườn nắng, Teal & Orange, Điện ảnh, Phố đêm mưa. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết.",p:{temp:.08,tint:-.02,split:.03,contrast:.36,sat:.26,lift:0,halation:.06,grain:.04,vignette:.1,leak:0,dust:.003,ca:.05,flash:0,frame:"none",detail:.22}},
   {id:'gon-cinestill',g:'Nóng – lạnh',name:'Phố lên đèn',was:'Cinestill lạnh',dot:'#7FA8B0',base:'cw503',from:["cw503","cinestill"],description:"Gộp 2 màu: Sương lam, Phố lên đèn. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết.",p:{temp:-.15,tint:.045,split:.05,contrast:.32,sat:.02,lift:0,halation:.12,grain:.056,vignette:.12,leak:0,dust:.006,ca:.08,flash:0,frame:"none",detail:.22}},
   {id:'gon-lamtroi',g:'Nóng – lạnh',name:'Lam trời',dot:'#1050A0',base:'blue2',from:["troixanh","blue2","amlam"],description:"Gộp 3 màu: Trời xanh, Blue 2, Ám lam. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết.",p:{temp:-.2,tint:-.02,split:.1,contrast:.28,sat:.27,lift:0,halation:.036,grain:.016,vignette:.08,leak:0,dust:.003,ca:.01,flash:0,frame:"none",detail:.22}},
@@ -89,6 +92,8 @@
   // v254: hai màu dựng theo hai ảnh mẫu của người dùng (phòng tối bên cửa sổ, quán kem trong vườn).
   'gon-cuaso':{dense:.7,tone:{contrast:.1,shoulder:.32,toe:0,black:.02},chromaL:[[0,.75],[.3,1],[.6,1.1],[.85,1.08],[1,.7]],hues:[[142,38,-8,-.16,-.055],[112,26,4,-.17,-.045],[90,13,3,-.12,-.01],[42,17,-3,.2,.004],[8,10,0,-.2,-.02],[230,42,-20,-.26,-.03],[270,34,-24,-.28,-.03],[340,26,6,-.18]],shadow:[-.0035,.0085],mid:[-.003,.006],high:[-.0008,.004],gate:1,skin:.92},
   'gon-quanvuon':{dense:.55,tone:{contrast:.02,shoulder:.34,toe:.01,black:.01,gamma:.96},chromaL:[[0,.85],[.4,1],[.7,.98],[.9,.82],[1,.68]],hues:[[142,36,0,-.1,-.006],[116,24,10,-.12,-.004],[92,20,-2,.05,.004],[45,26,-5,.2,-.01],[31,20,3,.12,-.014],[12,11,0,-.16,-.012],[230,40,-8,-.3,-.03],[340,26,0,-.14]],shadow:[-.001,.005],mid:[-.002,.0045],high:[.0005,.005],gate:.8,skin:.75},
+  // v257: dựng theo ảnh mẫu chân dung ngược nắng tráng ở lab.
+  'gon-tranglab':{dense:.55,tone:{contrast:.15,shoulder:.34,toe:.015,black:.045,gamma:.92},chromaL:[[0,.9],[.3,1.02],[.6,1.08],[.85,.95],[1,.68]],hues:[[232,40,-13,-.24,-.014],[142,36,-9,-.16,-.034],[112,22,3,-.1,-.014],[56,18,0,.16,.014],[28,18,.8,.06,-.012],[8,12,0,-.12],[340,26,0,-.16]],shadow:[.006,.0116],mid:[-.0008,.0014],high:[.0021,.0062],gate:.8,skin:.78},
   // Đơn sắc: sắc màu trước khi bỏ màu đóng vai kính lọc (trời tối hơn như kính vàng, da sáng hơn).
   'gon-denrang':{tone:{contrast:.1,shoulder:.24,toe:.05},chromaL:[[0,1],[1,1]],hues:[[230,40,0,0,-.05],[264,30,0,0,-.04],[60,25,0,0,.02],[142,35,0,0,-.01],[29,20,0,0,-.01]],skin:0},
   // v253: bỏ hẳn màu gốc rồi nhuộm một tông nâu. Trước đây chỉ bớt 75% màu và ám vàng rất nhẹ nên ra gần xám, lá và hoa vẫn còn màu.
@@ -118,6 +123,7 @@
   'gon-hkdem':'đèn đỏ hồng nổi trên đen xanh két, lá xanh sâu',
   'gon-cuaso':'lá xanh rêu bạc, trời nhạt, đen ngả ô liu, màu ấm trầm lại',
   'gon-quanvuon':'lá xanh đậm dịu, cam gỗ và vàng đèn ấm, trời nhạt, vùng sáng kem mềm',
+  'gon-tranglab':'đen nâu ấm hơi sữa, trắng kem, da màu đào, trời và nền ngả lam thép, lá xanh rêu nắng',
   'gon-denrang':'trời tối hơn như kính lọc vàng, da sáng, vùng sáng cuộn mềm',
   'gon-sepia':'một tông nâu ảnh cũ: đen nâu đậm, vùng giữa nâu trà, vùng sáng kem, trời tối hơn'
  };

@@ -27,6 +27,13 @@
     "description": "Gộp 12 màu: Ngọc Diệp, Ngõ nắng, Tan Học, Hiên nhà, Hồng mơ, Ngày vàng, Rêu nắng, Mờ ảo, Studio ấm, Phim 80s, Ấm, Mơ chiều. Sắc nét, đậm đà: tương phản và độ rực cao hơn, đen ít bạc, ít quầng/hạt, thêm Chi tiết. Màu phim: phố nắng: xám ấm nhẹ, vàng và đỏ đậm trầm, lá xanh rêu nắng, đen dày, vùng sáng kem. Tự cứu sáng và cứu nét theo từng ảnh; hạt phim mịn, quầng đỏ sát mép sáng."
   },
   {
+    "id": "gon-tranglab",
+    "name": "Tráng lab",
+    "group": "Trong & dịu",
+    "dot": "#C08F74",
+    "description": "Dựng theo ảnh mẫu phim tráng ở lab: đen nâu ấm hơi sữa, trắng kem, da màu đào sáng, nền xanh ngả lam thép cho người nổi lên. Màu phim: đen nâu ấm hơi sữa, trắng kem, da màu đào, trời và nền ngả lam thép, lá xanh rêu nắng. Tự cứu sáng và cứu nét theo từng ảnh; hạt phim mịn, quầng đỏ sát mép sáng."
+  },
+  {
     "id": "gon-dienanh",
     "name": "Điện ảnh rực",
     "group": "Nóng – lạnh",

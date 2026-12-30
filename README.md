@@ -6,7 +6,7 @@ Website hiện tại: [RAY PHOTO](https://pho-cang-photobooth.linhhoang3105.chat
 
 Bản tích hợp trình chỉnh ảnh RAY PHOTO và photobooth Linh Linh – Phố Cảng. Giao diện film tối/ấm, bốn khu Khám phá / Buồng ảnh / Photobooth / Album.
 
-**Trên GitHub Pages** (xuất bản thẳng từ nhánh `main`): app đầy đủ 90 màu ở https://linhhoang3105-boop.github.io/RAY-PHOTO/dist/ và **bản Gọn màu** (27 màu sắc nét, đậm đà) ở https://linhhoang3105-boop.github.io/RAY-PHOTO/gon-mau/. Link gốc https://linhhoang3105-boop.github.io/RAY-PHOTO/ vẫn là tệp `index.html` cũ ở gốc repo. Cả hai link tự cập nhật sau mỗi lần `main` thay đổi; chia sẻ mã màu cần backend riêng nên không có trên Pages. Website ChatGPT Sites vẫn xuất bản riêng.
+**Trên GitHub Pages** (xuất bản thẳng từ nhánh `main`): app đầy đủ 90 màu ở https://linhhoang3105-boop.github.io/RAY-PHOTO/dist/ và **bản Gọn màu** (28 màu sắc nét, đậm đà) ở https://linhhoang3105-boop.github.io/RAY-PHOTO/gon-mau/. Link gốc https://linhhoang3105-boop.github.io/RAY-PHOTO/ vẫn là tệp `index.html` cũ ở gốc repo. Cả hai link tự cập nhật sau mỗi lần `main` thay đổi; chia sẻ mã màu cần backend riêng nên không có trên Pages. Website ChatGPT Sites vẫn xuất bản riêng.
 ## Sửa cứu sáng quá yếu và cân sắc bằng công cụ RAY — v158
 
 Sửa cách đo sáng khiến ảnh tối gần như không đổi: đo thiếu sáng chung của cảnh/nhóm rồi bù từng người, mở đèn xuống cổ và tay, phân biệt sáu lựa chọn cứu sáng. Dùng Ánh sáng màu RAY để cân sắc xanh/hồng có giới hạn, giữ độ sáng và màu trang phục. Hai thanh chính vẫn dùng lại nhận diện, cường độ 0 trả đúng ảnh trước nhóm.

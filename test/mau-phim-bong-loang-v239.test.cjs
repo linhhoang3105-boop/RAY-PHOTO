@@ -89,7 +89,7 @@ test('the three colours made after the sample photos have the character asked fo
  const olive=grade('gon-fujiluc',[.25,.25,.25]);assert.ok(olive[1]>olive[2]+.008&&olive[1]>=olive[0]-.004,'olive '+olive.map(v=>v.toFixed(3)));
  const red=grade('gon-demflash',[.8,.12,.1]);assert.ok(red[0]>red[1]*3,'red '+red.map(v=>v.toFixed(3)));
  for(const id of ['gon-demflash','gon-hkdem'])if(Curated.items.some(r=>r.id===id))assert.ok(Curated.items.find(r=>r.id===id).p.rescueDeep>0,id+' keeps the night dark');
- assert.equal(Curated.items.length,27);
+ assert.equal(Curated.items.length,28);
 });
 
 test('v240: the whole-photo gloss also stands with the film colours, right under the colour strength',()=>{
