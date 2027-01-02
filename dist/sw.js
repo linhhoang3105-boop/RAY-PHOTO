@@ -1,5 +1,5 @@
 importScripts('video-range.js');
-const CACHE='ray-photo-20270208-v266-tim-du-nguoi';
+const CACHE='ray-photo-20270209-v267-xoan-dau-nghieng';
 // v264: tệp AI nhận diện (vendor/mediapipe) không đổi theo bản app. Để kho riêng, tên theo dấu của assets.json, và lấy từ máy trước:
 // lên bản mới không phải tải lại hàng chục MB, mạng chậm không bắt Makeup, Nhuộm tóc, Blur đứng chờ.
 const MODELS='ray-ai-mediapipe-bd8dd88a';

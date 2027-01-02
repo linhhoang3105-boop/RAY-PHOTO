@@ -9,13 +9,15 @@
    along the hair it applies (from the crown, the lower half, the ends only, or Từ % – Đến %).
    Sóng and Lọn to set from v258 on (hairCurl2) are real curled hair: straight at the roots, waving from the chin down,
    every lock with its own depth, wave length and start, some nearly straight; a curl saved before keeps its old look.
+   A style set from v267 on (hairHead) is laid along the head as it is held (a selfie with the head on a friend's shoulder)
+   and goes on behind a hand or an arm across the hair; one saved before keeps its look.
    Runs with RayHairStyle before the dye (hair-tone.js, which gets the maps with the hair where it lies then from
    rayHairShaped()) and before Tóc phồng. The values
    live in each person's beauty values, so sessions, undo and the Makeup Lab carry them like the others. */
 (()=>{
  'use strict';
  if(!window.RayHairStyle||typeof beautySkinHair!=='function'||typeof beautyApply!=='function')return;
- const DEF={hairCurl:0,hairStraight:0,hairCurl2:0,hairWave:.5,hairFrom:0,hairTo:1,hairCurlKind:0,hairLockSeed:0,hairLockStep:.5};
+ const DEF={hairCurl:0,hairStraight:0,hairCurl2:0,hairHead:0,hairWave:.5,hairFrom:0,hairTo:1,hairCurlKind:0,hairLockSeed:0,hairLockStep:.5};
  Object.assign(BEAUTY_DEFAULT,DEF);
  // Cỡ lọn reaches below 0 (down to -.5: tiny waves, a hippie perm); every other value is 0-1
  const LO={hairWave:-.5},lo=k=>LO[k]??0;
@@ -30,13 +32,13 @@
  let shaped=null,last=null;const KEEP=2.4e6;
  window.rayHairShaped=()=>shaped;
  const print=d=>{const q=new Int32Array(d.buffer,d.byteOffset,d.byteLength>>2);let h=2166136261;for(let i=0;i<q.length;i++)h=Math.imul(h^q[i],16777619);return h>>>0;};
- // a curl set by hand from v258 on; hippy, straightening and no curl need no mark
- const mark=()=>{const v=BEAUTY.values;v.hairCurl2=v.hairCurl>.001&&kindOf(v)!==2?1:0;};
+ // a curl set by hand from v258 on (hippy, straightening and no curl need no mark), and any style set from v267 on
+ const mark=()=>{const v=BEAUTY.values;v.hairCurl2=v.hairCurl>.001&&kindOf(v)!==2?1:0;v.hairHead=Math.abs(amount(v))>.001?1:0;};
  function shape(c,W,H){
   shaped=null;
   // the hair map with Nối tóc's new lengths when it ran (hair-extend.js)
   const m=typeof rayHairMaps==='function'?rayHairMaps():BEAUTY.maps;if(!m?.hair||!BEAUTY.people.length||!BEAUTY.people.some(p=>Math.abs(amount(p.values))>.001)){last=null;return;}
-  const people=BEAUTY.people.map((p,i)=>({g:p.g,owner:m.hairOwners?i+1:0,curl:amount(p.values),kind:['','lon','hippy'][kindOf(p.values)],size:p.values?.hairWave,from:p.values?.hairFrom,to:p.values?.hairTo,lockSeed:p.values?.hairLockSeed,lockStep:p.values?.hairLockStep,loose:p.values?.hairCurl2>0}));
+  const people=BEAUTY.people.map((p,i)=>({g:p.g,owner:m.hairOwners?i+1:0,curl:amount(p.values),kind:['','lon','hippy'][kindOf(p.values)],size:p.values?.hairWave,from:p.values?.hairFrom,to:p.values?.hairTo,lockSeed:p.values?.hairLockSeed,lockStep:p.values?.hairLockStep,loose:p.values?.hairCurl2>0,...(p.values?.hairHead>0?{head:RayHairStyle.headOf?.(p.face,W,H)||null,join:true}:{})}));
   const image=c.getImageData(0,0,W,H),key=W*H<=KEEP?[W,H,print(image.data),JSON.stringify(people)].join('|'):'';
   if(key&&last&&last.key===key&&last.m===m){c.putImageData(last.image,0,0);shaped=last.maps;return;}
   const out={};last=null;if(!RayHairStyle.apply(image.data,W,H,m,people,out))return;
@@ -81,8 +83,8 @@
   if(k===2){BEAUTY.values.hairFrom=0;BEAUTY.values.hairTo=1;}mark();beautyUI();queue();});
  waves.forEach((b,i)=>b.onclick=()=>{BEAUTY.values.hairWave=WAVES[i][1];if(amount(BEAUTY.values)<=.001){BEAUTY.values.hairCurl=.6;BEAUTY.values.hairStraight=0;}mark();beautyUI();queue();});
  zones.forEach((b,i)=>b.onclick=()=>{BEAUTY.values.hairFrom=ZONES[i][1];BEAUTY.values.hairTo=ZONES[i][2];mark();beautyUI();queue();});
- locks.forEach((b,i)=>b.onclick=()=>{BEAUTY.values.hairLockSeed=LOCKS[i][1];beautyUI();queue();});
- steps.forEach((b,i)=>b.onclick=()=>{BEAUTY.values.hairLockStep=STEPS[i][1];beautyUI();queue();});
+ locks.forEach((b,i)=>b.onclick=()=>{BEAUTY.values.hairLockSeed=LOCKS[i][1];mark();beautyUI();queue();});
+ steps.forEach((b,i)=>b.onclick=()=>{BEAUTY.values.hairLockStep=STEPS[i][1];mark();beautyUI();queue();});
  let zone1='Từ đỉnh';
  const ui=beautyUI;beautyUI=function(){
   fill();ui();const v=BEAUTY.values,a=amount(v),off=!beautySelectedReady().hair||BEAUTY.busy||!BEAUTY.people.length;

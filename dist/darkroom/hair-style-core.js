@@ -95,11 +95,22 @@
  const cache=[],mapIds=new WeakMap();let mapSeq=0;
  function mapId(m){let id=mapIds.get(m);if(!id){id=++mapSeq;mapIds.set(m,id);}return id;}
  function hash(a,stride,every){let h=2166136261;const n=Math.floor(a.length/stride),step=Math.max(1,Math.floor(n/every));for(let k=0;k<n;k+=step){const i=k*stride;h=Math.imul(h^(a[i]|a[i+1]<<8|a[i+2]<<16),16777619);}return h>>>0;}
+ // (v267) the head as it is held: its middle, width and height along its own axes and how far it is turned (roll, from
+ // the top of the forehead to the chin), from the face's landmarks. Everything below reads "up", "the top of the head",
+ // "the parting" and "the chin" along these axes; a head held within about 12 degrees of upright is read as before
+ const OVAL=[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109],TILT=.2;
+ function headOf(face,W,H){
+  const at=i=>({x:Number(face?.[i]?.x)*W,y:Number(face?.[i]?.y)*H}),a=at(10),b=at(152),roll=Math.atan2(a.x-b.x,b.y-a.y),c=Math.cos(roll),s=Math.sin(roll);if(!Number.isFinite(roll))return null;
+  let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;for(const i of OVAL){const q=at(i),u=q.x*c+q.y*s,v=q.y*c-q.x*s;if(!Number.isFinite(u+v))return null;x0=Math.min(x0,u);x1=Math.max(x1,u);y0=Math.min(y0,v);y1=Math.max(y1,v);}
+  const u=(x0+x1)/2,v=(y0+y1)/2;return{cx:(u*c-v*s)/W,cy:(u*s+v*c)/H,w:(x1-x0)/W,h:(y1-y0)/H,roll};}
  // this person's hair (image pixels), padded: from the map, down to the tips
  function hairBox(W,H,m,g,owner){
+  const roll=g.roll||0,rc=Math.cos(roll),rs=Math.sin(roll);
   const MW=m.width,MH=m.height,cx=g.cx*W,cy=g.cy*H,ax=.5*g.w*W,ay=.5*g.h*H;let x0=W,x1=-1,y0=H,y1=-1;
-  for(let my=0;my<MH;my++){const y=(my+.5)*H/MH,ey=(y-cy)/ay;if(ey<-3.6||ey>16)continue;for(let mx=0;mx<MW;mx++){const k=my*MW+mx;if(m.hair[k]<90)continue;const o=m.hairOwners?m.hairOwners[k]:0;if(owner&&o&&o!==owner)continue;
-   const x=(mx+.5)*W/MW;if(Math.abs(x-cx)>4.5*ax)continue;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}}
+  for(let my=0;my<MH;my++){const y=(my+.5)*H/MH,ey=(y-cy)/ay;if(!roll&&(ey<-3.6||ey>16))continue;for(let mx=0;mx<MW;mx++){const k=my*MW+mx;if(m.hair[k]<90)continue;const o=m.hairOwners?m.hairOwners[k]:0;if(owner&&o&&o!==owner)continue;
+   const x=(mx+.5)*W/MW;
+   // (a turned head: its hair still falls straight down the photo)
+   if(roll){const a=x-cx,b=y-cy,u=(a*rc+b*rs)/ax,v=(b*rc-a*rs)/ay;if(v<-3.6||v>16||Math.abs(u)>4.5&&Math.abs(a)>4.5*ax)continue;}else if(Math.abs(x-cx)>4.5*ax)continue;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}}
   if(x1<0)return null;const pad=.35*ax;
   return{x0:Math.max(0,Math.floor(x0-pad)),x1:Math.min(W-1,Math.ceil(x1+pad)),y0:Math.max(0,Math.floor(y0-pad)),y1:Math.min(H-1,Math.ceil(y1+pad))};}
  // distances through the cost map from the cells where D is 0 (sweeps over 8 neighbours until nothing changes)
@@ -109,7 +120,8 @@
    for(let v=0;v<AH;v++)for(let u=0;u<AW;u++){const k=v*AW+u;if(cost[k]===Infinity)continue;if(u>0)relax(k,k-1,.5);if(v>0){relax(k,k-AW,.5);if(u>0)relax(k,k-AW-1,S2);if(u<AW-1)relax(k,k-AW+1,S2);}}
    for(let v=AH-1;v>=0;v--)for(let u=AW-1;u>=0;u--){const k=v*AW+u;if(cost[k]===Infinity)continue;if(u<AW-1)relax(k,k+1,.5);if(v<AH-1){relax(k,k+AW,.5);if(u<AW-1)relax(k,k+AW+1,S2);if(u>0)relax(k,k+AW-1,S2);}}
    if(!ch)break;}}
- function analyse(src,BW,BH,x0,y0,W,H,m,g,owner){
+ function analyse(src,BW,BH,x0,y0,W,H,m,g,owner,join=false){
+  const roll=g.roll||0,rc=Math.cos(roll),rs=Math.sin(roll);
   const MW=m.width,MH=m.height,cx=g.cx*W,cy=g.cy*H,ax=.5*g.w*W,ay=.5*g.h*H;
   const f=Math.min(1,CELLS/ax),AW=Math.max(2,Math.ceil(BW*f)),AH=Math.max(2,Math.ceil(BH*f)),N=AW*AH,fh=2*ay*f;
   const X=u=>x0+(u+.5)/f-.5,Y=v=>y0+(v+.5)/f-.5;
@@ -132,13 +144,15 @@
   // 3) length axis: distance from the crown, cheap through hair, dearer through skin or the person (a hand in
   //    front, the neck), dearest through the background, never through the face
   const cost=new Float32Array(N),D=new Float32Array(N).fill(Infinity),ex=new Float32Array(N),ey=new Float32Array(N),rho=new Float32Array(N);let seeds=0;
-  for(let v=0;v<AH;v++)for(let u=0;u<AW;u++){const k=v*AW+u;ex[k]=(X(u)+.5-cx)/ax;ey[k]=(Y(v)+.5-cy)/ay;rho[k]=Math.hypot(ex[k],ey[k]);
+  for(let v=0;v<AH;v++)for(let u=0;u<AW;u++){const k=v*AW+u;if(roll){const a=X(u)+.5-cx,b=Y(v)+.5-cy;ex[k]=(a*rc+b*rs)/ax;ey[k]=(b*rc-a*rs)/ay;}else{ex[k]=(X(u)+.5-cx)/ax;ey[k]=(Y(v)+.5-cy)/ay;}rho[k]=Math.hypot(ex[k],ey[k]);
    cost[k]=rho[k]<1.05?Infinity:own[k]>.3?1:skin[k]>.5||fg[k]>.6?1.6:4;if(cost[k]===1&&ey[k]<-.85&&Math.abs(ex[k])<1.1){D[k]=0;seeds++;}}
   if(!seeds){let best=-1,bd=1e9;for(let k=0;k<N;k++)if(cost[k]===1){const q=Math.hypot(ex[k],ey[k]+1.2);if(q<bd){bd=q;best=k;}}if(best<0)return null;D[best]=0;}
   geodesic(cost,D,AW,AH);
   // hair joined to the crown through hair or skin (stray hair-coloured background is left alone)
   const conn=new Uint8Array(N),stack=[];for(let k=0;k<N;k++)if(D[k]===0){conn[k]=1;stack.push(k);}
-  while(stack.length){const k=stack.pop(),u=k%AW;for(const n of[u>0?k-1:-1,u<AW-1?k+1:-1,k-AW,k+AW])if(n>=0&&n<N&&!conn[n]&&(cost[n]===1||cost[n]===1.6)){conn[n]=1;stack.push(n);}}
+  // (v267) through skin it never went: 1.6 is not 1.6 any more once it is stored in cost, so hair below a hand or a
+  // shoulder was taken for background and stayed straight. With join it goes on behind them
+  while(stack.length){const k=stack.pop(),u=k%AW;for(const n of[u>0?k-1:-1,u<AW-1?k+1:-1,k-AW,k+AW])if(n>=0&&n<N&&!conn[n]&&(join?cost[n]<4:cost[n]===1||cost[n]===1.6)){conn[n]=1;stack.push(n);}}
   const fin=[];for(let k=0;k<N;k++)if(conn[k]&&cost[k]===1&&isFinite(D[k]))fin.push(D[k]);if(fin.length<20)return null;fin.sort((a,b)=>a-b);const Dend=Math.max(1,fin[Math.floor(fin.length*.97)]);
   const mine=new Float32Array(N),Dv=new Float32Array(N),Dw=new Float32Array(N);for(let k=0;k<N;k++){if(conn[k])mine[k]=own[k];if(isFinite(D[k])){Dw[k]=1;Dv[k]=D[k];}}
   const Dl=nblur(Dv,Dw,AW,AH,1).v,Dsm=nblur(Dl,Dw,AW,AH,2).v;
@@ -205,8 +219,16 @@
    for(let k=0;k<N;k++){const j=nb[k]<0?k:nb[k];t[k]=smooth(4,10,Math.sqrt(Math.max(0,b[j]-a[j]*a[j])));}rough.set(blur2(t,AW,AH,Math.max(1,Math.round(.03*fh))));
    for(let v=0;v<AH;v++)for(let u=0;u<AW;u++){const k=v*AW+u,gx=S[v*AW+Math.max(0,u-1)]-S[v*AW+Math.min(AW-1,u+1)],gy=S[Math.max(0,v-1)*AW+u]-S[Math.min(AH-1,v+1)*AW+u],l=Math.hypot(gx,gy);if(l>1e-3){outx[k]=gx/l;outy[k]=gy/l;}}}
   if(solid)for(let k=0;k<N;k++)solid[k]=Math.max(solid[k],fr[k]);
+  // (v267) hair that goes on behind an arm or a shoulder: swinging away from it would uncover what nobody knows (the fill
+  // showed the arm's or the shirt's colour inside the hair), swinging over it would paint hair on the hand. Hair rests
+  // there: beside skin and clothes with hair on both sides (not the neck), and where the strands run into the body
+  if(join){const occ=new Float32Array(N),R=Math.max(2,Math.round(.3*fh)),both=morph(morph(mine,AW,AH,R,true),AW,AH,R,false);
+   for(let k=0;k<N;k++){if(rho[k]<1.08)continue;const body=Math.max(smooth(.4,.7,skin[k]),smooth(.5,.8,fg[k]));
+    if(mine[k]<.3){if(!(Math.abs(ex[k])<.8&&ey[k]>.6&&ey[k]<1.6))occ[k]=body*(1-smooth(.1,.3,own[k]+other[k]))*smooth(.5,.8,both[k])*smooth(.4,.7,skin[k]);}
+    else if(nb[k]>=0){const j=nb[k],u=k%AW,a=j%AW;if(Math.hypot(a-u,(j-a-k+u)/AW)<3)occ[k]=smooth(.2,.5,outx[k]*dx[k]+outy[k]*dy[k])*Math.max(smooth(.4,.7,skin[j]),smooth(.5,.8,fg[j]))*(1-smooth(.1,.3,own[j]));}}
+   const e=blur2(morph(occ,AW,AH,4,true),AW,AH,4);for(let k=0;k<N;k++)ease[k]=Math.max(ease[k],e[k]);}
   const easeS=solid?blur2(morph(solid,AW,AH,4,true),AW,AH,4):ease;if(solid)for(let k=0;k<N;k++)easeS[k]=Math.max(easeS[k],ease[k]);
-  return{f,AW,AH,N,fh,D:Dl,Dend,dx,dy,qx,qy,ox,oy,coh,mine,own,skin,rho,ex,ey,front:fr,solid:solid||fr,ease,easeS,carry,mvx,mvy,col,mean,cost,thick,dens,rough,outx,outy};
+  return{roll,join,person:fg,hu:(cx-x0+.5)*f-.5,hv:(cy-y0+.5)*f-.5,hax:ax*f,hay:ay*f,f,AW,AH,N,fh,D:Dl,Dend,dx,dy,qx,qy,ox,oy,coh,mine,own,skin,rho,ex,ey,front:fr,solid:solid||fr,ease,easeS,carry,mvx,mvy,col,mean,cost,thick,dens,rough,outx,outy};
  }
  // the hair's own waviness: the slope of the strands across a smooth flow, integrated from the roots down, is each
  // strand's drift; the drift minus its slow trend (es - lo) is how far the strand waves off the smooth flow
@@ -309,6 +331,17 @@
   const pu=new Int32Array(AH);for(let v=0;v<AH;v++)pu[v]=Math.round(ubest+(Math.max(v0,Math.min(v1,v))-v1)*sbest);
   let ve=v1;for(let v=v0;v<=v1;v++)if(rho[v*AW+pu[v]]<1.02){ve=v;break;}if(Math.abs(ex[ve*AW+pu[ve]])>.75)return null;
   for(let v=ve+1;v<AH;v++)pu[v]=pu[ve];return{pu,v0,ve};}
+ // (v267) the top of a turned head, upright: the cells above the chin sampled along the head's own axes (the strands'
+ // directions turned with them), so the parting and the tops of the hair are found as on an upright head
+ function uprighted(an){
+  const{AW,AH,roll,hu,hv,hax,hay}=an,c=Math.cos(roll),s=Math.sin(roll),w=2*Math.ceil(1.7*hax)+1,h=Math.ceil(4.7*hay),N=w*h,o={AW:w,AH:h,N};
+  for(const k of ['mine','rho','ex','ey','ox','oy','coh'])o[k]=new Float32Array(N);const to=new Int32Array(N).fill(-1);
+  const u0=(w-1)/2,v0=3.6*hay;
+  for(let v=0;v<h;v++)for(let u=0;u<w;u++){const q=v*w+u,a=u-u0,b=v-v0,x=Math.round(hu+a*c-b*s),y=Math.round(hv+a*s+b*c);o.ex[q]=a/hax;o.ey[q]=b/hay;o.rho[q]=Math.hypot(o.ex[q],o.ey[q]);
+   if(x<0||y<0||x>=AW||y>=AH)continue;const k=y*AW+x;to[q]=k;o.mine[q]=an.mine[k];o.coh[q]=an.coh[k];o.ox[q]=an.ox[k]*c+an.oy[k]*s;o.oy[q]=an.oy[k]*c-an.ox[k]*s;}
+  // where a cell of the photo's grid lies on it
+  const at=k=>{const x=k%AW-hu,y=(k-k%AW)/AW-hv;return[x*c+y*s+u0,y*c-x*s+v0];};
+  return{o,to,at};}
  // the flow root -> tip along a given length axis: the strands where they are clear, else down the axis; smoothed
  function flowAlong(an,Dc){
   const{AW,AH,N,ox,oy,coh,mine}=an,fx=new Float32Array(N),fy=new Float32Array(N),fw=new Float32Array(N),Dv=new Float32Array(N),Dw=new Float32Array(N);
@@ -322,14 +355,18 @@
  // parting itself (its strands grow from there), the sides never meeting above the chin, so the waves start at the
  // parting and run down each side; without a clear parting the whole head from the top of the hair round the middle
  function crownLen(an){
-  if(an.crownLen)return an.crownLen;const{AW,AH,N,mine,ex,ey,cost}=an,PT=partingOf(an),Dc=new Float32Array(N).fill(Infinity);
+  if(an.crownLen)return an.crownLen;const{AW,AH,N,mine,ex,ey,cost}=an,up=an.roll?uprighted(an):null,PT=partingOf(up?up.o:an),Dc=new Float32Array(N).fill(Infinity);
   // roots: the top of the hair (each column's first hair cell above the forehead, round the middle)
-  const tops=(cs,D,use)=>{let n=0;for(let u=0;u<AW;u++){if(!use(u))continue;for(let v=0;v<AH;v++){const k=v*AW+u;if(Math.abs(ex[k])>.5||ey[k]>-.7)break;if(cs[k]===1&&mine[k]>.5){D[k]=0;n++;break;}}}return n;};
+  const tops=up?(cs,D,use)=>{const{AW:w,AH:h,mine:m,ex:x,ey:y}=up.o;let n=0;for(let u=0;u<w;u++){if(!use(u))continue;for(let v=0;v<h;v++){const q=v*w+u,k=up.to[q];if(Math.abs(x[q])>.5||y[q]>-.7)break;if(k>=0&&cs[k]===1&&m[q]>.5){D[k]=0;n++;break;}}}return n;}:
+   (cs,D,use)=>{let n=0;for(let u=0;u<AW;u++){if(!use(u))continue;for(let v=0;v<AH;v++){const k=v*AW+u;if(Math.abs(ex[k])>.5||ey[k]>-.7)break;if(cs[k]===1&&mine[k]>.5){D[k]=0;n++;break;}}}return n;};
   let done=false;
-  if(PT){const{pu,v0,ve}=PT,Ds=[];
-   for(let s=0;s<2;s++){const cs=new Float32Array(N),D=new Float32Array(N).fill(Infinity);for(let k=0;k<N;k++){const u=k%AW;cs[k]=(u<pu[(k-u)/AW]?0:1)!==s&&ey[k]<1?Infinity:cost[k];}
+  if(PT){const{pu,v0,ve}=PT,Ds=[],off=new Float32Array(up?N:0),row=new Float32Array(up?N:0);
+   // (a turned head: how far each cell is from the parting, across it, and how far down it)
+   if(up)for(let k=0;k<N;k++){const[u,v]=up.at(k);row[k]=v;off[k]=u-pu[clamp(Math.round(v),0,up.o.AH-1)];}
+   for(let s=0;s<2;s++){const cs=new Float32Array(N),D=new Float32Array(N).fill(Infinity);for(let k=0;k<N;k++){const u=k%AW;cs[k]=(up?off[k]<0?0:1:u<pu[(k-u)/AW]?0:1)!==s&&ey[k]<1?Infinity:cost[k];}
     if(!tops(cs,D,u=>(u<pu[v0])===!s))break;
-    for(let v=v0;v<=ve;v++){const u=s?pu[v]:pu[v]-1;if(u<0||u>=AW)continue;const k=v*AW+u;if(cs[k]===1&&mine[k]>.5)D[k]=0;}
+    if(up){for(let k=0;k<N;k++)if(row[k]>v0-.5&&row[k]<ve+.5&&Math.abs(off[k])<1.1&&cs[k]===1&&mine[k]>.5)D[k]=0;}
+    else for(let v=v0;v<=ve;v++){const u=s?pu[v]:pu[v]-1;if(u<0||u>=AW)continue;const k=v*AW+u;if(cs[k]===1&&mine[k]>.5)D[k]=0;}
     geodesic(cs,D,AW,AH);Ds.push(D);}
    if(Ds.length===2){for(let k=0;k<N;k++)Dc[k]=Math.min(Ds[0][k],Ds[1][k]);done=true;}}
   if(!done){if(!tops(cost,Dc,()=>true))for(let k=0;k<N;k++)if(an.D[k]<1)Dc[k]=0;geodesic(cost,Dc,AW,AH);}
@@ -339,6 +376,7 @@
  // down the length they grow in from the parting, how much their phase drifts, how much of the waves' height there is
  // at the top of the head, where the combing starts and is full (down the length), how near the face they reach (over
  // the face's size), the sheen on their bends, how much of the photo's fine strands the combing puts back
+ const NARROW=.34;
  const HL0=.3,HL1=.7,HA=.18,HR=.06,HN=1,HTOP=.6,HC0=.15,HC1=.35,HG0=1.02,HG1=1.15,HSH=.4,HKD=1.5,
   HLW0=.3,HLW1=.2,HLL=3,HQ=1,HBW=.18,HPJ=.3,HAV=.35,HKV=.1,HED=.15,HSM=.03,HAV2=.25,HED2=.1,
   HFT=.2,HFG=.022,HFS=.03,HFI=8,
@@ -424,7 +462,11 @@
   // hippy: the face's skin near the hair; no wave reaches it and no hair is pulled over it (thin hair at the hairline
   // would lie over the forehead as a pale smear)
   const fsk=new Float32Array(N);if(hip||loose){const s0=new Float32Array(N);for(let k=0;k<N;k++)if(rho[k]<1.4)s0[k]=smooth(.4,.7,an.skin[k])*(1-smooth(.3,.6,an.own[k]));
-   const r=Math.max(1,Math.round(.03*fh));fsk.set(blur2(morph(s0,AW,AH,r,true),AW,AH,r));}
+   const r=Math.max(1,Math.round(.03*fh));fsk.set(blur2(morph(s0,AW,AH,r,true),AW,AH,r));
+   // (v267) what else is not hair right beside the face stays too, with a little of the hair round it: the hinge of a pair
+   // of glasses, an ear, an earring
+   if(an.join){const s1=new Float32Array(N);for(let k=0;k<N;k++)if(rho[k]>.9&&rho[k]<1.3&&Math.abs(an.ey[k])<.65)s1[k]=(1-smooth(.25,.5,an.own[k]))*smooth(.5,.8,an.person[k]);
+    const q=blur2(morph(s1,AW,AH,Math.max(1,Math.round(.09*fh)),true),AW,AH,r);for(let k=0;k<N;k++)fsk[k]=Math.max(fsk[k],q[k]);}}
   for(let k=0;k<N;k++){const t=hip?(isFinite(CL.Dc[k])?Math.min(1.2,CL.Dc[k]/CL.Dend):1.2):clamp(D[k]/Dend,0,1.2);tt[k]=t;
    wgt[k]=(hip?(from<=.001?1:smooth(from-.04,from+.06,t))*(1-fsk[k])*smooth(HG0,HG1,rho[k]):(loose?(1-fsk[k])*(from<=.001?1:smooth(from-.06,from+.1,t)):smooth(from-.06,from+.1,t))*(curl<0?smooth(.98,1.15,rho[k]):smooth(1.05,1.45,rho[k])))*(1-smooth(to-.08,to+.06,t))*(1-clamp((curl<0?an.easeS:ease)[k]*1.3))*an.thick[k];}
   let sleek=0,rise=null;
@@ -510,6 +552,12 @@
   if(hip)unfold(ddx,ddy,AW,AH,fh*Math.min(1,lam/(HL0*fh)),fsk);else if(loose){unfold(ddx,ddy,AW,AH,fh,fsk,.5,1.5);
    // nothing moves next to the face, a hand or the clothes on the hair (the smoothing above may have spread there)
    for(let k=0;k<N;k++){const q=(1-fsk[k])*(1-clamp(1.7*ease[k]));ddx[k]*=q;ddy[k]*=q;}}else if(curl>0)unfold(ddx,ddy,AW,AH,fh,null,.4,1.7);
+  // (v267) a narrow tail of hair waves no further than its width allows: a wave deeper than that pulled the middle of it
+  // off its own edge strands and the clothes showed through the hole
+  if(an.join&&curl>0){const R=Math.max(2,Math.round(.25*fh)),b=Math.max(1,Math.round(.1*fh)),far=new Float32Array(N),amp=new Float32Array(N);
+   for(let k=0;k<N;k++){far[k]=carry[k]>.15?Math.hypot(mvx[k],mvy[k])/2:0;amp[k]=Math.hypot(ddx[k],ddy[k]);}
+   const wide=blur2(morph(far,AW,AH,R,true),AW,AH,b),most=blur2(morph(amp,AW,AH,R,true),AW,AH,b);
+   for(let k=0;k<N;k++){const q=NARROW*wide[k]/Math.max(1e-3,most[k]);if(q<1){ddx[k]*=q;ddy[k]*=q;}}}
   const sample=(x,y,c)=>{x=x<0?0:x>BW-1?BW-1:x;y=y<0?0:y>BH-1?BH-1:y;const xa=x|0,ya=y|0,xb=xa<BW-1?xa+1:xa,yb=ya<BH-1?ya+1:ya,fx=x-xa,fy=y-ya;
    return(src[(ya*BW+xa)*4+c]*(1-fx)+src[(ya*BW+xb)*4+c]*fx)*(1-fy)+(src[(yb*BW+xa)*4+c]*(1-fx)+src[(yb*BW+xb)*4+c]*fx)*fy;};
   const keep=sleek>0?an.solid:an.front;
@@ -579,13 +627,13 @@
   return changed;
  }
  function style(d,W,H,m,person){
-  const curl=clamp(Number(person.curl)||0,-1,1),g=person.g;if(Math.abs(curl)<.001||!g||!(g.w>0)||!(g.h>0))return false;
+  const head=person.head,curl=clamp(Number(person.curl)||0,-1,1),g=head&&Math.abs(head.roll)>TILT&&head.w>0&&head.h>0?head:person.g;if(Math.abs(curl)<.001||!g||!(g.w>0)||!(g.h>0))return false;
   const owner=person.owner||0,ax=.5*g.w*W,ay=.5*g.h*H;if(ax<4||ay<4)return false;
   const box=hairBox(W,H,m,g,owner);if(!box)return false;const{x0,y0,x1,y1}=box,BW=x1-x0+1,BH=y1-y0+1;if(BW<4||BH<4)return false;
   const src=new Uint8ClampedArray(BW*BH*4);for(let y=0;y<BH;y++)src.set(d.subarray(((y+y0)*W+x0)*4,((y+y0)*W+x1+1)*4),y*BW*4);
-  const key=[mapId(m),hash(m.hair,1,4096),W,H,x0,y0,x1,y1,g.cx,g.cy,g.w,g.h,owner,hash(src,4,4096)].join();
+  const key=[mapId(m),hash(m.hair,1,4096),W,H,x0,y0,x1,y1,g.cx,g.cy,g.w,g.h,g.roll||0,person.join?1:0,owner,hash(src,4,4096)].join();
   let found=cache.find(e=>e.key===key);
-  if(!found){found={key,value:analyse(src,BW,BH,x0,y0,W,H,m,g,owner)};cache.unshift(found);cache.length=Math.min(cache.length,4);}
+  if(!found){found={key,value:analyse(src,BW,BH,x0,y0,W,H,m,g,owner,!!person.join)};cache.unshift(found);cache.length=Math.min(cache.length,4);}
   if(!found.value)return false;
   return render(d,W,H,src,x0,y0,BW,BH,found.value,{...person,curl});
  }
@@ -597,5 +645,5 @@
   if(out)out.maps=changed?to:maps;
   return changed;
  }
- return{apply,_analyse:analyse,_hairBox:hairBox,_hippyLocks:(an,size,owner,seed)=>hippyLocks(an,size,owner,seed).map(v=>v*HQ),_unfold:unfold};
+ return{apply,headOf,_analyse:analyse,_hairBox:hairBox,_hippyLocks:(an,size,owner,seed)=>hippyLocks(an,size,owner,seed).map(v=>v*HQ),_unfold:unfold};
 });

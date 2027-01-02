@@ -366,6 +366,16 @@ test('a curl set by hand is the uneven kind (v258), a draft from before keeps th
  curl.value='0';curl.fire('input');assert.equal(values.hairCurl2,0);h.beautyApply(c,2,2);assert.equal(h.rayHairShaped(),null,'no style: the plain maps');
 });
 
+test('a style set now is laid along the head (v267); an older draft keeps its look until a control of the panel is touched',()=>{
+ for(const[row,i,old]of[['ray-hair-steps',3,{hairCurl:.6,hairCurlKind:2}],['ray-hair-locks',1,{hairCurl:.6,hairCurlKind:2}],['ray-hair-zones',1,{hairCurl:.6}],['ray-hair-waves',0,{hairStraight:.6}]]){
+  const{h,host,values,c}=editor(),box=host.children[1],seen=[];h.RayHairStyle.apply=(_d,_w,_h,_m,p)=>{seen.push(p[0]);return false;};h.RayHairStyle.headOf=(face,W,H)=>({face,W,H,roll:-.9});
+  h.BEAUTY.people[0].face='landmarks';assert.equal(h.BEAUTY_DEFAULT.hairHead,0);Object.assign(values,old);delete values.hairHead;h.beautyUI();
+  h.beautyApply(c,2,2);assert.equal(values.hairHead,0);assert.ok(seen[0].curl&&!('head'in seen[0])&&!('join'in seen[0]),'as before v267');
+  box.querySelectorAll('.'+row+' button')[i].fire('click');assert.equal(values.hairHead,1,row);h.beautyApply(c,2,2);assert.equal(seen.length,2);assert.equal(seen[1].join,true);assert.deepEqual({...seen[1].head},{face:'landmarks',W:2,H:2,roll:-.9});
+  const curl=box.querySelector('.ray-hair-curl input');curl.value='0';curl.fire('input');assert.equal(values.hairHead,0,'no style, no mark');
+ }
+});
+
 test('Kiểu chia lọn and Ra vào show for Xoăn hippy only, set the values, light up and reach the core',()=>{
  const{h,host,values,c}=editor(),box=host.children[1],kinds=box.querySelectorAll('.ray-hair-kinds button'),hip=box.querySelector('.ray-hair-hippy'),
   locks=box.querySelectorAll('.ray-hair-locks button'),steps=box.querySelectorAll('.ray-hair-steps button'),lit=list=>list.map(b=>b.classList.contains('on'));
