@@ -98,6 +98,9 @@ test('kho đầy thì báo đầy, không thử lại; lỗi kỹ thuật tiến
  const full=phone({name:'QuotaExceededError'});await assert.rejects(fresh().create(full.factory).put('drafts',draft()),/đã đầy/);assert.deepEqual(full.log,['tệp']);
  const gone=draft();gone.sourceFile.arrayBuffer=async()=>{throw new DOMException('gone','NotReadableError');};
  await assert.rejects(fresh().create(phone().factory).put('drafts',gone),error=>/chưa cho cất ảnh vào Kho/.test(error.message)&&/preparing Blob/.test(error.cause.message));
+ // video quá nặng ở máy chỉ nhận byte: không chép vào bộ nhớ, báo bằng tiếng Việt, cả lần đầu lẫn khi đã biết máy
+ const p=phone(),album=fresh().create(p.factory),heavy=()=>{const row=draft();Object.defineProperty(row.sourceFile,'size',{value:2e8});return row;};
+ await assert.rejects(album.put('drafts',heavy()),/chưa cho cất ảnh vào Kho/);await album.put('drafts',draft());await assert.rejects(album.put('drafts',heavy()),/chưa cho cất ảnh vào Kho/);assert.deepEqual(p.log,['tệp','tệp','byte']);
  const own=new Error('Câu của RAY');assert.equal(Album.storageError(own),own);
 });
 test('công thức có ảnh nhỏ và sticker dùng chung cách cất này',async()=>{

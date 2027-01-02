@@ -5,7 +5,7 @@
  function metadata(row){return Object.fromEntries(fields.filter(k=>row[k]!==undefined).map(k=>[k,row[k]]));}
  function storageError(error){if(error?.name==='QuotaExceededError')return Object.assign(new Error('Kho trên thiết bị đã đầy. Bạn vẫn có thể tải kết quả về máy; quản lý các tệp cũ trong Kho ảnh để dành chỗ cho nháp.'),{cause:error});
   // Lỗi của chính trình duyệt là tiếng Anh kỹ thuật: nói lại bằng lời dễ hiểu, giữ lỗi gốc ở cause.
-  if(typeof DOMException!=='undefined'&&error instanceof DOMException||/^(?:UnknownError|DataCloneError|NotReadableError|AbortError|InvalidStateError|TransactionInactiveError)$/.test(error?.name||''))return Object.assign(new Error('Trình duyệt chưa cho cất ảnh vào Kho. Ảnh đang chỉnh vẫn còn; bấm Lưu ảnh để giữ kết quả về máy.'),{cause:error});
+  if(typeof DOMException!=='undefined'&&error instanceof DOMException||/^(?:UnknownError|DataCloneError|NotReadableError|AbortError|InvalidStateError|TransactionInactiveError|RangeError)$/.test(error?.name||''))return Object.assign(new Error('Trình duyệt chưa cho cất ảnh vào Kho. Ảnh đang chỉnh vẫn còn; bấm Lưu ảnh để giữ kết quả về máy.'),{cause:error});
   return error||new Error('Chưa lưu được kho ảnh. Kết quả đang chỉnh vẫn còn.');}
  // v266: Safari ở thẻ Riêng tư không cho cất tệp ảnh (Blob/File) vào kho, chỉ nhận byte thường ("Error preparing Blob/File
  // data to be stored in object store"); tệp vừa chọn mà máy đã dọn bản tạm cũng báo y vậy. Lúc đó đổi tệp sang byte rồi cất,
@@ -17,7 +17,7 @@
  function bytesOf(file){let job=read.get(file);if(!job){job=file.arrayBuffer();read.set(file,job);job.catch(()=>read.delete(file));}return job;}
  async function pack(value,seen=new Map()){
   // Video rất nặng thì không chép vào bộ nhớ: thà báo chưa cất được còn hơn làm sập trang.
-  if(isFile(value)){if(value.size>96e6)throw new Error('Tệp quá nặng.');const file={[MARK]:1,bytes:await bytesOf(value),type:value.type||''};if(typeof value.name==='string')Object.assign(file,{name:value.name,lastModified:value.lastModified||0});return file;}
+  if(isFile(value)){if(value.size>96e6)throw new RangeError('file too large to copy');const file={[MARK]:1,bytes:await bytesOf(value),type:value.type||''};if(typeof value.name==='string')Object.assign(file,{name:value.name,lastModified:value.lastModified||0});return file;}
   if(!plain(value))return value;if(seen.has(value))return seen.get(value);
   const out=Array.isArray(value)?[]:{};seen.set(value,out);for(const k of Object.keys(value))out[k]=await pack(value[k],seen);return out;
  }
@@ -30,7 +30,7 @@
  // write(dòng) cất một dòng; kho từ chối tệp thì cất lại một lần bằng byte. Kho đầy thì byte cũng không vào được: báo ngay.
  async function keep(row,write){
   if(!holdsFiles(row))return write(row);
-  if(bytesOnly)return write({...await pack(row),fileBytes:true});
+  if(bytesOnly){let flat;try{flat={...await pack(row),fileBytes:true};}catch(error){throw storageError(error);}return write(flat);}
   try{return await write(row);}catch(error){
    if((error?.cause||error)?.name==='QuotaExceededError')throw error;
    let flat;try{flat={...await pack(row),fileBytes:true};}catch{throw error;}

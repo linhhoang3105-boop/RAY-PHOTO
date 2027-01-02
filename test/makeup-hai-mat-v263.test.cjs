@@ -21,14 +21,16 @@ function setup({faces,fast,seen,prior,segment=true}){
  const h=harness(),src=h.canvas(W,H),x=src.getContext('2d');x.fillStyle='rgb(90,110,90)';x.fillRect(0,0,W,H);
  const meshes=faces.map(f=>face(f.cx,f.cy,f.r));
  faces.forEach((f,i)=>{x.fillStyle='rgb(214,166,146)';x.beginPath();x.ellipse(f.cx,f.cy,f.r*.85,f.r,0,0,7);x.fill();x.fillStyle='rgb(40,30,28)';for(const ids of[EYE_L,EYE_R]){x.beginPath();ids.forEach((id,k)=>x[k?'lineTo':'moveTo'](meshes[i][id].x*W,meshes[i][id].y*H));x.closePath();x.fill();}});
- const log={full:0,crops:0,segments:0};let box=null;
+ const log={full:0,crops:0,segments:0};let box=null,tile=0;
  const inside=f=>!!box&&f.cx>box.x&&f.cx<box.x+box.w&&f.cy>box.y&&f.cy<box.y+box.h;
  Object.assign(h.context,{requestAnimationFrame:f=>setImmediate(f),__src:src,__log:log,__meshes:meshes,
   __setBox:b=>{box=b;},
   // bộ dò điểm mốc: cả ảnh thì chỉ thấy "fast", cắt gần thì thấy mọi mặt nằm trọn trong khung
   __landmarks:canvas=>{const crop=canvas.__crop;if(!crop){log.full++;return{faceLandmarks:fast.map(i=>meshes[i])};}log.crops++;box=crop;
    return{faceLandmarks:faces.map((f,i)=>inside(f)?meshes[i].map(p=>({x:(p.x*W-crop.x)/crop.w,y:(p.y*H-crop.y)/crop.h,z:0})):null).filter(Boolean)};},
-  __locate:canvas=>{if(canvas.__crop)return{detections:[]};const k=canvas.width/W;return{detections:seen.map(i=>{const f=faces[i];return{boundingBox:{originX:(f.cx-f.r*.8)*k,originY:(f.cy-f.r*.8)*k,width:f.r*1.6*k,height:f.r*1.6*k},categories:[{score:.5}]};})};},
+  // v266: bộ định vị nhìn cả ảnh rồi năm ô 60% theo thứ tự này; mặt nằm ngoài ô thì không thấy, mặt bị mép ô cắt thì thấy phần còn lại
+  __locate:canvas=>{if(canvas.__crop)return{detections:[]};const whole=canvas.width===W;tile=whole?0:tile+1;const[x0,y0]=whole?[0,0]:[[0,0],[.4,0],[0,.4],[.4,.4],[.2,.2]][tile-1],size=whole?1:.6;log.looks=(log.looks||0)+1;
+   return{detections:seen.map(i=>faces[i]).map(f=>{const l=Math.max(x0*W,f.cx-f.r*.8),t=Math.max(y0*H,f.cy-f.r*.8),r=Math.min((x0+size)*W,f.cx+f.r*.8),b=Math.min((y0+size)*H,f.cy+f.r*.8);return r-l>f.r*.8&&b-t>f.r*.8?{boundingBox:{originX:l-x0*W,originY:t-y0*H,width:r-l,height:b-t},categories:[{score:.5}]}:null;}).filter(Boolean)};},
   __segment:(canvas,done)=>{log.segments++;const crop=canvas.__crop||{x:0,y:0,w:W,h:H},n=64,data=new Uint8Array(n*n);
    for(let j=0;j<n;j++)for(let i=0;i<n;i++){const X=crop.x+(i+.5)/n*crop.w,Y=crop.y+(j+.5)/n*crop.h;for(const f of faces)if(((X-f.cx)/(f.r*.85))**2+((Y-f.cy)/f.r)**2<1)data[j*n+i]=f.skin?3:4;}
    done({categoryMask:{width:n,height:n,getAsUint8Array:()=>data}});},
@@ -50,7 +52,7 @@ test('a person RAY missed in its quick look is found when Makeup opens',async()=
 
 test('when RAY already has everyone, its faces are reused as before',async()=>{
  const{scan,log,nose}=setup({faces:two,fast:[0,1],seen:[0,1],prior:[0,1]}),found=await scan();
- assert.deepEqual(found,[nose(0),nose(1)]);assert.deepEqual(log,{full:0,crops:0,segments:0},'no model runs besides the locator');
+ assert.deepEqual(found,[nose(0),nose(1)]);assert.deepEqual(log,{full:0,crops:0,segments:0,looks:6},'no model runs besides the locator');
 });
 
 test('tapping detect again searches the whole photo instead of reusing the earlier answer',async()=>{
