@@ -940,7 +940,35 @@ function dropFalseFaces(valid,source,W,H){
  if(valid.length<2)return valid;const fake=valid.map(v=>{try{const q=falseFaceSigns(v.lm,source,W,H);return !!q&&q.eyeDark<.15&&q.mouthDrop>.92;}catch(e){return false;}});
  if(!fake.some(Boolean)||fake.every(Boolean))return valid;return valid.filter((v,i)=>!fake[i]);
 }
-async function collectFaceLandmarks(source,analysis,mock,generation=imageLoadGeneration,scan=detectScanToken){
+// RAY v263 the close-up scan can also see a "face" in palm trees, a blurred house front or the print of a dress. The skin
+// model tells them apart plainly: inside the outline of a real face – dark, tilted, with glasses or under hair – at least
+// 45% is face skin, inside those it is 0%. skinShare = the share of skin in the face outline, read from the model's classes.
+function skinShare(lm,map,box,W,H){
+ const c=newCanvas(map.width,map.height),x=c.getContext('2d',{willReadFrequently:true});x.fillStyle='#fff';x.beginPath();
+ pathPoly(x,OVAL.map(i=>({x:(lm[i].x*W-box.x)/box.w*map.width,y:(lm[i].y*H-box.y)/box.h*map.height})));x.fill();
+ const a=x.getImageData(0,0,map.width,map.height).data;let all=0,skin=0;
+ for(let i=0;i<map.data.length;i++)if(a[i*4+3]>127){all++;if(map.data[i]===2||map.data[i]===3)skin++;}
+ return all<12?null:skin/all;
+}
+// one look at the whole photo is enough for most faces; only a face without clear skin there is looked at again up close.
+// Nothing is dropped when the model is missing or slow to load, or when no other face is sure.
+async function dropSkinlessFaces(valid,source,analysis,W,H,current=()=>true,load=ensureSkinSegmenter){
+ if(valid.length<2)return valid;
+ try{
+  const model=await Promise.race([load(),new Promise(done=>setTimeout(done,8000,null))]);if(!model||!current())return valid;
+  const read=canvas=>{let out=null;model.segment(canvas,r=>{const m=r.categoryMask;if(m)out={width:m.width,height:m.height,data:new Uint8Array(m.getAsUint8Array())};});return out&&out.data.length===out.width*out.height?out:null;};
+  const whole=read(analysis),fake=[];
+  for(const {lm} of valid){
+   const far=whole?skinShare(lm,whole,{x:0,y:0,w:W,h:H},W,H):null;if(far!==null&&far>=.45){fake.push(false);continue;}
+   await new Promise(resolve=>requestAnimationFrame(resolve));if(!current())return valid;
+   const b=faceBounds(lm),size=Math.max((b.r-b.l)*W,(b.b-b.t)*H)*2.1,cx=(b.l+b.r)*W/2,cy=(b.t+b.b)*H/2,x=Math.max(0,cx-size/2),y=Math.max(0,cy-size/2);
+   const crop=sourceFaceCrop(source,{x,y,w:Math.min(W,cx+size/2)-x,h:Math.min(H,cy+size/2)-y},256),near=read(crop.canvas),share=near?skinShare(lm,near,crop,W,H):null;
+   fake.push(share!==null&&share<.12);
+  }
+  return fake.every(Boolean)?valid:valid.filter((v,i)=>!fake[i]);
+ }catch(e){console.warn('Face skin check unavailable',e);return valid;}
+}
+async function collectFaceLandmarks(source,analysis,mock,generation=imageLoadGeneration,scan=detectScanToken,again=false){
  const W=source.naturalWidth||source.width,H=source.naturalHeight||source.height,valid=[];
  const add=(lm,detail=0)=>{
   const quality=faceQuality(lm,W,H);if(!quality.ok)return;
@@ -949,12 +977,18 @@ async function collectFaceLandmarks(source,analysis,mock,generation=imageLoadGen
   if(valid.length<MAX_DETECTED_FACES)valid.push({lm,quality,detail});
  };
  if(mock){const result=await mock.detect(analysis);if(!recognitionCurrent(source,generation,scan))return [];for(const lm of result.faceLandmarks||[])add(lm);return valid;}
+ const boxOf=d=>{const b=d.boundingBox;return b?{l:b.originX/analysis.width,r:(b.originX+b.width)/analysis.width,t:b.originY/analysis.height,b:(b.originY+b.height)/analysis.height}:null;};
+ const missed=()=>proposals.filter(d=>{const box=boxOf(d);return !!box&&!valid.some(v=>boxOverlap(faceBounds(v.lm),box)>.30);}).length;
  // Mốc mặt RAY đã dò cho đúng ảnh này (cùng mô hình): dùng lại khi mọi mặt đủ lớn; mặt nhỏ thì vẫn quét kỹ như cũ.
- try{const prior=rayParentVision()?.peek?.(source);if(prior?.faces?.length){for(const lm of prior.faces)add(lm,1);const small=valid.some(v=>{const b=faceBounds(v.lm);return Math.min((b.r-b.l)*W,(b.b-b.t)*H)<48;});if(valid.length&&!small)return dropFalseFaces(valid,source,W,H);valid.length=0;}}catch(e){valid.length=0;}
+ // RAY v263 lượt dò nhanh đó có thể sót người (mặt nghiêng, kính màu): bộ định vị soi lại cả ảnh, thấy mặt nào chưa có mốc thì
+ // soi gần riêng chỗ đó, mặt đã có mốc không bị bỏ. Người dùng bấm nhận diện lại (again) thì quét đủ, không lấy lại kết quả cũ.
+ let known=false,proposals=[],locator=null,located=false;
+ const locate=async()=>{located=true;try{locator=await ensureFaceProposalDetector();if(recognitionCurrent(source,generation,scan))proposals=locator.detect(analysis).detections||[];}catch(e){locator=null;console.warn('Full-range face locator unavailable; using overlapping scans',e);}};
+ if(!again)try{const prior=rayParentVision()?.peek?.(source);if(prior?.faces?.length){for(const lm of prior.faces)add(lm,1);const small=valid.some(v=>{const b=faceBounds(v.lm);return Math.min((b.r-b.l)*W,(b.b-b.t)*H)<48;});known=valid.length>0&&!small;}}catch(e){known=false;}
+ if(known){await locate();if(!recognitionCurrent(source,generation,scan))return [];if(!missed())return dropFalseFaces(valid,source,W,H);}else valid.length=0;
  const landmarker=await ensureDetector();if(!recognitionCurrent(source,generation,scan))return [];
- const initial=landmarker.detect(analysis);for(const lm of initial.faceLandmarks||[])add(lm,Math.max(analysis.width,analysis.height)/Math.max(W,H));
- let proposals=[],locator=null;
- try{locator=await ensureFaceProposalDetector();if(!recognitionCurrent(source,generation,scan))return [];proposals=locator.detect(analysis).detections||[];}catch(e){console.warn('Full-range face locator unavailable; using overlapping scans',e);}
+ const initial=known?{}:landmarker.detect(analysis);for(const lm of initial.faceLandmarks||[])add(lm,Math.max(analysis.width,analysis.height)/Math.max(W,H));
+ if(!located)await locate();if(!recognitionCurrent(source,generation,scan))return [];
  const visitProposals=async(detections,reference)=>{
   for(let i=0;i<Math.min(detections.length,MAX_DETECTED_FACES)&&valid.length<MAX_DETECTED_FACES;i++){
    if(!recognitionCurrent(source,generation,scan))return;
@@ -973,8 +1007,7 @@ async function collectFaceLandmarks(source,analysis,mock,generation=imageLoadGen
  const smallestFace=valid.length?Math.min(...valid.map(v=>{const b=faceBounds(v.lm);return Math.min((b.r-b.l)*W,(b.b-b.t)*H);})):Infinity;
  // V4.84 the overlapping tile scan only hunts for faces too small for the full-range locator. When the locator ran,
  // every face it found already has landmarks and no face is tiny, the scan is skipped (it was ~35% of the time).
- const unmatched=proposals.filter(d=>{const b=d.boundingBox;if(!b)return false;const box={l:b.originX/analysis.width,r:(b.originX+b.width)/analysis.width,t:b.originY/analysis.height,b:(b.originY+b.height)/analysis.height};return !valid.some(v=>boxOverlap(faceBounds(v.lm),box)>.30);}).length;
- const skipTiles=!!locator&&proposals.length>0&&unmatched===0&&valid.length>0&&smallestFace>=Math.min(W,H)*.14;
+ const skipTiles=known||!!locator&&proposals.length>0&&missed()===0&&valid.length>0&&smallestFace>=Math.min(W,H)*.14;
  const tiles=skipTiles?[]:faceScanTiles(W,H,smallestFace*6);
  for(let i=0;i<tiles.length&&valid.length<MAX_DETECTED_FACES;i++){
   if(!recognitionCurrent(source,generation,scan))return [];
@@ -989,7 +1022,7 @@ async function collectFaceLandmarks(source,analysis,mock,generation=imageLoadGen
   setStatus(`Đang căn mắt/môi cho Người ${i+1}/${valid.length}…`);
   valid[i].lm=await refineFaceLandmarks(valid[i].lm,source,generation,scan);valid[i].quality=faceQuality(valid[i].lm,W,H);
  }
- return dropFalseFaces(valid,source,W,H);
+ return dropSkinlessFaces(dropFalseFaces(valid,source,W,H),source,analysis,W,H,()=>recognitionCurrent(source,generation,scan));
 }
 async function detectFaces(){
  if(!state.aiEnabled){setStatus('Bật AI nhận diện trong bước 01 để quét ảnh.');return;}
@@ -998,7 +1031,7 @@ async function detectFaces(){
   // RAY v147: nhận diện và tách da ở cỡ như V5.90 (điện thoại 1050 px, máy tính 1440 px, ≤ 1.048.576 điểm), không theo khung xem đã nâng lên 1280 / 2048 px khi phóng.
   const analysisSize=rayAnalysisSize(state.previewW,state.previewH),analysis=newCanvas(analysisSize[0],analysisSize[1]);analysis.getContext('2d').drawImage(original,0,0,analysis.width,analysis.height);
   const mock=location.hostname==='localhost'&&new URLSearchParams(location.search).get('test')==='1'&&window.__RAY_MAKEUP_TEST__;
-  const valid=await collectFaceLandmarks(original,analysis,mock,generation,scan);if(!recognitionCurrent(original,generation,scan))return;
+  const valid=await collectFaceLandmarks(original,analysis,mock,generation,scan,state.faces.length>0);if(!recognitionCurrent(original,generation,scan))return;
   if(valid.length)keepPhotoPixels(original,analysis);
   const old=state.faces,used=new Set(),ordered=valid.sort((a,b)=>{const A=faceBounds(a.lm),B=faceBounds(b.lm);return A.l-B.l||A.t-B.t;}),next=[];
   for(const item of ordered){
