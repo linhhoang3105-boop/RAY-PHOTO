@@ -122,11 +122,11 @@ test('a dye saved before v258 keeps the old engine; choosing or moving it takes 
  const e=editor({hair:.6});e.h.rayHairShaped=()=>e.h.shaped;
  const style=()=>{const s=e.h.beautySkinHair;e.h.beautySkinHair=(c,W,H)=>{s(c,W,H);e.calls.push('style');};};style();e.load();
  assert.equal(e.v.hairDye2,0);assert.equal(e.h.BEAUTY_DEFAULT.hairDye2,0);assert.deepEqual(e.draw(),['old 0.6','style'],'an old draft');
- e.h.beautySetValue('hair',.7);assert.equal(e.v.hairDye2,1);assert.deepEqual(e.draw(),['style','new 0.7 photo']);
+ e.h.beautySetValue('hair',.7);assert.equal(e.v.hairDye2,2);assert.deepEqual(e.draw(),['style','new 0.7 photo']);
  e.h.shaped={hair:new Uint8Array(4),name:'curled'};assert.deepEqual(e.draw(),['style','new 0.7 curled'],'on the hair where it lies after the curl');
  e.h.beautySetValue('hair',0);assert.equal(e.v.hairDye2,0);assert.deepEqual(e.draw(),['style']);
- e.swatch.onclick();assert.equal(e.v.hairDye2,1);assert.equal(e.v.hair,.55);e.h.beautySetValue('hair',0);e.box.oninput();assert.equal(e.v.hairDye2,1);assert.equal(e.v.hairColor,'#112233');
- e.h.beautySetValue('lip',.5);assert.equal(e.v.hairDye2,1,'other sliders do not touch it');
+ e.swatch.onclick();assert.equal(e.v.hairDye2,2);assert.equal(e.v.hair,.55);e.h.beautySetValue('hair',0);e.box.oninput();assert.equal(e.v.hairDye2,2);assert.equal(e.v.hairColor,'#112233');
+ e.h.beautySetValue('lip',.5);assert.equal(e.v.hairDye2,2,'other sliders do not touch it');
 });
 test('a draft of the dye while a style slider moves, the full one when it is let go',()=>{
  const e=editor({hair:.6,hairDye2:1});e.load();const style={type:'range',dataset:{},closest:q=>q.includes('ray-hair-style')},dye={type:'range',dataset:{beauty:'hair'},closest:()=>null};

@@ -28,6 +28,8 @@
      back over itself (a swirl like an eye on the photo), the shift is eased out over that spot. The face's skin is kept clear: no wave reaches it and no hair is pulled over it (thin hair at the hairline would lie
      over the forehead as a pale smear), and the combing starts only below the top of the head (the thin hair there,
      over a bright background, would be smeared pale). The sheen on the bends is lighter than for Sóng.
+     From v268 on (top) the waves over the head are as plain as those in the lengths: shorter and deeper at the roots,
+     the locks nearly in step there, combed right from the parting.
    - Waves, lock curls and hippy waves first comb the hair along its own flow where its strands run one way (a soft
      phone photo: light and dark blotches would otherwise swirl into marble-like veins; hair with crimps of its own
      keeps them), draw fine strands in along the locks, then bend it; the combing only smooths the blotches: the photo's
@@ -377,7 +379,7 @@
  // at the top of the head, where the combing starts and is full (down the length), how near the face they reach (over
  // the face's size), the sheen on their bends, how much of the photo's fine strands the combing puts back
  const NARROW=.34;
- const HL0=.3,HL1=.7,HA=.18,HR=.06,HN=1,HTOP=.6,HC0=.15,HC1=.35,HG0=1.02,HG1=1.15,HSH=.4,HKD=1.5,
+ const TA=1.3,TT=.35,TL=.55,TE=.6,HL0=.3,HL1=.7,HA=.18,HR=.06,HN=1,HTOP=.6,HC0=.15,HC1=.35,HG0=1.02,HG1=1.15,HSH=.4,HKD=1.5,
   HLW0=.3,HLW1=.2,HLL=3,HQ=1,HBW=.18,HPJ=.3,HAV=.35,HKV=.1,HED=.15,HSM=.03,HAV2=.25,HED2=.1,
   HFT=.2,HFG=.022,HFS=.03,HFI=8,
   SMIN=-.5,SN=1.2,SL0=.4;
@@ -465,7 +467,7 @@
    const r=Math.max(1,Math.round(.03*fh));fsk.set(blur2(morph(s0,AW,AH,r,true),AW,AH,r));
    // (v267) what else is not hair right beside the face stays too, with a little of the hair round it: the hinge of a pair
    // of glasses, an ear, an earring
-   if(an.join){const s1=new Float32Array(N);for(let k=0;k<N;k++)if(rho[k]>.9&&rho[k]<1.3&&Math.abs(an.ey[k])<.65)s1[k]=(1-smooth(.25,.5,an.own[k]))*smooth(.5,.8,an.person[k]);
+   if(an.join){const s1=new Float32Array(N);for(let k=0;k<N;k++)if(rho[k]>.9&&rho[k]<1.3&&an.ey[k]>-.65&&an.ey[k]<(p.top?.35:.65))s1[k]=(1-smooth(.25,.5,an.own[k]))*smooth(.5,.8,an.person[k]);
     const q=blur2(morph(s1,AW,AH,Math.max(1,Math.round(.09*fh)),true),AW,AH,r);for(let k=0;k<N;k++)fsk[k]=Math.max(fsk[k],q[k]);}}
   for(let k=0;k<N;k++){const t=hip?(isFinite(CL.Dc[k])?Math.min(1.2,CL.Dc[k]/CL.Dend):1.2):clamp(D[k]/Dend,0,1.2);tt[k]=t;
    wgt[k]=(hip?(from<=.001?1:smooth(from-.04,from+.06,t))*(1-fsk[k])*smooth(HG0,HG1,rho[k]):(loose?(1-fsk[k])*(from<=.001?1:smooth(from-.06,from+.1,t)):smooth(from-.06,from+.1,t))*(curl<0?smooth(.98,1.15,rho[k]):smooth(1.05,1.45,rho[k])))*(1-smooth(to-.08,to+.06,t))*(1-clamp((curl<0?an.easeS:ease)[k]*1.3))*an.thick[k];}
@@ -517,13 +519,21 @@
    // to 1 also deeper and shallower locks with a darker parting between them and less jitter in the turn
    const seed=lockSeedOf(p.lockSeed),ra=p.lockStep==null||!Number.isFinite(+p.lockStep)?.5:clamp(+p.lockStep),fo=Math.min(1,ra/.5),mo=Math.max(0,ra-.5)/.5,
     av=HAV*fo+HAV2*mo,ed=HED*fo+HED2*mo,kq=HKV*fo,pj=HPJ*(1-.5*mo);
-   const A=HA*lam*curl,sml=smallLight(lam,HL0*fh),sd=1234+(p.owner||0)*77,ph=noise(AW,AH,Math.max(2,.55*lam),sd),{Dc,fx:hx,fy:hy}=CL,
+   const top=!!p.top,A=HA*lam*curl,sml=smallLight(lam,HL0*fh),sd=1234+(p.owner||0)*77,ph=noise(AW,AH,Math.max(2,.55*lam),sd),{Dc,fx:hx,fy:hy}=CL,
     zl=hippyLocks(an,size,p.owner,seed),
     lk=i=>{let h=Math.imul(i+977*(sd&1023),2654435761)>>>0;h=Math.imul(h^h>>>15,2246822519)>>>0;h^=h>>>13;return[(h&1023)/1023,(h>>>10&1023)/1023,(h>>>20&1023)/1023];};
-   for(let k=0;k<N;k++){if(wgt[k]<1e-3)continue;const t=tt[k],g=smooth(0,HR,t)*(HTOP+(1-HTOP)*smooth(.1,.35,t)),z=zl[k]*HQ,i=Math.floor(z),r0=lk(i),r1=lk(i+1),
-     sl=smooth(.5-HBW,.5+HBW,z-i),p0=Math.PI*fo*(i+pj*(2*r0[0]-1)),p1=Math.PI*fo*(i+1+pj*(2*r1[0]-1)),am=1+av*(2*(r0[1]+(r1[1]-r0[1])*sl)-1),
-     kv=1+kq*(2*(r0[2]+(r1[2]-r0[2])*sl)-1),base=2*Math.PI*Dc[k]/(lam*kv)+HN*ph[k],phase=base+p0+(p1-p0)*sl,a=A*g*am,s=Math.sin(phase);
-    ddx[k]=-hy[k]*a*s;ddy[k]=hx[k]*a*s;lightOf(k,phase,curl*g*Math.min(1,am)*sml);shine[k]*=HSH;
+   // v268 (top): the short hair over the head waves as plainly as the lengths. The waves are shorter at the roots (TL) and
+   // open out to their full length further down (far: the length counted in those waves), deeper there (TA), and the
+   // locks swing less against each other (TT), so their bends join into bands instead of cancelling out. On a head
+   // where no strand can be seen (haze, deep shade) the bends get no light of their own (see).
+   const rOf=t=>TL+(1-TL)*smooth(.1,TE,t),F=top?new Float32Array(1201):null;if(top)for(let i=1;i<=1200;i++)F[i]=F[i-1]+.001/rOf((i-.5)/1000);
+   const far=t=>{const u=clamp(t/1.2)*1200,i=Math.min(1199,Math.floor(u));return F[i]+(F[i+1]-F[i])*(u-i);},odd=i=>((i%2)+2)%2,
+    see=top?blur2(an.coh.map((c,k)=>mine[k]>.5?smooth(.25,.55,c):0),AW,AH,Math.max(1,Math.round(.08*fh))):null;
+   for(let k=0;k<N;k++){if(wgt[k]<1e-3)continue;const t=tt[k],rr=top?rOf(t):1,g=top?smooth(0,HR,t)*rr*(TA+(1-TA)*smooth(.3,.6,t)):smooth(0,HR,t)*(HTOP+(1-HTOP)*smooth(.1,.35,t)),tu=top?TT+(1-TT)*smooth(.2,.5,t):1,
+     Dk=top?far(t)*CL.Dend:Dc[k],lit=top?Math.min(1,g/rr)*(see[k]+(1-see[k])*smooth(.3,.6,t)):g,z=zl[k]*HQ,i=Math.floor(z),r0=lk(i),r1=lk(i+1),
+     sl=smooth(.5-HBW,.5+HBW,z-i),p0=Math.PI*fo*tu*((top?odd(i):i)+pj*(2*r0[0]-1)),p1=Math.PI*fo*tu*((top?odd(i+1):i+1)+pj*(2*r1[0]-1)),am=1+av*(2*(r0[1]+(r1[1]-r0[1])*sl)-1),
+     kv=1+kq*(2*(r0[2]+(r1[2]-r0[2])*sl)-1),base=2*Math.PI*Dk/(lam*kv)+HN*ph[k],phase=base+p0+(p1-p0)*sl,a=A*g*am,s=Math.sin(phase);
+    ddx[k]=-hy[k]*a*s;ddy[k]=hx[k]*a*s;lightOf(k,phase,curl*lit*Math.min(1,am)*sml);shine[k]*=HSH;
     gain[k]-=ed*curl*g*2*sl*(1-sl)*Math.abs(Math.sin(base+p0)-Math.sin(base+p1));}
    // smooth where two locks meet (the full wave, weighted by where it applies), then fade it by the weight
    {const r=Math.max(1,Math.round(HSM*fh*Math.min(1,lam/(HL0*fh)))),wt=new Float32Array(N);for(let k=0;k<N;k++)wt[k]=wgt[k]<1e-3?0:wgt[k];
@@ -575,7 +585,7 @@
   if(!sleek){
    // curls: the hair is first combed along its own flow (blotches in a soft photo would otherwise swirl into
    // marble-like veins) and fine strands are drawn in along the locks, then the combed hair is bent, shaded and lit
-   const hb=combed(src,BW,BH,an,hip?wgt.map((w,k)=>w*smooth(HC0,HC1,tt[k])):rise?wgt.map((w,k)=>w*smooth(.1,.5,rise[k])):wgt,curl,hip||loose?HKD:1.2,loose?.16:.32),hs=(x,y,c)=>{x=x<0?0:x>BW-1?BW-1:x;y=y<0?0:y>BH-1?BH-1:y;const xa=x|0,ya=y|0,xb=xa<BW-1?xa+1:xa,yb=ya<BH-1?ya+1:ya,fx=x-xa,fy=y-ya;
+   const hb=combed(src,BW,BH,an,hip?wgt.map((w,k)=>w*(p.top?smooth(.03,.14,tt[k]):smooth(HC0,HC1,tt[k]))):rise?wgt.map((w,k)=>w*smooth(.1,.5,rise[k])):wgt,curl,hip||loose?HKD:1.2,loose?.16:.32),hs=(x,y,c)=>{x=x<0?0:x>BW-1?BW-1:x;y=y<0?0:y>BH-1?BH-1:y;const xa=x|0,ya=y|0,xb=xa<BW-1?xa+1:xa,yb=ya<BH-1?ya+1:ya,fx=x-xa,fy=y-ya;
     return(hb[(ya*BW+xa)*3+c]*(1-fx)+hb[(ya*BW+xb)*3+c]*fx)*(1-fy)+(hb[(yb*BW+xa)*3+c]*(1-fx)+hb[(yb*BW+xb)*3+c]*fx)*fy;};
    for(let by=0;by<BH;by++){const v=(by+.5)*f-.5;for(let bx=0;bx<BW;bx++){if(!at(bx,by))continue;const i=(by*BW+bx)*4,o=((by+y0)*W+bx+x0)*4,u=(bx+.5)*f-.5,sh=bilinear(shine,AW,AH,u-px.sx*f,v-px.sy*f);
     // the sheen takes the hair's own colour, paler (warm on red hair, not grey)

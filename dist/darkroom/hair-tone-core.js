@@ -11,7 +11,7 @@
      the large differences are evened out (a hazy crown does not turn into a pale cap), folds stay deep but tinted, the
      sheen goes paler, and dark hair is not lifted all the way to a pastel.
    - Roots and lengths: the hue is replaced more fully than the brightness, so grey roots and orange ends meet.
-   apply(data,W,H,maps,settings,people) edits RGBA in place. settings: one {hair 0-1, hairColor} per person (one for the
+   apply(data,W,H,maps,settings,people) edits RGBA in place. settings: one {hair 0-1, hairColor, shade} per person (one for the
    whole photo without maps.hairOwners); people: [{g:{cx,cy,w,h}}] in the same order, or [] when no face is known.
    quick: a draft at half the maps' size, for the picture under a moving slider. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.RayHairTone=api;})(typeof globalThis!=='undefined'?globalThis:this,()=>{
@@ -61,8 +61,16 @@
   // long enough to be a parting, and clearly brighter nearly all along (a stray light strand is so only here and there)
   const n=raw.length;if(n<.12*fh||raw.filter(q=>q[1]>.28).length<.72*n)return null;
   return raw.map(([i],j)=>{let s=0,c=0;for(let q=Math.max(0,j-5);q<=Math.min(n-1,j+5);q++){s+=raw[q][1];c++;}return[i,s/c];});}
+ // v268 (shade): the dark places without the hair's colour, one connected place at a time. Cloth is a place the AI was of
+ // two minds about (a coat showing between the ends); where it was sure of hair all over, it is the hair's own shade
+ // (under the chin, inside a bend, the far side of a lock), and that is dyed with the rest.
+ function shaded(a,own,W,H){const seen=new Uint8Array(W*H),st=[],part=[];
+  for(let s=0;s<a.length;s++){if(!(a[s]>.05)||seen[s])continue;st.length=part.length=0;st.push(s);seen[s]=1;let q=0,n=0;
+   while(st.length){const k=st.pop(),u=k%W;part.push(k);q+=own[k]*a[k];n+=a[k];if(u>0&&!seen[k-1]&&a[k-1]>.05){seen[k-1]=1;st.push(k-1);}if(u<W-1&&!seen[k+1]&&a[k+1]>.05){seen[k+1]=1;st.push(k+1);}
+    if(k>=W&&!seen[k-W]&&a[k-W]>.05){seen[k-W]=1;st.push(k-W);}if(k+W<a.length&&!seen[k+W]&&a[k+W]>.05){seen[k+W]=1;st.push(k+W);}}
+   const keep=1-smooth(.74,.84,q/n);if(keep<1)for(const k of part)a[k]*=keep;}}
  // everything about one person's hair that does not depend on the colour chosen: maps on the AI grid
- function analyse(c,l,W,H,m,own,skin,g){
+ function analyse(c,l,W,H,m,own,skin,g,shade){
   const N=W*H,fg=m.foreground;let n=0;for(let k=0;k<N;k++)n+=own[k];
   const fh=g?g.h*H:Math.sqrt(n)*.62,R=x=>Math.max(1,Math.round(x*fh)),base=new Float32Array(N),wt=new Float32Array(N);
   for(let k=0;k<N;k++){base[k]=own[k]*(1-skin[k]);wt[k]=base[k]*base[k];}
@@ -97,8 +105,9 @@
   if(g){const cy=g.cy*H,edge=(()=>{const on=new Uint8Array(N);for(let k=0;k<N;k++)on[k]=own[k]<.75?1:0;return distance(on,W,H);})();
    const odd=new Float32Array(N);for(let k=0;k<N;k++){const v=(k/W)|0;if(base[k]<.05||v<cy+.1*fh)continue;odd[k]=smooth(1.9,3.2,odds(k))*smooth(mid+.4,mid+1.6,lg[k])*(1-smooth(.1*fh,.22*fh,edge[k]))*smooth(cy+.1*fh,cy+.4*fh,v);}
    // and, under hair with a colour of its own, dark cloth without one (a black lapel between the ends)
-   const own2=smooth(.25,.45,mr-1);if(own2>0){const w=Math.max(1,R(.02)),sr=blur2(hr,W,H,w),sb=blur2(hb,W,H,w);for(let k=0;k<N;k++){const v=(k/W)|0;if(base[k]<.05||v<cy+.45*fh)continue;
-     const t=(sr[k]-1)/(mr-1);odd[k]=Math.max(odd[k],own2*(1-smooth(.3,.55,t))*(1-smooth(mid-.5,mid+1,lg[k]))*smooth(cy+.45*fh,cy+.7*fh,v));}}
+   const own2=smooth(.25,.45,mr-1);if(own2>0){const w=Math.max(1,R(.02)),sr=blur2(hr,W,H,w),dark=new Float32Array(N);for(let k=0;k<N;k++){const v=(k/W)|0;if(base[k]<.05||v<cy+.45*fh)continue;
+     const t=(sr[k]-1)/(mr-1);dark[k]=own2*(1-smooth(.3,.55,t))*(1-smooth(mid-.5,mid+1,lg[k]))*smooth(cy+.45*fh,cy+.7*fh,v);}
+    if(shade)shaded(dark,own,W,H);for(let k=0;k<N;k++)if(dark[k]>odd[k])odd[k]=dark[k];}
    const o=blur2(odd,W,H,1);for(let k=0;k<N;k++)cover[k]*=1-clamp(Math.max(o[k],odd[k]*.8)*1.2);}
   // light cloth showing between the ends (a jumper under loose locks): places with the colour and the light of the cloth
   // beside them. There only what is darker than the cloth is a strand, told apart pixel by pixel
@@ -206,11 +215,11 @@
    for(const o of seen)w[o]=0;}
   return out;}
  // one person's analysis on the part of the map round their hair
- function person(c,l,MW,MH,m,skin,fg,own,g,other){
+ function person(c,l,MW,MH,m,skin,fg,own,g,other,shade){
   let u0=MW,u1=-1,v0=MH,v1=-1,n=0;for(let v=0,k=0;v<MH;v++)for(let u=0;u<MW;u++,k++)if(own[k]>.02){n+=own[k];if(u<u0)u0=u;if(u>u1)u1=u;if(v<v0)v0=v;v1=v;}if(n<12)return null;
   const pad=Math.ceil(.66*(g?g.h*MH:Math.sqrt(n)*.62))+2;u0=Math.max(0,u0-pad);v0=Math.max(0,v0-pad);u1=Math.min(MW-1,u1+pad);v1=Math.min(MH-1,v1+pad);const w=u1-u0+1,h=v1-v0+1;if(w<3||h<3)return null;
   const cut=a=>{if(!a)return a;const o=new Float32Array(w*h);for(let v=0;v<h;v++){const p=(v+v0)*MW+u0;o.set(a.subarray(p,p+w),v*w);}return o;};
-  const a=analyse(c.map(cut),cut(l),w,h,{foreground:cut(fg),other:cut(other)},cut(own),cut(skin),g?{cx:(g.cx*MW-u0)/w,cy:(g.cy*MH-v0)/h,w:g.w*MW/w,h:g.h*MH/h}:null);if(!a)return null;
+  const a=analyse(c.map(cut),cut(l),w,h,{foreground:cut(fg),other:cut(other)},cut(own),cut(skin),g?{cx:(g.cx*MW-u0)/w,cy:(g.cy*MH-v0)/h,w:g.w*MW/w,h:g.h*MH/h}:null,shade);if(!a)return null;
   return Object.assign(a,{u0,v0,w,h});}
  // the maps at half size, for a draft of the picture while a slider moves
  function half(m){const W=m.width,H=m.height,w=W>>1,h=H>>1,o={width:w,height:h};
@@ -227,10 +236,10 @@
   let planes=null;const read=()=>{if(planes)return planes;const l=new Float32Array(N),skin=new Float32Array(N),fg=m.foreground?new Float32Array(N):null;
    for(let k=0;k<N;k++){l[k]=lumOf(c[0][k],c[1][k],c[2][k]);if(m.skin)skin[k]=m.skin[k]/255;if(fg)fg[k]=m.foreground[k]/255;}return planes={l,skin,fg};};
   const active=new Set();settings.forEach((v,i)=>{if(v&&v.hair>.001)active.add(i+1);});let part=null;
-  settings.forEach((v,i)=>{if(!active.has(i+1)||!m.hairOwners&&i>0)return;const id=i+':'+(m.hairOwners?[...active].join():'');let a=e.of.get(id);
+  settings.forEach((v,i)=>{if(!active.has(i+1)||!m.hairOwners&&i>0)return;const id=i+':'+(m.hairOwners?[...active].join():'')+(v.shade?'s':'');let a=e.of.get(id);
    if(a===undefined){const own=new Float32Array(N),other=m.hairOwners?new Float32Array(N):null,q=read();if(m.hairOwners)part=part||shares(m,active);
     for(let k=0;k<N;k++){const h=m.hair[k]/255;if(!h)continue;const o=other?m.hairOwners[k]:i+1;if(o===i+1)own[k]=h;else if(o)other[k]=h;else{const p=part.get(k);if(p){own[k]=h*(p[0]===i+1?1-p[2]:p[1]===i+1?p[2]:0);}}}
-    a=person(c,q.l,MW,MH,m,q.skin,q.fg,own,people?.[i]?.g||null,other);e.of.set(id,a);if(e.of.size>8)e.of.delete(e.of.keys().next().value);}
+    a=person(c,q.l,MW,MH,m,q.skin,q.fg,own,people?.[i]?.g||null,other,!!v.shade);e.of.set(id,a);if(e.of.size>8)e.of.delete(e.of.keys().next().value);}
    if(!a)return;paint(d,W,H,MW,MH,a,tables(v,a));done=true;});
   return done;}
  return{apply,_cells:cells,_analyse:analyse,_parting:parting};
