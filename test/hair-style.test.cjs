@@ -371,8 +371,8 @@ test('a style set now is laid along the head (v267); an older draft keeps its lo
   const{h,host,values,c}=editor(),box=host.children[1],seen=[];h.RayHairStyle.apply=(_d,_w,_h,_m,p)=>{seen.push(p[0]);return false;};h.RayHairStyle.headOf=(face,W,H)=>({face,W,H,roll:-.9});
   h.BEAUTY.people[0].face='landmarks';assert.equal(h.BEAUTY_DEFAULT.hairHead,0);Object.assign(values,old);delete values.hairHead;h.beautyUI();
   h.beautyApply(c,2,2);assert.equal(values.hairHead,0);assert.ok(seen[0].curl&&!('head'in seen[0])&&!('join'in seen[0]),'as before v267');
-  box.querySelectorAll('.'+row+' button')[i].fire('click');assert.equal(values.hairHead,2,row);h.beautyApply(c,2,2);assert.equal(seen.length,2);assert.equal(seen[1].join,true);assert.equal(seen[1].top,true);assert.deepEqual({...seen[1].head},{face:'landmarks',W:2,H:2,roll:-.9});
-  values.hairHead=1;h.beautyApply(c,2,2);assert.equal(seen[2].join,true);assert.ok(!('top'in seen[2]),'a v267 draft keeps its look');
+  box.querySelectorAll('.'+row+' button')[i].fire('click');assert.equal(values.hairHead,3,row);h.beautyApply(c,2,2);assert.equal(seen.length,2);assert.equal(seen[1].join,true);assert.equal(seen[1].top,true);assert.equal(seen[1].full,true);assert.deepEqual({...seen[1].head},{face:'landmarks',W:2,H:2,roll:-.9});
+  values.hairHead=1;h.beautyApply(c,2,2);assert.equal(seen[2].join,true);assert.ok(!('top'in seen[2]),'a v267 draft keeps its look');values.hairHead=2;h.beautyApply(c,2,2);assert.equal(seen[3].top,true);assert.ok(!('full'in seen[3]),'a v268 draft too');
   const curl=box.querySelector('.ray-hair-curl input');curl.value='0';curl.fire('input');assert.equal(values.hairHead,0,'no style, no mark');
  }
 });

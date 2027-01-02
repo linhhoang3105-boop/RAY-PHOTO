@@ -213,6 +213,10 @@
       "type": "classic"
     },
     {
+      "path": "dist/darkroom/hair-owner-core.js",
+      "type": "classic"
+    },
+    {
       "path": "dist/darkroom/hair-style-core.js",
       "type": "classic"
     },
@@ -858,6 +862,7 @@
         "dist/darkroom/hair-editor.js",
         "dist/darkroom/hair-extend-core.js",
         "dist/darkroom/hair-extend.js",
+        "dist/darkroom/hair-owner-core.js",
         "dist/darkroom/hair-style-core.js",
         "dist/darkroom/hair-style.js",
         "dist/darkroom/hair-tone.js",

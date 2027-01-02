@@ -122,7 +122,20 @@
    for(let v=0;v<AH;v++)for(let u=0;u<AW;u++){const k=v*AW+u;if(cost[k]===Infinity)continue;if(u>0)relax(k,k-1,.5);if(v>0){relax(k,k-AW,.5);if(u>0)relax(k,k-AW-1,S2);if(u<AW-1)relax(k,k-AW+1,S2);}}
    for(let v=AH-1;v>=0;v--)for(let u=AW-1;u>=0;u--){const k=v*AW+u;if(cost[k]===Infinity)continue;if(u<AW-1)relax(k,k+1,.5);if(v<AH-1){relax(k,k+AW,.5);if(u<AW-1)relax(k,k+AW+1,S2);if(u>0)relax(k,k+AW-1,S2);}}
    if(!ch)break;}}
- function analyse(src,BW,BH,x0,y0,W,H,m,g,owner,join=false){
+ // (v269) fingers and hands held in front of the hair, also below the chin: skin in narrow pieces (a neck or a shoulder is
+ // broad) and the hand they belong to. Hair never goes over them
+ function fingersOf({AW,AH,N,fh,hax,skin,own,other,rho,ex,ey,like}){
+  const S=new Float32Array(N);for(let k=0;k<N;k++)S[k]=rho[k]>1.08&&own[k]+other[k]<.5&&(skin[k]>.5||like&&like(k))?1:0;
+  const r=Math.max(1,Math.round(.13*hax)),wide=morph(morph(S,AW,AH,r,false),AW,AH,r+1,true),thin=new Float32Array(N);
+  for(let k=0;k<N;k++)thin[k]=S[k]&&!wide[k]?1:0;
+  // (held over the hair: hair on both sides of it)
+  const H=new Float32Array(N);for(let k=0;k<N;k++)H[k]=own[k]>.5?1:0;const R=Math.max(2,Math.round(.16*fh)),over=morph(morph(H,AW,AH,R,true),AW,AH,R,false);
+  for(let k=0;k<N;k++)if(!over[k])thin[k]=0;keepLarge(thin,AW,AH,.012*2*hax*fh);
+  // the rest of the hand: on through the skin a little way, but not up the neck
+  const D=new Float32Array(N).fill(-1),q=[];for(let k=0;k<N;k++)if(thin[k]){D[k]=0;q.push(k);}const reach=.5*fh;
+  for(let h=0;h<q.length;h++){const k=q[h],u=k%AW;if(D[k]>=reach)continue;for(const n of[u>0?k-1:-1,u<AW-1?k+1:-1,k-AW,k+AW])if(n>=0&&n<N&&D[n]<0&&S[n]&&!(Math.abs(ex[n])<.75&&ey[n]<1.35&&wide[n])){D[n]=D[k]+1;q.push(n);}}
+  const o=new Float32Array(N);for(let k=0;k<N;k++)if(D[k]>=0)o[k]=1;return o;}
+ function analyse(src,BW,BH,x0,y0,W,H,m,g,owner,join=false,full=false,others=[]){
   const roll=g.roll||0,rc=Math.cos(roll),rs=Math.sin(roll);
   const MW=m.width,MH=m.height,cx=g.cx*W,cy=g.cy*H,ax=.5*g.w*W,ay=.5*g.h*H;
   const f=Math.min(1,CELLS/ax),AW=Math.max(2,Math.ceil(BW*f)),AH=Math.max(2,Math.ceil(BH*f)),N=AW*AH,fh=2*ay*f;
@@ -182,6 +195,11 @@
    const ow=Math.max(1,Math.round(.04*CELLS)),opened=morph(morph(part,AW,AH,ow,false),AW,AH,ow,true);for(let k=0;k<N;k++){part[k]=Math.min(part[k],opened[k]);if(ey[k]<.5)front[k]=part[k];}
    solid=part;}
   for(let k=0;k<N;k++)front[k]=Math.max(front[k],hand[k],smooth(.3,.6,other[k]));
+  const fingers=full?fingersOf({AW,AH,N,fh,hax:ax*f,skin,own,other,rho,ex,ey,like:dSkin&&dHair?k=>{const ft=feat(k),s=dSkin(ft);return s<2.6&&dHair(ft)>s+.5;}:null}):null;if(fingers)for(let k=0;k<N;k++)front[k]=Math.max(front[k],fingers[k]);
+  // (v269) the face of someone else in the photo: the hair of the one behind never swings over it, nor over the jaw and the
+  // ears, which stand a little outside the oval
+  for(const o of others){const c=Math.cos(o.roll||0),s=Math.sin(o.roll||0),rx=.5*o.w*W,ry=.5*o.h*H;for(let v=0;v<AH;v++)for(let u=0;u<AW;u++){const k=v*AW+u,a=X(u)+.5-o.cx*W,b=Y(v)+.5-o.cy*H,r=Math.hypot((a*c+b*s)/rx,(b*c-a*s)/ry);
+   if(r<1.5)front[k]=Math.max(front[k],Math.max(1-smooth(1.08,1.2,r),(1-smooth(1.35,1.5,r))*smooth(.3,.6,skin[k]))*(1-smooth(.3,.6,own[k])));}}
   const fr=morph(front,AW,AH,1,true),ease=blur2(morph(front,AW,AH,4,true),AW,AH,4);
   // 6) what moves with the hair: own hair plus a thin fringe, never a thing in front that the AI took for hair
   //    (skin the hair lies on, like the neck, is only kept from being covered)
@@ -382,7 +400,11 @@
  const TA=1.3,TT=.35,TL=.55,TE=.6,HL0=.3,HL1=.7,HA=.18,HR=.06,HN=1,HTOP=.6,HC0=.15,HC1=.35,HG0=1.02,HG1=1.15,HSH=.4,HKD=1.5,
   HLW0=.3,HLW1=.2,HLL=3,HQ=1,HBW=.18,HPJ=.3,HAV=.35,HKV=.1,HED=.15,HSM=.03,HAV2=.25,HED2=.1,
   HFT=.2,HFG=.022,HFS=.03,HFI=8,
-  SMIN=-.5,SN=1.2,SL0=.4;
+  SMIN=-.5,SN=1.2,SL0=.4,
+  // (v269) Sóng and Lọn to one sees at the first press, also on a small face in a group: a shorter wave that swings further
+  // (YA, at most YC of a lock's room), starts nearer the cheek when little hair hangs below the chin (Y0), and keeps its
+  // swing beside clothes (YN) and in a narrow tail (YT); every fourth lock still runs calmer (YF)
+  YA=1.15,YC=.66,YL=.78,YO=.85,YG=.16,YS=.2,Y0=.36,YP=.18,YF=.45,YU=[.35,1.8],YT=.85,YH=1.2,YN=.8;
  // the hippy locks: smooth noise about one lock wide, smeared far along the hair's flow (a line integral on a coarse
  // grid), so it keeps its value down a lock and the next lock has another; scaled to mean 0 and spread 1 over the hair
  function lockField(an,CL,cell,len,seed,div=8){
@@ -473,18 +495,18 @@
    wgt[k]=(hip?(from<=.001?1:smooth(from-.04,from+.06,t))*(1-fsk[k])*smooth(HG0,HG1,rho[k]):(loose?(1-fsk[k])*(from<=.001?1:smooth(from-.06,from+.1,t)):smooth(from-.06,from+.1,t))*(curl<0?smooth(.98,1.15,rho[k]):smooth(1.05,1.45,rho[k])))*(1-smooth(to-.08,to+.06,t))*(1-clamp((curl<0?an.easeS:ease)[k]*1.3))*an.thick[k];}
   let sleek=0,rise=null;
   if(loose){
-   const lon=p.kind==='lon',lm=(lon?waveLen(.5,.95,size):waveLen(.45,.85,size))*fh,cell=(lon?waveLen(.3,.3,size):waveLen(.17,.16,size))*fh,dr=lon?.5:1.1,fi=lon?.4*LW2:LW2,A0=(lon?.165:.235)*lm*curl,A=A0/Math.sqrt(1+(A0/(.6*cell))**2),sml=smallLight(lm,(lon?.42:.45)*fh),
+   const lon=p.kind==='lon',lm=(lon?waveLen(.5,.95,size):waveLen(.45,.85,size))*fh*(p.full?lon?YO:YL:1),cell=(lon?waveLen(.3,.3,size):waveLen(.17,.16,size))*fh,dr=lon?.5:1.1,fi=lon?.4*LW2:LW2,A0=(lon?.165:.235)*lm*curl*(p.full?YA:1),A=A0/Math.sqrt(1+(A0/((p.full?YC:.6)*cell))**2),sml=smallLight(lm,(lon?.42:.45)*fh),
     sd=4321+(p.owner||0)*77,FL={fx:dx,fy:dy},[zl,zd,zf]=looseFields(an0,FL,cell,lm,sd),ph=noise(AW,AH,Math.max(2,.8*lm),sd+5),
-    chin=chinAt(an0),s0=Math.max(chin-.16,from),grow=Math.max(.14,Math.min(.3,(to-s0)*.65)),wav=lon?drift(an0).w:null,cap=.04*fh,
+    chin=chinAt(an0),s0=Math.max(p.full?Math.min(chin-YS,Y0):chin-.16,from),grow=p.full?YG:Math.max(.14,Math.min(.3,(to-s0)*.65)),wav=lon?drift(an0).w:null,cap=.04*fh,
     lk=i=>{let h=Math.imul(i+977*(sd&1023),2654435761)>>>0;h=Math.imul(h^h>>>15,2246822519)>>>0;h^=h>>>13;return[2*(h&1023)/1023-1,2*(h>>>10&1023)/1023-1,2*(h>>>20&1023)/1023-1];},
     // a lock: its start along the wave, its wave length, its depth, where down the length it begins
-    lock=i=>{const q=lk(i),odd=i&1?1:-1;return{p:2*Math.PI*(LP*i+.05*q[0]),k:1+LK*odd+.07*q[1],a:((i%LN)+LN)%LN===3?LF:1+LD*(.55*(i&2?1:-1)+.45*q[2]),s:LS*q[0]};},locks=new Map(),of=i=>{let q=locks.get(i);if(!q)locks.set(i,q=lock(i));return q;};
+    lock=i=>{const q=lk(i),odd=i&1?1:-1;return{p:2*Math.PI*((p.full?YP:LP)*i+.05*q[0]),k:1+LK*odd+.07*q[1],a:((i%LN)+LN)%LN===3?(p.full?YF:LF):1+LD*(.55*(i&2?1:-1)+.45*q[2]),s:LS*q[0]};},locks=new Map(),of=i=>{let q=locks.get(i);if(!q)locks.set(i,q=lock(i));return q;};
    rise=new Float32Array(N);
    for(let k=0;k<N;k++){if(wgt[k]<1e-3)continue;const t=tt[k],z=zl[k]*1.5,i=Math.floor(z),q0=of(i),q1=of(i+1),fr=z-i,sl=smooth(.2,.8,fr),mix=(a,b)=>a+(b-a)*sl,far=zd[k];
     const st=s0+mix(q0.s,q1.s),g=LR+(1-LR)*smooth(st-.05,st+grow,t),Lk=lm*(1-.1*smooth(st,st+.5,t)),dd=D[k]-s0*Dend,am=mix(q0.a,q1.a)*(1+.12*clamp(far,-1.5,1.5));
     const b0=2*Math.PI*dd/(Lk*q0.k)+q0.p+dr*ph[k],b1=2*Math.PI*dd/(Lk*q1.k)+q1.p+dr*ph[k],b=mix(b0,b1),fine=Math.max(-2,Math.min(2,zf[k])),sn=Math.sin(b)+fi*fine*Math.sin(1.35*b+2*fine),a=A*g*am;
     const own1=wav?clamp(wav[k],-cap,cap)*.6*curl*g:0;ddx[k]=-dy[k]*a*sn-qy[k]*own1;ddy[k]=dx[k]*a*sn+qx[k]*own1;rise[k]=g;
-    lightOf(k,b,curl*g*Math.min(1.1,am)*sml);shine[k]*=HSH;gain[k]-=(lon?.2:.14)*curl*g*4*sl*(1-sl)*.5*Math.abs(Math.sin(b0)-Math.sin(b1));}
+    lightOf(k,b,curl*g*Math.min(1.1,am)*sml*(p.full?YH:1));shine[k]*=HSH;gain[k]-=(lon?.2:.14)*curl*g*4*sl*(1-sl)*.5*Math.abs(Math.sin(b0)-Math.sin(b1));}
    {const r=Math.max(1,Math.round(HSM*fh)),wt=new Float32Array(N);for(let k=0;k<N;k++)wt[k]=wgt[k]<1e-3?0:wgt[k];
     const a=nblur(ddx,wt,AW,AH,r).v,b=nblur(ddy,wt,AW,AH,r).v,gg=nblur(gain,wt,AW,AH,r).v,h=nblur(shine,wt,AW,AH,Math.max(1,r>>1)).v;
     for(let k=0;k<N;k++)if(wgt[k]>=1e-3){const w=wgt[k];ddx[k]=a[k]*w;ddy[k]=b[k]*w;gain[k]=gg[k]*w;shine[k]=h[k]*w;}}
@@ -559,15 +581,15 @@
   if(curl>0)for(let k=0;k<N;k++){const rg=an.rough[k];if(rg<.01)continue;const ox1=an.outx[k],oy1=an.outy[k],s=ddx[k]*ox1+ddy[k]*oy1;if(s>=0)continue;
    const t=rg*(1-smooth(1,2.5,Math.hypot(mvx[k],mvy[k])/2/(1-s)));ddx[k]-=ox1*s*t;ddy[k]-=oy1*s*t;}
   // (for waves below Cỡ lọn 0 the easing is as much smaller as the waves)
-  if(hip)unfold(ddx,ddy,AW,AH,fh*Math.min(1,lam/(HL0*fh)),fsk);else if(loose){unfold(ddx,ddy,AW,AH,fh,fsk,.5,1.5);
+  if(hip)unfold(ddx,ddy,AW,AH,fh*Math.min(1,lam/(HL0*fh)),fsk);else if(loose){unfold(ddx,ddy,AW,AH,fh,fsk,...(p.full?YU:[.5,1.5]));
    // nothing moves next to the face, a hand or the clothes on the hair (the smoothing above may have spread there)
-   for(let k=0;k<N;k++){const q=(1-fsk[k])*(1-clamp(1.7*ease[k]));ddx[k]*=q;ddy[k]*=q;}}else if(curl>0)unfold(ddx,ddy,AW,AH,fh,null,.4,1.7);
+   for(let k=0;k<N;k++){const q=(1-fsk[k])*(1-clamp((p.full?YN:1.7)*ease[k]));ddx[k]*=q;ddy[k]*=q;}}else if(curl>0)unfold(ddx,ddy,AW,AH,fh,null,.4,1.7);
   // (v267) a narrow tail of hair waves no further than its width allows: a wave deeper than that pulled the middle of it
   // off its own edge strands and the clothes showed through the hole
   if(an.join&&curl>0){const R=Math.max(2,Math.round(.25*fh)),b=Math.max(1,Math.round(.1*fh)),far=new Float32Array(N),amp=new Float32Array(N);
    for(let k=0;k<N;k++){far[k]=carry[k]>.15?Math.hypot(mvx[k],mvy[k])/2:0;amp[k]=Math.hypot(ddx[k],ddy[k]);}
    const wide=blur2(morph(far,AW,AH,R,true),AW,AH,b),most=blur2(morph(amp,AW,AH,R,true),AW,AH,b);
-   for(let k=0;k<N;k++){const q=NARROW*wide[k]/Math.max(1e-3,most[k]);if(q<1){ddx[k]*=q;ddy[k]*=q;}}}
+   for(let k=0;k<N;k++){const q=(p.full&&loose?YT:NARROW)*wide[k]/Math.max(1e-3,most[k]);if(q<1){ddx[k]*=q;ddy[k]*=q;}}}
   const sample=(x,y,c)=>{x=x<0?0:x>BW-1?BW-1:x;y=y<0?0:y>BH-1?BH-1:y;const xa=x|0,ya=y|0,xb=xa<BW-1?xa+1:xa,yb=ya<BH-1?ya+1:ya,fx=x-xa,fy=y-ya;
    return(src[(ya*BW+xa)*4+c]*(1-fx)+src[(ya*BW+xb)*4+c]*fx)*(1-fy)+(src[(yb*BW+xa)*4+c]*(1-fx)+src[(yb*BW+xb)*4+c]*fx)*fy;};
   const keep=sleek>0?an.solid:an.front;
@@ -641,9 +663,9 @@
   const owner=person.owner||0,ax=.5*g.w*W,ay=.5*g.h*H;if(ax<4||ay<4)return false;
   const box=hairBox(W,H,m,g,owner);if(!box)return false;const{x0,y0,x1,y1}=box,BW=x1-x0+1,BH=y1-y0+1;if(BW<4||BH<4)return false;
   const src=new Uint8ClampedArray(BW*BH*4);for(let y=0;y<BH;y++)src.set(d.subarray(((y+y0)*W+x0)*4,((y+y0)*W+x1+1)*4),y*BW*4);
-  const key=[mapId(m),hash(m.hair,1,4096),W,H,x0,y0,x1,y1,g.cx,g.cy,g.w,g.h,g.roll||0,person.join?1:0,owner,hash(src,4,4096)].join();
+  const key=[mapId(m),hash(m.hair,1,4096),W,H,x0,y0,x1,y1,g.cx,g.cy,g.w,g.h,g.roll||0,person.join?1:0,person.full?1:0,(person.others||[]).map(o=>[o.cx,o.cy,o.w,o.h,o.roll||0]).join(),owner,hash(src,4,4096)].join();
   let found=cache.find(e=>e.key===key);
-  if(!found){found={key,value:analyse(src,BW,BH,x0,y0,W,H,m,g,owner,!!person.join)};cache.unshift(found);cache.length=Math.min(cache.length,4);}
+  if(!found){found={key,value:analyse(src,BW,BH,x0,y0,W,H,m,g,owner,!!person.join,!!person.full,person.others)};cache.unshift(found);cache.length=Math.min(cache.length,4);}
   if(!found.value)return false;
   return render(d,W,H,src,x0,y0,BW,BH,found.value,{...person,curl});
  }
@@ -651,9 +673,9 @@
  function apply(data,W,H,maps,people,out){
   if(!maps?.hair||!maps.width||!maps.height||!Array.isArray(people))return false;let changed=false;
   const to=out?{...maps,hair:maps.hair.slice(),skin:maps.skin&&maps.skin.slice(),hairOwners:maps.hairOwners&&maps.hairOwners.slice()}:null;
-  for(const person of people)if(style(data,W,H,maps,to?{...person,track:{from:maps,to}}:person))changed=true;
+  for(const one of people){const person=one.full?{...one,others:people.filter(q=>q.g&&q.owner&&one.owner&&q.owner!==one.owner).map(q=>q.g)}:one;if(style(data,W,H,maps,to?{...person,track:{from:maps,to}}:person))changed=true;}
   if(out)out.maps=changed?to:maps;
   return changed;
  }
- return{apply,headOf,_analyse:analyse,_hairBox:hairBox,_hippyLocks:(an,size,owner,seed)=>hippyLocks(an,size,owner,seed).map(v=>v*HQ),_unfold:unfold};
+ return{apply,headOf,_analyse:analyse,_hairBox:hairBox,_hippyLocks:(an,size,owner,seed)=>hippyLocks(an,size,owner,seed).map(v=>v*HQ),_unfold:unfold,_fingersOf:fingersOf};
 });

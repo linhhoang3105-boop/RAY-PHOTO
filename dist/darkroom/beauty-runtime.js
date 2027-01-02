@@ -551,8 +551,20 @@ async function engine(assets,loadLibrary=url=>import(url)){
   };
   if(typeof beautyAssignPeople==='function'){
    const assign=beautyAssignPeople;
+   // v269: in a group, hair goes to the head it grows from, along its own strands. Any fault leaves the owners as they were.
+   const partHair=()=>{
+    const m=BEAUTY.maps,people=BEAUTY.people,Owner=window.RayHairOwner;if(!Owner||!source||people.length<2||!m?.hairOwners||!m.hair)return;
+    let canvas;try{
+     const w=source.naturalWidth||source.width,h=source.naturalHeight||source.height,q=Math.min(1,Owner.PHOTO/Math.max(w,h));if(!(w>1&&h>1))return;
+     canvas=document.createElement('canvas');canvas.width=Math.max(2,Math.round(w*q));canvas.height=Math.max(2,Math.round(h*q));
+     const c=canvas.getContext('2d',{willReadFrequently:true});c.drawImage(source,0,0,canvas.width,canvas.height);
+     const owners=Owner.assign(m,people,c.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height,m.hairOwners);if(!owners)return;
+     const hits=people.map(()=>0),peaks=people.map(()=>0);for(let k=0;k<owners.length;k++){const i=owners[k]-1;if(i<0)continue;hits[i]+=m.hair[k]/255;if(m.hair[k]>peaks[i])peaks[i]=m.hair[k];}
+     m.hairOwners=owners;people.forEach((p,i)=>{if(p.ready)p.ready={...p.ready,hair:hits[i]>=4&&peaks[i]>=32};});BEAUTY.ready.hair=people.some(p=>p.ready?.hair);
+    }catch{/* the first parting stands */}finally{if(canvas)canvas.width=canvas.height=0;}
+   };
    beautyAssignPeople=function(...args){
-    const result=assign.apply(this,args),request=scanRequest;
+    const result=assign.apply(this,args),request=scanRequest;partHair();
     // A fresh group scan defaults to the leftmost face. A cap-wearing person
     // can have no hair matte while the foreground person's hair is ready.
     // Keep existing/explicit selections; only improve that first default.

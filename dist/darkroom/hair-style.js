@@ -11,7 +11,8 @@
    every lock with its own depth, wave length and start, some nearly straight; a curl saved before keeps its old look.
    A style set from v267 on (hairHead) is laid along the head as it is held (a selfie with the head on a friend's shoulder)
    and goes on behind a hand or an arm across the hair; from v268 on (hairHead 2) Xoăn hippy waves as plainly over the
-   head as in the lengths. One saved before keeps its look.
+   head as in the lengths; from v269 on (hairHead 3) Sóng and Lọn to are plain at the first press, on a small face in a
+   group too, and a hand held in front of the hair stays as it is. One saved before keeps its look.
    Runs with RayHairStyle before the dye (hair-tone.js, which gets the maps with the hair where it lies then from
    rayHairShaped()) and before Tóc phồng. The values
    live in each person's beauty values, so sessions, undo and the Makeup Lab carry them like the others. */
@@ -34,12 +35,12 @@
  window.rayHairShaped=()=>shaped;
  const print=d=>{const q=new Int32Array(d.buffer,d.byteOffset,d.byteLength>>2);let h=2166136261;for(let i=0;i<q.length;i++)h=Math.imul(h^q[i],16777619);return h>>>0;};
  // a curl set by hand from v258 on (hippy, straightening and no curl need no mark), and any style set from v267 on
- const mark=()=>{const v=BEAUTY.values;v.hairCurl2=v.hairCurl>.001&&kindOf(v)!==2?1:0;v.hairHead=Math.abs(amount(v))>.001?2:0;};
+ const mark=()=>{const v=BEAUTY.values;v.hairCurl2=v.hairCurl>.001&&kindOf(v)!==2?1:0;v.hairHead=Math.abs(amount(v))>.001?3:0;};
  function shape(c,W,H){
   shaped=null;
   // the hair map with Nối tóc's new lengths when it ran (hair-extend.js)
   const m=typeof rayHairMaps==='function'?rayHairMaps():BEAUTY.maps;if(!m?.hair||!BEAUTY.people.length||!BEAUTY.people.some(p=>Math.abs(amount(p.values))>.001)){last=null;return;}
-  const people=BEAUTY.people.map((p,i)=>({g:p.g,owner:m.hairOwners?i+1:0,curl:amount(p.values),kind:['','lon','hippy'][kindOf(p.values)],size:p.values?.hairWave,from:p.values?.hairFrom,to:p.values?.hairTo,lockSeed:p.values?.hairLockSeed,lockStep:p.values?.hairLockStep,loose:p.values?.hairCurl2>0,...(p.values?.hairHead>0?{head:RayHairStyle.headOf?.(p.face,W,H)||null,join:true}:{}),...(p.values?.hairHead>1?{top:true}:{})}));
+  const people=BEAUTY.people.map((p,i)=>({g:p.g,owner:m.hairOwners?i+1:0,curl:amount(p.values),kind:['','lon','hippy'][kindOf(p.values)],size:p.values?.hairWave,from:p.values?.hairFrom,to:p.values?.hairTo,lockSeed:p.values?.hairLockSeed,lockStep:p.values?.hairLockStep,loose:p.values?.hairCurl2>0,...(p.values?.hairHead>0?{head:RayHairStyle.headOf?.(p.face,W,H)||null,join:true}:{}),...(p.values?.hairHead>1?{top:true}:{}),...(p.values?.hairHead>2?{full:true}:{})}));
   const image=c.getImageData(0,0,W,H),key=W*H<=KEEP?[W,H,print(image.data),JSON.stringify(people)].join('|'):'';
   if(key&&last&&last.key===key&&last.m===m){c.putImageData(last.image,0,0);shaped=last.maps;return;}
   const out={};last=null;if(!RayHairStyle.apply(image.data,W,H,m,people,out))return;
