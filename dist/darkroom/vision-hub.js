@@ -105,7 +105,7 @@
  // ===== Trình duyệt: một worker dùng chung, chạy engine nhận diện của beauty-runtime (đã gói đủ logic tóc chi tiết). =====
  function browser(root){
   // BEAUTY_ASSETS và source là biến toàn cục của lõi editor (const/let), không phải thuộc tính window.
-  const assets=()=>{const a=typeof BEAUTY_ASSETS!=='undefined'?BEAUTY_ASSETS:root.BEAUTY_ASSETS||{};return{roots:a.roots,segment:a.segment,hair:a.hair,face:a.face,pose:a.pose};};
+  const assets=()=>{const a=typeof BEAUTY_ASSETS!=='undefined'?BEAUTY_ASSETS:root.BEAUTY_ASSETS||{};return{roots:a.roots,segment:a.segment,hair:a.hair,face:a.face,look:a.look,pose:a.pose};};
   const current=()=>typeof source!=='undefined'?source:root.source;
   let worker=null,idleTimer=0,seq=0;const waiting=new Map();
   function stopWorker(){clearTimeout(idleTimer);idleTimer=0;if(worker){worker.terminate();worker=null;}for(const [,w]of waiting)w.reject(Error('Đã dừng nhận diện.'));waiting.clear();}

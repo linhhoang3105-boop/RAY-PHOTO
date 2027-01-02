@@ -16,6 +16,8 @@ function beautyRenderPeople(){
     button.onclick=()=>beautySelectPerson(index);list.appendChild(button);beautyPeopleNodes.push({button,edited,person,index});
   });
 }
+// Nhuộm tóc không cần tách da cơ thể: tóc từng người chia theo khuôn mặt và sợi tóc, dài tới ngọn.
+const beautyHairTool=()=>document.querySelector(".beauty-categories .active")?.dataset.category==="hair";
 function beautyUI(){
   const changed=v=>BEAUTY_SLIDERS.some(([k])=>v[k]>.001),count=BEAUTY_SLIDERS.filter(([k])=>BEAUTY.values[k]>.001).length;
   const peopleCount=BEAUTY.people.filter(p=>changed(p.values)).length,ready=beautySelectedReady();
@@ -25,7 +27,7 @@ function beautyUI(){
   beautyScan.textContent=BEAUTY.busy?"AI đang nhận diện…":(BEAUTY.maps||BEAUTY.faces.length?"AI · Nhận diện lại":"AI · Nhận diện da, tóc và mặt");
   $("#beautyPeople").hidden=!BEAUTY.people.length;
   $("#beautyPersonStatus").textContent=BEAUTY.people.length?"Đang chỉnh Người "+(BEAUTY.selected+1)+" · thiết lập của người khác được giữ riêng.":BEAUTY.maps?"Chưa tìm thấy khuôn mặt. Các thanh da và tóc hiện áp dụng toàn ảnh.":"";
-  if(BEAUTY.people.length>1&&!BEAUTY.people[BEAUTY.selected].body&&BEAUTY.maps)$("#beautyPersonStatus").textContent+=" Da và tóc hiện giới hạn quanh đầu vì chưa tách rõ cơ thể.";
+  if(BEAUTY.people.length>1&&!BEAUTY.people[BEAUTY.selected].body&&BEAUTY.maps&&!beautyHairTool())$("#beautyPersonStatus").textContent+=" Da và tóc hiện giới hạn quanh đầu vì chưa tách rõ cơ thể.";
   for(const r of beautyPeopleNodes){r.button.disabled=BEAUTY.busy;r.button.classList.toggle("on",r.index===BEAUTY.selected);r.button.setAttribute("aria-pressed",r.index===BEAUTY.selected?"true":"false");r.edited.textContent=changed(r.person.values)?"đã chỉnh":"";}
   $("#beautyResetPerson").disabled=BEAUTY.busy||!BEAUTY.people.length;
   $("#beautyCopyAll").disabled=BEAUTY.busy||BEAUTY.people.length<2;
@@ -110,7 +112,7 @@ beautyScan.onclick=async()=>{
     beautyAssignPeople();beautyRenderPeople();
     const labels=[];if(BEAUTY.ready.skin)labels.push("da");if(BEAUTY.ready.hair)labels.push("tóc");if(BEAUTY.ready.face)labels.push(BEAUTY.faces.length+" khuôn mặt");
     beautyMessage(labels.length?"Đã nhận diện "+labels.join(", ")+". "+(BEAUTY.people.length?"Chọn ảnh nhỏ của người cần chỉnh rồi kéo thanh.":"Chọn màu hoặc kéo thanh để xem kết quả."):"Chưa nhận diện rõ da, tóc hoặc mặt. Thử ảnh sáng, khuôn mặt lớn hơn và ít bị che.");
-    if(BEAUTY.people.length>1&&!BEAUTY.instances.length)beautyMessage(beautyStatus.textContent+" Chưa tách được da cơ thể; da và tóc đang giới hạn quanh từng khuôn mặt.");
+    if(BEAUTY.people.length>1&&!BEAUTY.instances.length&&!beautyHairTool())beautyMessage(beautyStatus.textContent+" Chưa tách được da cơ thể; da và tóc đang giới hạn quanh từng khuôn mặt.");
     if(found.errors.length)beautyMessage(beautyStatus.textContent+" Một phần AI chưa tải được; có thể bấm nhận diện lại."+(found.reasons&&found.reasons.length?" [Chi tiết: "+found.reasons.join("; ")+"]":""));
     if(found.warnings?.length)beautyMessage(beautyStatus.textContent+" "+found.warnings.join(" "));
     queue();

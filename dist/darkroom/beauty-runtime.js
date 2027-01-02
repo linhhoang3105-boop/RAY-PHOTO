@@ -80,6 +80,10 @@ async function engine(assets,loadLibrary=url=>import(url)){
         Object.assign(options,{outputConfidenceMasks:true,outputCategoryMask:false});
         return limit(api.ImageSegmenter.createFromOptions(files,options),45000);
       }
+      if(kind === "look"){
+        Object.assign(options,{minDetectionConfidence:.35,minSuppressionThreshold:.28});
+        return limit(api.FaceDetector.createFromOptions(files,options),45000);
+      }
       if(kind === "pose"){
         Object.assign(options,{numPoses:10,minPoseDetectionConfidence:.55,minPosePresenceConfidence:.55,outputSegmentationMasks:false});
         return limit(api.PoseLandmarker.createFromOptions(files,options),45000);
@@ -117,12 +121,15 @@ async function engine(assets,loadLibrary=url=>import(url)){
   // Người đứng xa (mặt chỉ vài chục điểm ảnh) lọt khỏi mô hình mặt và tách người vì ảnh bị thu về
   // 128–256 px. Lượt nhìn gần: tìm người trên bốn ô phóng to (tư thế), rồi tách người và dò mặt
   // trên vùng cắt quanh từng người, ghép kết quả về đúng chỗ trong ảnh. Lỗi ở đây giữ kết quả cũ.
+  const cutter=image=>(b,edge)=>{
+    const W=image.width,H=image.height,k=Math.min(4,edge/Math.max(b.w*W,b.h*H)),w=Math.max(2,Math.round(b.w*W*k)),h=Math.max(2,Math.round(b.h*H*k)),c=typeof OffscreenCanvas!=='undefined'?new OffscreenCanvas(w,h):document.createElement('canvas');
+    c.width=w;c.height=h;const g=c.getContext('2d');if(!g)throw new Error('Không mở được vùng cắt');g.imageSmoothingQuality='high';g.drawImage(image,b.x*W,b.y*H,b.w*W,b.h*H,0,0,w,h);return c;
+  };
   const CROWD=10; // kế hoạch đèn (light-recovery-core) nhận tối đa 10 người.
   async function zoomPeople(image,output,semantic,notify){
     const W=image.width,H=image.height,m=output.maps;
     if(!m||!(W>=96&&H>=96)||typeof OffscreenCanvas==='undefined'&&typeof document==='undefined')return;
-    const surface=(w,h)=>{const c=typeof OffscreenCanvas!=='undefined'?new OffscreenCanvas(w,h):document.createElement('canvas');c.width=w;c.height=h;return c;};
-    const cut=(b,edge)=>{const k=Math.min(4,edge/Math.max(b.w*W,b.h*H)),w=Math.max(2,Math.round(b.w*W*k)),h=Math.max(2,Math.round(b.h*H*k)),c=surface(w,h),g=c.getContext('2d');if(!g)throw new Error('Không mở được vùng cắt');g.imageSmoothingQuality='high';g.drawImage(image,b.x*W,b.y*H,b.w*W,b.h*H,0,0,w,h);return c;};
+    const cut=cutter(image);
     // Ghép vùng người của một khung nhìn gần vào bản đồ cả ảnh (lấy phần chắc hơn).
     // feather: phần mép khung nhạt dần (chỗ khung cắt ngang người khác thì không để lại vạch thẳng).
     const mix=(b,masks,feather=0)=>{
@@ -257,6 +264,64 @@ async function engine(assets,loadLibrary=url=>import(url)){
     const q=(Array.isArray(face)?face:[]).filter(p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y));if(q.length<4)return null;
     const xs=q.map(p=>p.x),ys=q.map(p=>p.y),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);return{cx:(x0+x1)/2,cy:(y0+y1)/2,w:x1-x0,h:y1-y0};
   };
+  // v265 Người nghiêng đầu nhiều hay đeo kính màu: mô hình đặt mốc nhìn cả ảnh thì bỏ sót, nên Nhuộm tóc chỉ thấy một trong
+  // hai người và tóc người kia không được quét kỹ. Mô hình tìm mặt (nhẹ, 0,2 MB) chỉ chỗ có mặt; chỗ nào chưa có mốc thì
+  // cắt riêng ra, phóng to rồi đặt mốc lại. Cùng cách Makeup dùng từ v263.
+  async function faceSpots(image,notify){
+    const W=image.width,H=image.height;if(!assets.zoom||!assets.look||!(W>=96&&H>=96)||typeof OffscreenCanvas==='undefined'&&typeof document==='undefined')return [];
+    try{
+      const model=await task('look',notify);
+      return (model.detect(image).detections||[]).map(d=>d.boundingBox).filter(b=>b&&b.width>0&&b.height>0).map(b=>({cx:(b.originX+b.width/2)/W,cy:(b.originY+b.height/2)/H,w:b.width/W,h:b.height/H}));
+    }catch{return [];}finally{await release('look');}
+  }
+  const shared=(a,b)=>{const w=Math.min(a.cx+a.w/2,b.cx+b.w/2)-Math.max(a.cx-a.w/2,b.cx-b.w/2),h=Math.min(a.cy+a.h/2,b.cy+b.h/2)-Math.max(a.cy-a.h/2,b.cy-b.h/2),both=Math.max(0,w)*Math.max(0,h);return both/Math.max(1e-9,a.w*a.h+b.w*b.h-both);};
+  function missedFaces(model,image,known,spots){
+    const W=image.width,H=image.height,cut=cutter(image),boxes=known.map(faceBox).filter(Boolean),found=[];
+    for(const spot of spots){
+      // Mặt bị mép ảnh cắt mất một nửa: khung rộng hẹp khác một chút là đặt được mốc.
+      for(const wide of [1.85,1.6,2.1]){
+        if(boxes.length>=CROWD||boxes.some(b=>shared(b,spot)>.3))break;
+        const size=Math.max(spot.w*W,spot.h*H)*wide,x0=Math.max(0,spot.cx-size/2/W),y0=Math.max(0,spot.cy-size/2/H),b={x:x0,y:y0,w:Math.min(1,spot.cx+size/2/W)-x0,h:Math.min(1,spot.cy+size/2/H)-y0};let c;
+        try{
+          c=cut(b,640);
+          for(const face of model.detect(c).faceLandmarks||[]){
+            if(face.length<468)continue;const placed=face.map(q=>({...q,x:b.x+q.x*b.w,y:b.y+q.y*b.h,z:(q.z||0)*b.w})),box=faceBox(placed);
+            // Trong khung cắt có khi thấy cả mặt người đứng cạnh đã có mốc.
+            if(!box||Math.min(box.w*W,box.h*H)<24||shared(box,spot)<.2||boxes.some(o=>Math.abs(o.cx-box.cx)<.5*Math.max(o.w,box.w)&&Math.abs(o.cy-box.cy)<.5*Math.max(o.h,box.h)))continue;
+            boxes.push(box);found.push(placed);
+          }
+        }catch{/* Khung này hỏng thì vẫn còn các mặt đã thấy. */}finally{if(c)c.width=c.height=0;}
+      }
+    }
+    return found;
+  }
+  // Tán cây, hoa văn áo cũng có khi ra "mặt": mặt thật có da trong vòng mặt. Bản đồ cả ảnh chưa rõ thì tách da ở gần.
+  const OVAL=[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109];
+  function skinInFace(face,skinAt){
+    const ring=OVAL.map(i=>face[i]),b=faceBox(ring);if(!b)return 0;let all=0,skin=0;
+    for(let j=0;j<24;j++)for(let i=0;i<24;i++){
+      const x=b.cx+((i+.5)/24-.5)*b.w,y=b.cy+((j+.5)/24-.5)*b.h;if(x<0||x>1||y<0||y>1)continue;let inside=false;
+      for(let k=0,l=ring.length-1;k<ring.length;l=k++){const p=ring[k],q=ring[l];if(p.y>y!==q.y>y&&x<(q.x-p.x)*(y-p.y)/(q.y-p.y)+p.x)inside=!inside;}
+      if(inside){all++;if(skinAt(x,y))skin++;}
+    }
+    return all?skin/all:0;
+  }
+  async function keepRealFaces(image,found,maps,semantic,notify){
+    const at=(plane,w,h)=>(x,y)=>plane[Math.min(h-1,Math.max(0,Math.floor(y*h)))*w+Math.min(w-1,Math.max(0,Math.floor(x*w)))],whole=maps?at(semantic?.skin||maps.skin,maps.width,maps.height):null;
+    const real=found.map(face=>!!whole&&skinInFace(face,(x,y)=>whole(x,y)>127)>=.45);if(real.every(Boolean))return found;
+    try{
+      const model=await task('segment',notify),W=image.width,H=image.height,cut=cutter(image);
+      for(let i=0;i<found.length;i++){
+        if(real[i])continue;const f=faceBox(found[i]),size=Math.max(f.w*W,f.h*H)*2.1,x0=Math.max(0,f.cx-size/2/W),y0=Math.max(0,f.cy-size/2/H),b={x:x0,y:y0,w:Math.min(1,f.cx+size/2/W)-x0,h:Math.min(1,f.cy+size/2/H)-y0},c=cut(b,256);let result;
+        try{
+          result=model.segment(c);const masks=result.confidenceMasks;if(masks?.length!==6)continue;
+          const w=masks[0].width,h=masks[0].height,v=masks.map(m=>at(m.getAsFloat32Array(),w,h));
+          real[i]=skinInFace(found[i],(x,y)=>{const u=(x-b.x)/b.w,t=(y-b.y)/b.h,p=v.map(read=>read(u,t));return p[2]+p[3]>Math.max(p[0],p[1],p[4],p[5]);})>=.3;
+        }finally{result?.close?.();c.width=c.height=0;}
+      }
+    }catch{/* Không soi được thì chỉ giữ mặt đã chắc. */}finally{await release('segment');}
+    return found.filter((_,i)=>real[i]);
+  }
   // Vài mặt nhỏ mà còn tóc và da của người khác (ngoài tầm đầu và thân những người đã thấy): trong ảnh còn người chưa
   // thấy mặt. Đo trên 73 ảnh: ảnh một người gần như không có tóc ở chỗ khác, ảnh nhóm có từ 5 phần nghìn.
   function moreHeads(image,output){
@@ -336,9 +401,11 @@ async function engine(assets,loadLibrary=url=>import(url)){
     if(prior?.maps){const m=prior.maps;output.maps={width:m.width,height:m.height,skin:Uint8Array.from(m.skin),hair:Uint8Array.from(m.hair),foreground:Uint8Array.from(m.foreground)};}
     if(prior?.semantic){const s=prior.semantic;semantic={skin:Uint8Array.from(s.skin),hair:Uint8Array.from(s.hair),other:Uint8Array.from(s.other)};}
     if(Array.isArray(prior?.faces))output.faces=prior.faces.map(face=>face.map(p=>({...p})));
+    let spots=null,extra=[];
     for(const kind of kinds){
       if(kind === "pose"&&!assets.poseAlways&&(!output.maps||output.faces.length<2))continue;
       if(kind === "hair"&&(!output.maps||!assets.hair))continue;
+      if(kind === "face")spots=await faceSpots(image,notify);
       for(let attempt=0;attempt<2;attempt++)try{
         const model=await task(kind,notify);
         notify(kind === "segment" ? "Đang tách vùng da và tóc…" : kind === "hair" ? "Đang nhận diện kỹ tóc con và mép tóc…" : kind === "pose" ? "Đang tách vùng riêng cho từng người…" : "Đang tìm các khuôn mặt…");
@@ -355,6 +422,7 @@ async function engine(assets,loadLibrary=url=>import(url)){
               }
             }
           }
+          extra=missedFaces(model,image,output.faces,spots);
         }
         else if(kind === "hair"){
           const result=model.segment(image);
@@ -419,6 +487,8 @@ async function engine(assets,loadLibrary=url=>import(url)){
     if(assets.zoom&&output.maps&&kinds.includes('segment')&&kinds.includes('face')&&(!output.faces.length||moreHeads(image,output))&&!output.errors.includes('segment')&&!output.errors.includes('face')){
       try{await zoomPeople(image,output,semantic,notify);}catch{output.warnings.push('Chưa nhìn gần được người đứng xa; đang giữ kết quả nhận diện cả ảnh.');}
     }
+    extra=extra.filter(face=>{const b=faceBox(face);return output.faces.length<CROWD&&!output.faces.some(f=>{const o=faceBox(f);return o&&Math.abs(o.cx-b.cx)<.5*Math.max(o.w,b.w)&&Math.abs(o.cy-b.cy)<.5*Math.max(o.h,b.h);});});
+    if(extra.length)output.faces=output.faces.concat(await keepRealFaces(image,extra,output.maps,semantic,notify)).slice(0,CROWD);
     if(output.maps&&assets.hair&&kinds.includes('hair')&&(kinds.includes('face')||Array.isArray(prior?.faces))&&assets.refineHeads!==false)await refineHeads(image,output,notify);
     if(semantic)output.semantic=semantic;
     const primary=kinds.filter(kind=>kind==="segment"||kind==="face");
@@ -431,6 +501,8 @@ async function engine(assets,loadLibrary=url=>import(url)){
   if(typeof beautyEngine==='undefined'||typeof BEAUTY_ASSETS==='undefined')return;
   beautyEngine=engine;
   if(!BEAUTY_ASSETS.hair)BEAUTY_ASSETS.hair=document.currentScript?.src?new URL('../vendor/mediapipe/hair_segmenter.tflite',document.currentScript.src).href:'https://storage.googleapis.com/mediapipe-models/image_segmenter/hair_segmenter/float32/1/hair_segmenter.tflite';
+  // v265: mô hình tìm mặt nhẹ, cùng tệp với Makeup; bản một tệp dùng bản nhúng của Makeup.
+  if(!BEAUTY_ASSETS.look)BEAUTY_ASSETS.look=document.currentScript?.src?new URL('../vendor/mediapipe/blaze_face_short_range.tflite',document.currentScript.src).href:window.RAY_MAKEUP_LAB_DETECTOR||'';
   const detect=beautyDetect;let scanRequest=null;
   beautyDetect=async function(input,id){
    const light=document.body.dataset.lightPreview==='true',category=document.querySelector('.beauty-categories .active')?.dataset.category;
