@@ -1051,7 +1051,7 @@ async function detectFaces(){
   // V4.84 the app is usable as soon as the landmarks are in – skin / hair segmentation finishes in the background
   // (saving a recipe, the AI and the tools no longer wait for it; exporting a photo does)
   if(recognitionCurrent(original,generation,scan)){state.busy=false;updateActions();}if(next.length)setStatus(`Đã nhận diện ${next.length} người – đang tách da, tóc ở nền, bạn dùng được ngay…`);
-  const segRun=yieldUI().then(()=>refreshSkinSegmentation(analysis,original,generation,scan));state.segPromise=segRun;try{await segRun;}finally{if(state.segPromise===segRun)state.segPromise=null;}
+  await rayTrackSkin(analysis,original,generation,scan);
   if(!recognitionCurrent(original,generation,scan))return;
   hideRecognitionOverlays();renderGuides();try{renderFaceAdvice();}catch(e){}scheduleRender();if(document.activeElement?.type!=='range')renderControls();
   setStatus(next.length?`Đã nhận diện ${next.length} người${next.length>=MAX_DETECTED_FACES?' (giới hạn '+MAX_DETECTED_FACES+' người/lần)':''}. Chọn một look để xem.`:'Chưa tìm được mặt đủ rõ. Hãy dùng ảnh gốc, mặt ít nhất khoảng 24–34 px.',!next.length);
@@ -1060,6 +1060,14 @@ async function detectFaces(){
  finally{if(recognitionCurrent(original,generation,scan)){state.busy=false;updateActions();}}
 }
 let detectScanToken=0;
+async function rayTrackSkin(analysis,source,generation,scan){const run=yieldUI().then(()=>refreshSkinSegmentation(analysis,source,generation,scan));state.segPromise=run;try{await run;}finally{if(state.segPromise===run)state.segPromise=null;}}
+// v264: chỉ tách da, tóc cho ảnh đã có khuôn mặt và makeup, không dò mặt lại.
+async function rayFinishSkin(source){
+ if(!state.aiEnabled||state.busy||state.loading)return;
+ const size=rayAnalysisSize(state.previewW,state.previewH),analysis=newCanvas(size[0],size[1]);analysis.getContext('2d').drawImage(source,0,0,analysis.width,analysis.height);
+ const generation=imageLoadGeneration,scan=++detectScanToken;await rayTrackSkin(analysis,source,generation,scan);
+ if(recognitionCurrent(source,generation,scan)&&state.skinSeg)setStatus('Đã tách xong da, tóc cho makeup này.');
+}
 // RAY v129 — nhận diện một lần cho mỗi ảnh. (1) Nhớ mặt và phân vùng da theo ảnh trong phiên: mở lại Makeup cho cùng
 // ảnh không quét lại. (2) Mốc mặt dùng chung với trung tâm nhận diện của RAY (RayVision, cùng mô hình 478 điểm):
 // đã có thì Lab không dò mặt lần nữa, Lab dò trước thì RAY không phải dò lại.
@@ -8752,12 +8760,16 @@ async function rayOpenForRay(image,input=null,options={}){
  if(rayDocumentMode)rayShowSection(['ai','looks','makeup'].includes(options.section)?options.section:'ai');
  if(epoch!==rayOpenEpoch||!state.img)return false;
  options.onReady?.();updateFit();scheduleRender();
- if(!input&&options.autoDetect!==false&&!rayRestoreRecognition(loaded))await detectFaces();return epoch===rayOpenEpoch;
+ if(!input&&options.autoDetect!==false&&!rayRestoreRecognition(loaded))await detectFaces();
+ // v264: makeup đã giữ trước khi tách xong da, tóc: mở lại thì tách nốt để lớp nền chừa đúng tóc, kính.
+ else if(input&&options.autoDetect!==false&&state.faces.length&&!state.skinSeg)await rayFinishSkin(loaded);
+ return epoch===rayOpenEpoch;
 }
 // v249: đóng Makeup rồi mà ba bộ AI nhận diện (WASM), da đã chuẩn bị và mặt nạ vẫn nằm lại là vài trăm MB. iPhone cho mỗi
 // trang ít bộ nhớ: thêm nhuộm tóc và chỉnh màu nữa thì lúc lưu Safari tắt trang. Dọn khi Makeup đang đóng và không có lượt
 // nhận diện nào chạy dở; lần mở sau tự nạp lại. Mọi thứ dọn ở đây đều dựng lại được, nên điểm ảnh lưu ra không đổi.
 let rayScans=0;
+const RAY_KEEP_WAIT=10000;let rayKeeping=null;
 {const scan=detectFaces;detectFaces=async function(...args){rayScans++;try{return await scan(...args);}finally{rayScans--;}};}
 function rayReleaseMemory({models=true}={}){
  if(state.img||state.busy||state.loading||rayScans)return false;
@@ -8771,6 +8783,7 @@ function rayReleaseMemory({models=true}={}){
  return true;
 }
 function rayCancelEditing(){
+ if(rayKeeping){rayKeeping.now();rayKeeping=null;rayShowKeeping(false);}
  window.RayMakeup?.resetPreviewCache?.();
  ++rayOpenEpoch;++imageLoadGeneration;++detectScanToken;++workSessionOperation;workSessionBusy=false;stepSavePending=false;rayOpenSource=null;rayEditingImage=null;rayProjectFilePromise=null;
  if(state.url)URL.revokeObjectURL(state.url);
@@ -8806,12 +8819,36 @@ Object.assign(window.RayMakeup,{documentVersion:1,capture:rayCapture,validate:ra
 window.addEventListener('message',event=>{if(event.source!==window.parent||event.data?.type!=='ray-makeup:open-document')return;rayOpenForRay(event.data.image,event.data.document,event.data.options).catch(error=>setStatus(error.message,true));});
 if(rayDocumentMode){selectTool('finish');rayPost({type:'ray-makeup:document-ready',version:'5.90',documentVersion:1});}
 
-async function raySendDocument(save,action){
- if(!state.img||state.loading||state.busy)return false;const image=state.img,epoch=rayOpenEpoch;state.busy=true;updateActions();
- try{if(state.segPromise){try{await state.segPromise;}catch{}}if(state.img!==image||epoch!==rayOpenEpoch)return false;const document=rayCapture();rayPost({type:'ray-makeup:document',document,save,...(action?{action}:{})});return true;}
- catch(error){if(epoch===rayOpenEpoch&&state.img===image)setStatus(error.message,true);return false;}
- finally{if(epoch===rayOpenEpoch){state.busy=false;updateActions();}}
+// v264: bấm "Xong" lúc AI còn tách da, tóc (tệp 16 MB) thì trước đây nút im lặng chờ; mạng chậm là chờ mãi, makeup đang thấy trên ảnh
+// không giữ được mà cũng không báo gì. Nay nút ghi "Đang giữ…", tách xong là tự giữ; bấm lần nữa hoặc quá 10 giây thì giữ ngay makeup đang thấy.
+function rayShowKeeping(on){
+ const button=$('btnEmbedDone');if(button){button.textContent=on?'Đang giữ…':'✓ Xong';button.classList.toggle('is-keeping',on);}
+ if(on){setStatus('Đang tách da, tóc, xong là tự giữ. Bấm lần nữa để giữ ngay.');clearTimeout(statusToastTimer);}
 }
+async function raySendDocument(save,action){
+ if(rayKeeping?.epoch===rayOpenEpoch){rayKeeping.now();return false;}
+ if(!state.img||state.loading){if(state.loading)setStatus('Ảnh đang mở, chờ một chút rồi bấm lại.');return false;}
+ if(state.busy&&!state.faces.length){setStatus('Đang nhận diện khuôn mặt, chờ một chút rồi bấm lại.');return false;}
+ const image=state.img,epoch=rayOpenEpoch,current=()=>state.img===image&&epoch===rayOpenEpoch;
+ let now,skipped=false,timer=0;const skip=new Promise(resolve=>{now=()=>{skipped=true;resolve();};}),keeping=rayKeeping={epoch,now},waits=state.busy||!!state.segPromise;
+ try{
+  if(waits){rayShowKeeping(true);timer=setTimeout(now,RAY_KEEP_WAIT);}
+  // Đang quét lại khuôn mặt: chờ quét xong rồi mới giữ, makeup của từng người vẫn theo đúng người.
+  while(state.busy&&!skipped&&current())await Promise.race([skip,new Promise(resolve=>setTimeout(resolve,80))]);
+  if(!current())return false;state.busy=true;updateActions();
+  if(state.segPromise&&!skipped){try{await Promise.race([skip,state.segPromise]);}catch{}}
+  if(!current())return false;const document=rayCapture();rayPost({type:'ray-makeup:document',document,save,...(action?{action}:{})});return true;
+ }catch(error){if(current())setStatus(error.message,true);return false;}
+ finally{clearTimeout(timer);if(rayKeeping===keeping){rayKeeping=null;if(waits)rayShowKeeping(false);}if(epoch===rayOpenEpoch){state.busy=false;updateActions();}}
+}
+// v264: "‹" bỏ makeup vừa làm mà không hỏi. Có chỉnh gì thì lần đầu chỉ nhắc, bấm lần nữa mới bỏ.
+let rayLeaveAsked=0;
+function rayLeave(event){
+ if(!state.img||!state.undo.length||rayLeaveAsked===rayOpenEpoch)return;
+ rayLeaveAsked=rayOpenEpoch;event.preventDefault();event.stopImmediatePropagation();
+ setStatus('Chưa giữ makeup. ✓ Xong để giữ, ‹ lần nữa để bỏ.');clearTimeout(statusToastTimer);statusToastTimer=setTimeout(()=>{document.querySelector('.stage-footer')?.classList.remove('toast-on');rayLeaveAsked=0;},6000);
+}
+if(rayDocumentMode)$('btnBack')?.addEventListener('click',rayLeave,true);
 if(rayDocumentMode){
  if(!rayCurated){const nativeHair=document.createElement('button');nativeHair.id='rayNativeHair';nativeHair.type='button';nativeHair.textContent='Nhuộm tóc RAY';
  nativeHair.addEventListener('click',()=>{closeMoreMenu();void raySendDocument(undefined,'hair');});$('moreMenu').append(nativeHair);}

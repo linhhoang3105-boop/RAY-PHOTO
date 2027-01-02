@@ -1051,7 +1051,7 @@ async function detectFaces(){
   // V4.84 the app is usable as soon as the landmarks are in – skin / hair segmentation finishes in the background
   // (saving a recipe, the AI and the tools no longer wait for it; exporting a photo does)
   if(recognitionCurrent(original,generation,scan)){state.busy=false;updateActions();}if(next.length)setStatus(`Đã nhận diện ${next.length} người – đang tách da, tóc ở nền, bạn dùng được ngay…`);
-  const segRun=yieldUI().then(()=>refreshSkinSegmentation(analysis,original,generation,scan));state.segPromise=segRun;try{await segRun;}finally{if(state.segPromise===segRun)state.segPromise=null;}
+  await rayTrackSkin(analysis,original,generation,scan);
   if(!recognitionCurrent(original,generation,scan))return;
   hideRecognitionOverlays();renderGuides();try{renderFaceAdvice();}catch(e){}scheduleRender();if(document.activeElement?.type!=='range')renderControls();
   setStatus(next.length?`Đã nhận diện ${next.length} người${next.length>=MAX_DETECTED_FACES?' (giới hạn '+MAX_DETECTED_FACES+' người/lần)':''}. Chọn một look để xem.`:'Chưa tìm được mặt đủ rõ. Hãy dùng ảnh gốc, mặt ít nhất khoảng 24–34 px.',!next.length);
@@ -1060,6 +1060,14 @@ async function detectFaces(){
  finally{if(recognitionCurrent(original,generation,scan)){state.busy=false;updateActions();}}
 }
 let detectScanToken=0;
+async function rayTrackSkin(analysis,source,generation,scan){const run=yieldUI().then(()=>refreshSkinSegmentation(analysis,source,generation,scan));state.segPromise=run;try{await run;}finally{if(state.segPromise===run)state.segPromise=null;}}
+// v264: chỉ tách da, tóc cho ảnh đã có khuôn mặt và makeup, không dò mặt lại.
+async function rayFinishSkin(source){
+ if(!state.aiEnabled||state.busy||state.loading)return;
+ const size=rayAnalysisSize(state.previewW,state.previewH),analysis=newCanvas(size[0],size[1]);analysis.getContext('2d').drawImage(source,0,0,analysis.width,analysis.height);
+ const generation=imageLoadGeneration,scan=++detectScanToken;await rayTrackSkin(analysis,source,generation,scan);
+ if(recognitionCurrent(source,generation,scan)&&state.skinSeg)setStatus('Đã tách xong da, tóc cho makeup này.');
+}
 // RAY v129 — nhận diện một lần cho mỗi ảnh. (1) Nhớ mặt và phân vùng da theo ảnh trong phiên: mở lại Makeup cho cùng
 // ảnh không quét lại. (2) Mốc mặt dùng chung với trung tâm nhận diện của RAY (RayVision, cùng mô hình 478 điểm):
 // đã có thì Lab không dò mặt lần nữa, Lab dò trước thì RAY không phải dò lại.
