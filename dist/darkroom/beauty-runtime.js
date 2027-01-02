@@ -81,7 +81,7 @@ async function engine(assets,loadLibrary=url=>import(url)){
         return limit(api.ImageSegmenter.createFromOptions(files,options),45000);
       }
       if(kind === "look"){
-        Object.assign(options,{minDetectionConfidence:.35,minSuppressionThreshold:.28});
+        Object.assign(options,{minDetectionConfidence:assets.deep?.2:.35,minSuppressionThreshold:.28});
         return limit(api.FaceDetector.createFromOptions(files,options),45000);
       }
       if(kind === "pose"){
@@ -267,30 +267,51 @@ async function engine(assets,loadLibrary=url=>import(url)){
   // v265 Người nghiêng đầu nhiều hay đeo kính màu: mô hình đặt mốc nhìn cả ảnh thì bỏ sót, nên Nhuộm tóc chỉ thấy một trong
   // hai người và tóc người kia không được quét kỹ. Mô hình tìm mặt (nhẹ, 0,2 MB) chỉ chỗ có mặt; chỗ nào chưa có mốc thì
   // cắt riêng ra, phóng to rồi đặt mốc lại. Cùng cách Makeup dùng từ v263.
+  // v266: mô hình này thu cả ảnh về 128 px. Mặt nghiêng đeo kính ra điểm sát ngưỡng (Chrome .49, Safari .36–.38, ngưỡng .35)
+  // nên cùng một ảnh máy này thấy, máy kia không. Nhìn thêm năm ô phóng gần thì cũng mặt đó được .66–.83 ở cả hai.
+  const NEAR=[[0,0],[.4,0],[0,.4],[.4,.4],[.2,.2]].map(([x,y])=>({x,y,w:.6,h:.6})),NEARER=[0,.3,.6].flatMap(y=>[0,.3,.6].map(x=>({x,y,w:.4,h:.4})));
   async function faceSpots(image,notify){
     const W=image.width,H=image.height;if(!assets.zoom||!assets.look||!(W>=96&&H>=96)||typeof OffscreenCanvas==='undefined'&&typeof document==='undefined')return [];
+    const spots=[],cut=cutter(image);
+    const look=(model,c,b)=>{
+      for(const d of model.detect(c).detections||[]){
+        const q=d.boundingBox;if(!q||!(q.width>0&&q.height>0))continue;
+        const x=q.originX/c.width,y=q.originY/c.height,w=q.width/c.width,h=q.height/c.height;
+        // Mặt bị mép ô cắt ngang: ô bên cạnh thấy trọn.
+        if(b.x>0&&x<.02||b.y>0&&y<.02||b.x+b.w<1&&x+w>.98||b.y+b.h<1&&y+h>.98)continue;
+        const spot={cx:b.x+(x+w/2)*b.w,cy:b.y+(y+h/2)*b.h,w:w*b.w,h:h*b.h,score:d.categories?.[0]?.score||0},same=spots.findIndex(o=>shared(o,spot)>.3);
+        if(same<0)spots.push(spot);else if(spot.score>spots[same].score)spots[same]=spot;
+      }
+    };
     try{
-      const model=await task('look',notify);
-      return (model.detect(image).detections||[]).map(d=>d.boundingBox).filter(b=>b&&b.width>0&&b.height>0).map(b=>({cx:(b.originX+b.width/2)/W,cy:(b.originY+b.height/2)/H,w:b.width/W,h:b.height/H}));
-    }catch{return [];}finally{await release('look');}
+      const model=await task('look',notify);look(model,image,{x:0,y:0,w:1,h:1});
+      for(const b of assets.deep?NEAR.concat(NEARER):NEAR){let c;try{c=cut(b,512);look(model,c,b);}catch{/* Ô này hỏng thì còn các ô khác. */}finally{if(c)c.width=c.height=0;}}
+      return spots.sort((a,b)=>b.score-a.score).slice(0,24);
+    }catch{return null;}finally{await release('look');}
   }
   const shared=(a,b)=>{const w=Math.min(a.cx+a.w/2,b.cx+b.w/2)-Math.max(a.cx-a.w/2,b.cx-b.w/2),h=Math.min(a.cy+a.h/2,b.cy+b.h/2)-Math.max(a.cy-a.h/2,b.cy-b.h/2),both=Math.max(0,w)*Math.max(0,h);return both/Math.max(1e-9,a.w*a.h+b.w*b.h-both);};
   function missedFaces(model,image,known,spots){
     const W=image.width,H=image.height,cut=cutter(image),boxes=known.map(faceBox).filter(Boolean),found=[];
+    const look=(b,fits)=>{
+      let c;
+      try{
+        c=cut(b,640);
+        for(const face of model.detect(c).faceLandmarks||[]){
+          if(face.length<468)continue;const placed=face.map(q=>({...q,x:b.x+q.x*b.w,y:b.y+q.y*b.h,z:(q.z||0)*b.w})),box=faceBox(placed);
+          // Trong khung cắt có khi thấy cả mặt người đứng cạnh đã có mốc.
+          if(boxes.length>=CROWD||!box||Math.min(box.w*W,box.h*H)<24||!fits(box)||boxes.some(o=>Math.abs(o.cx-box.cx)<.5*Math.max(o.w,box.w)&&Math.abs(o.cy-box.cy)<.5*Math.max(o.h,box.h)))continue;
+          boxes.push(box);found.push(placed);
+        }
+      }catch{/* Khung này hỏng thì vẫn còn các mặt đã thấy. */}finally{if(c)c.width=c.height=0;}
+    };
+    // Máy không chạy được mô hình tìm mặt: để mô hình đặt mốc tự nhìn năm ô phóng gần.
+    if(!spots){if(assets.zoom)for(const b of NEAR)look(b,()=>true);return found;}
     for(const spot of spots){
       // Mặt bị mép ảnh cắt mất một nửa: khung rộng hẹp khác một chút là đặt được mốc.
       for(const wide of [1.85,1.6,2.1]){
         if(boxes.length>=CROWD||boxes.some(b=>shared(b,spot)>.3))break;
-        const size=Math.max(spot.w*W,spot.h*H)*wide,x0=Math.max(0,spot.cx-size/2/W),y0=Math.max(0,spot.cy-size/2/H),b={x:x0,y:y0,w:Math.min(1,spot.cx+size/2/W)-x0,h:Math.min(1,spot.cy+size/2/H)-y0};let c;
-        try{
-          c=cut(b,640);
-          for(const face of model.detect(c).faceLandmarks||[]){
-            if(face.length<468)continue;const placed=face.map(q=>({...q,x:b.x+q.x*b.w,y:b.y+q.y*b.h,z:(q.z||0)*b.w})),box=faceBox(placed);
-            // Trong khung cắt có khi thấy cả mặt người đứng cạnh đã có mốc.
-            if(!box||Math.min(box.w*W,box.h*H)<24||shared(box,spot)<.2||boxes.some(o=>Math.abs(o.cx-box.cx)<.5*Math.max(o.w,box.w)&&Math.abs(o.cy-box.cy)<.5*Math.max(o.h,box.h)))continue;
-            boxes.push(box);found.push(placed);
-          }
-        }catch{/* Khung này hỏng thì vẫn còn các mặt đã thấy. */}finally{if(c)c.width=c.height=0;}
+        const size=Math.max(spot.w*W,spot.h*H)*wide,x0=Math.max(0,spot.cx-size/2/W),y0=Math.max(0,spot.cy-size/2/H);
+        look({x:x0,y:y0,w:Math.min(1,spot.cx+size/2/W)-x0,h:Math.min(1,spot.cy+size/2/H)-y0},box=>shared(box,spot)>=.2);
       }
     }
     return found;
@@ -306,9 +327,10 @@ async function engine(assets,loadLibrary=url=>import(url)){
     }
     return all?skin/all:0;
   }
+  // Lượt tìm kỹ (deep) hạ ngưỡng nên soi gần từng mặt, và chỉ tính da mặt: mặt thật từ .83, vai áo khoác nâu .47.
   async function keepRealFaces(image,found,maps,semantic,notify){
     const at=(plane,w,h)=>(x,y)=>plane[Math.min(h-1,Math.max(0,Math.floor(y*h)))*w+Math.min(w-1,Math.max(0,Math.floor(x*w)))],whole=maps?at(semantic?.skin||maps.skin,maps.width,maps.height):null;
-    const real=found.map(face=>!!whole&&skinInFace(face,(x,y)=>whole(x,y)>127)>=.45);if(real.every(Boolean))return found;
+    const real=found.map(face=>!assets.deep&&!!whole&&skinInFace(face,(x,y)=>whole(x,y)>127)>=.45);if(real.every(Boolean))return found;
     try{
       const model=await task('segment',notify),W=image.width,H=image.height,cut=cutter(image);
       for(let i=0;i<found.length;i++){
@@ -316,7 +338,7 @@ async function engine(assets,loadLibrary=url=>import(url)){
         try{
           result=model.segment(c);const masks=result.confidenceMasks;if(masks?.length!==6)continue;
           const w=masks[0].width,h=masks[0].height,v=masks.map(m=>at(m.getAsFloat32Array(),w,h));
-          real[i]=skinInFace(found[i],(x,y)=>{const u=(x-b.x)/b.w,t=(y-b.y)/b.h,p=v.map(read=>read(u,t));return p[2]+p[3]>Math.max(p[0],p[1],p[4],p[5]);})>=.3;
+          real[i]=skinInFace(found[i],(x,y)=>{const u=(x-b.x)/b.w,t=(y-b.y)/b.h,p=v.map(read=>read(u,t));return assets.deep?p[3]>Math.max(p[0],p[1],p[2],p[4],p[5]):p[2]+p[3]>Math.max(p[0],p[1],p[4],p[5]);})>=(assets.deep?.6:.3);
         }finally{result?.close?.();c.width=c.height=0;}
       }
     }catch{/* Không soi được thì chỉ giữ mặt đã chắc. */}finally{await release('segment');}
@@ -516,7 +538,8 @@ async function engine(assets,loadLibrary=url=>import(url)){
     // Trung tâm nhận diện dùng chung: ảnh này đã được quét (Chỉnh dáng, AI Composer, lần trước) thì dùng lại;
     // phần thiếu chạy một lượt, phần còn lại chạy nền. Bấm quét lại chỉ thử lại phần từng lỗi.
     const hub=window.RayVision;
-    if(hub?.ensure&&source)try{const found=await hub.ensure(source,BEAUTY_ASSETS.kinds,{light,retry:true,notify:message=>{if(id===BEAUTY.job)beautyMessage(message);}});if(found.maps||found.faces.length||!BEAUTY_ASSETS.kinds.includes('segment'))return found;}catch{/* Đường nhận diện cũ vẫn dùng được. */}
+    // v266: đã có người mà bấm quét lại nghĩa là còn thiếu ai đó: tìm mặt kỹ hơn, không trả lại kết quả cũ.
+    if(hub?.ensure&&source)try{const found=await hub.ensure(source,BEAUTY_ASSETS.kinds,{light,retry:true,again:BEAUTY.people.length>0,notify:message=>{if(id===BEAUTY.job)beautyMessage(message);}});if(found.maps||found.faces.length||!BEAUTY_ASSETS.kinds.includes('segment'))return found;}catch{/* Đường nhận diện cũ vẫn dùng được. */}
     return await detect(reduced||input,id);
    }finally{
     if(reduced)reduced.width=reduced.height=0;
@@ -543,9 +566,17 @@ async function engine(assets,loadLibrary=url=>import(url)){
   const scan=document.getElementById('beautyScan'),scanPhoto=scan.onclick;let starting=false;
   scan.onclick=async function(e){
    if(starting||!source||BEAUTY.busy)return;starting=true;const image=source;scan.disabled=true;
-   try{await window.RaySession?.saveDraft(false);if(source===image)return await scanPhoto.call(this,e);}
-   finally{starting=false;beautyUI();}
+   const before=BEAUTY.people.length;
+   try{
+    await window.RaySession?.saveDraft(false);if(source!==image)return;const result=await scanPhoto.call(this,e),now=BEAUTY.people.length;
+    // Dòng trạng thái ở đầu bảng thường đã cuộn khuất: nói kết quả tìm lại ngay trên ảnh.
+    if(before&&source===image)window.parent?.BuongToiHost?.toast?.(now>before?'Tìm thêm được '+(now-before)+' người.':'Đã tìm kỹ lại, vẫn thấy '+now+' người.');
+    return result;
+   }finally{starting=false;beautyUI();}
   };
+  // v266: nút tìm lại nằm ngay cạnh danh sách người, đúng chỗ nhận ra là còn thiếu ai đó.
+  const title=document.querySelector?.('.beauty-people-title');let findMore=null;
+  if(title?.after){findMore=document.createElement('button');findMore.type='button';findMore.id='beautyFindMore';findMore.className='beauty-find-more';findMore.onclick=()=>scan.click();title.append(findMore);}
   const originalUI=beautyUI;
   let lastCategory,lastPerson,lastSource;let lastHairState;
   api.onCategory=key=>{
@@ -555,7 +586,7 @@ async function engine(assets,loadLibrary=url=>import(url)){
    if(source&&missingHair&&(lastCategory!==key||lastPerson!==BEAUTY.selected||lastSource!==source||lastHairState!==hairState))beautyMessage(recognized.length?'Đã nhận diện tóc của Người '+recognized.join(', Người ')+'. Chọn ảnh nhỏ của người muốn nhuộm rồi chọn màu và kéo Độ phủ màu tóc.':(BEAUTY.faces.length&&!BEAUTY.maps?'Lần quét khuôn mặt chưa nhận diện vùng tóc.':BEAUTY.people.length>1?'Chưa xác định rõ tóc của người đang chọn.':'Chưa xác định rõ vùng tóc.')+' Bấm “AI · Nhận diện tóc” để quét tóc trước khi chọn màu.');
    lastCategory=key;lastPerson=BEAUTY.selected;lastSource=source;lastHairState=hairState;
   };
-  beautyUI=function(){originalUI();api.onCategory(document.querySelector('.beauty-categories .active')?.dataset.category);};
+  beautyUI=function(){originalUI();if(findMore){findMore.disabled=!source||BEAUTY.busy;findMore.textContent=BEAUTY.busy?'Đang tìm…':'Thiếu người? Tìm lại';}api.onCategory(document.querySelector('.beauty-categories .active')?.dataset.category);};
  };
  return api;
 });

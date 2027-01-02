@@ -13,6 +13,9 @@
  const copySemantic=s=>s?{skin:Uint8Array.from(s.skin),hair:Uint8Array.from(s.hair),other:Uint8Array.from(s.other)}:null;
  const copyPoints=list=>(Array.isArray(list)?list:[]).map(points=>(points||[]).map(p=>({...p})));
  const copyInstances=list=>(list||[]).map(i=>({landmarks:copyPoints([i.landmarks])[0],width:i.width,height:i.height,data:Uint8Array.from(i.data)}));
+ // Lượt tìm kỹ chỉ được thêm người, không được làm mất người đã thấy.
+ const middle=face=>{let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const p of face||[]){if(!Number.isFinite(p?.x)||!Number.isFinite(p?.y))continue;x0=Math.min(x0,p.x);x1=Math.max(x1,p.x);y0=Math.min(y0,p.y);y1=Math.max(y1,p.y);}return{x:(x0+x1)/2,y:(y0+y1)/2,w:x1-x0,h:y1-y0};};
+ function joinFaces(now,before){const boxes=now.map(middle);return now.concat(before.filter(face=>{const b=middle(face);return!boxes.some(o=>Math.abs(o.x-b.x)<.5*Math.max(o.w,b.w)&&Math.abs(o.y-b.y)<.5*Math.max(o.h,b.h));}));}
  // Lấy mẫu song tuyến một mặt nạ 8 bit sang kích thước khác (các bản đồ gốc vốn được nội suy từ 256 px của mô hình).
  function resample(plane,W,H,w,h){
   if(W===w&&H===h)return Uint8Array.from(plane);const out=new Uint8Array(w*h);
@@ -45,19 +48,19 @@
    const errors=kinds.filter(k=>!r.done.has(k)&&r.tried.has(k));
    return{maps:copyMaps(r.maps),semantic:copySemantic(r.semantic),faces:copyPoints(r.faces),poses:copyPoints(r.poses),instances:copyInstances(r.instances),errors,reasons:r.reasons.filter(t=>errors.some(k=>t.startsWith(k+':'))),warnings:kinds.includes('hair')?r.warnings.slice():[],cached:kinds.every(k=>r.done.has(k))};
   }
-  function merge(r,kinds,out){
+  function merge(r,kinds,out,deep=false){
    const failed=new Set(out.errors||[]);
    if(out.maps&&!failed.has('segment')&&(kinds.includes('segment')||kinds.includes('hair')||!r.maps)){r.maps=copyMaps(out.maps);if(out.semantic)r.semantic=copySemantic(out.semantic);}
    if(kinds.includes('segment')&&out.maps&&!failed.has('segment'))r.done.add('segment');
    if(kinds.includes('hair')&&out.maps&&!failed.has('hair'))r.done.add('hair');
-   if(kinds.includes('face')&&!failed.has('face')){r.faces=copyPoints(out.faces);r.done.add('face');}
+   if(kinds.includes('face')&&!failed.has('face')){r.faces=deep?joinFaces(copyPoints(out.faces),r.faces||[]):copyPoints(out.faces);r.done.add('face');}
    if(kinds.includes('pose')&&!failed.has('pose')&&Array.isArray(out.poses)){r.poses=copyPoints(out.poses);r.instances=copyInstances(out.instances);r.done.add('pose');}
    for(const k of kinds)r.tried.add(k);
    for(const w of out.warnings||[])if(!r.warnings.includes(w))r.warnings.push(w);
    r.reasons=(out.reasons||[]).slice();
   }
   // Một lượt = một worker job tuần tự (một mô hình mở tại một thời điểm); các lượt nối đuôi nhau.
-  function pass(photo,r,kinds,notify,light){
+  function pass(photo,r,kinds,notify,light,deep=false){
    const job=chain.then(async()=>{
     const need=order(kinds.filter(k=>!r.done.has(k)));if(!need.length)return;
     if(r.light===undefined||r.size===null)r.light=!!light;
@@ -66,9 +69,9 @@
     stats.passes++;for(const k of need)stats.kinds[k]++;
     // Công cụ đến sau, chờ lượt đang chạy, vẫn nhận được thông báo tiến độ của lượt đó.
     const tell=message=>{try{notify(message);}catch{}for(const listener of r.listeners||[])try{listener(message);}catch{}};
-    let out;try{out=await run(image,{kinds:need,prior,notify:tell});}
+    let out;try{out=await run(image,{kinds:need,prior,notify:tell,...(deep?{deep}:{})});}
     catch(error){out={maps:null,faces:[],errors:need.slice(),reasons:need.map(k=>k+': '+String(error?.message||error).slice(0,90)),warnings:[]};}
-    merge(r,need,out);
+    merge(r,need,out,deep);
    });
    chain=job.catch(()=>{});return job;
   }
@@ -83,10 +86,22 @@
     const job=pass(photo,r,rest,()=>{},r.light);r.running=job;job.finally(()=>{if(r.running===job)r.running=null;if(held&&rest.some(k=>!r.done.has(k))){for(const k of rest)if(!r.done.has(k))r.tried.delete(k);later.push(()=>scheduleRest(photo,r));}idle();});
    },backgroundDelay);
   }
-  async function ensure(photo,kinds,{notify=()=>{},light=false,retry=false}={}){
+  // v266: người dùng bấm quét lại vì thiếu người. Tìm mặt kỹ hơn một lần; thấy thêm ai thì tách tóc, da lại cho đủ người.
+  // Lượt này hỏng thì mọi thứ đã có vẫn giữ nguyên.
+  async function lookAgain(photo,r,wanted,notify,light){
+   const had=r.faces?.length||0,redo=async(kinds,deep)=>{
+    for(const k of kinds){r.done.delete(k);r.tried.delete(k);}
+    const job=pass(photo,r,kinds,notify,light,deep);r.running=job;
+    try{await job;}finally{if(r.running===job)r.running=null;for(const k of kinds){r.done.add(k);r.tried.add(k);}}
+   };
+   r.deep=true;await redo(['face'],true);
+   const more=['segment','hair'].filter(k=>wanted.includes(k)&&r.done.has(k));if(r.faces.length>had&&more.length)await redo(more,false);
+  }
+  async function ensure(photo,kinds,{notify=()=>{},light=false,retry=false,again=false}={}){
    if(!photo)throw Error('Chưa có ảnh để nhận diện.');const r=record(photo),wanted=order(kinds);
    if(retry)for(const k of wanted)if(!r.done.has(k))r.tried.delete(k);
    while(r.running&&wanted.some(k=>!r.done.has(k))){(r.listeners||=new Set()).add(notify);try{await r.running.catch(()=>{});}finally{r.listeners.delete(notify);}}
+   if(again&&wanted.includes('face')&&r.done.has('face')&&!r.deep)await lookAgain(photo,r,wanted,notify,light);
    const need=wanted.filter(k=>!r.done.has(k)&&!r.tried.has(k));
    if(need.length){const job=pass(photo,r,need,notify,light);r.running=job;try{await job;}finally{if(r.running===job)r.running=null;}}
    scheduleRest(photo,r);
@@ -123,9 +138,9 @@
    w.onmessage=({data})=>{const job=waiting.get(data.id);if(!job)return;if(data.message){job.notify(data.message);return;}waiting.delete(data.id);if(data.error)job.reject(Error(data.error));else job.resolve(data.result);};
    w.onerror=e=>{e.preventDefault?.();stopWorker();};w.onmessageerror=()=>stopWorker();return w;
   }
-  async function run(image,{kinds,prior,notify}){
+  async function run(image,{kinds,prior,notify,deep=false}){
    clearTimeout(idleTimer);idleTimer=0;
-   const jobAssets={...assets(),kinds,prior,poseAlways:true,refineHeads:true,zoom:true};
+   const jobAssets={...assets(),kinds,prior,poseAlways:true,refineHeads:true,zoom:true,...(deep?{deep}:{})};
    if(!worker)worker=makeWorker();
    if(worker){
     const bitmap=await createImageBitmap(image);const id=++seq;

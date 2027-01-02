@@ -968,6 +968,20 @@ async function dropSkinlessFaces(valid,source,analysis,W,H,current=()=>true,load
   return fake.every(Boolean)?valid:valid.filter((v,i)=>!fake[i]);
  }catch(e){console.warn('Face skin check unavailable',e);return valid;}
 }
+// RAY v266 the locator shrinks the whole photo to 128 px, where a tilted face with glasses scores right at the .35 limit
+// (Chrome .49, Safari .36), so one device saw it and another did not. Five closer looks give the same face .66–.83 on both.
+function locateFaces(model,canvas){
+ const W=canvas.width,H=canvas.height,found=[];
+ const look=(c,x0,y0,k)=>{for(const d of model.detect(c).detections||[]){
+  const b=d.boundingBox;if(!b||!(b.width>0&&b.height>0))continue;const l=b.originX/c.width,t=b.originY/c.height,r=l+b.width/c.width,m=t+b.height/c.height;
+  if(k<1&&(x0>0&&l<.02||y0>0&&t<.02||x0+k<1&&r>.98||y0+k<1&&m>.98))continue; // cut by the edge of this look: the next one sees it whole
+  const spot={boundingBox:{originX:(x0+l*k)*W,originY:(y0+t*k)*H,width:(r-l)*k*W,height:(m-t)*k*H},categories:d.categories},q=spot.boundingBox,box={l:q.originX,t:q.originY,r:q.originX+q.width,b:q.originY+q.height};
+  if(!found.some(o=>{const p=o.boundingBox;return boxOverlap(box,{l:p.originX,t:p.originY,r:p.originX+p.width,b:p.originY+p.height})>.3;}))found.push(spot);
+ }};
+ look(canvas,0,0,1);
+ for(const [x,y] of [[0,0],[.4,0],[0,.4],[.4,.4],[.2,.2]])try{const c=newCanvas(Math.max(1,Math.round(W*.6)),Math.max(1,Math.round(H*.6)));c.getContext('2d').drawImage(canvas,x*W,y*H,W*.6,H*.6,0,0,c.width,c.height);look(c,x,y,.6);c.width=c.height=0;}catch(e){console.warn('Close face look unavailable',e);}
+ return found;
+}
 async function collectFaceLandmarks(source,analysis,mock,generation=imageLoadGeneration,scan=detectScanToken,again=false){
  const W=source.naturalWidth||source.width,H=source.naturalHeight||source.height,valid=[];
  const add=(lm,detail=0)=>{
@@ -983,7 +997,7 @@ async function collectFaceLandmarks(source,analysis,mock,generation=imageLoadGen
  // RAY v263 lượt dò nhanh đó có thể sót người (mặt nghiêng, kính màu): bộ định vị soi lại cả ảnh, thấy mặt nào chưa có mốc thì
  // soi gần riêng chỗ đó, mặt đã có mốc không bị bỏ. Người dùng bấm nhận diện lại (again) thì quét đủ, không lấy lại kết quả cũ.
  let known=false,proposals=[],locator=null,located=false;
- const locate=async()=>{located=true;try{locator=await ensureFaceProposalDetector();if(recognitionCurrent(source,generation,scan))proposals=locator.detect(analysis).detections||[];}catch(e){locator=null;console.warn('Full-range face locator unavailable; using overlapping scans',e);}};
+ const locate=async()=>{located=true;try{locator=await ensureFaceProposalDetector();if(recognitionCurrent(source,generation,scan))proposals=locateFaces(locator,analysis);}catch(e){locator=null;console.warn('Full-range face locator unavailable; using overlapping scans',e);}};
  if(!again)try{const prior=rayParentVision()?.peek?.(source);if(prior?.faces?.length){for(const lm of prior.faces)add(lm,1);const small=valid.some(v=>{const b=faceBounds(v.lm);return Math.min((b.r-b.l)*W,(b.b-b.t)*H)<48;});known=valid.length>0&&!small;}}catch(e){known=false;}
  if(known){await locate();if(!recognitionCurrent(source,generation,scan))return [];if(!missed())return dropFalseFaces(valid,source,W,H);}else valid.length=0;
  const landmarker=await ensureDetector();if(!recognitionCurrent(source,generation,scan))return [];

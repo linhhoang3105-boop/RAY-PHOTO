@@ -355,6 +355,9 @@ body:is([data-editor-tool="background"],[data-editor-tool="people"],[data-editor
 .film-workspace .beauty-person{flex-basis:86px;min-width:86px;padding:7px;font-size:13px;line-height:1.4;white-space:normal;text-align:center}
 .film-workspace .beauty-person em{min-height:16px;font-size:11px;line-height:1.45;white-space:normal}
 .film-workspace .beauty-people-list{align-items:stretch;padding-block:5px 9px}
+.film-workspace .beauty-people-title{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.film-workspace .beauty-find-more{flex:none;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:none;color:var(--amber);font:inherit;cursor:pointer}
+.film-workspace .beauty-find-more:disabled{opacity:.5;cursor:default}
 .film-workspace .editor-tabs{align-items:stretch;overflow-x:auto;overflow-y:hidden;height:auto}
 .film-workspace .editor-tabs button{flex:0 0 auto;min-width:82px;min-height:44px;padding:6px 9px;font-size:13px;line-height:1.4;white-space:normal}
 .film-workspace .editor-tabs button svg{flex:none}

@@ -114,7 +114,7 @@
  }
  function rememberDraft(id){try{localStorage.setItem(resumeKey,id);}catch{}try{sessionStorage.setItem(resumeKey,id);}catch{}}
  function scheduleSave(){clearTimeout(saveTimer);if(!transient&&!restoringFile)saveTimer=setTimeout(()=>window.RayPeopleLive?.active||window.RayBackgroundLive?.active?scheduleSave():saveDraft(false),300);}
- let lastPoster=null;
+ let lastPoster=null,warnedKey='';
  function saveDraft(showMessage=false){
   clearTimeout(saveTimer);if(transient||!source||!originalFile||restoringFile)return Promise.resolve(false);record();clearTimeout(saveTimer);
   saving=saving.catch(()=>{}).then(async()=>{
@@ -129,7 +129,8 @@
     if(!document.hidden){const canvas=document.createElement('canvas'),ratio=Math.min(1,560/Math.max(view.width,view.height));canvas.width=Math.max(1,Math.round(view.width*ratio));canvas.height=Math.max(1,Math.round(view.height*ratio));canvas.getContext('2d').drawImage(view,0,0,canvas.width,canvas.height);
      canvas.toBlob(poster=>{canvas.width=canvas.height=0;if(!poster||key!==documentKey||rev!==revision)return;lastPoster=poster;saving=saving.catch(()=>{}).then(async()=>{if(key!==documentKey||rev!==revision)return;await(host?.saveDraft?host.saveDraft({...payload,poster}):localSave({...payload,poster}));}).catch(()=>{});},'image/jpeg',.8);}
     return true;
-   }catch(e){notify(e.message||'Chưa lưu được nháp. Kiểm tra dung lượng thiết bị rồi bấm Lưu nháp.',true);return false;}
+   // Nháp tự lưu sau mỗi lần kéo thanh: máy không cất được thì nói một lần cho mỗi ảnh, không hiện đè lên ảnh hoài.
+   }catch(e){if(showMessage||warnedKey!==key)notify(e.message||'Chưa lưu được nháp. Kiểm tra dung lượng thiết bị rồi bấm Lưu nháp.',true);warnedKey=key;return false;}
   });return saving;
  }
  async function ensureSaved(){for(let attempt=0;attempt<3;attempt++){const ok=await saveDraft(false);if(ok&&savedDocumentKey===documentKey&&savedRevision===revision&&savedSnapshotKey===capture().key)return true;}throw new Error('Chưa bảo toàn được nháp đầy đủ. Hãy giải phóng dung lượng rồi bấm Lưu nháp; bản đang chỉnh vẫn ở đây.');}

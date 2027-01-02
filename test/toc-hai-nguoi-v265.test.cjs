@@ -11,7 +11,7 @@ const W=1200,H=800,N=60,M=40;
 function mesh({cx,cy,r}){const m=Array.from({length:478},()=>({x:cx/W,y:cy/H,z:.1}));OVAL.forEach((id,i)=>{const a=-Math.PI/2+2*Math.PI*i/OVAL.length;m[id]={x:(cx+.85*r*Math.cos(a))/W,y:(cy+r*Math.sin(a))/H,z:.1};});return m;}
 /* people: [{cx,cy,r, skin: bản đồ cả ảnh thấy da, near: lượt tách gần thấy da}]; fast = mặt thấy khi nhìn cả ảnh, seen = mặt mô hình nhẹ thấy,
    fits = bề rộng khung cắt nào thì đặt được mốc (theo số lần bán kính) */
-async function scan({people,fast,seen,fits=()=>true,locator=true,assets={},kinds=['segment','hair','face'],serialized=false,prior=null}){
+async function scan({people,fast,seen,close=[],fits=()=>true,locator=true,assets={},kinds=['segment','hair','face'],serialized=false,prior=null}){
  const before=global.OffscreenCanvas,canvases=[],open=new Set(),log={events:[],crops:0,heads:0,near:0};
  class Canvas{constructor(w,h){this.width=w;this.height=h;canvases.push(this);}getContext(){return{imageSmoothingQuality:'',drawImage:(image,x,y,w,h)=>{this.crop={x,y,w,h};}};}}
  global.OffscreenCanvas=Canvas;
@@ -26,11 +26,14 @@ async function scan({people,fast,seen,fits=()=>true,locator=true,assets={},kinds
    getLabels:()=>kind==='hair'?['background','hair']:[],close(){assert.equal(open.delete(kind),true);},
    segment:image=>{if(image.crop)log[kind==='hair'?'heads':'near']++;return masks(image,kind==='hair'?2:6);},
    detect:image=>{
-    if(kind==='look')return{detections:seen.map(i=>{const p=people[i],k=image.width/W;return{boundingBox:{originX:(p.cx-p.r*.8)*k,originY:(p.cy-p.r*.8)*k,width:p.r*1.6*k,height:p.r*1.6*k}};})};
+    if(kind==='look'){
+     // v266: ngoài lượt nhìn cả ảnh còn năm ô phóng gần; close = mặt chỉ thấy khi nhìn gần.
+     const b=where(image),k=image.width/b.w;log.looks=(log.looks||0)+1;
+     return{detections:(image.crop?[...new Set([...seen,...close])]:seen).map(i=>people[i]).filter(p=>p.cx>b.x&&p.cx<b.x+b.w&&p.cy>b.y&&p.cy<b.y+b.h).map(p=>({categories:[{score:image.crop?.8:.4}],boundingBox:{originX:(p.cx-p.r*.8-b.x)*k,originY:(p.cy-p.r*.8-b.y)*k,width:p.r*1.6*k,height:p.r*1.6*k}}))};}
     if(!image.crop)return{faceLandmarks:fast.map(i=>meshes[i])};
     log.crops++;const b=image.crop;return{faceLandmarks:people.map((p,i)=>p.cx>b.x&&p.cx<b.x+b.w&&p.cy>b.y&&p.cy<b.y+b.h&&fits(b.w/p.r)?meshes[i].map(q=>({x:(q.x*W-b.x)/b.w,y:(q.y*H-b.y)/b.h,z:q.z})):null).filter(Boolean)};}};};
   const api={FilesetResolver:{forVisionTasks:async()=>({})},ImageSegmenter:{createFromOptions:async(f,o)=>make(new TextDecoder().decode(o.baseOptions.modelAssetBuffer))},FaceLandmarker:{createFromOptions:async()=>make('face')}};
-  if(locator)api.FaceDetector={createFromOptions:async(f,o)=>{assert.equal(o.minDetectionConfidence,.35);return make('look');}};
+  if(locator)api.FaceDetector={createFromOptions:async(f,o)=>{assert.equal(o.minDetectionConfidence,assets.deep?.2:.35);return make('look');}};
   const start=serialized?Function('return ('+engine.toString()+')')():engine;
   const run=await start({roots:['mock'],segment:'data:,segment',hair:'data:,hair',face:'data:,face',look:'data:,look',zoom:true,kinds,prior,...assets},async()=>api),out=await run.detect({width:W,height:H},()=>{});await run.close();
   assert.equal(open.size,0);assert.ok(canvases.every(c=>c.width===0&&c.height===0),'khung cắt nào cũng được trả bộ nhớ');
@@ -39,6 +42,8 @@ async function scan({people,fast,seen,fits=()=>true,locator=true,assets={},kinds
 }
 const two=[{cx:850,cy:380,r:110,skin:true},{cx:400,cy:360,r:90,skin:true}];
 
+module.exports={scan,two,mesh};
+if(require.main!==module&&global.RAY_TEST_HELPERS)return;
 test('người bị sót khi nhìn cả ảnh được tìm thấy, và tóc người đó cũng được quét kỹ',async()=>{
  for(const serialized of[false,true]){
   const{out,log,who}=await scan({people:two,fast:[0],seen:[0,1],serialized});
@@ -62,8 +67,8 @@ test('hoa văn áo hay tán cây giống mặt không thành người; mặt t�
 test('chỉ dò mặt (Chân mày) cũng nhận đủ người, không cần bản đồ da có sẵn',async()=>{
  const{who,log}=await scan({people:two,fast:[0],seen:[0,1],kinds:['face']});assert.deepEqual(who,[0,1]);assert.deepEqual(log.events,['look','face','segment']);
 });
-test('không có mô hình nhẹ hay không bật nhìn gần thì chạy như trước',async()=>{
- const old=await scan({people:two,fast:[0],seen:[0,1],locator:false});assert.deepEqual(old.who,[0]);assert.deepEqual(old.out.errors,[]);assert.deepEqual(old.out.warnings,[]);
+test('không bật nhìn gần thì chạy như trước; máy không chạy được mô hình nhẹ thì mô hình đặt mốc tự nhìn các ô gần (v266)',async()=>{
+ const old=await scan({people:two,fast:[0],seen:[],locator:false});assert.deepEqual(old.who,[0,1]);assert.deepEqual(old.out.errors,[]);assert.deepEqual(old.out.warnings,[]);
  for(const assets of[{look:''},{zoom:false}]){const q=await scan({people:two,fast:[0],seen:[0,1],assets});assert.ok(!q.log.events.includes('look'));assert.deepEqual(q.who,[0]);}
 });
 test('trung tâm nhận diện nhận đúng tệp mô hình nhẹ, tệp có sẵn trong gói và chạy được khi mất mạng',()=>{
